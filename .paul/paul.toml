@@ -21,9 +21,9 @@ status = "in_progress"
 plans_completed = 4
 
 [loop]
-position = "UNIFY"
-plan = "02-04"
-plan_path = "phases/02-esqueleto-host-first/02-04-PLAN.md"
+position = "PLAN"
+plan = "03-01"
+plan_path = "phases/03-relogio-sequenciador-e-kit/03-01-PLAN.md"
 
 [satellite]
 groom = true

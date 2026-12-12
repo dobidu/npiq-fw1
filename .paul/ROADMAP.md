@@ -119,7 +119,11 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - STAGE e TIME vivos no simulador; modos KEYS e STEPS; trava por passo; gravação em tempo real e por passo
 - **[M0]** Tudo isso no aparelho; batida de 4 trilhas para o julgamento de ouvido do M1
 
-**Plans:** definidos em `/paul:plan`.
+**Plans:**
+- [ ] 03-01: relógio inteiro exato (384/tempo) e sequenciador: DRAG, JITTER, polimetria, probabilidade, condições, param-locks (AC-04, AC-05, AC-07) — planejado
+- [ ] 03-02: KIT de 8 instrumentos e RICOCHET (AC-06)
+- [ ] 03-03: STAGE e TIME vivos no app; KEYS/STEPS; trava por passo; gravação
+- [ ] 03-04 **[M0]**: no aparelho; batida de 4 trilhas para o M1
 
 ### Phase 4: FM, CLOUD e desvio de tom (HANDOFF 03)
 

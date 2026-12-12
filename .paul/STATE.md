@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 2 of 8 (Esqueleto host-first) — 4 of 5 plans; 02-05 is [M0]
-Plan: 02-04 complete (loop closed); 02-05 [M0] blocked on the gate
+Plan: 03-01 created + audited (02-05 [M0] waits on the gate)
 Status: host work of phase 2 done; waiting on M0 for 02-05
-Last activity: 2026-12-12 — 02-04 APPLY + UNIFY (app/npiq no fm1-base; simulador; pacote do aparelho construído, não instalado)
+Last activity: 2026-12-12 — HANDOFF 0.9.1 (m-bootloader); created and audited 03-01-PLAN.md
 
 Progress:
 - Milestone: [█░░░░░░░░░] 12%
@@ -30,7 +30,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop closed: 02-04]
+  ✓        ○        ○     [Plan 03-01 created]
 ```
 
 ## Accumulated Context
@@ -60,6 +60,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12: pesquisa m-bootloader (.paul/research/m-bootloader-2026-12-12.md): HANDOFF §3/§4.1 desatualizados (clock 360 MHz nas versões atuais; 0xB36014 confirmado). Corrigir HANDOFF só com aprovação de Carlos | Phase 2 | não dispensa a Pico
 - 2026-12-12: 02-03 concluído e aprovado por Carlos: ui/ por banda (19 200 B, 6,2 KB no alvo), fonte npiq, 5 PNGs de referência; AC-13/14/18 medidos nos pixels | Phase 2 | 02-03-SUMMARY.md
 - 2026-12-12: 02-04 concluído: app/npiq; áudio do simulador = render do core/ (10 s), STAGE idêntico ao ui_render, controles; pacote .fwsc construído com checagens do fm1-base ok, NÃO instalado; banda desenhada no canvas do fm1-base (ui_band.px ponteiro); lcd_blit exige bytes trocados | Phase 2 | 02-04-SUMMARY.md
+- 2026-12-12: Carlos aprovou corrigir HANDOFF (0.9.1: m-bootloader atual 360 MHz, 0xB36014 ok, instalação não atômica, não dispensa a Pico) e começar a fase 3 no host enquanto o M0 espera | Phase 3 | 03-01-PLAN.md
 - Backup por cabo: wrapper tools/recovery/backup_unit.py em volta do MvaveFM1Unbricker 331f848c (allowlist backup/extract); roteiro docs/RECOVERY.md
 - 2026-12-12: dump de fábrica c8d3d829 (V15, 0x980F/0xB36014) em dois discos internos, verificado; backup_windows.ps1 espera 20 s após o softkey (WinError 31 nas 2 primeiras tentativas) | Phase 1 | 01-02-SUMMARY.md
 - 2026-12-12: firmware de fábrica 8c1d13a5 ≠ pacote V15 público (0/143 setores; igual à unidade da issue #15) → volta preferida = full-restore --image <dump próprio> (ensaiado em mock: head inalterado, 152 setores, byte a byte); fallback restore --verify-v15 + repair-settings. Desvio D-01-02-1 (full-restore em mock, proibido pelo plano) | Phase 1 | rota confirmada por Carlos
@@ -85,8 +86,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 Last session: 2026-12-12
 Stopped at: Plan 02-04 complete
-Next action: Carlos decide o M0 (02-05 [M0]: ida e volta do hello, depois app/npiq, medições). Enquanto isso, pode começar a fase 3 no host (/paul:plan 03-01: relógio, sequenciador, KIT). Pendente: Carlos decide corrigir HANDOFF §3/§4.1 (m-bootloader)
-Resume file: .paul/phases/02-esqueleto-host-first/02-04-SUMMARY.md
+Next action: /paul:apply .paul/phases/03-relogio-sequenciador-e-kit/03-01-PLAN.md (relógio e sequenciador no host). 02-05 [M0] espera Carlos abrir o M0
+Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-01-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
