@@ -16,7 +16,7 @@ static int div_round(int num, int den)   /* den > 0; half away from zero */
     return num >= 0 ? (num + den / 2) / den : -((-num + den / 2) / den);
 }
 
-static int clampi(int v, int lo, int hi)
+static int stage_clamp(int v, int lo, int hi)
 {
     return v < lo ? lo : (v > hi ? hi : v);
 }
@@ -25,8 +25,8 @@ int ui_lens_px(int dev10, int lens10)
 {
     if (lens10 <= 0)
         return 0;
-    dev10 = clampi(dev10, -32768, 32767);
-    return clampi(div_round(dev10 * UI_LANE_REACH, lens10), -UI_LANE_REACH, UI_LANE_REACH);
+    dev10 = stage_clamp(dev10, -32768, 32767);
+    return stage_clamp(div_round(dev10 * UI_LANE_REACH, lens10), -UI_LANE_REACH, UI_LANE_REACH);
 }
 
 int ui_lens_tenths(const ui_stage *m)
@@ -45,7 +45,7 @@ int ui_lens_tenths(const ui_stage *m)
 static void format_value(int v, char out[5])
 {
     int n = 0, d = 100, started = 0;
-    v = clampi(v, -999, 999);
+    v = stage_clamp(v, -999, 999);
     if (v > 0)
         out[n++] = '+';
     else if (v < 0) {
@@ -109,7 +109,7 @@ static void lane_band(const ui_stage *m, int t, ui_band *b)
         if (nt->step >= UI_PAGE_STEPS)
             continue;
         cx = UI_LANE_X0 + nt->step * UI_STEP_W + UI_STEP_W / 2
-           + clampi(div_round(clampi(nt->dev10, -9999, 9999) * UI_STEP_W, step10), -UI_LANE_SHIFT, UI_LANE_SHIFT);
+           + stage_clamp(div_round(stage_clamp(nt->dev10, -9999, 9999) * UI_STEP_W, step10), -UI_LANE_SHIFT, UI_LANE_SHIFT);
         cy = zero + ui_lens_px(nt->dev10, lens10);
         if (nt->halo)
             ui_dither(b, cx - nt->halo, cy - 1, 2 * nt->halo + 1, 3, c);

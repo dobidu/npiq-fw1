@@ -4,6 +4,7 @@
 #define NPIQ_OUT_H
 
 #include <stdint.h>
+#include "../util/hot.h"
 
 #define NPIQ_OUT_MAX       8388607         /* 2^23 - 1: the platform's full scale (plat.h, app_render) */
 

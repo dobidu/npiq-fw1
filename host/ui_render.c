@@ -25,6 +25,7 @@ int main(int argc, char **argv)
     const char *scene = NULL, *out = NULL, *text = NULL;
     int scale = 1, i, k;
     static uint16_t screen[UI_W * UI_BAND_H * UI_BANDS];
+    static uint16_t band_px[UI_BAND_PX];
     static ui_band band;
     static ui_stage m;
     FILE *tf = NULL;
@@ -47,6 +48,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "ui_render: --scene and --out are required; --scale 1..8\n");
         return 2;
     }
+    band.px = band_px;
     k = ui_fixture_find(scene);
     if (k < 0 || ui_fixture(k, &m) != 0) {
         fprintf(stderr, "ui_render: unknown scene %s\n", scene);
@@ -63,7 +65,7 @@ int main(int argc, char **argv)
     }
     for (i = 0; i < UI_BANDS; i++) {
         ui_stage_band(&m, i, &band);
-        memcpy(screen + i * UI_BAND_PX, band.px, sizeof band.px);
+        memcpy(screen + i * UI_BAND_PX, band.px, sizeof band_px);
     }
     if (tf && fclose(tf) != 0) {
         perror(text);

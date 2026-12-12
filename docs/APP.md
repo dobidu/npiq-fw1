@@ -1,0 +1,90 @@
+# The npiq app on fm1-base
+
+`app/npiq` is the firmware: fm1-base's platform with npiq's `core/` (sound) and `ui/` (screen) wired in. It runs
+in two places:
+- **fm1-base's host simulator.** `make test` covers it.
+- **The FM-1.** `make app-device` builds the package; **installing waits for M0** (docs/M0-CHECKLIST.md).
+
+## How it is put together
+
+| Piece | Where | Built as |
+|---|---|---|
+| the app: render, screen, input | `app/npiq/app.c` | inside fm1-base's unity build (device/unity.c, host/plat_host.c) |
+| `core/` | `app/npiq/units/core_unit.c` #includes core/'s .c files | one -O2 unit (`o2`) |
+| `ui/` and the STAGE fixtures | `app/npiq/units/ui_unit.c` #includes ui/'s .c files and `host/ui_fixtures.c` | one unit, -Os on the FM-1 (`os`) |
+| settings | `app/npiq/fm1.toml`, `app/npiq/app.h` | |
+
+fm1-base takes `o2` units only from under the app's directory, so each wrapper unit includes the real sources.
+Nothing is copied, and fm1-base is not changed.
+
+### Settings that come from the budgets
+
+| Setting | Value | Why |
+|---|---|---|
+| `ram_layout` | `"packed"` | docs/BUDGETS.md: the fixed layout is 11 KiB short with a 256 KiB TAPE |
+| `FM1B_UAC_DEEP` | 1 (app.h) | the render may use 60 % of the block; USB audio keeps a half more in hand |
+| `APP_CANVAS_PX` | 240 × 48 | one STAGE band (docs/UI.md) |
+| `APP_STORE_MAP` | 0x97000, 0x99000, 0x9B000 | docs/FLASH-MAP.md; `check_store_map.py --app-h` compares them |
+| `companion` | true | `plat_file_*` for the projects (phase 7) |
+| `ble` | false | JieLi's radio libraries are not GPL-compatible |
+| `lcd_slow_newer` | true | the newer panel (flash 0xB36014) |
+| `id_prefix` | `FM-1_4797` | provisional (docs/BUILDING.md) |
+
+## Audio
+
+`app_render` calls `npiq_render` and does nothing else to the samples. On the FM-1:
+- **RAM code.** Every function on the audio path is marked `NPIQ_HOT` (`core/util/hot.h`). The wrapper unit
+  defines it as fm1-base's `PLAT_RAM_CODE`, so the path runs from RAM, clear of XIP cache misses. On the host,
+  and in `core/` itself, the macro is empty.
+- **Far call.** `app_render` reaches the path through `PLAT_FAR`.
+- **Inline helpers.** Small helpers that set-up code calls too (the RNG) are `NPIQ_INLINE`
+  (`always_inline`), not RAM code. A RAM function called from flash code does not reach (the linker's
+  "relocation truncated to fit").
+- **The build's check.** `tools/ramcode.py` confirms that the RAM code calls only RAM code: 632 B in
+  4 functions.
+
+In the simulator the audio is core/'s golden render. `tests/check_app_sim.py audio` compares 10 s of the
+simulator's WAV with `npiq_render`'s output. The simulator records 16 bits (`(int16_t)(s / 2^23 * 32767.0f)`)
+and starts recording a few blocks after boot, so the check converts the same way and finds that block offset.
+
+## Screen
+
+`app_frame` reads the input, updates the STAGE's view model, and redraws at most **two** dirty bands per frame
+(HANDOFF 5.5.8; `expect bands_max 2`). For each band:
+1. `ui_stage_band` draws it into fm1-base's canvas `cv_px` (no buffer of npiq's own).
+2. The app swaps each pixel's bytes in place, because fm1-base's `lcd_blit` sends memory as is and the panel
+   reads big-endian.
+3. `lcd_blit(0, 40·k, 240, 40)` sends it.
+
+The boot screen is STAGE scene 0, the same scene `host/ui_render` draws. `tests/check_app_sim.py png` compares
+the simulator's shot with it, pixel for pixel in RGB565. Platform messages (`app_say`) show in the knob band for
+1.3 s, in lowercase.
+
+## Render and UI share nothing yet
+
+In this phase the view model belongs to the UI alone. The render reads nothing of it, so the two share only
+the MASTER value that the platform passes. Phase 3 connects the sequencer. From then on, values the render
+reads are handed over as single words, or through a double buffer the UI fills and the render picks up at a
+block's start; there is no lock on the audio path.
+
+## Build and run
+
+```sh
+make app-test      # host simulator: builds it, runs app/npiq/tests/{stage,audio,controls}.txt, checks the results
+make app-device    # the .fwsc in app/npiq/build/ (gitignored): NOT installed before M0
+app/npiq/build/host/npiq_host SCRIPT.txt OUTDIR    # any simulator script (platform/fm1-base/host/plat_host.c lists the commands)
+```
+
+The device build prints fm1-base's checks: RAM code, inlined 64-bit multiplies, soft doubles, register access,
+image and SRAM size. `stack_check` is not on yet: in the pinned fm1-base it needs an `ir` pass, which npiq does
+not have. The stack depth will be measured on the device instead (02-05 [M0]).
+
+## `app_expect` (host only)
+
+| Name | Value |
+|---|---|
+| `drag`, `jitter`, `length`, `div`, `pitch`, `wear` | the focus TRACK's values |
+| `focus` | 0..3 |
+| `edit` | the knob column showing a value, −1 none |
+| `bands_max` | most bands drawn in one frame |
+| `dirty` | bands waiting to be drawn |

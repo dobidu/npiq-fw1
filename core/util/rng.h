@@ -8,6 +8,7 @@
 #define NPIQ_RNG_H
 
 #include <stdint.h>
+#include "hot.h"
 
 #define NPIQ_RNG_DEFAULT_SEED 0x6E706971u   /* "npiq" */
 
@@ -16,12 +17,12 @@ typedef struct {
 } npiq_rng;
 
 /* A seed of 0 would lock xorshift at 0: it is replaced by NPIQ_RNG_DEFAULT_SEED. */
-static inline void npiq_rng_seed(npiq_rng *r, uint32_t seed)
+NPIQ_INLINE void npiq_rng_seed(npiq_rng *r, uint32_t seed)
 {
     r->s = seed ? seed : NPIQ_RNG_DEFAULT_SEED;
 }
 
-static inline uint32_t npiq_rng_next(npiq_rng *r)
+NPIQ_INLINE uint32_t npiq_rng_next(npiq_rng *r)
 {
     uint32_t x = r->s;
     x ^= x << 13;
@@ -32,13 +33,13 @@ static inline uint32_t npiq_rng_next(npiq_rng *r)
 }
 
 /* Uniform in [-1, 1): the top 24 bits, exact in a float. */
-static inline float npiq_rng_bipolar(npiq_rng *r)
+NPIQ_INLINE float npiq_rng_bipolar(npiq_rng *r)
 {
     return (float)(npiq_rng_next(r) >> 8) * (2.0f / 16777216.0f) - 1.0f;
 }
 
 /* Uniform in [0, 1): the top 24 bits, exact in a float. */
-static inline float npiq_rng_unit(npiq_rng *r)
+NPIQ_INLINE float npiq_rng_unit(npiq_rng *r)
 {
     return (float)(npiq_rng_next(r) >> 8) * (1.0f / 16777216.0f);
 }

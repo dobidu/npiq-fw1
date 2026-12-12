@@ -8,6 +8,8 @@
 | [BUDGETS.md](BUDGETS.md) | CPU and RAM budgets (the source is `core/budget.h`), the static cycle estimate |
 | [FLASH-MAP.md](FLASH-MAP.md) | where npiq stores settings, TUNINGS and projects; what the first install writes |
 | [UI.md](UI.md) | `ui/`: bands, LANE geometry, colours, the npiq font, screen checks |
+| [APP.md](APP.md) | `app/npiq`: core/ and ui/ on fm1-base, RAM code, the band schedule, the simulator |
+| [CONTROLS.md](CONTROLS.md) | the panel: what each encoder, button and key does, and what works now |
 | [RECOVERY.md](RECOVERY.md) | cable-only backup and recovery of an FM-1 |
 | [M0-CHECKLIST.md](M0-CHECKLIST.md) | the gate that allows writing to a device |
 | [M0-ROUNDTRIP.md](M0-ROUNDTRIP.md) | the first install and return to factory firmware **[M0]** |

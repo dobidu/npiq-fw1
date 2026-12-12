@@ -5,6 +5,7 @@
 #
 #   check_store_map.py docs/FLASH-MAP.md
 #   check_store_map.py --self-test docs/FLASH-MAP.md     every seeded violation must be caught
+#   check_store_map.py --app-h app/npiq/app.h docs/FLASH-MAP.md   app.h's objects and APP_STORE_MAP = the map's
 #
 # Two rule sets, kept apart:
 #   PLATFORM       fm1-base include/plat.h: true on every FM-1 (hard errors)
@@ -145,11 +146,33 @@ def self_test(entries):
     return 0 if ok else 1
 
 
+def check_app_h(entries, path):
+    """app.h's object enum and APP_STORE_MAP must be the map's obj rows, in order (OBJ_NOBJ ends the enum)."""
+    import re
+    text = open(path, encoding="utf-8").read()
+    em = re.search(r"enum\s*\{([^}]*OBJ_NOBJ[^}]*)\}", text)
+    mm = re.search(r"#define\s+APP_STORE_MAP\s*\{([^}]*)\}", text)
+    if not em or not mm:
+        print(f"FAIL {path}: no object enum with OBJ_NOBJ, or no APP_STORE_MAP")
+        return 1
+    names = [n.strip() for n in em.group(1).split(",") if n.strip() and n.strip() != "OBJ_NOBJ"]
+    offs = [int(v.strip().rstrip("uU"), 16) for v in mm.group(1).split(",") if v.strip()]
+    objs = [(e["name"], e["a"]) for e in entries if e["kind"] == "obj"]
+    if list(zip(names, offs)) != objs or len(names) != len(offs):
+        print(f"FAIL {path}: enum/APP_STORE_MAP {list(zip(names, [hex(o) for o in offs]))} != the map's objects "
+              f"{[(n, hex(a)) for n, a in objs]}")
+        return 1
+    print(f"app.h ok: {len(objs)} objects in the map's order and offsets ({path})")
+    return 0
+
+
 def main(argv):
+    if len(argv) == 3 and argv[0] == "--app-h":
+        return check_app_h(parse(open(argv[2], encoding="utf-8").read()), argv[1])
     if len(argv) == 2 and argv[0] == "--self-test":
         return self_test(parse(open(argv[1], encoding="utf-8").read()))
     if len(argv) != 1:
-        print("usage: check_store_map.py [--self-test] docs/FLASH-MAP.md", file=sys.stderr)
+        print("usage: check_store_map.py [--self-test | --app-h APP.H] docs/FLASH-MAP.md", file=sys.stderr)
         return 2
     return report(parse(open(argv[0], encoding="utf-8").read()))
 

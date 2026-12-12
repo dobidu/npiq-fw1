@@ -3,14 +3,14 @@
 #include "out.h"
 #include "../npiq.h"
 
-float npiq_out_gain(uint32_t master_q12)
+NPIQ_HOT float npiq_out_gain(uint32_t master_q12)
 {
     if (master_q12 > NPIQ_MASTER_UNITY)
         master_q12 = NPIQ_MASTER_UNITY;
     return (float)master_q12 * (1.0f / 4096.0f);
 }
 
-int32_t npiq_out_sample(float x, float gain)
+NPIQ_HOT int32_t npiq_out_sample(float x, float gain)
 {
     float y;
     int32_t q;

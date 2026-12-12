@@ -17,17 +17,20 @@
 
 static struct {
     uint32_t g0[16];
-    ui_band b;
+    uint16_t px[UI_BAND_PX];
     uint32_t g1[16];
 } G;
+static ui_band GB;
 
 static void guard_set(int y0)
 {
     int i;
     for (i = 0; i < 16; i++)
         G.g0[i] = G.g1[i] = GUARD;
-    memset(&G.b, 0, sizeof G.b);
-    G.b.y0 = y0;
+    memset(G.px, 0, sizeof G.px);
+    memset(&GB, 0, sizeof GB);
+    GB.px = G.px;
+    GB.y0 = y0;
 }
 
 static int guard_ok(int y0)
@@ -36,7 +39,7 @@ static int guard_ok(int y0)
     for (i = 0; i < 16; i++)
         if (G.g0[i] != GUARD || G.g1[i] != GUARD)
             return 0;
-    return G.b.y0 == y0 && G.b.text_hook == NULL && G.b.hook_ctx == NULL;
+    return GB.px == G.px && GB.y0 == y0 && GB.text_hook == NULL && GB.hook_ctx == NULL;
 }
 
 /* AC-1: every primitive at extreme coordinates stays inside the band */
@@ -52,22 +55,22 @@ static void test_clip(void)
         guard_set(y0);
         for (a = 0; a < nv; a++)
             for (c = 0; c < nv; c++) {
-                ui_px(&G.b, v[a], v[c], 0xFFFF);
-                ui_dot(&G.b, v[a], v[c], (enum ui_dot_state)(a & 3), 0xFFFF);
-                ui_text(&G.b, v[a], v[c], 1 + (c & 1), "bidu 118", 0xFFFF, 0, v[(a + c) % nv]);
-                ui_hline(&G.b, v[a], v[c], v[(a + 3) % nv], 0xFFFF);
-                ui_vline(&G.b, v[a], v[c], v[(c + 5) % nv], 0xFFFF);
+                ui_px(&GB, v[a], v[c], 0xFFFF);
+                ui_dot(&GB, v[a], v[c], (enum ui_dot_state)(a & 3), 0xFFFF);
+                ui_text(&GB, v[a], v[c], 1 + (c & 1), "bidu 118", 0xFFFF, 0, v[(a + c) % nv]);
+                ui_hline(&GB, v[a], v[c], v[(a + 3) % nv], 0xFFFF);
+                ui_vline(&GB, v[a], v[c], v[(c + 5) % nv], 0xFFFF);
                 for (d = 0; d < nv; d += 3) {
-                    ui_fill(&G.b, v[a], v[c], v[d], v[(d + 1) % nv], 0xFFFF);
-                    ui_dither(&G.b, v[a], v[c], v[d], v[(d + 2) % nv], 0xFFFF);
-                    ui_rect(&G.b, v[a], v[c], v[d], v[(d + 4) % nv], 0xFFFF);
+                    ui_fill(&GB, v[a], v[c], v[d], v[(d + 1) % nv], 0xFFFF);
+                    ui_dither(&GB, v[a], v[c], v[d], v[(d + 2) % nv], 0xFFFF);
+                    ui_rect(&GB, v[a], v[c], v[d], v[(d + 4) % nv], 0xFFFF);
                 }
             }
         for (a = 0; a < nl; a++)
             for (c = 0; c < nl; c++)
                 for (d = 0; d < nl; d++)
                     for (e = 0; e < nl; e++)
-                        ui_line(&G.b, lv[a], lv[c], lv[d], lv[e], 0xFFFF);
+                        ui_line(&GB, lv[a], lv[c], lv[d], lv[e], 0xFFFF);
         bad += !guard_ok(y0);
     }
     T_CHECK(bad == 0, "%d bands had writes outside the buffer", bad);
@@ -77,7 +80,9 @@ static void test_clip(void)
 static void test_band_seams(void)
 {
     int band, r, x, lit = 0, wrong = 0;
+    static uint16_t px[UI_BAND_PX];
     static ui_band b;
+    b.px = px;
     for (band = 0; band < UI_BANDS; band++) {
         b.y0 = band * UI_BAND_H;
         ui_clear(&b, 0);
@@ -245,8 +250,10 @@ static void on_text(void *ctx, const ui_text_rec *r)
 static void test_stage_text(void)
 {
     int f, band;
+    static uint16_t px[UI_BAND_PX];
     static ui_band b;
     static ui_stage m;
+    b.px = px;
     for (f = 0; f < UI_FIXTURES; f++) {
         text_stats s;
         memset(&s, 0, sizeof s);

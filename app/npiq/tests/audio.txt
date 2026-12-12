@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The audio path is core/ alone (plan 02-04 AC-2): MASTER at unity, 10 s recorded with no input.
+# tests/check_app_sim.py compares it with core/'s golden render (build/gcc/fixture.wav), at the simulator's 16 bits.
+master 4096
+wav audio.wav
+wait 10000
+wavstop

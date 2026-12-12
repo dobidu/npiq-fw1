@@ -7,6 +7,8 @@
 #   make cost       static cycle estimate of the render path per frame (tools/cost/target_cost.py)
 #   make golden     regenerate tests/golden/ (refuses to overwrite without GOLDEN_UPDATE=1 REASON="...")
 #   make golden-ui  regenerate tests/golden/ui/ (same protection)
+#   make app-test   the npiq app (app/npiq) in fm1-base's host simulator: audio, STAGE and controls (part of make test)
+#   make app-device the npiq firmware package for the FM-1 (build only: installing waits for M0, docs/M0-CHECKLIST.md)
 #   make font       regenerate ui/font_npiq.h from ui/font/*.txt
 #   make ui-views   3x copies of the STAGE scenes in build/ui/ for looking at
 #   make clean
@@ -39,7 +41,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui font ui-views ui-rules clean check-one sanitize-one
+.PHONY: all test sanitize target cost golden golden-ui font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one
 
 all: test
 
@@ -109,6 +111,7 @@ test:
 	$(PYTHON) tools/cost/check_store_map.py docs/FLASH-MAP.md
 	$(PYTHON) tools/cost/check_store_map.py --self-test docs/FLASH-MAP.md
 	$(MAKE) --no-print-directory ui-rules
+	$(MAKE) --no-print-directory app-test
 
 # ui/'s source rules (plan 02-03 AC-1, AC-2)
 ui-rules:
@@ -173,6 +176,33 @@ golden:
 	 [ -f $(GOLDEN_LOG) ] || printf '%s\n' "# Golden files" "" "Bit-exact references for core/ on the host (docs/CORE.md). \`make test\` checks them and never" "rewrites them; \`make golden\` refuses to overwrite without \`GOLDEN_UPDATE=1 REASON=\"...\"\`." "" "- \`fixture.sha256\`: sha256 of the 10 s render (seed 0x6E706971, block 256, master 4096), checked by gcc and clang." "- \`fixture.wav\`: the first 2 s of the same render, for listening." "" "## History" "" "| Date (UTC) | Old sha256 | New sha256 | Compiler | Reason |" "|---|---|---|---|---|" > $(GOLDEN_LOG); \
 	 printf '| %s | %s | %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial golden)" >> $(GOLDEN_LOG); \
 	 rm -f build/gcc/golden10.wav; echo "golden: $$old -> $$new"
+
+# ---- the app on fm1-base (docs/APP.md) ------------------------------------------------------------------
+FM1B_BUILD := python3 platform/fm1-base/tools/build.py
+APP_DIR    := app/npiq
+APP_SIM    := $(APP_DIR)/build/host/npiq_host
+
+app-host:
+	@test -f platform/fm1-base/tools/build.py || { echo "FAIL platform/fm1-base missing: git submodule update --init --recursive"; exit 1; }
+	$(FM1B_BUILD) $(APP_DIR) --host > build/app-host.log 2>&1 || { cat build/app-host.log; exit 1; }
+	@echo "app host build ok: $(APP_SIM)"
+
+app-test:
+	@mkdir -p build/app
+	$(MAKE) --no-print-directory app-host
+	$(MAKE) --no-print-directory build/gcc/npiq_render build/gcc/ui_render HCC=gcc
+	build/gcc/npiq_render --seed $(SEED) --seconds 12 --out build/app/core.wav
+	build/gcc/ui_render --scene basic --out build/app/ref_basic.png
+	@for s in stage audio controls; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
+	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls"
+	$(PYTHON) tests/check_app_sim.py png build/app/stage.png build/app/ref_basic.png
+	$(PYTHON) tests/check_app_sim.py audio build/app/audio.wav build/app/core.wav
+	$(PYTHON) tests/check_app_sim.py controls build/app
+	$(PYTHON) tools/cost/check_store_map.py --app-h $(APP_DIR)/app.h docs/FLASH-MAP.md
+
+app-device:
+	$(FM1B_BUILD) $(APP_DIR)
+	@echo "built, NOT installed: installing waits for M0 (docs/M0-CHECKLIST.md)"
 
 font:
 	$(PYTHON) tools/font/gen_font.py $(FONT_SRC) > ui/font_npiq.h

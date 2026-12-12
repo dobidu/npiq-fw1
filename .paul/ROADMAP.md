@@ -42,7 +42,7 @@ Phases: 1 of 8 complete
 | Phase | Name | Plans | Status | Portão | Completed |
 |-------|------|-------|--------|--------|-----------|
 | 1 | Reconhecimento e segurança | 3 | ✅ Complete (M0 held) | **M0** | 2026-12-12 |
-| 2 | Esqueleto host-first | 5 (est.) | In progress (3/5) | — | - |
+| 2 | Esqueleto host-first | 5 (est.) | In progress (4/5; 02-05 [M0]) | — | - |
 | 3 | Relógio, sequenciador e KIT | TBD | Not started | **M1** | - |
 | 4 | FM, CLOUD e desvio de tom | TBD | Not started | — | - |
 | 5 | Desvio de sinal | TBD | Not started | — | - |
@@ -103,7 +103,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 02-01: `core/` C99 + `host/` renderizando WAV; golden (AC-02), independência de bloco (AC-03); core também no JieLi clang — concluído 2026-12-12 (golden d065e8d6)
 - [x] 02-02: orçamentos de CPU (teto 60 % = 4 896 ciclos/quadro) e RAM estimados no host (360 MHz); `APP_STORE_MAP` do npiq — concluído 2026-12-12 (packed; sonda 206 ciclos/quadro)
 - [x] 02-03: renderizador por banda, fonte npiq, STAGE estático no host com PNG (AC-13, AC-14, AC-18) — concluído 2026-12-12 (aprovado por Carlos)
-- [ ] 02-04: app npiq no fm1-base ligando `core/`; mapa físico de controles no simulador/emulador; checagem mul64 no ELF
+- [x] 02-04: app npiq no fm1-base ligando `core/`; mapa físico de controles no simulador/emulador; checagem mul64 no ELF — concluído 2026-12-12 (pacote construído, não instalado)
 - [ ] 02-05 **[M0]**: tom de teste, teclas, encoders, LEDs e tela no aparelho
 
 ### Phase 3: Relógio, sequenciador e KIT (HANDOFF 02)

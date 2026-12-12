@@ -7,6 +7,12 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 2 — host-first skeleton
 
+- **02-04** The npiq app on fm1-base (`app/npiq`):
+  - core/ renders the audio, with the audio path as RAM code on the FM-1;
+  - ui/ draws the STAGE two bands per frame into the platform's canvas;
+  - the control map drives the view model;
+  - in the host simulator, the audio is bit-exact with core/'s render and the screen is pixel-identical with ui/'s;
+  - the device package builds and passes fm1-base's checks; it is not installed.
 - **02-03** Screen renderer in `ui/`:
   - draws one 240 × 40 RGB565 band at a time, in pure C99 with integer arithmetic;
   - the npiq bitmap font: labels with an 8 px x-height, 24 px digits, and b/q, d/p, n/u as exact 180° turns;

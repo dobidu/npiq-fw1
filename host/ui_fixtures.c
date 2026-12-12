@@ -1,8 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* npiq FW-1 - the STAGE fixture scenes (ui_fixtures.h). Host only: plain view models, no core/. */
+/* npiq FW-1 - the STAGE fixture scenes (ui_fixtures.h): plain view models, no core/, no libc header. The app
+ * (app/npiq) boots on scene 0, so the simulator's screen can be compared with host/ui_render's. */
 #include "ui_fixtures.h"
-
-#include <string.h>
 
 #include "../ui/draw.h"
 #include "../ui/strings.h"
@@ -24,8 +23,9 @@ static void add(ui_lane *l, int step, int dev10, int state)
 
 static void base(ui_stage *m)
 {
+    static const ui_stage zero;
     int s;
-    memset(m, 0, sizeof *m);
+    *m = zero;
     m->focus = UI_TRK_KIT;
     m->lens = UI_LENS_25;
     m->step_ms10 = 1271;   /* a 16th at 118 bpm: 60000 / 118 / 4 = 127.1 ms */
@@ -106,9 +106,12 @@ int ui_fixture(int i, ui_stage *m)
 
 int ui_fixture_find(const char *name)
 {
-    int i;
-    for (i = 0; i < UI_FIXTURES; i++)
-        if (strcmp(name, ui_fixture_name[i]) == 0)
+    int i, k;
+    for (i = 0; i < UI_FIXTURES; i++) {
+        for (k = 0; name[k] && name[k] == ui_fixture_name[i][k]; k++)
+            ;
+        if (name[k] == ui_fixture_name[i][k])
             return i;
+    }
     return -1;
 }

@@ -56,7 +56,7 @@ These words have one meaning each, in the code, on the screen (lowercase) and in
 | Phase | What | State |
 |---|---|---|
 | 1 | Recon and safety: base chosen (fm1-base), recovery route, cable backups | done; device tests wait for M0 |
-| 2 | Host-first skeleton: `core/` engine, test harness, CPU/RAM budgets, flash map, screen renderer | in progress |
+| 2 | Host-first skeleton: `core/` engine, test harness, CPU/RAM budgets, flash map, screen renderer, the app on fm1-base | in progress |
 | 3 | Clock, sequencer and KIT | — |
 | 4 | FM, CLOUD and pitch DEVIATION | — |
 | 5 | Signal DEVIATION (WEAR, PUMP, echo, reverb) | — |
@@ -75,7 +75,8 @@ You need Linux x86-64 (Ubuntu 24.04 is tested, WSL2 works), `gcc`, `clang`, `pyt
 git clone https://github.com/dobidu/npiq-fw1.git
 cd npiq-fw1
 git submodule update --init --recursive
-make test        # core/ and ui/ with gcc AND clang; audio and screen goldens; budget, flash-map and font checks
+make test        # core/ and ui/ with gcc AND clang; audio and screen goldens; budget, flash-map and font checks;
+                 # the npiq app in fm1-base's host simulator (audio, screen, controls)
 make sanitize    # the same tests under ASan + UBSan
 make ui-views    # the STAGE scenes at 3x in build/ui/
 ```
@@ -93,6 +94,7 @@ To compile for the FM-1's CPU (`make target`, `make cost`), install the JieLi to
 | `tests/` | unit and property tests, golden files (audio and PNG), symbol and pixel checks |
 | `tools/` | cost estimator, budget and flash-map checks, font generator, cable backup scripts |
 | `platform/fm1-base` | the platform layer (git submodule, pinned, read-only here) |
+| `app/npiq` | the firmware: fm1-base with `core/` and `ui/` wired in ([docs/APP.md](docs/APP.md)) |
 | `app/hello` | the test firmware for the M0 round trip |
 | `docs/` | technical documentation (index in [docs/README.md](docs/README.md)) |
 | `HANDOFF.md`, `ACCEPTANCE.md` | design source of truth and acceptance criteria (in Portuguese) |

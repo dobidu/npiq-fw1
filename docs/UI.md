@@ -6,10 +6,11 @@ The same code runs on the host, where it writes PNGs, and on the FM-1 (02-04).
 ## The band
 
 A screen is six bands of 240 × 40 px. `ui_stage_band(model, band, &out)` redraws one band from state into a
-caller-owned `ui_band`, whose `px[9600]` (19 200 B) is row-major native RGB565. That is the format fm1-base's
-`lcd_blit(0, y0, 240, 40, px)` / `fm1_lcd_blit` takes, so 02-04 blits the buffer as it is. One band fits in the
-canvas budget `NPIQ_RAM_CANVAS` (23 040 B, docs/BUDGETS.md); the rest of that budget holds the band's bookkeeping
-fields.
+caller-owned `ui_band`, whose `px` points at 9 600 pixels (19 200 B) of row-major native RGB565 that the caller
+provides (on the device, fm1-base's canvas: no second buffer). felucca-bsp's `fm1_lcd_blit` takes that format;
+fm1-base's own `lcd_blit` (device/lcd.c), which the app uses, sends the bytes as they are, so the app swaps each
+pixel's bytes in place (the panel's big-endian order) just before the blit (app/npiq/app.c, `draw_band`). One band fits in the
+canvas budget `NPIQ_RAM_CANVAS` (23 040 B, docs/BUDGETS.md).
 
 - Every primitive clips to the band, and inputs are clamped to ±32 767. Lines are Bresenham over the whole line,
   so a shape that crosses bands comes out pixel-identical.

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The STAGE on the platform's screen (plan 02-04 AC-3): boot, the splash, three frames of two bands, then a shot that
+# tests/check_app_sim.py compares with host/ui_render's render of scene 0.
+wait 1500
+expect dirty 0
+expect bands_max 2
+shot stage.png

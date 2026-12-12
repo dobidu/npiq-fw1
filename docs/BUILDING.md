@@ -110,6 +110,10 @@ None of them starts with `FM-1_47`, and none is a prefix of `FM-1_4796`. The
 factory identities (`FM-1_015`, `FM-1_016`) and the template's `FM-1_11` are not
 reused.
 
+`app/npiq/fm1.toml` uses `id_prefix = "FM-1_4797"` (dev identity `FM-1_479700`), so the
+test firmware and npiq never share an identity. The same check covers it: no collected
+identity starts with `FM-1_47`.
+
 **This is provisional.** Confirm the final prefix before the first public release.
 
 ## Differences from the fm1-base template

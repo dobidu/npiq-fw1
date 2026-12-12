@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# npiq FW-1 on fm1-base (build settings: platform/fm1-base/tools/build.py; why each value: docs/APP.md, docs/BUDGETS.md)
+name = "NPIQ"
+id_prefix = "FM-1_4797"        # PROVISIONAL dev identity (docs/BUILDING.md); not HELLO's 4796
+usb_manufacturer = "npiq"
+usb_product = "npiq FW-1"
+o2 = ["units/core_unit.c", "units/ui_unit.c"]   # core/ (the audio path, RAM code) and ui/, each one unit
+os = ["units/ui_unit.c"]       # ui/ is off the audio path: -Os on the device
+ram_layout = "packed"          # docs/BUDGETS.md: the fixed layout is 11 KiB short with a 256 KiB TAPE
+words = "words.tsv"
+ble = false                    # no Bluetooth: JieLi's radio libraries are not GPL-compatible
+ble_central = false
+companion = true               # plat_file_* for the projects (docs/FLASH-MAP.md)
+lcd_slow_newer = true          # newer panel (flash 0xB36014) at M-VAVE's 12 MHz
+# stack_check: needs an fm1.toml "ir" pass in this fm1-base (build.py emits *.opt.ll only then); deferred (docs/APP.md)
+tagline = "the grid is only the reference"
+repo = "https://github.com/dobidu/npiq-fw1"
+licence = "GPL-3.0-only"
+credits = "Built on fm1-base (MPL-2.0) and felucca-bsp (MPL-2.0)."
+author = "npiq"
+description = "npiq FW-1: four TRACKS, each a DEVIATION from the GRID. Development build, not a release."
+tags = ["sequencer", "synth"]

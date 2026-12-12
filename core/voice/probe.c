@@ -11,7 +11,7 @@
 /* sin(pi * x) for x in [-1, 1): parabola 4x(1 - |x|) with one refinement step,
  * max error ~0.001 (the classic "fast sine" refinement, coefficient 0.225). Float only, so the result
  * is the same wherever IEEE-754 single precision without fused multiply-add is used. */
-static float probe_sin_pi(float x)
+static NPIQ_HOT float probe_sin_pi(float x)
 {
     float ax = x < 0.0f ? -x : x;
     float y = 4.0f * x * (1.0f - ax);
@@ -30,7 +30,7 @@ void npiq_probe_init(npiq_probe *p, uint32_t seed)
     p->samples_to_next = 1u + (npiq_rng_next(&p->sched) % (NPIQ_PROBE_CLICK_BASE + NPIQ_PROBE_CLICK_JITTER));
 }
 
-void npiq_probe_tick(npiq_probe *p, float *l, float *r)
+NPIQ_HOT void npiq_probe_tick(npiq_probe *p, float *l, float *r)
 {
     float tone, click = 0.0f;
 

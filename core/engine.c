@@ -8,7 +8,7 @@ void npiq_init(npiq_engine *e, uint32_t seed)
     npiq_probe_init(&e->probe, seed);
 }
 
-void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t master_q12)
+NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     float gain = npiq_out_gain(master_q12);   /* once per call, like fm1-base's template */
     uint32_t i;
