@@ -19,7 +19,7 @@ Milestone: v0.1 Initial Release
 Phase: 1 of 8 (Reconhecimento e segurança) — In progress (2 of 3 plans)
 Plan: 01-02 UNIFY done; 01-03 APPLY tasks 1–2 done (host), paused at checkpoint (Carlos: Pico [leitura])
 Status: APPLY 01-03 paused at human-action checkpoint
-Last activity: 2026-12-12 14:10 — 01-02 closed: real backup OK (c8d3d829, both reads identical, two verified copies); own-dump return route rehearsed in mock
+Last activity: 2026-12-12 — kit da Pico e do M0 preparados no Windows (pico_readonly.ps1, docs/M0-ROUNDTRIP.md); antes: 01-02 closed: real backup OK (c8d3d829, both reads identical, two verified copies); own-dump return route rehearsed in mock
 
 Progress:
 - Milestone: [░░░░░░░░░░] 0%
@@ -70,7 +70,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 Last session: 2026-12-12 14:10
 Stopped at: 01-02 fechado; checkpoint de 01-03 (Pico em leitura)
-Next action: Carlos faz a seção Hardware key de docs/RECOVERY.md (Pico com UF2 oficial, só status/info/dump, compare com o dump c8d3d829) (Pico chega em algumas horas); Claude fecha 01-03 (AC-3, checklist #3/#8/#9) e Carlos decide o M0
+Next action: Carlos (Pico hoje, adaptador USB-C segunda; ou cabo cortado) roda `scripts\pico_readonly.ps1` (seção Hardware key de docs/RECOVERY.md) e cola o log; Claude fecha 01-03 (AC-3, checklist #3/#8/#9) e Carlos decide o M0
 Resume file: .paul/phases/01-reconhecimento-e-seguranca/01-03-PLAN.md
 
 ---

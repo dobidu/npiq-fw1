@@ -41,7 +41,7 @@ These are not criteria, but Carlos should know them before deciding.
   never writes the boot head. (On a V16 unit it would need `full-restore`.)
 - **What act opens M0** (decided by Carlos, 2026-12-12, CONTEXT.md Q2): the AC-01 round
   trip, once, with Carlos present: install `app/hello`, check it boots, return with
-  `full-restore --image <own dump>` (after `--plan-only` shows `head unchanged`), check V15.
+  `full-restore --image <own dump>` (after `--plan-only` shows `head unchanged`), check V15. Step by step: `docs/M0-ROUNDTRIP.md`.
 
 ## Decision
 

@@ -67,6 +67,8 @@ Pico; `fm1t.py` was not run (scope limit).
 | `tools/recovery/pico_readonly.ps1` | hash checks; port probe (VID 2E8A) with `status`; `info` with ID check (stop rule); `dump --compare`; `backup_unit.py compare` against the newest verified cable backup; only `status`/`info`/`dump`. Parser: 0 errors. **Not run against hardware** |
 | `backup_unit.py compare` on the two cable copies | all 7 regions `same`, `RESULT: consistent`, exit 0 (checks the compare path the script uses) |
 | `docs/RECOVERY.md` | new "One click (Windows)" subsection |
+| `docs/M0-ROUNDTRIP.md` [M0] | AC-01 round trip step by step (fresh backup → `fm1_install.py hello.fwsc` → checks → `full-restore --image <own dump>` after `--plan-only` → V15 check + compare). Write ranges checked in source: fm1-base loader `LDR_APP_LO 0x4000`, update records `0xE0000`–`0xFBFFF` (overlaps factory voices; the dump return covers it); fm1-base firmware honours the soft key (`main_fm1.c:1746`); Unbricker `softkey` accepts any `FM-1_<digits>`; boot guard: 2 failed boots → safe mode, 4 → ROM boot |
+| M0 kit staged in `npiq-private\m0\` | `hello.fwsc` `de23ce90…`, `fm1_install.py` `1db8bfd8…`, `fm1ports.py` `fb964595…`; `mido` in the venv. Only `fm1_install.py --help` was run (local) |
 
 Hole between ENV and LFO: Carlos looked with a torch, nothing visible; the manual mentions
 no microphone → HANDOFF §3 [FATO] (commit `03b4a15`).
