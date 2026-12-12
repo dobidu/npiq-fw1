@@ -93,4 +93,23 @@ already does `softkey` + `backup` only).
 Retry: other port (rear panel, ideally a USB 2.0 port or one on a different controller)
 and another short data cable, after a power-cycle, same command.
 
+### Attempt 2, 2026-12-12 13:54 (Carlos; other cable, now on the CPU xHCI, root port 1)
+
+| Event | Time |
+|---|---|
+| Key sent / ROM disk found | 13:54:03.150 / 13:54:12.585 |
+| Loader running; IDs `0x980F` / `0xB36014` | 13:54:13.615 |
+| Read 1/2 complete, sha256 `c8d3d829129cafc4d1d58cb86189d6841a5ece4bc5753ca921bf86f50f182987` (not saved: the Unbricker saves only after both reads match) | 13:54:15.184 |
+| Read 2/2 dropped, `WinError 31` | before 13:54:15.757 |
+
+Attempt 1 for comparison: disk found 13:25:09.739, loader 13:25:10.904, drop before
+13:25:12.979. **Both drops came ~2.1 s after the loader started and ~3.2 s after the disk
+appeared**, on two different controllers and cables. A constant delay points away from
+cable noise. Working guess: Windows probes the new disk (AutoPlay / format prompt /
+antivirus) about 3 s after it appears, and that I/O breaks the loader mid-transfer.
+Test: `backup_windows.ps1 -SettleSeconds` (default 20) waits between the soft key and
+the backup. If the drop still comes ~2 s after the loader starts, the guess is wrong and
+the next suspect is a device-side timeout (e.g. a watchdog left running by the soft-key
+entry); then the hardware key (01-03) becomes the backup route.
+
 Still pending for AC-6: dump sha256 and the two verified copies.

@@ -10,7 +10,11 @@ param(
   [string]$Base      = "$env:USERPROFILE\npiq-private",
   [string]$Primary   = "$env:USERPROFILE\npiq-private\backups",
   [Parameter(Mandatory = $true)][string]$Secondary,
-  [string]$Package   = "$env:USERPROFILE\npiq-private\FM-1.fwsc"   # skipped if missing
+  [string]$Package   = "$env:USERPROFILE\npiq-private\FM-1.fwsc",  # skipped if missing
+  # Wait after the ROM boot disk appears, before the loader starts, so Windows finishes
+  # probing the new disk (AutoPlay, "format disk" prompt, antivirus) first. Two runs on
+  # 2026-12-12 dropped (WinError 31) about 3 s after the disk appeared.
+  [int]$SettleSeconds = 20
 )
 $ErrorActionPreference = "Continue"
 $py   = "$Base\venv\Scripts\python.exe"
@@ -27,6 +31,9 @@ try {
   Pop-Location
   Write-Output "softkey exit $rc"
   if ($rc -ne 0) { throw "soft key failed; nothing was read or written" }
+
+  Write-Output "Waiting $SettleSeconds s for Windows to settle. If it offers to format a disk, click Cancel."
+  Start-Sleep -Seconds $SettleSeconds
 
   Write-Output "=== step 3: backup ==="
   $args3 = @($wrap, "backup", "--unbricker", $unb, "--primary", $Primary, "--secondary", $Secondary)
