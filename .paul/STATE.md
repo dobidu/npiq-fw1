@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 2 of 8 (Esqueleto host-first) — Planning 02-03
-Plan: 02-03 created + audited, awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-12 — Created and audited 02-03-PLAN.md
+Plan: 02-03 APPLY tasks 1-3 done; waiting on checkpoint (Carlos looks at PNGs)
+Status: APPLY at checkpoint:human-verify
+Last activity: 2026-12-12 — 02-03 tasks 1-3 applied (32cb74a); m-bootloader research note
 
 Progress:
 - Milestone: [█░░░░░░░░░] 12%
@@ -30,7 +30,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan created, awaiting approval]
+  ✓        ◐        ○     [APPLY: checkpoint]
 ```
 
 ## Accumulated Context
@@ -57,6 +57,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12: Enterprise audit on 02-02-PLAN.md. Applied 3 must-have, 4 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 2 | budget.h fonte única, reserva de plataforma, regras de plataforma vs unidade, fator ×2
 - 2026-12-12: 02-02 concluído: core/budget.h fonte única; split de 4 896 ciclos (4 370 alocados, 526 livres); ram_layout packed (26 KiB livres; fixed falta 11 KiB com TAPE 256 KiB); make cost (sonda 206 ciclos/quadro); projetos como plat_file 12 KiB × 8 no data area (exige companion = true); nada em 0xFC000 | Phase 2 | 02-02-SUMMARY.md
 - 2026-12-12: Enterprise audit on 02-03-PLAN.md. Applied 3 must-have, 4 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 2 | contraste medido nos pixels, pontos por coluna, LENS inteiro
+- 2026-12-12: pesquisa m-bootloader (.paul/research/m-bootloader-2026-12-12.md): HANDOFF §3/§4.1 desatualizados (clock 360 MHz nas versões atuais; 0xB36014 confirmado). Corrigir HANDOFF só com aprovação de Carlos | Phase 2 | não dispensa a Pico
 - Backup por cabo: wrapper tools/recovery/backup_unit.py em volta do MvaveFM1Unbricker 331f848c (allowlist backup/extract); roteiro docs/RECOVERY.md
 - 2026-12-12: dump de fábrica c8d3d829 (V15, 0x980F/0xB36014) em dois discos internos, verificado; backup_windows.ps1 espera 20 s após o softkey (WinError 31 nas 2 primeiras tentativas) | Phase 1 | 01-02-SUMMARY.md
 - 2026-12-12: firmware de fábrica 8c1d13a5 ≠ pacote V15 público (0/143 setores; igual à unidade da issue #15) → volta preferida = full-restore --image <dump próprio> (ensaiado em mock: head inalterado, 152 setores, byte a byte); fallback restore --verify-v15 + repair-settings. Desvio D-01-02-1 (full-restore em mock, proibido pelo plano) | Phase 1 | rota confirmada por Carlos
@@ -82,7 +83,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 Last session: 2026-12-12
 Stopped at: Plan 02-03 created
-Next action: /paul:apply .paul/phases/02-esqueleto-host-first/02-03-PLAN.md (checkpoint de olhar as PNGs com Carlos no fim)
+Next action: Carlos aprova PNGs de 02-03 (tests/golden/ui, build/ui/*-x3.png); depois /paul:unify 02-03
 Resume file: .paul/phases/02-esqueleto-host-first/02-03-PLAN.md
 
 ---
