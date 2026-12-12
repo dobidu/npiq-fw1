@@ -50,16 +50,18 @@ PACKAGES = {
     "d017fb65e70aca97ee29d944470c3515a74581df5c0576bf70de917c7b2b61d5": "V16 (FM-1_016)",
 }
 
-# Flash map for comparing two dumps (Unbricker: firmware 0x4000.., settings 0x93000..0xE8FFF and
-# 0xFC000..0xFEFFF, Bluetooth data 0xE9000..0xE9FFF, key_mac 0xFF000..0xFFFFF). "must_match": regions
-# that use never changes; a difference there means a bad read or a changed firmware.
+# Flash map for comparing two dumps (Unbricker fm1_unbrick.py: firmware 0x4000.., stock V15 settings
+# store "VM" 0x93000..0xE8FFF, Bluetooth data 0xE9000..0xE9FFF, factory voices 0xEA000..0xFBFFF,
+# Felucca-family globals 0xFC000..0xFEFFF (erased at the factory), key_mac 0xFF000..0xFFFFF).
+# "must_match": regions that use never changes; a difference there means a bad read or a changed
+# firmware. Factory voices are not must_match: fm1t.py notes that V15 may rewrite them.
 REGIONS = [
     ("boot",            0x00000, 0x04000, True),
     ("firmware",        0x04000, 0x93000, True),
     ("settings/v16-fw", 0x93000, 0xE9000, False),
     ("bluetooth-data",  0xE9000, 0xEA000, True),
-    ("free",            0xEA000, 0xFC000, False),
-    ("settings",        0xFC000, 0xFF000, False),
+    ("factory-voices",  0xEA000, 0xFC000, False),
+    ("globals",         0xFC000, 0xFF000, False),
     ("key_mac",         0xFF000, 0x100000, True),
 ]
 

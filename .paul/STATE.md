@@ -60,7 +60,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - Decisões abertas para Carlos: HANDOFF §12
 - FM-1 Transporter recusa flash 0xB36014 (confirmada na unidade): Pico só lê
 - Dumps de flash contêm dados de fábrica da unidade: privados, nunca no git
-- [M0] O template do fm1-base usa APP_STORE_MAP com 0xFC000 (área de configurações de fábrica): instalar qualquer app sobrescreve configurações; voltar ao oficial pode exigir repair-settings com o próprio dump. Ver .paul/phases/02-esqueleto-host-first/research/plataforma-host.md
+- [M0] Primeira instalação: objetos do template em 0xFC000 (globals Felucca, apagada de fábrica — sem perda) e 0xDC000/0xDE000 + atualizador 0xE0000–0xE4FFF (dentro do VM de configurações do V15 0x93000–0xE8FFF). Volta ao oficial = restore --verify-v15 + repair-settings --factory <dump próprio>. Corrigido 2026-12-12 (antes dizia que 0xFC000 era área de fábrica)
 - fm1-base permite 396 MHz (cpu_clock = 396); HANDOFF assume 360 MHz. Decidir na fase 2
 
 ## Session Continuity

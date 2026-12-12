@@ -35,9 +35,10 @@ O tempo é simulado. **Determinismo confirmado em 2026-12-12:** `basic.txt` roda
 
 ## Persistência — achado para o M0
 
-`app/hello/app.h` (do template): `APP_STORE_MAP {0xFC000u, 0xDC000u, 0xDE000u}`. O primeiro objeto fica em **0xFC000**, a área de configurações do firmware de fábrica (o `repair-settings` do Unbricker restaura 0x93000–0xE8FFF e 0xFC000–0xFEFFF). Consequências:
-1. Instalar qualquer app do fm1-base [M0] sobrescreve configurações de fábrica. O dump de 01-02 cobre isso.
-2. Voltar ao oficial depois exige `restore` + talvez `repair-settings` com o próprio dump (escrita, [M0]).
+`app/hello/app.h` (do template): `APP_STORE_MAP {0xFC000u, 0xDC000u, 0xDE000u}`. **Corrigido 2026-12-12** (mapa do `fm1_unbrick.py`): 0xFC000–0xFEFFF é a área de globals da família Felucca, **apagada de fábrica**; as configurações do V15 ficam no "VM" 0x93000–0xE8FFF (dado de fábrica só no setor 0x93000). 0xEA000–0xFBFFF são vozes de fábrica (nunca tocar). Consequências:
+1. Instalar um app do fm1-base [M0] não apaga dado de fábrica em 0xFC000; mas 0xDC000/0xDE000 e o atualizador (0xE0000–0xE4FFF) caem dentro do VM do V15, que depois leria as sobras como configurações.
+2. Voltar ao oficial = `restore --verify-v15` + `repair-settings --factory <dump próprio>` (escrita, [M0]).
+3. Teste de build: mover OBJ_SETTINGS para 0xDA000 compila (o build aceita o data area 0x97000–0xE0000), mas piora: fica dentro do VM. Manter 0xFC000.
 3. Para o npiq: escolher o `APP_STORE_MAP` de propósito na fase 2, documentado em `docs/PLATFORM.md`, sem herdar o do template sem pensar.
 
 ## Perguntas para o plano da fase 2

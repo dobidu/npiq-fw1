@@ -269,6 +269,27 @@ Then switch the FM-1 off, wait 5 s, and switch it on.
 
 ## Returning to the official firmware
 
-This is not part of phase 1 and is an **[M0]** step. On V15,
-`restore FM-1.fwsc --verify-v15` writes only the firmware region. On V16,
-going back needs `full-restore`, which writes the boot head, and that needs Carlos's explicit approval.
+This is not part of phase 1 and is an **[M0]** step. Carlos's unit runs V15, so:
+
+1. `restore FM-1.fwsc --verify-v15` writes only the firmware region `0x4000`–`0x92FFF`.
+2. `repair-settings --factory <own dump> --package FM-1.fwsc` puts stock V15's settings store
+   `0x93000`–`0xE8FFF` back from the dump and erases the Felucca-family globals
+   `0xFC000`–`0xFEFFF`. Needed because an fm1-base app leaves data inside V15's settings store
+   (template objects at `0xDC000`/`0xDE000`, updater at `0xE0000`–`0xE4FFF`), which V15 would
+   otherwise read as its own settings.
+
+Neither touches the boot head, the Bluetooth data, the factory voices (`0xE9000`–`0xFBFFF`) or
+`key_mac`. (A V16 unit would need `full-restore`, which writes the boot head, and that needs
+Carlos's explicit approval.)
+
+Flash map (from `fm1_unbrick.py`):
+
+| Range | Use |
+|---|---|
+| `0x00000`–`0x03FFF` | boot head: never written |
+| `0x04000`–`0x92FFF` | firmware |
+| `0x93000`–`0xE8FFF` | stock V15 settings store ("VM"); factory data only in sector `0x93000` |
+| `0xE9000`–`0xE9FFF` | this unit's Bluetooth data |
+| `0xEA000`–`0xFBFFF` | factory voices / preset resources |
+| `0xFC000`–`0xFEFFF` | Felucca-family globals; erased at the factory |
+| `0xFF000`–`0xFFFFF` | `key_mac`: this unit's factory data |

@@ -25,10 +25,14 @@ Last updated: 2026-12-12 (plan 01-03, host part).
 
 These are not criteria, but Carlos should know them before deciding.
 
-- **Settings area `0xFC000`.** The fm1-base template stores app settings at
-  `0xFC000`, `0xDC000`, `0xDE000`. `0xFC000` is the factory firmware's settings area,
-  so the first install overwrites the factory settings there. The dump (#5) covers it.
-  To be settled in phase 2 (`.paul/phases/02-esqueleto-host-first/research/plataforma-host.md`).
+- **Where the first install writes data.** The fm1-base template stores app objects at
+  `0xFC000` (settings), `0xDC000`, `0xDE000`, and its updater uses `0xE0000`–`0xE4FFF`.
+  `0xFC000`–`0xFEFFF` is erased at the factory (Felucca-family globals), so nothing factory
+  is lost there. The other addresses lie in stock V15's own settings store (`0x93000`–`0xE8FFF`):
+  after going back to V15, it would read those leftovers as its settings. Going back is
+  therefore `restore --verify-v15` **plus** `repair-settings --factory <own dump>`, which puts
+  `0x93000`–`0xE8FFF` back from the dump and erases `0xFC000`–`0xFEFFF`. Bluetooth data,
+  factory voices (`0xE9000`–`0xFBFFF`) and `key_mac` are never touched.
 - **V15, not V16.** Carlos's unit runs V15, so going back to the official firmware
   never writes the boot head. (On a V16 unit it would need `full-restore`.)
 - **What act opens M0** is still open (CONTEXT.md question 2). Proposed: the AC-01
