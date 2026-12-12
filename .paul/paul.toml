@@ -17,11 +17,13 @@ phases = 8
 [phase]
 number = 2
 name = "Esqueleto host-first"
-status = "not_started"
+status = "in_progress"
 plans_completed = 0
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "02-01"
+plan_path = "phases/02-esqueleto-host-first/02-01-PLAN.md"
 
 [satellite]
 groom = true

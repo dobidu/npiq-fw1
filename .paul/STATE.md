@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 2 of 8 (Esqueleto host-first) — Not started
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-12 — Phase 1 complete (01-03 fechado com teste da Pico pendente; M0 segurado por Carlos), transição para a fase 2
+Phase: 2 of 8 (Esqueleto host-first) — Planning
+Plan: 02-01 created, awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-12 — Created .paul/phases/02-esqueleto-host-first/02-01-PLAN.md
 
 Progress:
 - Milestone: [█░░░░░░░░░] 12%
@@ -30,7 +30,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ○        ○        ○     [Fase 1 completa; pronto para planejar a fase 2]
+  ✓        ○        ○     [Plan created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -50,6 +50,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12: Carlos aprovou adiantar a parte de host de 01-03 antes do UNIFY de 01-02 (desvio D1 de 01-03); UF2 oficial v0.1.0 em vez de build local (D2)
 - Repositório: branch phase-1-recon, remoto privado github.com/dobidu/npiq-fw1; .claude/ e .serena/ ignorados
 - 2026-12-12 (Carlos): mul64×clock adiado para a fase 2 (M0 #3 aceito); M0 abre com a ida e volta do AC-01 (app/hello → full-restore --image dump próprio), uma vez, com Carlos; retorno = dump próprio; chave = Pico; orifício ENV/LFO sem nada (lanterna) → [FATO]
+- 2026-12-12 (Carlos): fase 2 em 5 planos (02-01 core+host áudio; 02-02 orçamentos; 02-03 tela/fonte/STAGE; 02-04 app npiq + mapa de controles; 02-05 [M0] no aparelho); golden = renderizador próprio de core/ + simulador na integração; orçamentos a 360 MHz; testes em C puro + make
 - Backup por cabo: wrapper tools/recovery/backup_unit.py em volta do MvaveFM1Unbricker 331f848c (allowlist backup/extract); roteiro docs/RECOVERY.md
 - 2026-12-12: dump de fábrica c8d3d829 (V15, 0x980F/0xB36014) em dois discos internos, verificado; backup_windows.ps1 espera 20 s após o softkey (WinError 31 nas 2 primeiras tentativas) | Phase 1 | 01-02-SUMMARY.md
 - 2026-12-12: firmware de fábrica 8c1d13a5 ≠ pacote V15 público (0/143 setores; igual à unidade da issue #15) → volta preferida = full-restore --image <dump próprio> (ensaiado em mock: head inalterado, 152 setores, byte a byte); fallback restore --verify-v15 + repair-settings. Desvio D-01-02-1 (full-restore em mock, proibido pelo plano) | Phase 1 | rota confirmada por Carlos
@@ -71,9 +72,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-12
-Stopped at: Phase 1 complete, ready to plan Phase 2
-Next action: /paul:plan fase 2 (esqueleto host-first). Em paralelo, quando chegarem Pico e adaptador: Carlos roda scripts\pico_readonly.ps1 e cola o log (fecha M0 #8/#9)
-Resume file: .paul/ROADMAP.md
+Stopped at: Plan 02-01 created
+Next action: /paul:audit (enterprise audit ligado), depois aprovar e /paul:apply .paul/phases/02-esqueleto-host-first/02-01-PLAN.md. Em paralelo, quando chegarem Pico e adaptador: Carlos roda scripts\pico_readonly.ps1 e cola o log (fecha M0 #8/#9)
+Resume file: .paul/phases/02-esqueleto-host-first/02-01-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
