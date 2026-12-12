@@ -35,3 +35,7 @@ __pycache__/
 *~
 .DS_Store
 Thumbs.db
+
+# Local tooling (PAUL framework copy, Serena config)
+.claude/
+.serena/
