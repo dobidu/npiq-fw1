@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 2 of 8 (Esqueleto host-first) — In progress (1 of 5 plans)
-Plan: 02-01 complete (loop closed); next 02-02
-Status: Ready to plan 02-02
-Last activity: 2026-12-12 — 02-01 APPLY + UNIFY (02-01-SUMMARY.md)
+Phase: 2 of 8 (Esqueleto host-first) — Planning 02-02
+Plan: 02-02 created + audited, awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-12 — Created .paul/phases/02-esqueleto-host-first/02-02-PLAN.md
 
 Progress:
 - Milestone: [█░░░░░░░░░] 12%
@@ -30,7 +30,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop closed: 02-01]
+  ✓        ○        ○     [Plan created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -53,6 +53,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12 (Carlos): fase 2 em 5 planos (02-01 core+host áudio; 02-02 orçamentos; 02-03 tela/fonte/STAGE; 02-04 app npiq + mapa de controles; 02-05 [M0] no aparelho); golden = renderizador próprio de core/ + simulador na integração; orçamentos a 360 MHz; testes em C puro + make
 - 2026-12-12: Enterprise audit on 02-01-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 2 | golden protegido, gcc=clang, sem UB na saída, eventos por contagem regressiva
 - 2026-12-12: 02-01 concluído: core/ C99 (gcc, clang, JieLi 4.0.1 sem avisos), golden d065e8d6 (gcc = clang), independência de bloco, símbolos checados host+alvo, RT aprovado com S3; sizeof(npiq_engine) 24 B | Phase 2 | 02-01-SUMMARY.md
+- 2026-12-12 (Carlos): teto de CPU do AC-09 = 60 % do bloco a 360 MHz (4 896 ciclos/quadro), com FELUCCA_UAC_DEEP (+5,8 ms no áudio USB, ~4 KB) | Phase 2 | 02-02
+- 2026-12-12: Enterprise audit on 02-02-PLAN.md. Applied 3 must-have, 4 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 2 | budget.h fonte única, reserva de plataforma, regras de plataforma vs unidade, fator ×2
 - Backup por cabo: wrapper tools/recovery/backup_unit.py em volta do MvaveFM1Unbricker 331f848c (allowlist backup/extract); roteiro docs/RECOVERY.md
 - 2026-12-12: dump de fábrica c8d3d829 (V15, 0x980F/0xB36014) em dois discos internos, verificado; backup_windows.ps1 espera 20 s após o softkey (WinError 31 nas 2 primeiras tentativas) | Phase 1 | 01-02-SUMMARY.md
 - 2026-12-12: firmware de fábrica 8c1d13a5 ≠ pacote V15 público (0/143 setores; igual à unidade da issue #15) → volta preferida = full-restore --image <dump próprio> (ensaiado em mock: head inalterado, 152 setores, byte a byte); fallback restore --verify-v15 + repair-settings. Desvio D-01-02-1 (full-restore em mock, proibido pelo plano) | Phase 1 | rota confirmada por Carlos
@@ -71,14 +73,14 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - fm1t.py recusa flash 0xB36014: Pico só lê; fm1_transporter_recover.py do Unbricker aceita 0xB36014, feito para XIAO, nunca testado com Pico
 - Dumps de flash contêm dados de fábrica da unidade (setor 0x93000, BT 0xE9000; key_mac 0xFF000 apagado nesta unidade — HANDOFF §10 ainda diz o contrário): privados, nunca no git
 - [M0] Primeira instalação: objetos do template em 0xFC000 (globals Felucca, apagada de fábrica — sem perda) e 0xDC000/0xDE000 + atualizador 0xE0000–0xE4FFF (dentro do VM de configurações do V15 0x93000–0xE8FFF). Volta ao oficial = full-restore --image <dump próprio> (preferida) ou restore --verify-v15 + repair-settings --factory <dump próprio>. Corrigido 2026-12-12 (antes dizia que 0xFC000 era área de fábrica)
-- fm1-base permite 396 MHz (cpu_clock = 396); HANDOFF assume 360 MHz. Decidir na fase 2
+- fm1-base permite 396 MHz; decidido 360 MHz (Carlos, 2026-12-12)
 
 ## Session Continuity
 
 Last session: 2026-12-12
-Stopped at: Plan 02-01 complete
-Next action: /paul:plan 02-02 (orçamentos de CPU/RAM a 360 MHz). Em paralelo, quando chegarem Pico e adaptador: Carlos roda scripts\pico_readonly.ps1 e cola o log (fecha M0 #8/#9)
-Resume file: .paul/phases/02-esqueleto-host-first/02-01-SUMMARY.md
+Stopped at: Plan 02-02 created
+Next action: /paul:apply .paul/phases/02-esqueleto-host-first/02-02-PLAN.md
+Resume file: .paul/phases/02-esqueleto-host-first/02-02-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
