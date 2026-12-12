@@ -48,3 +48,9 @@ O tempo é simulado. **Determinismo confirmado em 2026-12-12:** `basic.txt` roda
 3. Emulador como proxy de custo: vale o tempo de integração?
 4. `APP_STORE_MAP` do npiq.
 5. Harness de testes de `core/`: a skill `/plugin-test-harness` é JUCE; precisa da tabela de adaptação de SPECIAL-FLOWS (unittest em C puro + scripts do simulador).
+
+## 396 MHz — leitura das docs do fm1-base (2026-12-12)
+
+- `cpu_clock = 396` (fm1.toml) sobe o PLL1 de 360 para 396 MHz. O build avisa em todo build: passa do limite da JieLi para produção em série, foi testado em **um** FM-1 só, e uma unidade que não aguenta volta a 360 depois de dois boots travados (`tools/build.py`, `docs/SECOND-CORE.md`).
+- A falha mul64 (`bsp/docs/CPU.md`) foi vista a 360 MHz; baixar a tensão (SYSVDD 13) não mudou nada; ninguém sabe se 320 MHz escapa dela. Efeito de subir o clock: desconhecido.
+- **Recomendação para o plano da fase 2:** orçamentos de CPU medidos e fixados a 360 MHz (o que a HANDOFF assume). 396 MHz fica como folga opcional, só depois do M0, medido em mais de uma unidade, nunca como requisito.
