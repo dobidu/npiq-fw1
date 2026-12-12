@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Device safety or a vulnerability
+    url: https://github.com/dobidu/npiq-fw1/security/advisories/new
+    about: Report privately (see SECURITY.md). Never attach a flash dump.
