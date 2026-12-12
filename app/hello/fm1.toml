@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: MPL-2.0
+# Derived from fm1-base/template/fm1.toml (Copyright (C) 2026 Charles Vestal), adapted for npiq FW-1.
+# HELLO: the platform smoke test for npiq FW-1 (build settings: platform/fm1-base/tools/build.py)
+name = "HELLO"                 # APP_NAME is in app.h; this names the build's files
+id_prefix = "FM-1_4796"        # PROVISIONAL dev identity for npiq FW-1 (docs/BUILDING.md): dev FM-1_479600
+usb_manufacturer = "npiq"
+usb_product = "HELLO FM-1"
+o2 = []                        # separate units compiled at -O2 (an app's DSP)
+words = "words.tsv"
+ble = false                    # no Bluetooth: JieLi's radio libraries are not GPL-compatible
+ble_central = false
+companion = false
+lcd_slow_newer = true          # newer panel (flash 0xB36014) at M-VAVE's 12 MHz; other FM-1s keep the fast clock
+# firmware.json keys (docs/FIRMWARE-JSON.md); dev builds only warn when some are missing
+tagline = "platform smoke test for npiq FW-1"
+repo = ""
+licence = "GPL-3.0-only"
+credits = "Built on fm1-base (MPL-2.0) and felucca-bsp (MPL-2.0)."
+author = "npiq"
+description = "Platform smoke test for npiq FW-1. Not a release."
+tags = ["utility"]

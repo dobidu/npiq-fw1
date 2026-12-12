@@ -1,0 +1,37 @@
+# npiq FW-1 — files that must never enter the repository.
+#
+# Flash dumps and backups of the FM-1 are private: the last 4 KiB (0xFF000)
+# hold per-unit factory data. Keep them outside this repository, in two places.
+# Never restore a dump taken from another unit.
+backups/
+dumps/
+*.bin
+*.img
+*.dump
+*dump*
+
+# Firmware packages and images (built or downloaded): never versioned here.
+*.fwsc
+*.ufw
+*.fw
+
+# Build output
+build/
+**/build/
+
+# Rendered audio is generated; only reference renders under tests/golden/ are kept.
+*.wav
+!tests/golden/**
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db

@@ -1,0 +1,34 @@
+name = "npiq FW-1"
+version = "0.0.0"
+status = "active"
+path = "npiq-fw1"
+tags = []
+
+[paul]
+version = "1.4"
+source = "https://chrisai.cv/skool"
+
+[milestone]
+name = "v0.1 Initial Release"
+version = "0.1.0"
+status = "in_progress"
+phases = 8
+
+[phase]
+number = 1
+name = "Reconhecimento e segurança"
+status = "in_progress"
+plans_completed = 1
+
+[loop]
+position = "APPLY"
+plan = "01-02"
+plan_path = "phases/01-reconhecimento-e-seguranca/01-02-PLAN.md"
+
+[satellite]
+groom = true
+
+[stats]
+total_plans = 1
+total_phases = 8
+last_activity = "2026-12-12T03:40:00-03:00"
