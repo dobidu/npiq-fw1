@@ -71,7 +71,8 @@ void npiq_kit_trigger(npiq_kit *k, uint32_t inst, uint32_t vel, int32_t cents);
 /* One stereo frame, added to *l and *r. */
 void npiq_kit_tick(npiq_kit *k, float *l, float *r);
 
-/* n frames added to lr (interleaved L R); n = 0 touches nothing. */
+/* n frames added to lr (interleaved L R); n = 0 touches nothing. lr must not overlap k (the voices are rendered with
+ * restrict pointers). Called from the render only; settings change between blocks (RT-01). */
 void npiq_kit_render_add(npiq_kit *k, float *lr, uint32_t n);
 
 /* The most any instrument can put out (its ceiling, at level 100 and velocity 127): their sum, over all 8, is the

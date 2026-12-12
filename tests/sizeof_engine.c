@@ -9,3 +9,8 @@ typedef char budget_cpu_fits[(NPIQ_CYC_ALLOCATED <= NPIQ_CYC_CEILING) ? 1 : -1];
 typedef char budget_engine_fits[(sizeof(npiq_engine) <= NPIQ_RAM_ENGINE_MAX) ? 1 : -1];
 
 const unsigned char npiq_engine_size_probe[sizeof(npiq_engine)] = { 0 };
+
+/* the sequencer's event is copied by value on the audio path: at 16 bytes clang 4.0.1 copies it inline (larger, it
+ * calls memcpy, which core/ cannot link) */
+#include "../core/seq/seq.h"
+typedef char seq_event_16[(sizeof(npiq_event) == 16u) ? 1 : -1];

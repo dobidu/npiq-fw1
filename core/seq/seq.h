@@ -19,11 +19,13 @@ typedef struct npiq_event {
     uint32_t offset;       /* sample within the block passed to npiq_seq_block */
     uint8_t track, inst, note, vel;   /* inst: KIT instrument 0..7; 0 on the other TRACKS */
     uint8_t step;          /* the pattern step it came from */
-    uint8_t bounce;        /* 0: the step's hit; k: RICOCHET bounce k */
+    uint8_t bounce;        /* 0: the step's hit; k: RICOCHET bounce k (NPIQ_BOUNCE_THROW only inside the queue) */
     int16_t cents;         /* pitch offset (RICOCHET rise), cents */
-    uint8_t rico;          /* internal: this hit starts a ball */
     int32_t dev;           /* the DEVIATION applied to the hit, in samples (+ late); a bounce carries its hit's */
-} npiq_event;
+} npiq_event;              /* 16 bytes: a larger struct copy becomes a memcpy call on the target (no libc) */
+
+/* in the step queue, a hit that throws a RICOCHET ball; it is emitted with bounce 0 */
+#define NPIQ_BOUNCE_THROW 0xFFu
 
 /* voices for RICOCHET: one ball each. The KIT's 8 instruments, then TRACKS 1..3 */
 #define NPIQ_VOICES (NPIQ_KIT_INSTR + NPIQ_TRACKS - 1u)
@@ -34,9 +36,10 @@ typedef struct npiq_ball {
     uint32_t t0;           /* the hit's absolute sample */
     uint32_t cum;          /* Q7 samples from t0 to the next bounce */
     uint32_t next;         /* the next bounce's absolute sample */
-    uint32_t vel16;        /* the next bounce's velocity, Q16 */
+    uint32_t vel8;         /* the last velocity, Q8 (<= 127 x 256) */
+    uint32_t keep16;       /* the share kept per bounce, Q16: round((100 - decay) % x 65536) */
     uint8_t k, n;          /* the next bounce (1..n); k > n: at rest */
-    uint8_t track, inst, note, step, keep;   /* keep: 100 - decay */
+    uint8_t track, inst, note, step;
     int16_t rise;
     int32_t dev;
 } npiq_ball;

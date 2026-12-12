@@ -4,7 +4,8 @@
 #
 #   tests/check_core_symbols.sh NM OBJECT...
 #
-# Fails if any object refers to an allocator, I/O, threads, libm or double-precision soft-float helpers,
+# Fails if any object refers to an allocator, I/O, threads, libm, the C library's mem* (core/ links no libc; a large
+# struct copy or a clearing loop can turn into a memcpy/memset call), or double-precision soft-float helpers,
 # or defines a writable global (nm types B b D d: core/ keeps all state in npiq_engine).
 set -u
 
@@ -16,7 +17,7 @@ NM=$1
 shift
 
 # Undefined references that must never appear (whole names, anchored).
-DENY='^(malloc|calloc|realloc|free|aligned_alloc|posix_memalign|printf|fprintf|sprintf|snprintf|puts|putchar|fputs|fputc|fopen|fclose|fread|fwrite|write|read|open|close|abort|exit|pthread_[A-Za-z0-9_]*|sinf|cosf|tanf|expf|exp2f|powf|logf|log2f|log10f|tanhf|sqrtf|sin|cos|tan|exp|exp2|pow|log|log2|log10|tanh|sqrt|__[a-z]*df[0-9]|__[a-z]*sfdf[0-9]|__[a-z]*dfsf[0-9])$'
+DENY='^(memcpy|memset|memmove|malloc|calloc|realloc|free|aligned_alloc|posix_memalign|printf|fprintf|sprintf|snprintf|puts|putchar|fputs|fputc|fopen|fclose|fread|fwrite|write|read|open|close|abort|exit|pthread_[A-Za-z0-9_]*|sinf|cosf|tanf|expf|exp2f|powf|logf|log2f|log10f|tanhf|sqrtf|sin|cos|tan|exp|exp2|pow|log|log2|log10|tanh|sqrt|__[a-z]*df[0-9]|__[a-z]*sfdf[0-9]|__[a-z]*dfsf[0-9])$'
 
 status=0
 for obj in "$@"; do

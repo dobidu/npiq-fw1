@@ -2,6 +2,7 @@
 /* npiq FW-1 - host tests for core/voice/kit and core/util/dspmath (plan 03-02, AC-2b, AC-3): each instrument's
  * character by numbers (printed with the measured value), headroom, silence, choke, retrigger, safe settings, exp2.
  * The tests may use libm; core/ may not. */
+#include <float.h>
 #include <math.h>
 
 #include "t.h"
@@ -303,6 +304,39 @@ static void test_silence(void)
     T_CHECK(bad == 0, "not exact silence after idle: %u", bad);
 }
 
+/* no state goes subnormal while a voice plays (RT-02): pi32v2 FTZ is unverified, and a subnormal multiply can cost
+ * tens of cycles on an FPU without it. Every instrument at its longest decay, state checked after every frame */
+static int sub(float x)
+{
+    return x != 0.0f && fabsf(x) < FLT_MIN;
+}
+
+static void test_no_subnormal(void)
+{
+    uint32_t i, f, bad = 0, first = 0;
+    npiq_kit_init(&K, 9u);
+    for (i = 0; i < NPIQ_KIT_N; i++) {
+        npiq_kit_set s = K.set[i];
+        s.decay = 65535u;
+        (void)npiq_kit_set_inst(&K, i, &s);
+        npiq_kit_trigger(&K, i, 127, 0);
+    }
+    for (f = 0; f < 5u * 44118u; f++) {
+        float l = 0.0f, r = 0.0f;
+        npiq_kit_tick(&K, &l, &r);
+        for (i = 0; i < NPIQ_KIT_N; i++) {
+            const npiq_kit_voice *v = &K.v[i];
+            if (sub(v->env) || sub(v->env2) || sub(v->penv) || sub(v->svf.ic1) || sub(v->svf.ic2) || sub(v->last)
+                || sub(v->tail) || sub(l) || sub(r)) {
+                if (bad++ == 0)
+                    first = f * 100u + i;
+            }
+        }
+    }
+    printf("     subnormal: %u voice-frames (first at frame %u, voice %u)\n", bad, first / 100u, first % 100u);
+    T_CHECK(bad == 0, "subnormal state in %u voice-frames", bad);
+}
+
 static void test_choke_retrigger(void)
 {
     uint32_t i, bad = 0;
@@ -406,6 +440,7 @@ int main(void)
     T_RUN(test_click_toms);
     T_RUN(test_headroom);
     T_RUN(test_silence);
+    T_RUN(test_no_subnormal);
     T_RUN(test_choke_retrigger);
     T_RUN(test_settings_safe);
     return T_EXIT();

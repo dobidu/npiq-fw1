@@ -191,7 +191,7 @@ cost: target build/target/cost.elf
 
 # the sequencer's loop bounds for one 256-frame block at the worst case (docs/BUDGETS.md, "Sequencer"), in the
 # order of the loops' headers: chunk, TRACKS, steps, locks, KIT instruments, insertion, merge (@ = a total per block)
-SEQ_LOOP_TRIPS := 1,4,2,@64,@11,@39,12
+SEQ_LOOP_TRIPS := 1,4,2,@64,@11,@39,@45,@12,@34,@495,@176,@88
 SEQ_CLOCK_TRIPS := 13
 
 golden:

@@ -6,7 +6,10 @@
 #define FS        44117.647f        /* 24 MHz / 544 */
 #define INV_FS    (1.0f / FS)
 #define MS        (FS / 1000.0f)    /* samples per ms */
-#define FLOOR     1.0e-6f           /* an envelope below this is 0: no denormals (pi32v2 FTZ unverified) */
+#define FLOOR     1.0e-6f           /* a main envelope below this ends the voice: exact silence */
+#define FLUSH     1.0e-20f          /* any envelope below this is 0: never subnormal (pi32v2 FTZ unverified; RT-02).
+                                     * 1e-20 is under every sum's resolution it enters (f0 >= 2e-5, phase, env2 >= 1e-6),
+                                     * so the flush changes no output bit */
 #define FADE_N    32u               /* retrigger and choke crossfade, samples */
 #define F_MAX     0.45f             /* highest oscillator or filter frequency, turns per sample */
 
@@ -42,7 +45,7 @@ NPIQ_INLINE float clampf(float v, float lo, float hi)
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
-static npiq_kit_set set_clamped(uint32_t inst, npiq_kit_set s)
+NPIQ_INLINE npiq_kit_set set_clamped(uint32_t inst, npiq_kit_set s)
 {
     s.tune = (int16_t)clampi(s.tune, -1200, 1200);
     s.decay = (uint16_t)clampi(s.decay, inst_def[inst].dmin, inst_def[inst].dmax);
@@ -89,17 +92,7 @@ NPIQ_INLINE void svf_set(npiq_svf *f, float fc_hz, float k)
     f->a3 = g * f->a2;
 }
 
-/* one sample: band-pass scaled to unity gain at fc (k x band), or high-pass */
-NPIQ_INLINE float svf_tick(npiq_svf *f, float x, float *high)
-{
-    float v3 = x - f->ic2, v1 = f->a1 * f->ic1 + f->a2 * v3, v2 = f->ic2 + f->a2 * f->ic1 + f->a3 * v3;
-    f->ic1 = 2.0f * v1 - f->ic1;
-    f->ic2 = 2.0f * v2 - f->ic2;
-    *high = x - f->k * v1 - v2;
-    return f->k * v1;
-}
-
-void npiq_kit_trigger(npiq_kit *k, uint32_t inst, uint32_t vel, int32_t cents)
+NPIQ_HOT void npiq_kit_trigger(npiq_kit *k, uint32_t inst, uint32_t vel, int32_t cents)
 {
     npiq_kit_voice *v;
     npiq_kit_set s;
@@ -187,90 +180,164 @@ void npiq_kit_trigger(npiq_kit *k, uint32_t inst, uint32_t vel, int32_t cents)
     }
 }
 
-/* one voice's raw sound (|x| <= 1 after the clamp), its envelopes stepped; sets v->on = 0 when it has died away */
-NPIQ_INLINE float voice_sound(npiq_kit_voice *v, uint32_t inst)
+/* Each kind of voice has its own function, inlined into its own loop: no switch, so no jump table on the target (and
+ * the cost tool can follow every path). The state that changes every sample lives in a local `hot` copy while a
+ * voice renders a block, so the compiler can keep it in registers; the voice's settings are only read. Each sound
+ * function returns the raw sound, |x| <= 1 after the clamp, with the envelopes stepped, and clears h->on when the
+ * sound has died away. The arithmetic is the same, in the same order, as one frame at a time. */
+typedef struct hot {
+    float ph, ph2, penv, env, env2, ic1, ic2;
+    npiq_rng noise;
+    uint32_t burst_n, bursts, on;
+} hot;
+
+NPIQ_INLINE void hot_load(hot *h, const npiq_kit_voice *v)
 {
-    float x, hi;
-    switch (inst) {
-    case NPIQ_KIT_KICK:
-    case NPIQ_KIT_LTOM:
-    case NPIQ_KIT_HTOM: {
-        float f = v->f0 + v->fd * v->penv;
-        float m = npiq_sin_turn(v->ph2);
-        x = npiq_sin_turn(npiq_wrap1(v->ph + v->index * v->env2 * m));
-        v->ph += f;
-        if (v->ph >= 1.0f) v->ph -= 1.0f;
-        v->ph2 += f * v->f2;
-        if (v->ph2 >= 1.0f) v->ph2 -= 1.0f;
-        v->penv *= v->penv_k;
-        v->env2 *= v->env2_k;
-        x *= v->env;
-        break;
-    }
-    case NPIQ_KIT_SNARE: {
-        float n = svf_tick(&v->svf, npiq_rng_bipolar(&v->noise), &hi);
-        float t = 0.5f * (npiq_sin_turn(v->ph) + npiq_sin_turn(v->ph2));
-        v->ph += v->f0;
-        if (v->ph >= 1.0f) v->ph -= 1.0f;
-        v->ph2 += v->f2;
-        if (v->ph2 >= 1.0f) v->ph2 -= 1.0f;
-        x = (1.0f - v->index) * t * v->env2 + v->index * n * v->env;
-        v->env2 *= v->env2_k;
-        break;
-    }
-    case NPIQ_KIT_CHAT:
-    case NPIQ_KIT_OHAT: {
-        float fm = npiq_sin_turn(npiq_wrap1(v->ph + v->index * npiq_sin_turn(v->ph2)));
-        v->ph += v->f0;
-        if (v->ph >= 1.0f) v->ph -= 1.0f;
-        v->ph2 += v->f2;
-        if (v->ph2 >= 1.0f) v->ph2 -= 1.0f;
-        (void)svf_tick(&v->svf, 0.75f * fm + 0.25f * npiq_rng_bipolar(&v->noise), &hi);
-        x = hi * v->env;
-        break;
-    }
-    case NPIQ_KIT_CLAP: {
-        float n = svf_tick(&v->svf, npiq_rng_bipolar(&v->noise), &hi);
-        if (v->bursts && --v->burst_n == 0) {
-            v->env = 1.0f;
-            v->burst_n = 450;
-            if (--v->bursts == 0)
-                v->env2 = 0.6f;               /* the tail starts with the last burst */
-        }
-        x = n * (v->env + v->env2);
-        v->env2 *= v->env2_k;
-        if (v->env2 < FLOOR)
-            v->env2 = 0.0f;
-        break;
-    }
-    default: {
-        x = ((1.0f - v->index) * npiq_sin_turn(v->ph) + v->index * npiq_rng_bipolar(&v->noise)) * v->env;
-        v->ph += v->f0;
-        if (v->ph >= 1.0f) v->ph -= 1.0f;
-        break;
-    }
-    }
-    v->env *= v->env_k;
-    if (v->env < FLOOR && v->bursts == 0 && (inst != NPIQ_KIT_CLAP || v->env2 == 0.0f)) {
-        v->on = 0;                            /* died away: exact silence, and the filter cannot go denormal */
-        v->env = 0.0f;
-        v->env2 = 0.0f;
-        v->svf.ic1 = v->svf.ic2 = 0.0f;
+    h->ph = v->ph;
+    h->ph2 = v->ph2;
+    h->penv = v->penv;
+    h->env = v->env;
+    h->env2 = v->env2;
+    h->ic1 = v->svf.ic1;
+    h->ic2 = v->svf.ic2;
+    h->noise.s = v->noise.s;
+    h->burst_n = v->burst_n;
+    h->bursts = v->bursts;
+    h->on = v->on;
+}
+
+NPIQ_INLINE void hot_store(npiq_kit_voice *v, const hot *h)
+{
+    v->ph = h->ph;
+    v->ph2 = h->ph2;
+    v->penv = h->penv;
+    v->env = h->env;
+    v->env2 = h->env2;
+    v->svf.ic1 = h->ic1;
+    v->svf.ic2 = h->ic2;
+    v->noise.s = h->noise.s;
+    v->burst_n = (uint16_t)h->burst_n;
+    v->bursts = (uint8_t)h->bursts;
+    v->on = (uint8_t)h->on;
+}
+
+/* the TPT SVF's sample (svf_tick) on the hot state: band-pass at unity gain, and the high-pass */
+NPIQ_INLINE float hot_svf(hot *h, const npiq_svf *f, float x, float *high)
+{
+    float v3 = x - h->ic2, v1 = f->a1 * h->ic1 + f->a2 * v3, v2 = h->ic2 + f->a2 * h->ic1 + f->a3 * v3;
+    h->ic1 = 2.0f * v1 - h->ic1;
+    h->ic2 = 2.0f * v2 - h->ic2;
+    *high = x - f->k * v1 - v2;
+    return f->k * v1;
+}
+
+/* one step of an exponential decay, flushed to 0 before it can go subnormal */
+NPIQ_INLINE float decay_step(float x, float k)
+{
+    x *= k;
+    return x < FLUSH ? 0.0f : x;
+}
+
+/* the main envelope's step, and the end: exact silence, and a filter that cannot go denormal (FTZ unverified) */
+NPIQ_INLINE float voice_end(hot *h, const npiq_kit_voice *v, float x, int done)
+{
+    h->env = decay_step(h->env, v->env_k);
+    if (h->env < FLOOR && done) {
+        h->on = 0;
+        h->env = 0.0f;
+        h->env2 = 0.0f;
+        h->ic1 = h->ic2 = 0.0f;
     }
     return clampf(x, -1.0f, 1.0f);
 }
 
-NPIQ_HOT void npiq_kit_tick(npiq_kit *k, float *l, float *r)
+/* kick and toms: a sine with a falling pitch and an FM blip */
+NPIQ_INLINE float voice_drum(hot *h, const npiq_kit_voice *v)
 {
+    float f = v->f0 + v->fd * h->penv;
+    float m = npiq_sin_turn(h->ph2);
+    float x = npiq_sin_turn(npiq_wrap1(h->ph + v->index * h->env2 * m));
+    h->ph += f;
+    if (h->ph >= 1.0f) h->ph -= 1.0f;
+    h->ph2 += f * v->f2;
+    if (h->ph2 >= 1.0f) h->ph2 -= 1.0f;
+    h->penv = decay_step(h->penv, v->penv_k);
+    h->env2 = decay_step(h->env2, v->env2_k);
+    return voice_end(h, v, x * h->env, 1);
+}
+
+/* snare: two sines and band-passed noise */
+NPIQ_INLINE float voice_snare(hot *h, const npiq_kit_voice *v)
+{
+    float hi, x;
+    float n = hot_svf(h, &v->svf, npiq_rng_bipolar(&h->noise), &hi);
+    float t = 0.5f * (npiq_sin_turn(h->ph) + npiq_sin_turn(h->ph2));
+    h->ph += v->f0;
+    if (h->ph >= 1.0f) h->ph -= 1.0f;
+    h->ph2 += v->f2;
+    if (h->ph2 >= 1.0f) h->ph2 -= 1.0f;
+    x = (1.0f - v->index) * t * h->env2 + v->index * n * h->env;
+    h->env2 = decay_step(h->env2, v->env2_k);
+    return voice_end(h, v, x, 1);
+}
+
+/* hats: 2-operator FM and a little noise, high-passed */
+NPIQ_INLINE float voice_hat(hot *h, const npiq_kit_voice *v)
+{
+    float hi;
+    float fm = npiq_sin_turn(npiq_wrap1(h->ph + v->index * npiq_sin_turn(h->ph2)));
+    h->ph += v->f0;
+    if (h->ph >= 1.0f) h->ph -= 1.0f;
+    h->ph2 += v->f2;
+    if (h->ph2 >= 1.0f) h->ph2 -= 1.0f;
+    (void)hot_svf(h, &v->svf, 0.75f * fm + 0.25f * npiq_rng_bipolar(&h->noise), &hi);
+    return voice_end(h, v, hi * h->env, 1);
+}
+
+/* clap: band-passed noise, three bursts and a tail */
+NPIQ_INLINE float voice_clap(hot *h, const npiq_kit_voice *v)
+{
+    float hi, x;
+    float n = hot_svf(h, &v->svf, npiq_rng_bipolar(&h->noise), &hi);
+    if (h->bursts && --h->burst_n == 0) {
+        h->env = 1.0f;
+        h->burst_n = 450;
+        if (--h->bursts == 0)
+            h->env2 = 0.6f;                   /* the tail starts with the last burst */
+    }
+    x = n * (h->env + h->env2);
+    h->env2 = decay_step(h->env2, v->env2_k);
+    if (h->env2 < FLOOR)
+        h->env2 = 0.0f;
+    return voice_end(h, v, x, h->bursts == 0 && h->env2 == 0.0f);
+}
+
+/* click: a sine and noise, a few ms */
+NPIQ_INLINE float voice_click(hot *h, const npiq_kit_voice *v)
+{
+    float x = ((1.0f - v->index) * npiq_sin_turn(h->ph) + v->index * npiq_rng_bipolar(&h->noise)) * h->env;
+    h->ph += v->f0;
+    if (h->ph >= 1.0f) h->ph -= 1.0f;
+    return voice_end(h, v, x, 1);
+}
+
+/* one voice over n frames, added into lr: its sound (while on), the crossfade from the previous sound (at most 32
+ * frames after a retrigger or a choke), the pan. A whole voice at a time, in instrument order, adds into each frame
+ * in the same order as one frame at a time would: the same result, bit for bit. */
+NPIQ_INLINE void voice_block(npiq_kit_voice *restrict v, float (*sound)(hot *, const npiq_kit_voice *),
+                             float *restrict lr, uint32_t n)
+{
+    hot h;
     uint32_t i;
-    for (i = 0; i < NPIQ_KIT_N; i++) {
-        npiq_kit_voice *v = &k->v[i];
+    float last = v->last;
+    hot_load(&h, v);
+    for (i = 0; i < n; i++) {
         float out;
-        if (!v->on && v->tail_d == 0.0f) {
-            v->last = 0.0f;
-            continue;
+        if (!h.on && v->tail_d == 0.0f) {
+            last = 0.0f;
+            break;
         }
-        out = v->on ? voice_sound(v, i) * v->amp : 0.0f;
+        out = h.on ? sound(&h, v) * v->amp : 0.0f;
         if (v->tail_d != 0.0f) {              /* crossfade from the previous sound's last value */
             out = out * v->mix + v->tail * (1.0f - v->mix);
             v->mix += v->tail_d;
@@ -279,15 +346,32 @@ NPIQ_HOT void npiq_kit_tick(npiq_kit *k, float *l, float *r)
                 v->tail_d = 0.0f;
             }
         }
-        v->last = out;
-        *l += out * v->gl;
-        *r += out * v->gr;
+        last = out;
+        lr[2u * i] += out * v->gl;
+        lr[2u * i + 1u] += out * v->gr;
     }
+    hot_store(v, &h);
+    v->last = last;
 }
 
 NPIQ_HOT void npiq_kit_render_add(npiq_kit *k, float *lr, uint32_t n)
 {
-    uint32_t i;
-    for (i = 0; i < n; i++)
-        npiq_kit_tick(k, &lr[2u * i], &lr[2u * i + 1u]);
+    voice_block(&k->v[NPIQ_KIT_KICK], voice_drum, lr, n);
+    voice_block(&k->v[NPIQ_KIT_SNARE], voice_snare, lr, n);
+    voice_block(&k->v[NPIQ_KIT_CHAT], voice_hat, lr, n);
+    voice_block(&k->v[NPIQ_KIT_OHAT], voice_hat, lr, n);
+    voice_block(&k->v[NPIQ_KIT_CLAP], voice_clap, lr, n);
+    voice_block(&k->v[NPIQ_KIT_LTOM], voice_drum, lr, n);
+    voice_block(&k->v[NPIQ_KIT_HTOM], voice_drum, lr, n);
+    voice_block(&k->v[NPIQ_KIT_CLICK], voice_click, lr, n);
+}
+
+NPIQ_HOT void npiq_kit_tick(npiq_kit *k, float *l, float *r)
+{
+    float lr[2];
+    lr[0] = *l;
+    lr[1] = *r;
+    npiq_kit_render_add(k, lr, 1u);
+    *l = lr[0];
+    *r = lr[1];
 }

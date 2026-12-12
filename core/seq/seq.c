@@ -53,16 +53,27 @@ NPIQ_INLINE uint32_t clamp_u32(uint32_t v, uint32_t lo, uint32_t hi)
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
-uint32_t npiq_rico_first_gap_q7(uint32_t grav)
+/* inline for the render (ball_hit); the exported copies below are for tests and the UI */
+NPIQ_INLINE uint32_t rico_first_gap_q7(uint32_t grav)
 {
     grav = clamp_u32(grav, NPIQ_RICO_GRAV_MIN, NPIQ_RICO_GRAV_MAX);
     return (2u * RICO_K + 17u * grav) / (34u * grav);
 }
 
-uint32_t npiq_rico_r_q8(uint32_t bounce)
+NPIQ_INLINE uint32_t rico_r_q8(uint32_t bounce)
 {
     bounce = clamp_u32(bounce, NPIQ_RICO_BOUNCE_MIN, NPIQ_RICO_BOUNCE_MAX);
     return (256u * bounce + 50u) / 100u;
+}
+
+uint32_t npiq_rico_first_gap_q7(uint32_t grav)
+{
+    return rico_first_gap_q7(grav);
+}
+
+uint32_t npiq_rico_r_q8(uint32_t bounce)
+{
+    return rico_r_q8(bounce);
 }
 
 /* a copy within the ranges: the render never trusts what the UI wrote */
@@ -279,9 +290,8 @@ NPIQ_HOT static void schedule_track(npiq_seq *s, uint32_t t, uint32_t m)
                 e->note = st->note;
                 e->vel = (uint8_t)clamp_i32(vel, 1, 127);
                 e->step = (uint8_t)pos;
-                e->bounce = 0;
+                e->bounce = (uint8_t)((st->flags & NPIQ_STEP_RICOCHET) ? NPIQ_BOUNCE_THROW : 0u);
                 e->cents = 0;
-                e->rico = (uint8_t)((st->flags & NPIQ_STEP_RICOCHET) ? 1u : 0u);
                 e->dev = (int32_t)(abs_at - now) - grid;
                 r->nq++;
             }
@@ -306,11 +316,11 @@ NPIQ_HOT static void ball_hit(npiq_seq *s, const npiq_event *e)
     uint32_t g, rq, n, i;
 
     s->balls_on &= (uint16_t)~(1u << v);
-    if (!e->rico)
+    if (e->bounce != NPIQ_BOUNCE_THROW)
         return;
     r = rico_clamped(e->track == NPIQ_TRACK_KIT ? s->kit_rico[e->inst] : s->trk[e->track].rico);
-    g = npiq_rico_first_gap_q7(r.grav);
-    rq = npiq_rico_r_q8(r.bounce);
+    g = rico_first_gap_q7(r.grav);
+    rq = rico_r_q8(r.bounce);
     for (n = 0; n < r.count && g >= (NPIQ_RICO_MIN_GAP << 7); n++) {   /* the ball comes to rest early */
         b->gap[n] = g;
         g = (g * rq) >> 8;
@@ -326,14 +336,14 @@ NPIQ_HOT static void ball_hit(npiq_seq *s, const npiq_event *e)
     b->t0 = e->offset;
     b->cum = b->gap[0];
     b->next = b->t0 + ((b->cum + 64u) >> 7);
-    b->vel16 = (uint32_t)e->vel << 16;
+    b->vel8 = (uint32_t)e->vel << 8;
     b->k = 1;
     b->n = (uint8_t)n;
     b->track = e->track;
     b->inst = e->inst;
     b->note = e->note;
     b->step = e->step;
-    b->keep = (uint8_t)(100u - r.decay);
+    b->keep16 = ((100u - r.decay) * 65536u + 50u) / 100u;
     b->rise = r.rise;
     b->dev = e->dev;
     s->balls_on |= (uint16_t)(1u << v);
@@ -344,8 +354,8 @@ NPIQ_HOT static void ball_emit(npiq_seq *s, uint32_t v, npiq_event *e, uint32_t 
 {
     npiq_ball *b = &s->ball[v];
     uint32_t vel;
-    b->vel16 = b->vel16 * b->keep / 100u;               /* <= 127 x 2^16 x 100 < 2^32 */
-    vel = (b->vel16 + 32768u) >> 16;
+    b->vel8 = (b->vel8 * b->keep16) >> 16;               /* <= 127 x 2^8 x 2^16 < 2^31: no division per bounce */
+    vel = (b->vel8 + 128u) >> 8;
     e->offset = o;
     e->track = b->track;
     e->inst = b->inst;
@@ -354,7 +364,6 @@ NPIQ_HOT static void ball_emit(npiq_seq *s, uint32_t v, npiq_event *e, uint32_t 
     e->step = b->step;
     e->bounce = b->k;
     e->cents = (int16_t)clamp_i32((int32_t)b->k * b->rise, -32768, 32767);
-    e->rico = 0;
     e->dev = b->dev;
     if (++b->k > b->n) {
         s->balls_on &= (uint16_t)~(1u << v);
@@ -420,6 +429,7 @@ NPIQ_HOT uint32_t npiq_seq_block(npiq_seq *s, uint32_t n, npiq_event *out, uint3
                 if (count < max) {
                     out[count] = r->q[r->head];
                     out[count].offset = bo + done;
+                    out[count].bounce = 0;
                     count++;
                 } else {
                     s->dropped++;
