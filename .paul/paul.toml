@@ -15,20 +15,18 @@ status = "in_progress"
 phases = 8
 
 [phase]
-number = 1
-name = "Reconhecimento e segurança"
-status = "in_progress"
-plans_completed = 2
+number = 2
+name = "Esqueleto host-first"
+status = "not_started"
+plans_completed = 0
 
 [loop]
-position = "APPLY"
-plan = "01-03"
-plan_path = "phases/01-reconhecimento-e-seguranca/01-03-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 2
+total_plans = 3
 total_phases = 8
-last_activity = "2026-12-12T14:10:00-03:00"
+last_activity = "2026-12-12T15:30:00-03:00"

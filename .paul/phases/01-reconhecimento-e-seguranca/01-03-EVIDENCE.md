@@ -73,7 +73,14 @@ Pico; `fm1t.py` was not run (scope limit).
 Hole between ENV and LFO: Carlos looked with a torch, nothing visible; the manual mentions
 no microphone → HANDOFF §3 [FATO] (commit `03b4a15`).
 
-## Checkpoints — pending
+## Checkpoints — closed 2026-12-12
 
-- [leitura] Carlos: Pico `info` + `dump` + `compare` (`pico_readonly.ps1`) → AC-3. Pico arrives later; USB-C pigtail on Monday. ~~Torch on the hole~~ done.
-- Decision: open or hold M0.
+- [leitura] Pico `info` + `dump` + `compare` → AC-3: **left pending** (Pico arrives later,
+  USB-C pigtail on Monday). Run `pico_readonly.ps1` when the parts arrive. Torch on the hole: done.
+- Decision, open or hold M0: **hold** (Carlos, 2026-12-12). His words: "Let's change the rules,
+  so we can proceed: I'll take the risk, since that the worst thing it can happen is totally
+  handleable. But let's close 01-03 now with the Pico test left pending and M0 kept closed,
+  then start planning phase 2. I'll decide later whether to begin writing to the FM-1 without
+  the pico working." Risks given to him before the decision: a power cut during a write can
+  leave the unit dark and reachable only through the hardware key; the Pico is untested
+  upstream; no Transporter write route has been tested on `0xB36014`.

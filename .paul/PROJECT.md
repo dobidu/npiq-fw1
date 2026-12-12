@@ -62,7 +62,7 @@ Termos em inglês, porque são os que aparecem na tela e no código. Usar com es
 |-----------|-------|
 | Type | Application (firmware embarcado + harness de host) |
 | Version | 0.0.0 |
-| Status | Initializing |
+| Status | Phase 2 — host-first skeleton (M0 held) |
 | Last Updated | 2026-12-12 |
 
 ## Requirements
@@ -77,7 +77,8 @@ Termos em inglês, porque são os que aparecem na tela e no código. Usar com es
 - **Estúdio:** USB-MIDI OUT por TRACK com microtiming preservado; mapa fixo de CC (HANDOFF §5.5.6, §5.6)
 
 ### Validated (Shipped)
-None yet.
+- ✓ Base, toolchain e app de teste no host e no alvo (fm1-base `146c05cb`, `app/hello`) — Phase 1
+- ✓ Rota de recuperação: dump de fábrica verificado em dois lugares, wrapper só-leitura, roteiros de backup, chave e ida-e-volta — Phase 1
 
 ### Active (In Progress)
 None yet.
@@ -135,6 +136,11 @@ Milestone pós-1.0 (não planejar agora): FORM — automações lentas de minuto
 | MPL-2.0 admitida entre as licenças de dependência | Necessária para a base; compatível com GPL-3.0-only (MPL §3.3) | 2026-12-12 | Active |
 | m-bootloader reavaliado só depois do M0 | Área de boot, 320 MHz, quebra Return to V15 | 2026-12-12 | Active |
 | Recuperação: Unbricker primário; Pico só leitura | Transporter recusa flash 0xB36014; M-Flasher leu branco | 2026-12-12 | Active |
+| Volta ao oficial = `full-restore --image <dump próprio>` | Firmware de fábrica ≠ pacote V15 público (0/143 setores) | 2026-12-12 | Active |
+| M0 segurado; Carlos pode abrir sem a chave testada, assumindo o risco | Pico e adaptador ainda não chegaram; fase 2 é só host | 2026-12-12 | Active |
+| Ato de abertura do M0 = ida e volta do AC-01 (`docs/M0-ROUNDTRIP.md`) | Prova instalação e retorno antes de código npiq | 2026-12-12 | Active |
+| Efeito do clock na falha mul64 adiado para a fase 2 [M0] | Só mensurável no aparelho | 2026-12-12 | Active |
+| Ferramentas do aparelho rodam no Windows nativo | Sem usbipd; backup com 20 s de espera após o softkey | 2026-12-12 | Active |
 | Bloco de áudio 256 quadros | Padrão da base; 5,8 ms | 2026-12-12 | Active |
 | DSP em float; int64 só em helper noinline + checagem mul64 | Falha da CPU com mul 64 bits perto de cargas | 2026-12-12 | Active |
 | Não usar FM1 Open SDK | Só Windows, motor fechado, conflito com GPL | 2026-12-11 | Active |
@@ -190,3 +196,4 @@ Quick Reference:
 
 ---
 *Created: 2026-12-12*
+*Last updated: 2026-12-12 after Phase 1*

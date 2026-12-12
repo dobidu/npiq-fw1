@@ -35,14 +35,14 @@ O PAUL numera fases inteiras a partir de 1 (diretórios `01-…`, inserções de
 
 **v0.1 Initial Release** (v0.1.0) — fases 1 a 8, até a 1.0
 Status: In progress
-Phases: 0 of 8 complete
+Phases: 1 of 8 complete
 
 ## Phases
 
 | Phase | Name | Plans | Status | Portão | Completed |
 |-------|------|-------|--------|--------|-----------|
-| 1 | Reconhecimento e segurança | 3 (est.) | In progress (1/3) | **M0** | - |
-| 2 | Esqueleto host-first | TBD | Not started | — | - |
+| 1 | Reconhecimento e segurança | 3 | ✅ Complete (M0 held) | **M0** | 2026-12-12 |
+| 2 | Esqueleto host-first | TBD | 🔵 Ready to plan | — | - |
 | 3 | Relógio, sequenciador e KIT | TBD | Not started | **M1** | - |
 | 4 | FM, CLOUD e desvio de tom | TBD | Not started | — | - |
 | 5 | Desvio de sinal | TBD | Not started | — | - |
@@ -55,6 +55,8 @@ Phases: 0 of 8 complete
 ### M0 — libera gravar no aparelho (fim da fase 1)
 
 Aprovado por Carlos quando: base escolhida e justificada; toolchain no WSL2; tabela da HANDOFF §3 sem [VERIFICAR]; variantes de flash e de tela da unidade identificadas; dump completo de fábrica guardado em dois lugares e verificado; pacote oficial V15 guardado; rota de restauração pelo Unbricker pronta; chave de hardware (Pico RP2040 + FM-1 Transporter, ou plano B MicroPython com fiação sem VBUS) testada em leitura; pré-condições de AC-01 cumpridas.
+
+**Estado (2026-12-12): fechado.** 7 de 9 critérios cumpridos (`docs/M0-CHECKLIST.md`); faltam a chave testada em leitura e, por consequência, as pré-condições de AC-01. Mudança de regra (Carlos, 2026-12-12): Carlos pode abrir o M0 sem a chave testada, assumindo o risco, em decisão própria e explícita. Ato de abertura: `docs/M0-ROUNDTRIP.md`.
 
 ### M1 — libera o resto do escopo (fim da fase 3)
 
@@ -82,7 +84,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 **Plans:**
 - [x] 01-01: Base fm1-base fixada, toolchain, app/hello no host e no alvo (sem gravar), licenças e .gitignore — concluído 2026-12-12
 - [x] 01-02: Roteiro de backup só com cabo [leitura], executado por Carlos — concluído 2026-12-12 (dump c8d3d829, V15, dois lugares; 01-02-SUMMARY.md)
-- [ ] 01-03: Chave Pico em leitura + checklist do M0 — planejado + auditado; tarefas de host feitas, aguardando Carlos
+- [x] 01-03: Chave Pico em leitura + checklist do M0 — fechado 2026-12-12 com o teste da Pico pendente e o M0 segurado (01-03-SUMMARY.md)
 
 ### Phase 2: Esqueleto host-first (HANDOFF 01)
 

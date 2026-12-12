@@ -11,26 +11,26 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 1 — Reconhecimento e segurança (01-01 e 01-02 concluídos)
+**Current focus:** Fase 2 — Esqueleto host-first (fase 1 concluída; M0 segurado)
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 1 of 8 (Reconhecimento e segurança) — In progress (2 of 3 plans)
-Plan: 01-02 UNIFY done; 01-03 APPLY tasks 1–2 done (host), paused at checkpoint (Carlos: Pico [leitura])
-Status: APPLY 01-03 paused at human-action checkpoint
-Last activity: 2026-12-12 — kit da Pico e do M0 preparados no Windows (pico_readonly.ps1, docs/M0-ROUNDTRIP.md); antes: 01-02 closed: real backup OK (c8d3d829, both reads identical, two verified copies); own-dump return route rehearsed in mock
+Phase: 2 of 8 (Esqueleto host-first) — Not started
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-12 — Phase 1 complete (01-03 fechado com teste da Pico pendente; M0 segurado por Carlos), transição para a fase 2
 
 Progress:
-- Milestone: [░░░░░░░░░░] 0%
-- Phase 1: [██████░░░░] 67%
+- Milestone: [█░░░░░░░░░] 12%
+- Phase 2: [░░░░░░░░░░] 0%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [01-02 closed ✓✓✓; 01-03: APPLY paused at checkpoint]
+  ○        ○        ○     [Fase 1 completa; pronto para planejar a fase 2]
 ```
 
 ## Accumulated Context
@@ -55,23 +55,25 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12: firmware de fábrica 8c1d13a5 ≠ pacote V15 público (0/143 setores; igual à unidade da issue #15) → volta preferida = full-restore --image <dump próprio> (ensaiado em mock: head inalterado, 152 setores, byte a byte); fallback restore --verify-v15 + repair-settings. Desvio D-01-02-1 (full-restore em mock, proibido pelo plano) | Phase 1 | rota confirmada por Carlos
 
 ### Deferred Issues
+- [leitura] Teste da Pico (01-03 AC-3; M0 #8/#9): pico_readonly.ps1 pronto, aguarda peças
 - Denormais/FTZ na FPU do pi32v2: não verificados (SPECIAL-FLOWS); FPU só simples confirmada pelo build
 - id_prefix definitivo antes do primeiro lançamento público
 
 ### Blockers/Concerns
 - Firmware do Transporter limita escrita a 0x4000–0x92FFF mas não confere o ID da flash; só fm1t.py write confere. Nunca usar write/selftest-write/ramrun/runapp nem o web app
-- Decisões abertas para Carlos: HANDOFF §12; abrir ou não o M0 (checklist: só #8 Pico e #9 pendentes)
-- FM-1 Transporter recusa flash 0xB36014 (confirmada na unidade): Pico só lê
+- Fase 1: M0 segurado (Carlos, 2026-12-12). Pendentes #8 (Pico em leitura) e #9. Carlos pode abrir o M0 sem a Pico testada, assumindo o risco (blackout em queda de energia durante escrita; nenhuma rota de escrita por Transporter testada em 0xB36014)
+- Decisões abertas para Carlos: HANDOFF §12
+- fm1t.py recusa flash 0xB36014: Pico só lê; fm1_transporter_recover.py do Unbricker aceita 0xB36014, feito para XIAO, nunca testado com Pico
 - Dumps de flash contêm dados de fábrica da unidade (setor 0x93000, BT 0xE9000; key_mac 0xFF000 apagado nesta unidade — HANDOFF §10 ainda diz o contrário): privados, nunca no git
 - [M0] Primeira instalação: objetos do template em 0xFC000 (globals Felucca, apagada de fábrica — sem perda) e 0xDC000/0xDE000 + atualizador 0xE0000–0xE4FFF (dentro do VM de configurações do V15 0x93000–0xE8FFF). Volta ao oficial = full-restore --image <dump próprio> (preferida) ou restore --verify-v15 + repair-settings --factory <dump próprio>. Corrigido 2026-12-12 (antes dizia que 0xFC000 era área de fábrica)
 - fm1-base permite 396 MHz (cpu_clock = 396); HANDOFF assume 360 MHz. Decidir na fase 2
 
 ## Session Continuity
 
-Last session: 2026-12-12 14:10
-Stopped at: 01-02 fechado; checkpoint de 01-03 (Pico em leitura)
-Next action: Carlos (Pico hoje, adaptador USB-C segunda; ou cabo cortado) roda `scripts\pico_readonly.ps1` (seção Hardware key de docs/RECOVERY.md) e cola o log; Claude fecha 01-03 (AC-3, checklist #3/#8/#9) e Carlos decide o M0
-Resume file: .paul/phases/01-reconhecimento-e-seguranca/01-03-PLAN.md
+Last session: 2026-12-12
+Stopped at: Phase 1 complete, ready to plan Phase 2
+Next action: /paul:plan fase 2 (esqueleto host-first). Em paralelo, quando chegarem Pico e adaptador: Carlos roda scripts\pico_readonly.ps1 e cola o log (fecha M0 #8/#9)
+Resume file: .paul/ROADMAP.md
 
 ---
 *STATE.md — Updated after every significant action*

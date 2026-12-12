@@ -47,4 +47,4 @@ These are not criteria, but Carlos should know them before deciding.
 
 | Date | Decision | By | Reason |
 |---|---|---|---|
-| — | not yet decided | Carlos | — |
+| 2026-12-12 | **Hold.** 01-03 closed with #8 and #9 pending. Rule change: Carlos may later open M0 without #8 (hardware key tested), taking the risk himself; that is a separate, explicit decision | Carlos | Pico and adapter not yet here; phase 2 is host-only and needs no device |
