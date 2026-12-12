@@ -16,7 +16,7 @@
 CFLAGS_HOST := -std=c99 -pedantic -Wall -Wextra -Werror -O2 -ffp-contract=off
 SAN_FLAGS   := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all
 
-CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/util/fixed.c core/clock/clock.c core/seq/seq.c
+CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/voice/kit.c
 CORE_HDR := $(wildcard core/*.h core/*/*.h)
 HOST_SRC := host/wav.c
 UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c
@@ -30,6 +30,7 @@ FONT_SRC := ui/font/label.txt ui/font/digits.txt
 GOLDEN_SHA := tests/golden/fixture.sha256
 GOLDEN_WAV := tests/golden/fixture.wav
 GOLDEN_LOG := tests/golden/README.md
+KIT_GOLDEN := tests/golden/kit_beat.sha256
 SEED       := 0x6E706971
 PYTHON     := python3 -I
 
@@ -41,7 +42,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one
+.PHONY: all test sanitize target cost golden golden-ui golden-kit demo-kit font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one
 
 all: test
 
@@ -71,18 +72,26 @@ SEQ_HOST := host/seq_scenarios.c host/wav.c
 $(B)/test_seq: tests/test_seq.c tests/t.h $(SEQ_HOST) host/seq_scenarios.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_seq.c $(SEQ_HOST) $(CORE_OBJ) -o $@
 
+$(B)/test_kit: tests/test_kit.c tests/t.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_kit.c $(CORE_OBJ) -lm -o $@
+
 $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/seq_render.c $(SEQ_HOST) $(CORE_OBJ) -o $@
 
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_seq
+	$(B)/test_kit
+	$(B)/seq_render --scenario beat --seconds 10 --audio $(B)/kit_beat.wav
+	@want=$$(cut -c1-64 $(KIT_GOLDEN)); got=$$(sha256sum $(B)/kit_beat.wav | cut -c1-64); \
+	 if [ "$$got" = "$$want" ]; then echo "kit golden ok ($(HCC)): $$got"; \
+	 else echo "FAIL kit golden ($(HCC)): renderer $$got, golden $$want"; exit 1; fi
 	$(B)/seq_render --scenario drag --seconds 30 --wav $(B)/onsets.wav --csv $(B)/onsets.csv
 	$(PYTHON) tests/check_onsets.py $(B)/onsets.wav 30
 	$(B)/seq_render --scenario rico --seconds 20 --wav $(B)/rico.wav --csv $(B)/rico.csv
@@ -107,10 +116,11 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_seq
+	$(B)/test_kit
 
 # ---- top-level targets ------------------------------------------------------------------------------
 test:
@@ -198,6 +208,28 @@ golden:
 	 [ -f $(GOLDEN_LOG) ] || printf '%s\n' "# Golden files" "" "Bit-exact references for core/ on the host (docs/CORE.md). \`make test\` checks them and never" "rewrites them; \`make golden\` refuses to overwrite without \`GOLDEN_UPDATE=1 REASON=\"...\"\`." "" "- \`fixture.sha256\`: sha256 of the 10 s render (seed 0x6E706971, block 256, master 4096), checked by gcc and clang." "- \`fixture.wav\`: the first 2 s of the same render, for listening." "" "## History" "" "| Date (UTC) | Old sha256 | New sha256 | Compiler | Reason |" "|---|---|---|---|---|" > $(GOLDEN_LOG); \
 	 printf '| %s | %s | %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial golden)" >> $(GOLDEN_LOG); \
 	 rm -f build/gcc/golden10.wav; echo "golden: $$old -> $$new"
+
+# the KIT golden (plan 03-02): the "beat" scenario's KIT sound, 10 s; gcc and clang must agree before it is written
+golden-kit:
+	@if [ -f $(KIT_GOLDEN) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \
+	   echo "refusing: $(KIT_GOLDEN) exists. Regenerate only on purpose: make golden-kit GOLDEN_UPDATE=1 REASON=\"why\""; exit 1; fi
+	@if [ -f $(KIT_GOLDEN) ] && [ -z "$(REASON)" ]; then echo "refusing: REASON=\"...\" is required to replace a golden"; exit 1; fi
+	$(MAKE) --no-print-directory build/gcc/seq_render HCC=gcc
+	$(MAKE) --no-print-directory build/clang/seq_render HCC=clang
+	build/gcc/seq_render --scenario beat --seconds 10 --audio build/gcc/kit_golden.wav
+	build/clang/seq_render --scenario beat --seconds 10 --audio build/clang/kit_golden.wav
+	@cmp -s build/gcc/kit_golden.wav build/clang/kit_golden.wav || { echo "refusing: gcc and clang renders differ"; exit 1; }
+	@old=$$( [ -f $(KIT_GOLDEN) ] && cut -c1-64 $(KIT_GOLDEN) || echo none ); \
+	 new=$$(sha256sum build/gcc/kit_golden.wav | cut -c1-64); \
+	 printf '%s  kit_beat scenario=beat seconds=10 rate=44118 block=256 kit_seed=0x6B697431\n' "$$new" > $(KIT_GOLDEN); \
+	 printf '| %s | kit %s | kit %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial kit golden)" >> $(GOLDEN_LOG); \
+	 echo "kit golden: $$old -> $$new"
+
+# the listening files for plan 03-02 (nothing touches the FM-1)
+demo-kit:
+	$(MAKE) --no-print-directory build/gcc/seq_render HCC=gcc
+	@mkdir -p build/demo
+	build/gcc/seq_render --demo build/demo
 
 # ---- the app on fm1-base (docs/APP.md) ------------------------------------------------------------------
 FM1B_BUILD := python3 platform/fm1-base/tools/build.py

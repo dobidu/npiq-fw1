@@ -1,0 +1,82 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* npiq FW-1 - the KIT: 8 synthesized mono percussion instruments, no samples (HANDOFF 5.1, docs/KIT.md).
+ *
+ * Each instrument is one voice: a new hit restarts it (the old sound's last value fades out over 32 samples, so a
+ * retrigger never clicks), and the closed hat chokes the open hat the same way. A silent voice costs one check.
+ * Float, no libm, no allocation: the caller owns the npiq_kit. */
+#ifndef NPIQ_KIT_H
+#define NPIQ_KIT_H
+
+#include <stdint.h>
+#include "../util/rng.h"
+
+enum npiq_kit_inst {
+    NPIQ_KIT_KICK, NPIQ_KIT_SNARE, NPIQ_KIT_CHAT, NPIQ_KIT_OHAT,
+    NPIQ_KIT_CLAP, NPIQ_KIT_LTOM, NPIQ_KIT_HTOM, NPIQ_KIT_CLICK, NPIQ_KIT_N
+};
+
+/* an instrument's settings; ranges in docs/KIT.md, clamped when set and again at each hit */
+typedef struct npiq_kit_set {
+    int16_t tune;          /* cents, -1200..+1200 */
+    uint16_t decay;        /* ms, per instrument range (kit.c: decay_min/decay_max) */
+    uint8_t level;         /* 0..100 % */
+    int8_t pan;            /* -100 (left) .. +100 (right) */
+    uint8_t color;         /* 0..100: one tone setting per instrument (docs/KIT.md) */
+    uint8_t pad;
+} npiq_kit_set;
+
+/* a TPT state-variable filter's state and coefficients (Simper 2013; Zavalishin 2.1.0 ch. 4) */
+typedef struct npiq_svf {
+    float ic1, ic2;        /* state */
+    float a1, a2, a3, k;   /* from cutoff and damping, set at a hit */
+} npiq_svf;
+
+typedef struct npiq_kit_voice {
+    uint8_t on;            /* sounding */
+    uint8_t bursts;        /* clap: bursts still to come */
+    uint16_t burst_n;      /* clap: samples to the next burst */
+    float amp;             /* velocity x level x the instrument's ceiling */
+    float gl, gr;          /* pan gains */
+    float env, env_k;      /* main amplitude envelope and its per-sample factor */
+    float env2, env2_k;    /* second envelope: snare tone, clap tail */
+    float penv, penv_k;    /* pitch / FM index envelope */
+    float ph, ph2;         /* phases in turns [0, 1) */
+    float f0, fd;          /* frequency in turns per sample: f0 + fd x penv */
+    float f2;              /* second oscillator (snare tone 2, hat modulator, FM modulator) */
+    float index;           /* FM index (turns) */
+    float mix;             /* crossfade: the new sound's weight, 1/32 .. 1 */
+    float tail;            /* the previous sound's last value, fading out (de-click) */
+    float tail_d;          /* the crossfade's step; 0: no crossfade */
+    float last;            /* the last value put out (mono, before pan) */
+    npiq_svf svf;
+    npiq_rng noise;
+} npiq_kit_voice;
+
+typedef struct npiq_kit {
+    npiq_kit_set set[NPIQ_KIT_N];
+    npiq_kit_voice v[NPIQ_KIT_N];
+} npiq_kit;
+
+/* Defaults for every instrument; noise seeded from seed (same seed, same sound). */
+void npiq_kit_init(npiq_kit *k, uint32_t seed);
+
+/* Store an instrument's settings, clamped. Returns 0, or -1 for a bad instrument. From outside the render: between
+ * blocks (RT-01). */
+int npiq_kit_set_inst(npiq_kit *k, uint32_t inst, const npiq_kit_set *s);
+
+/* A hit, at the sample about to be rendered: velocity 1..127, pitch offset in cents (RICOCHET rise; tune + cents is
+ * held within +-2400). Out-of-range arguments are clamped; a bad instrument is ignored. */
+void npiq_kit_trigger(npiq_kit *k, uint32_t inst, uint32_t vel, int32_t cents);
+
+/* One stereo frame, added to *l and *r. */
+void npiq_kit_tick(npiq_kit *k, float *l, float *r);
+
+/* n frames added to lr (interleaved L R); n = 0 touches nothing. */
+void npiq_kit_render_add(npiq_kit *k, float *lr, uint32_t n);
+
+/* The most any instrument can put out (its ceiling, at level 100 and velocity 127): their sum, over all 8, is the
+ * KIT's peak bound, <= NPIQ_KIT_PEAK. */
+float npiq_kit_ceiling(uint32_t inst);
+#define NPIQ_KIT_PEAK 0.9f
+
+#endif
