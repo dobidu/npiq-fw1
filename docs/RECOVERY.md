@@ -31,6 +31,12 @@ option that overrides a safety check.
 | `backup_unit.py` | this repository | `tools/recovery/` |
 | Official package | `FM-1.fwsc` from https://www.m-vave.com/product?id=fm-1 | private folder |
 
+**M-VAVE now serves V16 only** (since 2026-10-20). The genuine V15 file is still in the
+Internet Archive: `https://web.archive.org/web/20261009203224id_/https://yms-file-store.oss-cn-hongkong.aliyuncs.com/software/firmware/FM-1.fwsc`
+(checked 2026-12-12: same sha256 as below; `backup_unit.py package` exit 0, firmware region
+`6edf3c37…` = official V15). A full dump of a V15 unit also works as a V15 source
+(`--image … --verify-v15`).
+
 Official package hashes: V15 `db1642b2b6fa5c2cccb11ffd13878068bb28601678d3644049f99dc40e7edb8a`,
 V16 `d017fb65e70aca97ee29d944470c3515a74581df5c0576bf70de917c7b2b61d5`. Any other
 hash: stop.
@@ -41,12 +47,24 @@ hash: stop.
 **administrator PowerShell**, Python 3.9+ (`py`) and Git for Windows.
 
 ```powershell
+# Git for Windows converts line endings by default (core.autocrlf=true); the pinned
+# sha256 of fm1_unbrick.py is over the original LF bytes, so turn that off for these clones.
+$env:GIT_CONFIG_COUNT="1"; $env:GIT_CONFIG_KEY_0="core.autocrlf"; $env:GIT_CONFIG_VALUE_0="false"
 git clone https://github.com/Quixotic7/MvaveFM1Unbricker $HOME\npiq-private\tools\MvaveFM1Unbricker
 cd $HOME\npiq-private\tools\MvaveFM1Unbricker
 git checkout 331f848c96842bd7e3d4ab4bcdc05604fe64f9a2
-py fm1_unbrick.py setup                 # jl-uboot-tool at its pinned commit + its pip requirements
-py -m pip install python-rtmidi         # for softkey
+py -m venv $HOME\npiq-private\venv      # keeps the tools' packages out of the system Python
+$py = "$HOME\npiq-private\venv\Scripts\python.exe"
+& $py fm1_unbrick.py setup              # jl-uboot-tool at its pinned commit + its pip requirements
+& $py -m pip install python-rtmidi      # for softkey
 ```
+
+If pip fails with `Permission denied` inside `AppData\Local\pip\cache`, an earlier
+administrator run left files there: set `$env:PIP_NO_CACHE_DIR="1"` and repeat.
+`setup` and `python-rtmidi` need no administrator rights; only step 3 does.
+
+Done on Carlos's PC on 2026-12-12 (venv `C:\Users\carlo\npiq-private\venv`, Python 3.14.3,
+python-rtmidi 1.5.8; `backup_unit.py check` exit 0).
 
 **Linux / WSL2** (alternative). On WSL2 the FM-1 must be attached with
 usbipd-win, twice: once as a MIDI device (for `softkey`) and once as the
@@ -75,6 +93,23 @@ py fm1_unbrick.py softkey
 
 It prints `Identity    FM-1_015 = …` (V15) or `FM-1_016` (V16), then asks you to type
 `UBOOT`. **Type anything else to cancel.** Nothing has been sent yet. Note the identity.
+(Run without a terminal, e.g. with input from a pipe, it stops by itself with
+"no terminal to confirm on" before sending anything.)
+
+Carlos's unit, 2026-12-12: `FM-1_015 = M-VAVE stock firmware V15`.
+
+## 2–3, one click (Windows)
+
+`tools/recovery/backup_windows.ps1` does steps 2 and 3 in one go and logs everything
+to `<Base>\scripts\backup-run.log`. Copy it next to `backup_unit.py` (the wrapper is
+looked up in the script's own folder), then, in an **administrator** PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File $HOME\npiq-private\scripts\backup_windows.ps1 -Secondary E:\fm1-backups
+```
+
+It passes `-Package` (default `$HOME\npiq-private\FM-1.fwsc`) when that file exists. Then go on with step 4.
+On Carlos's PC both files are already in `C:\Users\carlo\npiq-private\scripts\`.
 
 ## 2. Enter ROM boot mode
 

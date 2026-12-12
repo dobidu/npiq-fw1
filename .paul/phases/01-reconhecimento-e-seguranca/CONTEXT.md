@@ -46,9 +46,9 @@ Estrutura de planos proposta (a confirmar em `/paul:plan`):
 
 1. **M0 exige "§3 sem [VERIFICAR]"**, mas restam dois itens: o orifício (Carlos confere com lanterna; sem impacto) e o efeito do clock na falha mul64 (só medível rodando código no aparelho, isto é, depois do M0). Proposta: o M0 aceita o segundo como pendência da fase 2 [M0].
 2. **Ato de abertura do M0 (AC-01 com escrita):** restaurar o próprio dump com o Unbricker é o teste de escrita mais seguro (não toca o boot se feito com `restore` da região de aplicação). Confirmar se é esse o ato, ou se basta o ensaio de leitura e a primeira escrita real é o primeiro firmware npiq.
-3. **Unidade em V15 ou V16?** Se V16, o `restore` simples não serve para voltar ao oficial (precisa `full-restore`, que escreve a área de boot). Muda o roteiro de retorno ao oficial e o AC-01.
+3. **Unidade em V15 ou V16?** Se V16, o `restore` simples não serve para voltar ao oficial (precisa `full-restore`, que escreve a área de boot). Muda o roteiro de retorno ao oficial e o AC-01. **Resposta (2026-12-12): V15** (`softkey`: `FM-1_015`); retorno por `restore --verify-v15`.
 4. **fm1-base como submódulo ou vendor?** Submódulo mantém licença e histórico limpos; vendor congela de vez. Decidir no plano 01-01.
-5. **usbipd-win no WSL2** para as ferramentas de leitura, ou rodar o Unbricker no Windows nativo? (O `info` de hoje já rodou em algum lugar — registrar onde.)
+5. **usbipd-win no WSL2** para as ferramentas de leitura, ou rodar o Unbricker no Windows nativo? (O `info` de hoje já rodou em algum lugar — registrar onde.) **Resposta (2026-12-12): Windows nativo**, via venv em `C:\Users\carlo\npiq-private`; o passo de backup precisa de PowerShell de administrador.
 6. AC-01 cita "XIAO RP2040"; a chave real é Pico. Atualizar o critério.
 
 ## Additional Context

@@ -40,7 +40,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - Nada é gravado no aparelho antes do M0; passos que tocam o aparelho marcados [M0]
 - Numeração PAUL 1–8 = HANDOFF 00–07 (ROADMAP.md)
 - Base fm1-base + felucca-bsp; MPL-2.0 admitida; bloco 256; DSP em float + regra mul64; Unbricker primário (CONTEXT.md fase 1)
-- Unidade de Carlos: flash 0xB36014, tela nova, softkey funciona
+- Unidade de Carlos: flash 0xB36014, tela nova, softkey funciona, firmware de fábrica V15 (FM-1_015, 2026-12-12)
+- Ferramentas de leitura rodam no Windows nativo (venv em C:\Users\carlo\npiq-private); backup precisa de admin (UAC)
 - 2026-12-12: Enterprise audit on 01-01-PLAN.md. Applied 3 must-have, 6 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 1 | Plan strengthened (varredura de tooling, .gitignore amplo, avisos MPL, EVIDENCE.md)
 
 - 2026-12-12: 01-01 APPLY: desvios D1 (hash GPL do audit errado), D2 (toolchain à mão em ~/.jieli, sem setup_toolchain.sh), D3 (basic.txt sem BLE) | Phase 1 | ver 01-01-SUMMARY.md
@@ -58,7 +59,6 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - Firmware do Transporter limita escrita a 0x4000–0x92FFF mas não confere o ID da flash; só fm1t.py write confere. Nunca usar write/selftest-write/ramrun/runapp nem o web app
 - Decisões abertas para Carlos: HANDOFF §12
 - FM-1 Transporter recusa flash 0xB36014 (confirmada na unidade): Pico só lê
-- Unidade em V15 ou V16? Muda o roteiro de retorno ao oficial (CONTEXT.md, pergunta 3)
 - Dumps de flash contêm dados de fábrica da unidade: privados, nunca no git
 - [M0] O template do fm1-base usa APP_STORE_MAP com 0xFC000 (área de configurações de fábrica): instalar qualquer app sobrescreve configurações; voltar ao oficial pode exigir repair-settings com o próprio dump. Ver .paul/phases/02-esqueleto-host-first/research/plataforma-host.md
 - fm1-base permite 396 MHz (cpu_clock = 396); HANDOFF assume 360 MHz. Decidir na fase 2
@@ -67,7 +67,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 Last session: 2026-12-12 03:40
 Stopped at: checkpoints de 01-02 (backup por cabo) e 01-03 (Pico em leitura)
-Next action: Carlos roda docs/RECOVERY.md passos 0–5 (cabo) e cola o bloco Backup OK; depois a seção Hardware key (Pico) e cola info/dump/compare; Claude fecha 01-02 (tarefa 3 + UNIFY), depois 01-03 (AC-3, checklist) e Carlos decide o M0
+Next action: Carlos roda, em PowerShell de administrador, `powershell -ExecutionPolicy Bypass -File $HOME\npiq-private\scripts\backup_windows.ps1 -Secondary E:\fm1-backups` (passos 0–1 já feitos por Claude; a 1ª tentativa elevada foi cancelada no UAC), desliga/liga o FM-1 e avisa; depois a seção Hardware key (Pico) e cola info/dump/compare; Claude fecha 01-02 (tarefa 3 + UNIFY), depois 01-03 (AC-3, checklist) e Carlos decide o M0
 Resume file: .paul/phases/01-reconhecimento-e-seguranca/01-02-PLAN.md
 
 ---
