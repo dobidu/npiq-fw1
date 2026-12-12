@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 3 of 8 (Relógio, sequenciador e KIT) — 1 of 4 plans (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-01 complete (loop closed)
-Status: fase 3 no host; 02-05 [M0] espera o portão
-Last activity: 2026-12-12 — 03-01 APPLY + UNIFY (relógio inteiro exato, sequenciador; AC-04/05/07 no host)
+Plan: 03-02 created + audited, awaiting approval
+Status: PLAN created (KIT + RICOCHET, host); 02-05 [M0] espera o portão
+Last activity: 2026-12-13 — Audited 03-02-PLAN.md
 
 Progress:
 - Milestone: [█░░░░░░░░░] 12%
@@ -30,7 +30,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop closed: 03-01]
+  ✓        ○        ○     [Plan 03-02 created, awaiting audit/approval]
 ```
 
 ## Accumulated Context
@@ -62,6 +62,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12: 02-04 concluído: app/npiq; áudio do simulador = render do core/ (10 s), STAGE idêntico ao ui_render, controles; pacote .fwsc construído com checagens do fm1-base ok, NÃO instalado; banda desenhada no canvas do fm1-base (ui_band.px ponteiro); lcd_blit exige bytes trocados | Phase 2 | 02-04-SUMMARY.md
 - 2026-12-12: Carlos aprovou corrigir HANDOFF (0.9.1: m-bootloader atual 360 MHz, 0xB36014 ok, instalação não atômica, não dispensa a Pico) e começar a fase 3 no host enquanto o M0 espera | Phase 3 | 03-01-PLAN.md
 - 2026-12-12: 03-01 concluído: passo do KIT = máscara de instrumentos (DRAG por instrumento no mesmo passo); troca de tempo mantém a fase exata; probabilidade varia por volta (semente fixa/viva só no JITTER); custo 35 ciclos/quadro (modelo, por bloco); RT-01 S3: entrega de edições da UI no limite de bloco em 03-03 | Phase 3 | 03-01-SUMMARY.md
+- 2026-12-13: Enterprise audit on 03-02-PLAN.md. Applied 3 must-have, 7 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 3 | Q7 (overflow Q8), ajustes sempre limitados (AC-2b), oráculo nos valores quantizados, limiares numéricos do KIT, golden do KIT protegido
 - Backup por cabo: wrapper tools/recovery/backup_unit.py em volta do MvaveFM1Unbricker 331f848c (allowlist backup/extract); roteiro docs/RECOVERY.md
 - 2026-12-12: dump de fábrica c8d3d829 (V15, 0x980F/0xB36014) em dois discos internos, verificado; backup_windows.ps1 espera 20 s após o softkey (WinError 31 nas 2 primeiras tentativas) | Phase 1 | 01-02-SUMMARY.md
 - 2026-12-12: firmware de fábrica 8c1d13a5 ≠ pacote V15 público (0/143 setores; igual à unidade da issue #15) → volta preferida = full-restore --image <dump próprio> (ensaiado em mock: head inalterado, 152 setores, byte a byte); fallback restore --verify-v15 + repair-settings. Desvio D-01-02-1 (full-restore em mock, proibido pelo plano) | Phase 1 | rota confirmada por Carlos
@@ -86,9 +87,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-12
-Stopped at: Plan 03-01 complete
-Next action: /paul:plan 03-02 (KIT de 8 instrumentos e RICOCHET, no host). 02-05 [M0] espera Carlos abrir o M0
-Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-01-SUMMARY.md
+Stopped at: Plan 03-02 created
+Next action: aprovação de Carlos, depois /paul:apply 03-02-PLAN.md. 02-05 [M0] espera Carlos abrir o M0
+Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-02-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
