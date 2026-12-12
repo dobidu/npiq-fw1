@@ -11,26 +11,26 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 1 — Reconhecimento e segurança (01-01 concluído)
+**Current focus:** Fase 1 — Reconhecimento e segurança (01-01 e 01-02 concluídos)
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 1 of 8 (Reconhecimento e segurança) — In progress (1 of 3 plans)
-Plan: 01-02 APPLY paused at checkpoint (Carlos: backup real [leitura]); 01-03 APPLY tasks 1–2 done (host), paused at checkpoint (Carlos: Pico [leitura])
-Status: APPLY 01-02 paused at human-action checkpoint
-Last activity: 2026-12-12 — committed on branch phase-1-recon, pushed to private github.com/dobidu/npiq-fw1; 01-03 host part applied (official UF2 hash-checked, RECOVERY hardware-key section, docs/M0-CHECKLIST.md)
+Phase: 1 of 8 (Reconhecimento e segurança) — In progress (2 of 3 plans)
+Plan: 01-02 UNIFY done; 01-03 APPLY tasks 1–2 done (host), paused at checkpoint (Carlos: Pico [leitura])
+Status: APPLY 01-03 paused at human-action checkpoint
+Last activity: 2026-12-12 14:10 — 01-02 closed: real backup OK (c8d3d829, both reads identical, two verified copies); own-dump return route rehearsed in mock
 
 Progress:
 - Milestone: [░░░░░░░░░░] 0%
-- Phase 1: [███░░░░░░░] 33%
+- Phase 1: [██████░░░░] 67%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [01-02 and 01-03: APPLY paused at checkpoints]
+  ✓        ◐        ○     [01-02 closed ✓✓✓; 01-03: APPLY paused at checkpoint]
 ```
 
 ## Accumulated Context
@@ -50,6 +50,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12: Carlos aprovou adiantar a parte de host de 01-03 antes do UNIFY de 01-02 (desvio D1 de 01-03); UF2 oficial v0.1.0 em vez de build local (D2)
 - Repositório: branch phase-1-recon, remoto privado github.com/dobidu/npiq-fw1; .claude/ e .serena/ ignorados
 - Backup por cabo: wrapper tools/recovery/backup_unit.py em volta do MvaveFM1Unbricker 331f848c (allowlist backup/extract); roteiro docs/RECOVERY.md
+- 2026-12-12: dump de fábrica c8d3d829 (V15, 0x980F/0xB36014) em dois discos internos, verificado; backup_windows.ps1 espera 20 s após o softkey (WinError 31 nas 2 primeiras tentativas) | Phase 1 | 01-02-SUMMARY.md
+- 2026-12-12: firmware de fábrica 8c1d13a5 ≠ pacote V15 público (0/143 setores; igual à unidade da issue #15) → volta preferida = full-restore --image <dump próprio> (ensaiado em mock: head inalterado, 152 setores, byte a byte); fallback restore --verify-v15 + repair-settings. Desvio D-01-02-1 (full-restore em mock, proibido pelo plano) | Phase 1 | aguardando OK de Carlos
 
 ### Deferred Issues
 - Denormais/FTZ na FPU do pi32v2: não verificados (SPECIAL-FLOWS); FPU só simples confirmada pelo build
@@ -59,16 +61,16 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - Firmware do Transporter limita escrita a 0x4000–0x92FFF mas não confere o ID da flash; só fm1t.py write confere. Nunca usar write/selftest-write/ramrun/runapp nem o web app
 - Decisões abertas para Carlos: HANDOFF §12
 - FM-1 Transporter recusa flash 0xB36014 (confirmada na unidade): Pico só lê
-- Dumps de flash contêm dados de fábrica da unidade: privados, nunca no git
-- [M0] Primeira instalação: objetos do template em 0xFC000 (globals Felucca, apagada de fábrica — sem perda) e 0xDC000/0xDE000 + atualizador 0xE0000–0xE4FFF (dentro do VM de configurações do V15 0x93000–0xE8FFF). Volta ao oficial = restore --verify-v15 + repair-settings --factory <dump próprio>. Corrigido 2026-12-12 (antes dizia que 0xFC000 era área de fábrica)
+- Dumps de flash contêm dados de fábrica da unidade (setor 0x93000, BT 0xE9000; key_mac 0xFF000 apagado nesta unidade — HANDOFF §10 ainda diz o contrário): privados, nunca no git
+- [M0] Primeira instalação: objetos do template em 0xFC000 (globals Felucca, apagada de fábrica — sem perda) e 0xDC000/0xDE000 + atualizador 0xE0000–0xE4FFF (dentro do VM de configurações do V15 0x93000–0xE8FFF). Volta ao oficial = full-restore --image <dump próprio> (preferida) ou restore --verify-v15 + repair-settings --factory <dump próprio>. Corrigido 2026-12-12 (antes dizia que 0xFC000 era área de fábrica)
 - fm1-base permite 396 MHz (cpu_clock = 396); HANDOFF assume 360 MHz. Decidir na fase 2
 
 ## Session Continuity
 
-Last session: 2026-12-12 03:40
-Stopped at: checkpoints de 01-02 (backup por cabo) e 01-03 (Pico em leitura)
-Next action: Carlos roda, em PowerShell de administrador, `powershell -ExecutionPolicy Bypass -File $HOME\npiq-private\scripts\backup_windows.ps1 -Secondary E:\fm1-backups` (passos 0–1 já feitos por Claude; a 1ª tentativa elevada foi cancelada no UAC), desliga/liga o FM-1 e avisa; depois a seção Hardware key (Pico) e cola info/dump/compare; Claude fecha 01-02 (tarefa 3 + UNIFY), depois 01-03 (AC-3, checklist) e Carlos decide o M0
-Resume file: .paul/phases/01-reconhecimento-e-seguranca/01-02-PLAN.md
+Last session: 2026-12-12 14:10
+Stopped at: 01-02 fechado; checkpoint de 01-03 (Pico em leitura)
+Next action: Carlos faz a seção Hardware key de docs/RECOVERY.md (Pico com UF2 oficial, só status/info/dump, compare com o dump c8d3d829) e olha o furo ENV/LFO com lanterna; responde CONTEXT Q1/Q2 e confirma a rota de volta pelo dump próprio; Claude fecha 01-03 (AC-3, checklist #3/#8/#9) e Carlos decide o M0
+Resume file: .paul/phases/01-reconhecimento-e-seguranca/01-03-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*

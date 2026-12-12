@@ -81,7 +81,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 
 **Plans:**
 - [x] 01-01: Base fm1-base fixada, toolchain, app/hello no host e no alvo (sem gravar), licenças e .gitignore — concluído 2026-12-12
-- [ ] 01-02: Roteiro de backup só com cabo [leitura], executado por Carlos — planejado + auditado; tarefas de host feitas, aguardando Carlos
+- [x] 01-02: Roteiro de backup só com cabo [leitura], executado por Carlos — concluído 2026-12-12 (dump c8d3d829, V15, dois lugares; 01-02-SUMMARY.md)
 - [ ] 01-03: Chave Pico em leitura + checklist do M0 — planejado + auditado; tarefas de host feitas, aguardando Carlos
 
 ### Phase 2: Esqueleto host-first (HANDOFF 01)
