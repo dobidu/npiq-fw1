@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 2 of 8 (Esqueleto host-first) — In progress (3 of 5 plans)
-Plan: 02-03 complete (loop closed); next 02-04
-Status: Ready to plan 02-04
-Last activity: 2026-12-12 — 02-03 UNIFY (02-03-SUMMARY.md); GitHub docs (README, CONTRIBUTING, SECURITY, CHANGELOG, templates)
+Phase: 2 of 8 (Esqueleto host-first) — Planning 02-04
+Plan: 02-04 created + audited
+Status: APPLY 02-04
+Last activity: 2026-12-12 — Created and audited 02-04-PLAN.md
 
 Progress:
 - Milestone: [█░░░░░░░░░] 12%
@@ -30,7 +30,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop closed: 02-03]
+  ✓        ○        ○     [Plan created]
 ```
 
 ## Accumulated Context
@@ -83,9 +83,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-12
-Stopped at: Plan 02-03 complete
+Stopped at: Plan 02-04 created
 Next action: /paul:plan 02-04 (app npiq sobre fm1-base: fm1.toml packed/companion/UAC deep/canvas 240x48/store map; render + bandas no simulador de host; sem gravar). Pendente: Carlos decide corrigir HANDOFF §3/§4.1 (m-bootloader 360 MHz, 0xB36014 ok)
-Resume file: .paul/phases/02-esqueleto-host-first/02-03-SUMMARY.md
+Resume file: .paul/phases/02-esqueleto-host-first/02-04-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
