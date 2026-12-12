@@ -67,4 +67,30 @@ Follow-up: `tools/recovery/backup_windows.ps1` (one click, steps 2–3, logs to
 `npiq-private\scripts\backup-run.log`) staged with `backup_unit.py` in
 `C:\Users\carlo\npiq-private\scripts\`; PowerShell parser: 0 errors. Not run.
 
+### Attempt 1, 2026-12-12 13:25 (Carlos, admin PowerShell, `backup_windows.ps1`)
+
+| Step | Result |
+|---|---|
+| `softkey --yes` | identity `FM-1_015`; key `F0 22 24 35 7D F7` sent; `\\.\PhysicalDrive4 WL82 UBOOT1.00` found; exit 0 |
+| Loader | `wl82loader.bin` uploaded to RAM at 0x1C02000 and running |
+| Retained RAM | 0x1C7C000+0x200 saved, sha256 `27c5c12d…`; no crash record |
+| IDs | chip key `0x980F`, flash ID `0xB36014` type 0x03; USB buffer 32768 |
+| Full read 1/2 | **failed after ~2 s**: `SCSIException: Transfer failed: [WinError 31]` ("a device attached to the system is not functioning") in `win32port.execute` |
+| Wrapper | Unbricker exit 1 → session renamed `fm1-recovery-20261212-132510-FAILED` (holds only `retained-ram.bin`, logs, `wrapper.json`); nothing copied to the secondary; exit 1 |
+| After | Carlos power-cycled; FM-1 back on its firmware (`USB\VID_4C4A&PID_C755`, status OK) |
+
+Commands sent to the chip: INQUIRY, loader upload to RAM, RAM read, chip key, flash ID,
+USB buffer size, flash reads. **No erase or write.**
+
+Cause: USB link, not the tool. Upstream issue #15 (same unit type: `0xB36014`, V15,
+Windows 11, same Unbricker commit) reports the identical failure ("right after `softkey`:
+loader OK, ID check OK, then the first full read failed after about 1.5 s (`WinError 31`)"),
+gone after switching port **and** cable. The FM-1 was on root-hub port 14 of the AMD
+chipset xHCI controller (USB 3.0 root hub), no external hub. Upstream issue #9 adds:
+one Unbricker command per UBOOT session, power-cycle between commands (the wrapper
+already does `softkey` + `backup` only).
+
+Retry: other port (rear panel, ideally a USB 2.0 port or one on a different controller)
+and another short data cable, after a power-cycle, same command.
+
 Still pending for AC-6: dump sha256 and the two verified copies.

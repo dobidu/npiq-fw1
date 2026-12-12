@@ -136,6 +136,14 @@ After the checks it copies the session to the secondary, writes `SHA256SUMS` in 
 copies and reads both back. Only then does it write an `OK` file into each copy. A
 session that fails at any point is renamed `…-FAILED`, and the wrapper exits non-zero.
 
+**If a read fails with `Transfer failed: [WinError 31]`** (or 121 / 55): the USB link
+dropped. Nothing was written; the session is marked `…-FAILED`. Switch the FM-1 off and
+on, move it to another port (rear panel; a USB 2.0 port or one on a different controller
+if there is one) **and** use another short data cable, then run the same command again.
+This happened on Carlos's PC on the first try (2026-12-12, AMD chipset USB 3 port);
+upstream issue #15 reports the same on the same unit type, fixed the same way. Run one
+Unbricker command per ROM-boot session and power-cycle between them (upstream issue #9).
+
 **If the two reads differ:** the USB link is unreliable. Nothing was written. Use
 another data cable or port, plug in directly (no hub), and try again.
 
