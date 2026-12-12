@@ -31,6 +31,25 @@ int seq_scenario(npiq_seq *s, const char *name)
         s->kit_drag10[1] = SCEN_DRAG_SNARE_MS10;
         return 0;
     }
+    if (same(name, "rico")) {
+        npiq_rico r = { SCEN_RICO_KICK_GRAV, SCEN_RICO_KICK_BOUNCE, SCEN_RICO_KICK_COUNT, SCEN_RICO_KICK_DECAY, 0,
+                        NPIQ_RICO_NORMAL, 0 };
+        npiq_seq_init(s, SCEN_RICO_BPM100);
+        on(s, NPIQ_TRACK_KIT, 0, 1u << 0, 127);
+        on(s, NPIQ_TRACK_KIT, 8, 1u << 1, 127);
+        s->trk[0].step[0].flags = NPIQ_STEP_RICOCHET;
+        s->trk[0].step[8].flags = NPIQ_STEP_RICOCHET;
+        (void)npiq_seq_rico_set(s, NPIQ_TRACK_KIT, 0, &r);
+        r.grav = SCEN_RICO_SNARE_GRAV;
+        r.bounce = SCEN_RICO_SNARE_BOUNCE;
+        r.count = SCEN_RICO_SNARE_COUNT;
+        r.decay = SCEN_RICO_SNARE_DECAY;
+        r.rise = SCEN_RICO_SNARE_RISE;
+        r.dir = NPIQ_RICO_INVERTED;
+        (void)npiq_seq_rico_set(s, NPIQ_TRACK_KIT, 1, &r);
+        s->kit_drag10[1] = SCEN_RICO_SNARE_MS10;
+        return 0;
+    }
     if (same(name, "beat")) {
         npiq_seq_init(s, 12400u);
         for (k = 0; k < 16; k++)
@@ -61,6 +80,11 @@ int seq_scenario(npiq_seq *s, const char *name)
         s->trk[3].drag10 = -60;
         (void)npiq_seq_lock_set(s, 2, 4, NPIQ_LOCK_TIME, 250);
         (void)npiq_seq_lock_set(s, 2, 6, NPIQ_LOCK_VEL, 127);
+        {   /* a RICOCHET kick on step 0: four quick bounces that the hat and the snare cut or overlap */
+            npiq_rico r = { 40u, 55u, 4u, 30u, 0, NPIQ_RICO_NORMAL, 0 };
+            (void)npiq_seq_rico_set(s, NPIQ_TRACK_KIT, 0, &r);
+            s->trk[0].step[0].flags = NPIQ_STEP_RICOCHET;
+        }
         return 0;
     }
     return -1;

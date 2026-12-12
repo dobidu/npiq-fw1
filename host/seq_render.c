@@ -55,7 +55,7 @@ int main(int argc, char **argv)
     if (csv && !(fc = fopen(csv, "w"))) { perror(csv); return 1; }
     if (wav && !(fw = fopen(wav, "wb"))) { perror(wav); return 1; }
     if (fc)
-        fprintf(fc, "sample,track,inst,step,note,vel,dev\n");
+        fprintf(fc, "sample,track,inst,step,note,vel,dev,bounce,cents\n");
     if (fw) {
         wav_header(h, frames, 44118u);
         fwrite(h, 1, sizeof h, fw);
@@ -76,8 +76,8 @@ int main(int argc, char **argv)
             if (a > buf[2u * ev[k].offset + (uint32_t)ch])
                 buf[2u * ev[k].offset + (uint32_t)ch] = a;
             if (fc)
-                fprintf(fc, "%lu,%u,%u,%u,%u,%u,%ld\n", (unsigned long)(done + ev[k].offset), ev[k].track,
-                        ev[k].inst, ev[k].step, ev[k].note, ev[k].vel, (long)ev[k].dev);
+                fprintf(fc, "%lu,%u,%u,%u,%u,%u,%ld,%u,%d\n", (unsigned long)(done + ev[k].offset), ev[k].track,
+                        ev[k].inst, ev[k].step, ev[k].note, ev[k].vel, (long)ev[k].dev, ev[k].bounce, ev[k].cents);
         }
         if (fw) {
             wav_pack24(bytes, buf, 2u * n);

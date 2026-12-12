@@ -19,8 +19,27 @@ typedef struct npiq_event {
     uint32_t offset;       /* sample within the block passed to npiq_seq_block */
     uint8_t track, inst, note, vel;   /* inst: KIT instrument 0..7; 0 on the other TRACKS */
     uint8_t step;          /* the pattern step it came from */
-    int32_t dev;           /* the DEVIATION applied, in samples (+ late) */
+    uint8_t bounce;        /* 0: the step's hit; k: RICOCHET bounce k */
+    int16_t cents;         /* pitch offset (RICOCHET rise), cents */
+    uint8_t rico;          /* internal: this hit starts a ball */
+    int32_t dev;           /* the DEVIATION applied to the hit, in samples (+ late); a bounce carries its hit's */
 } npiq_event;
+
+/* voices for RICOCHET: one ball each. The KIT's 8 instruments, then TRACKS 1..3 */
+#define NPIQ_VOICES (NPIQ_KIT_INSTR + NPIQ_TRACKS - 1u)
+
+/* a ball in flight: all its gaps are computed when its hit is emitted (Q7 samples, in playing order) */
+typedef struct npiq_ball {
+    uint32_t gap[NPIQ_RICO_COUNT_MAX];
+    uint32_t t0;           /* the hit's absolute sample */
+    uint32_t cum;          /* Q7 samples from t0 to the next bounce */
+    uint32_t next;         /* the next bounce's absolute sample */
+    uint32_t vel16;        /* the next bounce's velocity, Q16 */
+    uint8_t k, n;          /* the next bounce (1..n); k > n: at rest */
+    uint8_t track, inst, note, step, keep;   /* keep: 100 - decay */
+    int16_t rise;
+    int32_t dev;
+} npiq_ball;
 
 typedef struct npiq_track_run {
     uint32_t next_grid;    /* tick of the next step to schedule */
@@ -36,6 +55,9 @@ typedef struct npiq_seq {
     npiq_clock clock;
     npiq_track_cfg trk[NPIQ_TRACKS];
     int16_t kit_drag10[NPIQ_KIT_INSTR];   /* DRAG per KIT instrument, added to the KIT's */
+    npiq_rico kit_rico[NPIQ_KIT_INSTR];   /* RICOCHET per KIT instrument */
+    npiq_ball ball[NPIQ_VOICES];
+    uint16_t balls_on;     /* bit v: ball[v] has bounces left */
     npiq_track_run run[NPIQ_TRACKS];
     uint32_t bpm_pending;  /* written by the UI (one word), taken at the next block */
     uint8_t fill;
@@ -52,6 +74,15 @@ void npiq_seq_set_bpm(npiq_seq *s, uint32_t bpm100);
  * on the same step and parameter is replaced. */
 int npiq_seq_lock_set(npiq_seq *s, uint32_t track, uint32_t step, uint32_t param, int32_t value);
 void npiq_seq_lock_clear(npiq_seq *s, uint32_t track, uint32_t step, uint32_t param);
+
+/* RICOCHET settings for a voice (TRACK, and the instrument on the KIT), clamped to their ranges (pattern.h).
+ * Returns 0, or -1 for a bad TRACK or instrument. Written from outside the render: between blocks (RT-01). */
+int npiq_seq_rico_set(npiq_seq *s, uint32_t track, uint32_t inst, const npiq_rico *r);
+
+/* The quantized values the sequencer uses, for tests and the UI: the first gap in Q7 samples, r in Q8. */
+uint32_t npiq_rico_first_gap_q7(uint32_t grav);
+uint32_t npiq_rico_r_q8(uint32_t bounce);
+#define NPIQ_RICO_MIN_GAP 88u     /* 2 ms in samples (88.2): a shorter gap means the ball is at rest */
 
 /* Run n samples (any n): the events that fall inside them, in time order (ties: TRACK order, then the order they
  * were scheduled in), into out (at most

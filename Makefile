@@ -85,6 +85,8 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	$(B)/test_seq
 	$(B)/seq_render --scenario drag --seconds 30 --wav $(B)/onsets.wav --csv $(B)/onsets.csv
 	$(PYTHON) tests/check_onsets.py $(B)/onsets.wav 30
+	$(B)/seq_render --scenario rico --seconds 20 --wav $(B)/rico.wav --csv $(B)/rico.csv
+	$(PYTHON) tests/check_onsets.py $(B)/rico.wav 20 --rico
 	sh tests/check_seq_blocks.sh $(B)/seq_render $(B)
 	@mkdir -p $(B)/ui
 	@for s in $(UI_SCENES); do $(B)/ui_render --scene $$s --out $(B)/ui/$$s.png --text $(B)/ui/$$s.txt || exit 1; done

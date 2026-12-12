@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* npiq FW-1 - host tests for core/clock and core/seq (plan 03-01): the exact clock, DRAG (AC-04), JITTER (AC-05),
- * polymeter (AC-07), probability, conditions, param-locks, block independence, tempo changes, counter wrap. */
+ * polymeter (AC-07), probability, conditions, param-locks, block independence, tempo changes, counter wrap;
+ * RICOCHET (AC-06, plan 03-02): exact gaps, inverted, rest, decay, rise, one ball per voice, safe settings. */
 #include <stdlib.h>
 #include <string.h>
 
@@ -57,7 +58,8 @@ static int same_events(const rec *a, const rec *b, uint32_t n)
     uint32_t i;
     for (i = 0; i < n; i++)
         if (a[i].at != b[i].at || a[i].e.track != b[i].e.track || a[i].e.inst != b[i].e.inst
-            || a[i].e.step != b[i].e.step || a[i].e.vel != b[i].e.vel || a[i].e.dev != b[i].e.dev)
+            || a[i].e.step != b[i].e.step || a[i].e.vel != b[i].e.vel || a[i].e.dev != b[i].e.dev
+            || a[i].e.bounce != b[i].e.bounce || a[i].e.cents != b[i].e.cents)
             return 0;
     return 1;
 }
@@ -547,6 +549,209 @@ static void test_wrap(void)
     T_CHECK(S.clock.tick < 0x1000000u, "tick did not wrap: %u", S.clock.tick);
 }
 
+/* ---- RICOCHET (plan 03-02) --------------------------------------------------------------------------------- */
+
+/* the hit and bounces of one ball: KIT instrument 0 on step 0, alone, at 120 BPM over 1.9 s (one bar is 2 s) */
+static uint32_t one_ball(const npiq_rico *r, uint32_t vel, uint32_t block, rec *out)
+{
+    npiq_seq_init(&S, 12000);
+    S.trk[0].step[0].on = 1;
+    S.trk[0].step[0].kit = 1;
+    S.trk[0].step[0].vel = (uint8_t)vel;
+    S.trk[0].step[0].flags = NPIQ_STEP_RICOCHET;
+    T_CHECK(npiq_seq_rico_set(&S, 0, 0, r) == 0, "rico_set");
+    return run(&S, 44118u * 19u / 10u, block, out);
+}
+
+/* the exact bounce offsets from the quantized values, in 64-bit integers: Q7 cumulative sums of
+ * I1 x (r_q8/256)^k scaled by 256^k are exact; the sequencer's truncated product must stay within 1 sample */
+static void test_rico_exact(void)
+{
+    npiq_rico r = { 10, 70, 8, 20, 0, NPIQ_RICO_NORMAL, 0 };
+    uint32_t n, i, k, bad = 0;
+    double i1 = npiq_rico_first_gap_q7(10) / 128.0, q = npiq_rico_r_q8(70) / 256.0, acc = 0, g = i1;
+    T_CHECK(npiq_rico_first_gap_q7(10) == 1129412u, "I1(grav 10) = %u Q7, want 1129412 (200 ms x Fs / 1000 x 128)",
+            npiq_rico_first_gap_q7(10));
+    T_CHECK(npiq_rico_r_q8(70) == 179u && npiq_rico_r_q8(95) == 243u && npiq_rico_r_q8(1) == 3u, "r_q8");
+    n = one_ball(&r, 127, 256, R0);
+    T_CHECK(n == 9, "hit + 8 bounces: %u", n);
+    for (k = 1; k < n; k++) {
+        acc += g;
+        g *= q;
+        if (R0[k].e.bounce != k || (double)R0[k].at - (double)R0[0].at - acc > 1.0
+            || (double)R0[k].at - (double)R0[0].at - acc < -1.0)
+            bad++;
+    }
+    T_CHECK(bad == 0, "bounce times: %u off by more than 1 sample", bad);
+
+    /* inverted: the same gaps, reversed; each block size gives the same */
+    for (i = 0; i < n; i++)
+        R1[i] = R0[i];
+    r.dir = NPIQ_RICO_INVERTED;
+    n = one_ball(&r, 127, 7, R0);
+    for (k = 1, bad = 0; k < n; k++) {
+        uint32_t gi = R0[k].at - R0[k - 1].at, gn = R1[n - k].at - R1[n - k - 1].at;
+        if (gi + 1 < gn || gn + 1 < gi)
+            bad++;
+        if (k > 1 && gi <= R0[k - 1].at - R0[k - 2].at)
+            bad++;                                       /* inverted gaps grow */
+    }
+    T_CHECK(n == 9 && bad == 0, "inverted: n %u, %u gaps wrong", n, bad);
+}
+
+static void test_rico_rest_decay_rise(void)
+{
+    npiq_rico r = { 100, 30, 16, 0, 0, NPIQ_RICO_NORMAL, 0 };
+    uint32_t n, k, bad = 0;
+    /* grav 100: I1 = 20 ms = 882 samples; r = 77/256: 882, 265, then 79.8 < 88 (2 ms): at rest after 2 */
+    n = one_ball(&r, 100, 256, R0);
+    T_CHECK(n == 3, "at rest after 2 bounces: %u events", n);
+    for (k = 1; k < n; k++)
+        if (R0[k].e.vel != 100 || R0[k].at - R0[k - 1].at < NPIQ_RICO_MIN_GAP)
+            bad++;
+    T_CHECK(bad == 0, "decay 0 keeps the velocity; gaps >= min");
+
+    r.grav = 10; r.bounce = 80; r.count = 16; r.decay = 10; r.rise = -150;
+    n = one_ball(&r, 127, 64, R0);
+    for (k = 1, bad = 0; k < n; k++) {
+        double want = 127.0;
+        uint32_t j;
+        for (j = 0; j < k; j++)
+            want *= 0.9;
+        if (want < 1.0) want = 1.0;
+        if (R0[k].e.vel > R0[k - 1].e.vel || R0[k].e.vel >= 127 || (double)R0[k].e.vel - want > 0.51
+            || (double)R0[k].e.vel - want < -0.51 || R0[k].e.cents != -150 * (int32_t)k)
+            bad++;
+    }
+    T_CHECK(n == 17 && bad == 0, "decay/rise: n %u, %u wrong", n, bad);
+    T_CHECK(R0[0].e.bounce == 0 && R0[0].e.cents == 0 && R0[0].e.vel == 127, "the hit is untouched");
+}
+
+/* one ball per voice: a later hit cuts the earlier ball's bounces at or after it, by time, whatever the block size;
+ * the snare's ball on the same step is not touched */
+static void test_rico_cut(void)
+{
+    static const uint32_t blocks[] = { 256, 1, 7, 64, 1000, 4096, 0 };
+    npiq_rico r = { 10, 90, 16, 5, 0, NPIQ_RICO_NORMAL, 0 };
+    uint32_t b, n, n0 = 0, k, cut_at = 0, bad = 0, kick_b = 0, snare_b = 0;
+    for (b = 0; b < sizeof blocks / sizeof blocks[0]; b++) {
+        npiq_seq_init(&S, 12000);
+        S.trk[0].step[0].on = 1;
+        S.trk[0].step[0].kit = 3;                       /* kick + snare, both RICOCHET */
+        S.trk[0].step[0].flags = NPIQ_STEP_RICOCHET;
+        S.trk[0].step[2].on = 1;
+        S.trk[0].step[2].kit = 1;                       /* a plain kick at 250 ms, pulled early by -60 ms: 190 ms */
+        (void)npiq_seq_lock_set(&S, 0, 2, NPIQ_LOCK_TIME, -600);
+        (void)npiq_seq_rico_set(&S, 0, 0, &r);
+        r.grav = 50;
+        (void)npiq_seq_rico_set(&S, 0, 1, &r);
+        r.grav = 10;
+        n = run(&S, 44118u * 19u / 10u, blocks[b], b == 0 ? R0 : R1);
+        if (b == 0) {
+            n0 = n;
+            for (k = 0; k < n; k++)
+                if (R0[k].e.inst == 0 && R0[k].e.bounce == 0 && R0[k].e.step == 2)
+                    cut_at = R0[k].at;
+            for (k = 0; k < n; k++) {
+                if (R0[k].e.inst == 0 && R0[k].e.bounce > 0) {
+                    kick_b++;
+                    if (R0[k].at >= cut_at)
+                        bad++;
+                }
+                if (R0[k].e.inst == 1 && R0[k].e.bounce > 0)
+                    snare_b++;
+            }
+        } else {
+            T_CHECK(n == n0 && same_events(R0, R1, n), "cut: block %u differs", blocks[b]);
+        }
+        T_CHECK(S.dropped == 0, "dropped");
+    }
+    /* kick: the 200 ms first bounce falls after the 190 ms hit, so it never sounds; the snare keeps its 16 */
+    T_CHECK(cut_at > 0 && kick_b == 0 && bad == 0, "kick bounces after the cut: %u (at %u)", kick_b, cut_at);
+    T_CHECK(snare_b == 16, "snare's ball cut by the kick's hit: %u bounces", snare_b);
+}
+
+/* a ball is in ms: a tempo change while it bounces moves nothing; nor does the counter wrapping */
+static void test_rico_tempo_wrap(void)
+{
+    npiq_rico r = { 5, 85, 16, 5, 0, NPIQ_RICO_NORMAL, 0 };
+    uint32_t n0, n1, k, done = 0, bad = 0;
+    n0 = one_ball(&r, 127, 256, R0);
+    npiq_seq_init(&S, 12000);
+    S.trk[0].step[0].on = 1;
+    S.trk[0].step[0].kit = 1;
+    S.trk[0].step[0].vel = 127;
+    S.trk[0].step[0].flags = NPIQ_STEP_RICOCHET;
+    S.trk[0].length = 64;                                /* the next step 0 is 12.8 s away even at 300 BPM */
+    S.trk[0].div = NPIQ_DIV_4;
+    (void)npiq_seq_rico_set(&S, 0, 0, &r);
+    for (n1 = 0; done < 44118u * 19u / 10u; done += 256) {
+        uint32_t ne;
+        if (done == 256u * 20u)
+            npiq_seq_set_bpm(&S, 30000);                 /* 116 ms in: the ball is in the air */
+        ne = npiq_seq_block(&S, 256, EV, 512);
+        for (k = 0; k < ne; k++)
+            if (EV[k].bounce > 0 || EV[k].step == 0) {
+                R1[n1].at = done + EV[k].offset;
+                R1[n1++].e = EV[k];
+            }
+    }
+    for (k = 0; k < n0 && k < n1; k++)
+        if (R0[k].at != R1[k].at || R0[k].e.bounce != R1[k].e.bounce)
+            bad++;
+    T_CHECK(n0 == 8 && n1 == n0 && bad == 0, "tempo change moved the ball: %u of %u", bad, n0);
+
+    npiq_seq_init(&S, 12000);
+    S.trk[0].step[0].on = 1;
+    S.trk[0].step[0].kit = 1;
+    S.trk[0].step[0].vel = 127;
+    S.trk[0].step[0].flags = NPIQ_STEP_RICOCHET;
+    (void)npiq_seq_rico_set(&S, 0, 0, &r);
+    S.clock.tick = 0xFFFFFF00u;
+    S.clock.sample = 0xFFFFFFFFu - 3000u;               /* wraps during the ball */
+    S.run[0].next_grid = 0xFFFFFF00u;
+    for (k = 0; k < NPIQ_KIT_INSTR; k++)
+        S.run[0].last[k] = S.clock.sample;
+    n1 = run(&S, 44118u * 19u / 10u, 256, R1);
+    T_CHECK(n1 == n0 && same_events(R0, R1, n0), "wrap during a ball: %u vs %u", n1, n0);
+}
+
+/* AC-2b: any value in the settings, through the setter or written raw, is safe */
+static void test_rico_settings_safe(void)
+{
+    static const uint8_t u8x[] = { 0, 1, 95, 96, 100, 101, 255 };
+    static const int16_t rx[] = { -32768, -1201, 0, 1201, 32767 };
+    npiq_rico r = { 0, 255, 255, 255, 32767, 9, 0 };
+    uint32_t a, b, c, n, k, bad = 0, runs = 0;
+    T_CHECK(npiq_seq_rico_set(&S, 0, 0, &r) == 0 && S.kit_rico[0].grav == 1 && S.kit_rico[0].bounce == 95
+            && S.kit_rico[0].count == 16 && S.kit_rico[0].decay == 100 && S.kit_rico[0].rise == 1200
+            && S.kit_rico[0].dir == NPIQ_RICO_NORMAL, "setter clamps");
+    T_CHECK(npiq_seq_rico_set(&S, 0, 8, &r) == -1 && npiq_seq_rico_set(&S, 4, 0, &r) == -1, "bad voice accepted");
+    for (a = 0; a < sizeof u8x; a++)
+        for (b = 0; b < sizeof u8x; b++)
+            for (c = 0; c < sizeof rx / sizeof rx[0]; c++) {
+                npiq_seq_init(&S, 30000);
+                S.trk[0].step[0].on = 1;
+                S.trk[0].step[0].kit = 1;
+                S.trk[0].step[0].flags = NPIQ_STEP_RICOCHET;
+                S.kit_rico[0].grav = u8x[a];             /* raw, past the setter: the render clamps again */
+                S.kit_rico[0].bounce = u8x[b];
+                S.kit_rico[0].count = u8x[(a + b) % sizeof u8x];
+                S.kit_rico[0].decay = u8x[(a * 3 + b) % sizeof u8x];
+                S.kit_rico[0].rise = rx[c];
+                S.kit_rico[0].dir = (uint8_t)(a + c);
+                n = run(&S, 44118u * 2u, 256, R0);
+                runs++;
+                for (k = 1; k < n; k++)
+                    if (R0[k].at <= R0[k - 1].at || R0[k].e.vel < 1 || R0[k].e.bounce > 16
+                        || R0[k].e.cents > 16 * 1200 || R0[k].e.cents < -16 * 1200)
+                        bad++;
+                if (S.dropped)
+                    bad++;
+            }
+    T_CHECK(bad == 0, "extreme settings: %u bad events in %u runs", bad, runs);
+}
+
 int main(void)
 {
     T_RUN(test_clock_exact);
@@ -564,5 +769,10 @@ int main(void)
     T_RUN(test_block_independence);
     T_RUN(test_tempo_changes);
     T_RUN(test_wrap);
+    T_RUN(test_rico_exact);
+    T_RUN(test_rico_rest_decay_rise);
+    T_RUN(test_rico_cut);
+    T_RUN(test_rico_tempo_wrap);
+    T_RUN(test_rico_settings_safe);
     return T_EXIT();
 }

@@ -7,7 +7,12 @@ arithmetic: step k of a 1/16 pattern at 120.00 BPM is tick 96k, and tick T falls
 T x 60 / (120 x 384) seconds, Fs = 24 000 000 / 544. Expected: kick onsets on the grid, snare onsets 20 ms later
 (rounded to the nearest sample), both within +-1 sample.
 
-usage: check_onsets.py CLICKS.wav SECONDS
+With --rico, the "rico" scenario instead (AC-06, plan 03-02): a RICOCHET kick (normal) on step 0 and snare
+(inverted, DRAG +10 ms) on step 8 of every 16-step bar. The bounce times come from the exact geometric series of
+the quantized values the sequencer uses (first gap I1 in Q7 samples, r = r_q8 / 256), computed here in Fractions;
+each onset within +-1 sample, each gap ratio within +-1 sample of r (or 1/r), and the amplitudes non-increasing.
+
+usage: check_onsets.py CLICKS.wav SECONDS [--rico]
 """
 import struct
 import sys
@@ -43,8 +48,84 @@ def grid_sample(step):
     return -(-x.numerator // x.denominator)                  # ceil
 
 
+# the "rico" scenario (host/seq_scenarios.h)
+RICO = {
+    "kick":  dict(step=0, grav=10, bounce=70, count=8, decay=20, inverted=False, drag=Fraction(0)),
+    "snare": dict(step=8, grav=25, bounce=60, count=6, decay=15, inverted=True, drag=Fraction(10, 1000)),
+}
+MIN_GAP = 88                 # samples (2 ms)
+
+
+def ball_offsets(grav, bounce, count, inverted):
+    """bounce times after the hit, in samples (exact Fractions), from the quantized I1 and r"""
+    i1_q7 = (2 * 192_000_000 + 17 * grav) // (34 * grav)        # round(2 Fs x 128 / grav)
+    r = Fraction((256 * bounce + 50) // 100, 256)
+    gaps = []
+    g = Fraction(i1_q7, 128)
+    while len(gaps) < count and g >= MIN_GAP:
+        gaps.append(g)
+        g *= r
+    if inverted:
+        gaps.reverse()
+    out, acc = [], Fraction(0)
+    for g in gaps:
+        acc += g
+        out.append(acc)
+    return out, r
+
+
+def amplitudes(ch, idx):
+    return [ch[i] for i in idx]
+
+
+def check_rico(left, right, seconds):
+    n = len(left)
+    bad = 0
+    report = []
+    for name, ch in (("kick", left), ("snare", right)):
+        p = RICO[name]
+        got = onsets(ch)
+        offs, r = ball_offsets(p["grav"], p["bounce"], p["count"], p["inverted"])
+        want = []
+        for bar in range(0, 10_000):
+            hit = grid_sample(bar * 16 + p["step"]) + int((p["drag"] * FS + Fraction(1, 2)) // 1)
+            if hit >= n:
+                break
+            want.append(hit)
+            want += [hit + int(o + Fraction(1, 2)) for o in offs if hit + int(o + Fraction(1, 2)) < n]
+        if len(got) != len(want):
+            print(f"FAIL rico {name}: {len(got)} onsets, want {len(want)}")
+            return 1
+        worst = max(abs(a - b) for a, b in zip(got, want))
+        # the gaps: each measured gap within +-1 sample of the exact geometric gap I1 x r^k (reversed when inverted),
+        # and the exact gaps themselves in ratio r (or 1/r)
+        per = len(offs) + 1
+        exact = [offs[0]] + [offs[i] - offs[i - 1] for i in range(1, len(offs))]
+        q = (1 / r) if p["inverted"] else r
+        assert all(exact[i] == q * exact[i - 1] for i in range(1, len(exact))), "oracle not geometric"
+        worst_ratio = 0
+        for b0 in range(0, len(got) - per + 1, per):
+            ball = got[b0:b0 + per]
+            gaps = [ball[i + 1] - ball[i] for i in range(per - 1)]
+            for g, e in zip(gaps, exact):
+                worst_ratio = max(worst_ratio, abs(g - float(e)))
+            amp = amplitudes(ch, ball)
+            if any(amp[i + 1] > amp[i] for i in range(len(amp) - 1)) or amp[-1] >= amp[0]:
+                print(f"FAIL rico {name}: amplitudes not decaying {amp}")
+                bad = 1
+        if worst > 1 or worst_ratio > 1.0 + 1e-9:
+            bad = 1
+        report.append(f"{name} {len(got) // per} balls x {per} ({'inverted' if p['inverted'] else 'normal'}, "
+                      f"r {float(r):.4f}): worst {worst} sample, gaps worst {worst_ratio:.3f} sample from I1 x r^k")
+    print(f"{'ok  ' if not bad else 'FAIL'} rico onsets ({seconds} s): " + "; ".join(report))
+    return bad
+
+
 def main():
     path, seconds = sys.argv[1], int(sys.argv[2])
+    if len(sys.argv) > 3 and sys.argv[3] == "--rico":
+        left, right = read24(path)
+        return check_rico(left, right, seconds)
     left, right = read24(path)
     kicks, snares = onsets(left), onsets(right)
     n = len(left)

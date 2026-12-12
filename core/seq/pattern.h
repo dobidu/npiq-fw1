@@ -13,7 +13,7 @@
 
 /* step flags */
 #define NPIQ_STEP_FILL      0x01u /* plays only while fill is on */
-#define NPIQ_STEP_RICOCHET  0x02u /* reserved: 03-02 */
+#define NPIQ_STEP_RICOCHET  0x02u /* the hit starts a ball: its voice's RICOCHET settings (npiq_rico) */
 
 /* divisors: ticks per step (384 per beat) */
 enum npiq_div { NPIQ_DIV_32, NPIQ_DIV_16T, NPIQ_DIV_16, NPIQ_DIV_8T, NPIQ_DIV_8, NPIQ_DIV_4, NPIQ_DIVS };
@@ -36,6 +36,24 @@ typedef struct npiq_lock {
     int16_t value;         /* NPIQ_LOCK_TIME: tenths of ms; NPIQ_LOCK_VEL: 1..127 */
 } npiq_lock;
 
+/* RICOCHET: a bouncing body (HANDOFF 5.2, docs/SEQ.md "RICOCHET"). Ranges, clamped on write and on read: */
+#define NPIQ_RICO_GRAV_MIN     1u    /* gravity, about m/s^2: the first gap is 2000 / grav ms (grav 10: 200 ms) */
+#define NPIQ_RICO_GRAV_MAX   100u
+#define NPIQ_RICO_BOUNCE_MIN   1u    /* restitution, %: each gap is the previous one times r = round(2.56 x bounce)/256 */
+#define NPIQ_RICO_BOUNCE_MAX  95u
+#define NPIQ_RICO_COUNT_MAX   16u    /* bounces after the hit, 1..16 */
+#define NPIQ_RICO_DECAY_MAX  100u    /* velocity lost per bounce, % */
+#define NPIQ_RICO_RISE_MAX  1200     /* pitch change per bounce, cents, +-1200 */
+
+enum npiq_rico_dir { NPIQ_RICO_NORMAL, NPIQ_RICO_INVERTED };   /* normal: gaps shrink (accelerates); inverted: grow */
+
+typedef struct npiq_rico {
+    uint8_t grav, bounce, count, decay;
+    int16_t rise;          /* cents per bounce */
+    uint8_t dir;           /* enum npiq_rico_dir */
+    uint8_t pad;
+} npiq_rico;
+
 typedef struct npiq_track_cfg {
     npiq_step step[NPIQ_STEPS_MAX];
     npiq_lock lock[NPIQ_LOCKS_MAX];
@@ -46,6 +64,7 @@ typedef struct npiq_track_cfg {
     uint8_t live;          /* 0: JITTER seed fixed (repeats every loop); 1: live */
     int16_t drag10;        /* DRAG, tenths of ms (+ late) */
     uint32_t seed;
+    npiq_rico rico;        /* non-KIT TRACKS (the KIT has one per instrument: npiq_seq.kit_rico) */
 } npiq_track_cfg;
 
 #endif

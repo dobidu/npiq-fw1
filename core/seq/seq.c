@@ -13,6 +13,15 @@ typedef char npiq_seq_lookahead_fits[(384u / 2u + (NPIQ_SEQ_CHUNK * NPIQ_BPM100_
 
 typedef char npiq_seq_queue_pow2[(NPIQ_SEQ_QUEUE & (NPIQ_SEQ_QUEUE - 1u)) == 0u ? 1 : -1];
 
+/* RICOCHET bounds (docs/SEQ.md): the first gap in Q7 samples is round(2 Fs x 128 / grav) = round(192 000 000 /
+ * (17 grav)) <= 11 294 118 < 2^24; times r_q8 <= 243 it stays in 32 bits; 16 gaps sum below 2^32 too */
+#define RICO_K        192000000u
+#define RICO_R_MAX    ((256u * NPIQ_RICO_BOUNCE_MAX + 50u) / 100u)
+#define RICO_GAP_MAX  ((2u * RICO_K + 17u * NPIQ_RICO_GRAV_MIN) / (34u * NPIQ_RICO_GRAV_MIN))
+typedef char npiq_rico_gap_fits[RICO_GAP_MAX < (1u << 24) && RICO_GAP_MAX <= 0xFFFFFFFFu / RICO_R_MAX ? 1 : -1];
+typedef char npiq_rico_sum_fits[RICO_GAP_MAX <= (0xFFFFFFFFu - 64u) / NPIQ_RICO_COUNT_MAX ? 1 : -1];
+typedef char npiq_rico_voices_fit[NPIQ_VOICES <= 16u ? 1 : -1];
+
 #define SALT_JITTER 0x4A495454u
 #define SALT_PROB   0x50524F42u
 
@@ -39,6 +48,49 @@ NPIQ_INLINE int32_t clamp_i32(int32_t v, int32_t lo, int32_t hi)
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
+NPIQ_INLINE uint32_t clamp_u32(uint32_t v, uint32_t lo, uint32_t hi)
+{
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+uint32_t npiq_rico_first_gap_q7(uint32_t grav)
+{
+    grav = clamp_u32(grav, NPIQ_RICO_GRAV_MIN, NPIQ_RICO_GRAV_MAX);
+    return (2u * RICO_K + 17u * grav) / (34u * grav);
+}
+
+uint32_t npiq_rico_r_q8(uint32_t bounce)
+{
+    bounce = clamp_u32(bounce, NPIQ_RICO_BOUNCE_MIN, NPIQ_RICO_BOUNCE_MAX);
+    return (256u * bounce + 50u) / 100u;
+}
+
+/* a copy within the ranges: the render never trusts what the UI wrote */
+NPIQ_INLINE npiq_rico rico_clamped(npiq_rico r)
+{
+    r.grav = (uint8_t)clamp_u32(r.grav, NPIQ_RICO_GRAV_MIN, NPIQ_RICO_GRAV_MAX);
+    r.bounce = (uint8_t)clamp_u32(r.bounce, NPIQ_RICO_BOUNCE_MIN, NPIQ_RICO_BOUNCE_MAX);
+    r.count = (uint8_t)clamp_u32(r.count, 1u, NPIQ_RICO_COUNT_MAX);
+    r.decay = (uint8_t)clamp_u32(r.decay, 0u, NPIQ_RICO_DECAY_MAX);
+    r.rise = (int16_t)clamp_i32(r.rise, -NPIQ_RICO_RISE_MAX, NPIQ_RICO_RISE_MAX);
+    r.dir = r.dir == NPIQ_RICO_INVERTED ? (uint8_t)NPIQ_RICO_INVERTED : (uint8_t)NPIQ_RICO_NORMAL;
+    r.pad = 0;
+    return r;
+}
+
+static const npiq_rico rico_default = { 10u, 60u, 8u, 15u, 0, NPIQ_RICO_NORMAL, 0u };
+
+int npiq_seq_rico_set(npiq_seq *s, uint32_t track, uint32_t inst, const npiq_rico *r)
+{
+    if (track >= NPIQ_TRACKS || (track == NPIQ_TRACK_KIT && inst >= NPIQ_KIT_INSTR))
+        return -1;
+    if (track == NPIQ_TRACK_KIT)
+        s->kit_rico[inst] = rico_clamped(*r);
+    else
+        s->trk[track].rico = rico_clamped(*r);
+    return 0;
+}
+
 void npiq_seq_init(npiq_seq *s, uint32_t bpm100)
 {
     uint32_t t, i;
@@ -56,7 +108,10 @@ void npiq_seq_init(npiq_seq *s, uint32_t bpm100)
             s->trk[t].step[i].prob = 100;
             s->trk[t].step[i].note = 60;
         }
+        s->trk[t].rico = rico_default;
     }
+    for (i = 0; i < NPIQ_KIT_INSTR; i++)
+        s->kit_rico[i] = rico_default;
     s->bpm_pending = s->clock.inc / NPIQ_CLOCK_K;
 }
 
@@ -224,6 +279,9 @@ NPIQ_HOT static void schedule_track(npiq_seq *s, uint32_t t, uint32_t m)
                 e->note = st->note;
                 e->vel = (uint8_t)clamp_i32(vel, 1, 127);
                 e->step = (uint8_t)pos;
+                e->bounce = 0;
+                e->cents = 0;
+                e->rico = (uint8_t)((st->flags & NPIQ_STEP_RICOCHET) ? 1u : 0u);
                 e->dev = (int32_t)(abs_at - now) - grid;
                 r->nq++;
             }
@@ -236,6 +294,74 @@ NPIQ_HOT static void schedule_track(npiq_seq *s, uint32_t t, uint32_t m)
             r->loop++;
         }
     }
+}
+
+/* a hit on voice v ends its ball (bounces at or after the hit never sound: one ball per voice), and a RICOCHET
+ * hit throws a new one. Called in time order, at emit, so the cut does not depend on the block size. */
+NPIQ_HOT static void ball_hit(npiq_seq *s, const npiq_event *e)
+{
+    uint32_t v = e->track == NPIQ_TRACK_KIT ? e->inst : NPIQ_KIT_INSTR + e->track - 1u;
+    npiq_ball *b = &s->ball[v];
+    npiq_rico r;
+    uint32_t g, rq, n, i;
+
+    s->balls_on &= (uint16_t)~(1u << v);
+    if (!e->rico)
+        return;
+    r = rico_clamped(e->track == NPIQ_TRACK_KIT ? s->kit_rico[e->inst] : s->trk[e->track].rico);
+    g = npiq_rico_first_gap_q7(r.grav);
+    rq = npiq_rico_r_q8(r.bounce);
+    for (n = 0; n < r.count && g >= (NPIQ_RICO_MIN_GAP << 7); n++) {   /* the ball comes to rest early */
+        b->gap[n] = g;
+        g = (g * rq) >> 8;
+    }
+    if (n == 0)
+        return;
+    if (r.dir == NPIQ_RICO_INVERTED)
+        for (i = 0; i < n / 2u; i++) {
+            g = b->gap[i];
+            b->gap[i] = b->gap[n - 1u - i];
+            b->gap[n - 1u - i] = g;
+        }
+    b->t0 = e->offset;
+    b->cum = b->gap[0];
+    b->next = b->t0 + ((b->cum + 64u) >> 7);
+    b->vel16 = (uint32_t)e->vel << 16;
+    b->k = 1;
+    b->n = (uint8_t)n;
+    b->track = e->track;
+    b->inst = e->inst;
+    b->note = e->note;
+    b->step = e->step;
+    b->keep = (uint8_t)(100u - r.decay);
+    b->rise = r.rise;
+    b->dev = e->dev;
+    s->balls_on |= (uint16_t)(1u << v);
+}
+
+/* ball v's next bounce as an event at block offset o; then the one after */
+NPIQ_HOT static void ball_emit(npiq_seq *s, uint32_t v, npiq_event *e, uint32_t o)
+{
+    npiq_ball *b = &s->ball[v];
+    uint32_t vel;
+    b->vel16 = b->vel16 * b->keep / 100u;               /* <= 127 x 2^16 x 100 < 2^32 */
+    vel = (b->vel16 + 32768u) >> 16;
+    e->offset = o;
+    e->track = b->track;
+    e->inst = b->inst;
+    e->note = b->note;
+    e->vel = (uint8_t)(vel < 1u ? 1u : vel);
+    e->step = b->step;
+    e->bounce = b->k;
+    e->cents = (int16_t)clamp_i32((int32_t)b->k * b->rise, -32768, 32767);
+    e->rico = 0;
+    e->dev = b->dev;
+    if (++b->k > b->n) {
+        s->balls_on &= (uint16_t)~(1u << v);
+        return;
+    }
+    b->cum += b->gap[b->k - 1u];
+    b->next = b->t0 + ((b->cum + 64u) >> 7);
 }
 
 NPIQ_HOT uint32_t npiq_seq_block(npiq_seq *s, uint32_t n, npiq_event *out, uint32_t max)
@@ -260,9 +386,11 @@ NPIQ_HOT uint32_t npiq_seq_block(npiq_seq *s, uint32_t n, npiq_event *out, uint3
             schedule_track(s, t, m);
         }
 
-        /* merge the TRACKS' queue heads that fall inside the chunk: earliest first, ties in TRACK order */
+        /* merge the TRACKS' queue heads and the balls that fall inside the chunk: earliest first; ties: steps before
+         * bounces, then TRACK order, then instrument. Every event before the chunk's end is already queued (its
+         * earliest time is its grid less half a step), so a hit is always emitted before a later bounce it cuts */
         for (;;) {
-            uint32_t best = NPIQ_TRACKS, bo = m;
+            uint32_t best = NPIQ_TRACKS, ball = NPIQ_VOICES, bo = m, on = s->balls_on, v;
             for (t = 0; t < NPIQ_TRACKS; t++) {
                 const npiq_track_run *r = &s->run[t];
                 if (r->nq && r->q[r->head].offset - now < bo) {
@@ -270,10 +398,25 @@ NPIQ_HOT uint32_t npiq_seq_block(npiq_seq *s, uint32_t n, npiq_event *out, uint3
                     best = t;
                 }
             }
+            for (v = 0; on; v++, on >>= 1)
+                if ((on & 1u) && s->ball[v].next - now < bo) {
+                    bo = s->ball[v].next - now;
+                    ball = v;
+                }
+            if (ball != NPIQ_VOICES) {
+                npiq_event e;
+                ball_emit(s, ball, &e, bo + done);
+                if (count < max)
+                    out[count++] = e;
+                else
+                    s->dropped++;
+                continue;
+            }
             if (best == NPIQ_TRACKS)
                 break;
             {
                 npiq_track_run *r = &s->run[best];
+                ball_hit(s, &r->q[r->head]);
                 if (count < max) {
                     out[count] = r->q[r->head];
                     out[count].offset = bo + done;
