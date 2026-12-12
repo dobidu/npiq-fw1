@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-only
+# npiq FW-1 - check the STAGE PNGs from their pixels (plan 02-03: AC-13, AC-14 contrast, AC-18, reserved red).
+#
+#   python3 -I tests/check_stage_png.py DIR
+#
+# DIR holds SCENE.png and SCENE.txt (the text sidecar of host/ui_render --text) for basic, drag20, states,
+# editing and rec. The PNG is decoded here with zlib + struct, independently of the C writer. Colours are taken
+# from HANDOFF 5.5.2 and expanded RGB888 -> RGB565 -> RGB888 the way the panel and the PNG show them. Positions
+# that are measured (ZERO-LINE row, dot centres) are found in the pixels, not taken from the renderer.
+import os
+import struct
+import sys
+import zlib
+
+W = H = 240
+SCENES = ("basic", "drag20", "states", "editing", "rec")
+LANE_X0, STEP_W = 48, 12
+
+
+def c565(hexrgb):
+    r, g, b = (hexrgb >> 16) & 0xFF, (hexrgb >> 8) & 0xFF, hexrgb & 0xFF
+    r5, g6, b5 = r >> 3, g >> 2, b >> 3
+    return ((r5 << 3) | (r5 >> 2), (g6 << 2) | (g6 >> 4), (b5 << 3) | (b5 >> 2))
+
+
+KIT, GRID, RED, BLACK = c565(0xFF7A00), c565(0x3A3A3A), c565(0xFF2A2A), c565(0x000000)
+
+
+def read_png(path):
+    data = open(path, "rb").read()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise SystemExit(f"{path}: not a PNG")
+    pos, idat, w = 8, b"", None
+    while pos < len(data):
+        n, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        body = data[pos + 8:pos + 8 + n]
+        if zlib.crc32(kind + body) != struct.unpack(">I", data[pos + 8 + n:pos + 12 + n])[0]:
+            raise SystemExit(f"{path}: bad CRC in {kind!r}")
+        if kind == b"IHDR":
+            w, h, depth, ctype = struct.unpack(">IIBB", body[:10])
+            if (w, h, depth, ctype) != (W, H, 8, 2):
+                raise SystemExit(f"{path}: {w}x{h} depth {depth} type {ctype}, expected 240x240 RGB8")
+        elif kind == b"IDAT":
+            idat += body
+        elif kind != b"IEND":
+            raise SystemExit(f"{path}: unexpected chunk {kind!r}")
+        pos += 12 + n
+    raw = zlib.decompress(idat)
+    rows = []
+    for y in range(H):
+        line = raw[y * (W * 3 + 1):(y + 1) * (W * 3 + 1)]
+        if line[0] != 0:
+            raise SystemExit(f"{path}: filter {line[0]} on row {y}")
+        rows.append([tuple(line[1 + 3 * x:4 + 3 * x]) for x in range(W)])
+    return rows
+
+
+def read_text(path):
+    recs = []
+    for line in open(path):
+        x, y, w, h, size, bx1, clipped, missing, fg, bg = line.split()
+        recs.append(dict(x=int(x), y=int(y), w=int(w), h=int(h), size=int(size), bx1=int(bx1),
+                         fg=int(fg, 16), bg=int(bg, 16)))
+    return recs
+
+
+def rgb_of(v565):
+    r5, g6, b5 = (v565 >> 11) & 31, (v565 >> 5) & 63, v565 & 31
+    return ((r5 << 3) | (r5 >> 2), (g6 << 2) | (g6 >> 4), (b5 << 3) | (b5 >> 2))
+
+
+def lum(c):
+    def lin(v):
+        s = v / 255
+        return s / 12.92 if s <= 0.04045 else ((s + 0.055) / 1.055) ** 2.4
+    return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+
+
+def contrast(a, b):
+    la, lb = sorted((lum(a), lum(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def zero_row(img, y0):
+    counts = [sum(1 for x in range(LANE_X0, W) if img[y][x] == GRID) for y in range(y0, y0 + 40)]
+    return y0 + counts.index(max(counts))
+
+
+def dot_centre(img, y0, step, colour):
+    """Centre row of the dot in a step column: rows with >= 3 pixels of the colour (the 1 px wire has one)."""
+    xs = range(LANE_X0 + step * STEP_W, LANE_X0 + (step + 1) * STEP_W)
+    rows = [y for y in range(y0, y0 + 40) if sum(1 for x in xs if img[y][x] == colour) >= 3]
+    if not rows:
+        return None
+    return (rows[0] + rows[-1]) / 2
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("usage: check_stage_png.py DIR")
+    d, fails = sys.argv[1], []
+    img = {s: read_png(os.path.join(d, s + ".png")) for s in SCENES}
+    txt = {s: read_text(os.path.join(d, s + ".txt")) for s in SCENES}
+
+    # AC-13: snare 14 px (+-1) below the KIT ZERO-LINE, kick on it; LENS text in the LANE's corner
+    z = zero_row(img["drag20"], 40)
+    kick, snare = dot_centre(img["drag20"], 40, 0, KIT), dot_centre(img["drag20"], 40, 4, KIT)
+    if kick is None or snare is None:
+        fails.append(f"AC-13: dots not found (kick {kick}, snare {snare})")
+    else:
+        if kick != z:
+            fails.append(f"AC-13: kick centre row {kick}, ZERO-LINE row {z}")
+        if abs((snare - z) - 14) > 1:
+            fails.append(f"AC-13: snare {snare - z:+} px from the ZERO-LINE, expected +14 +-1")
+        print(f"AC-13: ZERO-LINE row {z} (from the grid pixels); kick {kick - z:+} px; snare {snare - z:+} px")
+    lens = [r for r in txt["drag20"] if 40 <= r["y"] < 80 and r["x"] < LANE_X0 and r["y"] >= 60]
+    if not lens:
+        fails.append("AC-13: no LENS text in the KIT LANE's lower-left corner")
+
+    # reserved red: only in rec
+    for s in SCENES:
+        n = sum(row.count(RED) for row in img[s])
+        if (n > 0) != (s == "rec"):
+            fails.append(f"red: {n} red pixels in {s}")
+    print("red: only in rec (" + str(sum(row.count(RED) for row in img["rec"])) + " px)")
+
+    # AC-14 from pixels: inside each text box, two colours; their contrast >= 7:1; fg is what the record says
+    worst = 99.0
+    for s in SCENES:
+        for r in txt[s]:
+            x1 = min(r["x"] + r["w"] - 1, r["bx1"])
+            cols, ink_rows = {}, []
+            for y in range(r["y"], r["y"] + r["h"]):
+                for x in range(r["x"], x1 + 1):
+                    c = img[s][y][x]
+                    cols[c] = cols.get(c, 0) + 1
+                    if c == rgb_of(r["fg"]):
+                        ink_rows.append(y)
+            if len(cols) != 2 or rgb_of(r["fg"]) not in cols or rgb_of(r["bg"]) not in cols:
+                fails.append(f"AC-14 {s}: text at {r['x']},{r['y']} has colours {sorted(cols)}")
+                continue
+            a, b = list(cols)
+            worst = min(worst, contrast(a, b))
+            height = max(ink_rows) - min(ink_rows) + 1
+            if r["size"] == 2 and height < 24:
+                fails.append(f"AC-14 {s}: big text at {r['x']},{r['y']} is {height} px tall")
+            if r["size"] == 1 and height > 12:
+                fails.append(f"AC-14 {s}: label at {r['x']},{r['y']} is {height} px tall")
+    if worst < 7.0:
+        fails.append(f"AC-14: worst text contrast {worst:.2f}:1")
+    big = [r for r in txt["editing"] if r["size"] == 2 and r["y"] < 40]
+    if len(big) != 1:
+        fails.append(f"AC-14: editing shows {len(big)} big values in the knob band")
+    print(f"AC-14: worst text contrast {worst:.2f}:1 over {sum(len(t) for t in txt.values())} texts")
+
+    # AC-18: grey levels; the four point states have four different masks; each LANE has its label
+    def grey(c):
+        return (299 * c[0] + 587 * c[1] + 114 * c[2]) // 1000
+    gz = zero_row(img["states"], 40)
+    gref = grey(KIT)
+    masks = []
+    for step in (0, 4, 8, 12):
+        cx0 = LANE_X0 + step * STEP_W
+        m = tuple(tuple(int(abs(grey(img["states"][y][x]) - gref) < 8) for x in range(cx0, cx0 + STEP_W))
+                  for y in range(gz - 3, gz + 4))
+        masks.append(m)
+    if len(set(masks)) != 4:
+        fails.append("AC-18: point states are not four different shapes in grey")
+    for t, y0 in enumerate((40, 80, 120, 160)):
+        if not [r for r in txt["states"] if y0 <= r["y"] < y0 + 20 and r["x"] < LANE_X0]:
+            fails.append(f"AC-18: LANE {t} has no label")
+    print("AC-18: four point states, four grey masks; four LANES labelled at fixed rows")
+
+    for f in fails:
+        print("FAIL " + f)
+    if fails:
+        sys.exit(1)
+    print("stage png ok")
+
+
+if __name__ == "__main__":
+    main()

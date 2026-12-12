@@ -1,0 +1,200 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* npiq FW-1 - the STAGE screen (stage.h). */
+#include "stage.h"
+#include "draw.h"
+#include "font.h"
+#include "palette.h"
+#include "strings.h"
+
+static const uint16_t ui_track_colour[UI_TRACKS] = { UI_C_KIT, UI_C_FM, UI_C_CLOUD, UI_C_TAPE };
+static const uint8_t ui_track_name[UI_TRACKS] = { UI_S_KIT, UI_S_FM, UI_S_CLOUD, UI_S_TAPE };
+static const uint8_t ui_lens_name[4] = { UI_S_LENS_10, UI_S_LENS_25, UI_S_LENS_50, UI_S_LENS_HALF };
+static const uint8_t ui_clock_name[3] = { UI_S_CLK_INT, UI_S_CLK_USB, UI_S_CLK_TRS };
+
+static int div_round(int num, int den)   /* den > 0; half away from zero */
+{
+    return num >= 0 ? (num + den / 2) / den : -((-num + den / 2) / den);
+}
+
+static int clampi(int v, int lo, int hi)
+{
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+int ui_lens_px(int dev10, int lens10)
+{
+    if (lens10 <= 0)
+        return 0;
+    dev10 = clampi(dev10, -32768, 32767);
+    return clampi(div_round(dev10 * UI_LANE_REACH, lens10), -UI_LANE_REACH, UI_LANE_REACH);
+}
+
+int ui_lens_tenths(const ui_stage *m)
+{
+    switch (m->lens) {
+    case UI_LENS_10: return 100;
+    case UI_LENS_50: return 500;
+    case UI_LENS_HALF_STEP: return m->step_ms10 >= 2 ? m->step_ms10 / 2 : 1;
+    default: return 250;
+    }
+}
+
+/* ---- band 0: knobs ------------------------------------------------------------------------------------ */
+
+/* +20, -7, 0: at most 4 characters (sign and three digits) */
+static void format_value(int v, char out[5])
+{
+    int n = 0, d = 100, started = 0;
+    v = clampi(v, -999, 999);
+    if (v > 0)
+        out[n++] = '+';
+    else if (v < 0) {
+        out[n++] = '-';
+        v = -v;
+    }
+    for (; d > 0; d /= 10) {
+        int digit = v / d;
+        v -= digit * d;
+        if (digit || started || d == 1) {
+            out[n++] = (char)('0' + digit);
+            started = 1;
+        }
+    }
+    out[n] = '\0';
+}
+
+static void knob_band(const ui_stage *m, ui_band *b)
+{
+    int i;
+    for (i = 0; i < 4; i++) {
+        int x = i * UI_KNOB_COL_W, x1 = x + UI_KNOB_COL_W - 1;
+        if (m->edit == i) {
+            char v[5];
+            format_value(m->edit_value, v);
+            ui_text(b, x + 1, b->y0 + 2, UI_TEXT_BIG, v, UI_C_TEXT, UI_C_BLACK, x1);
+            ui_text(b, x + 1, b->y0 + 27, UI_TEXT_LABEL, ui_str((enum ui_str_id)m->edit_unit), UI_C_TEXT, UI_C_BLACK, x1);
+        } else {
+            ui_text(b, x + 4, b->y0 + 14, UI_TEXT_LABEL, ui_str((enum ui_str_id)m->knob_label[i]), UI_C_TEXT, UI_C_BLACK, x1);
+        }
+    }
+}
+
+/* ---- bands 1-4: LANES --------------------------------------------------------------------------------- */
+
+static void lane_band(const ui_stage *m, int t, ui_band *b)
+{
+    const ui_lane *l = &m->lane[t];
+    int focus = (m->focus == t);
+    uint16_t c = focus ? ui_track_colour[t] : ui_dim(ui_track_colour[t]);
+    int zero = b->y0 + UI_LANE_ZERO;
+    int lens10 = ui_lens_tenths(m);
+    int step10 = m->step_ms10 ? m->step_ms10 : 1;
+    int s, k;
+
+    ui_text(b, 4, b->y0 + 4, UI_TEXT_LABEL, ui_str((enum ui_str_id)ui_track_name[t]), UI_C_TEXT, UI_C_BLACK, UI_LANE_X0 - 5);
+    if (focus) {
+        ui_text(b, 4, b->y0 + 24, UI_TEXT_LABEL, ui_str((enum ui_str_id)ui_lens_name[m->lens & 3u]), UI_C_TEXT, UI_C_BLACK,
+                UI_LANE_X0 - 5);
+        ui_fill(b, 0, b->y0 + 4, 2, 32, c);   /* focus bar, beside the label */
+    }
+
+    /* GRID: ZERO-LINE and a ruler tick at each beat (steps 1, 5, 9, 13) */
+    ui_hline(b, UI_LANE_X0, UI_W - 1, zero, UI_C_GRID);
+    for (s = 0; s < UI_PAGE_STEPS; s += 4)
+        ui_vline(b, UI_LANE_X0 + s * UI_STEP_W, zero - 3, zero + 3, UI_C_GRID);
+
+    for (k = 0; k < l->n && k < UI_NOTES_MAX; k++) {
+        const ui_note *nt = &l->note[k];
+        int cx, cy, r;
+        if (nt->step >= UI_PAGE_STEPS)
+            continue;
+        cx = UI_LANE_X0 + nt->step * UI_STEP_W + UI_STEP_W / 2
+           + clampi(div_round(clampi(nt->dev10, -9999, 9999) * UI_STEP_W, step10), -UI_LANE_SHIFT, UI_LANE_SHIFT);
+        cy = zero + ui_lens_px(nt->dev10, lens10);
+        if (nt->halo)
+            ui_dither(b, cx - nt->halo, cy - 1, 2 * nt->halo + 1, 3, c);
+        if (focus && cy != zero)
+            ui_vline(b, cx, zero, cy, c);   /* the wire: how far from the GRID */
+        ui_dot(b, cx, cy, (enum ui_dot_state)nt->state, c);
+        for (r = 1; r <= nt->rico && r <= 4; r++) {   /* RICOCHET: smaller and smaller after the dot */
+            int side = r < 3 ? 3 - r + 1 : 1;
+            ui_fill(b, cx + UI_DOT_R + 4 * r - 2, cy - side / 2, side, side, c);
+        }
+    }
+}
+
+/* ---- band 5: status ----------------------------------------------------------------------------------- */
+
+static void disc(ui_band *b, int cx, int cy, int r, uint16_t c)
+{
+    int dy;
+    for (dy = -r; dy <= r; dy++) {
+        int dx = 0;
+        while ((dx + 1) * (dx + 1) + dy * dy <= r * r)
+            dx++;
+        ui_hline(b, cx - dx, cx + dx, cy + dy, c);
+    }
+}
+
+static void status_band(const ui_stage *m, ui_band *b)
+{
+    int cy = b->y0 + 20, i;
+    char bpm[5];
+    uint16_t lit = UI_C_TEXT, off = UI_C_GRID;
+
+    format_value(m->bpm, bpm);   /* bpm > 0: no sign */
+    ui_text(b, 2, b->y0 + 2, UI_TEXT_BIG, bpm[0] == '+' ? bpm + 1 : bpm, UI_C_TEXT, UI_C_BLACK, 49);
+    ui_text(b, 2, b->y0 + 27, UI_TEXT_LABEL, ui_str(UI_S_BPM), UI_C_TEXT, UI_C_BLACK, 49);
+
+    /* play: a triangle, x 56..65 */
+    for (i = 0; i < 10; i++)
+        ui_vline(b, 56 + i, cy - 5 + i / 2, cy + 5 - i / 2, m->play ? lit : off);
+    /* rec: a disc, x 71..81, red only when recording */
+    disc(b, 76, cy, 5, m->rec ? UI_C_RED : off);
+    /* SCENE: the active letter in a box, x 88..100 */
+    ui_rect(b, 88, cy - 9, 13, 18, lit);
+    ui_text(b, 91, cy - 6, UI_TEXT_LABEL, ui_str(m->scene_b ? UI_S_SCENE_B : UI_S_SCENE_A), UI_C_TEXT, UI_C_BLACK, 98);
+    /* clock source, x 106..128, underlined when locked */
+    ui_text(b, 106, cy - 6, UI_TEXT_LABEL, ui_str((enum ui_str_id)ui_clock_name[m->clock % 3u]), UI_C_TEXT, UI_C_BLACK, 130);
+    ui_hline(b, 106, 128, cy + 8, m->clock_locked ? lit : off);
+    /* mutes: one square per TRACK in LANE order, x 138..175; filled = muted */
+    for (i = 0; i < UI_TRACKS; i++) {
+        int x = 138 + 10 * i;
+        if (m->mute_mask & (1u << i))
+            ui_fill(b, x, cy - 3, 7, 7, lit);
+        else
+            ui_rect(b, x, cy - 3, 7, 7, off);
+    }
+    /* step lock: a padlock, x 182..190, red only when a lock is active */
+    {
+        uint16_t c = m->step_lock ? UI_C_RED : off;
+        ui_rect(b, 184, cy - 7, 5, 6, c);
+        ui_fill(b, 182, cy - 2, 9, 7, c);
+    }
+    /* TAPE recording: a reel, x 197..207, red only when recording */
+    {
+        uint16_t c = m->tape_rec ? UI_C_RED : off;
+        disc(b, 202, cy, 5, c);
+        disc(b, 202, cy, 1, UI_C_BLACK);
+    }
+    /* low battery: x 216..233 */
+    {
+        uint16_t c = m->batt_low ? lit : off;
+        ui_rect(b, 216, cy - 4, 16, 9, c);
+        ui_fill(b, 232, cy - 2, 2, 5, c);
+        if (m->batt_low)
+            ui_fill(b, 218, cy - 2, 3, 5, c);
+    }
+}
+
+void ui_stage_band(const ui_stage *m, int band, ui_band *out)
+{
+    out->y0 = band * UI_BAND_H;
+    ui_clear(out, UI_C_BLACK);
+    if (band == 0)
+        knob_band(m, out);
+    else if (band >= 1 && band <= 4)
+        lane_band(m, band - 1, out);
+    else if (band == 5)
+        status_band(m, out);
+}

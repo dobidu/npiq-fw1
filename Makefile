@@ -6,6 +6,9 @@
 #   make target     core/ with JieLi clang 4.0.1 (fm1-base target flags) + symbol check
 #   make cost       static cycle estimate of the render path per frame (tools/cost/target_cost.py)
 #   make golden     regenerate tests/golden/ (refuses to overwrite without GOLDEN_UPDATE=1 REASON="...")
+#   make golden-ui  regenerate tests/golden/ui/ (same protection)
+#   make font       regenerate ui/font_npiq.h from ui/font/*.txt
+#   make ui-views   3x copies of the STAGE scenes in build/ui/ for looking at
 #   make clean
 
 CFLAGS_HOST := -std=c99 -pedantic -Wall -Wextra -Werror -O2 -ffp-contract=off
@@ -14,6 +17,13 @@ SAN_FLAGS   := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined,float
 CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/util/fixed.c
 CORE_HDR := $(wildcard core/*.h core/*/*.h)
 HOST_SRC := host/wav.c
+UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c
+UI_HDR   := $(wildcard ui/*.h)
+UI_HOST  := host/png.c host/ui_fixtures.c
+UI_HOST_HDR := host/png.h host/ui_fixtures.h
+UI_SCENES := basic drag20 states editing rec
+UI_GOLDEN := tests/golden/ui
+FONT_SRC := ui/font/label.txt ui/font/digits.txt
 
 GOLDEN_SHA := tests/golden/fixture.sha256
 GOLDEN_WAV := tests/golden/fixture.wav
@@ -29,13 +39,24 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden clean check-one sanitize-one
+.PHONY: all test sanitize target cost golden golden-ui font ui-views ui-rules clean check-one sanitize-one
 
 all: test
 
 # ---- one host compiler: make check-one HCC=gcc ----------------------------------------------------
 B := build/$(HCC)
 CORE_OBJ := $(patsubst core/%.c,$(B)/core/%.o,$(CORE_SRC))
+UI_OBJ   := $(patsubst ui/%.c,$(B)/ui/%.o,$(UI_SRC))
+
+$(B)/ui/%.o: ui/%.c $(UI_HDR)
+	@mkdir -p $(dir $@)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) -c $< -o $@
+
+$(B)/test_ui: tests/test_ui.c tests/t.h $(UI_HOST) $(UI_HOST_HDR) $(UI_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_ui.c $(UI_HOST) $(UI_OBJ) -lm -o $@
+
+$(B)/ui_render: host/ui_render.c $(UI_HOST) $(UI_HOST_HDR) $(UI_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/ui_render.c $(UI_HOST) $(UI_OBJ) -o $@
 
 $(B)/core/%.o: core/%.c $(CORE_HDR)
 	@mkdir -p $(dir $@)
@@ -47,9 +68,16 @@ $(B)/test_core: tests/test_core.c tests/t.h $(HOST_SRC) host/wav.h $(CORE_OBJ)
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
+	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
+	$(B)/test_ui
+	@mkdir -p $(B)/ui
+	@for s in $(UI_SCENES); do $(B)/ui_render --scene $$s --out $(B)/ui/$$s.png --text $(B)/ui/$$s.txt || exit 1; done
+	$(PYTHON) tests/check_stage_png.py $(B)/ui
+	@cd $(B)/ui && sha256sum -c --quiet $(CURDIR)/$(UI_GOLDEN)/ui.sha256 \
+	   && echo "ui golden ok ($(HCC)): $(words $(UI_SCENES)) scenes" || { echo "FAIL ui golden ($(HCC))"; exit 1; }
 	$(B)/npiq_render --seed $(SEED) --seconds 10 --out $(B)/fixture.wav
 	$(PYTHON) tests/check_wav.py $(B)/fixture.wav 10
 	@want=$$(cut -c1-64 $(GOLDEN_SHA)); got=$$(sha256sum $(B)/fixture.wav | cut -c1-64); \
@@ -64,8 +92,9 @@ check-one: $(B)/test_core $(B)/npiq_render
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core
+sanitize-one: $(B)/test_core $(B)/test_ui
 	$(B)/test_core $(GOLDEN_SHA)
+	$(B)/test_ui
 
 # ---- top-level targets ------------------------------------------------------------------------------
 test:
@@ -79,12 +108,32 @@ test:
 	$(PYTHON) -m unittest discover -s tools/cost -p 'test_*.py' -q
 	$(PYTHON) tools/cost/check_store_map.py docs/FLASH-MAP.md
 	$(PYTHON) tools/cost/check_store_map.py --self-test docs/FLASH-MAP.md
+	$(MAKE) --no-print-directory ui-rules
+
+# ui/'s source rules (plan 02-03 AC-1, AC-2)
+ui-rules:
+	@mkdir -p build
+	$(PYTHON) tools/font/gen_font.py $(FONT_SRC) > build/font_npiq.h
+	@cmp -s build/font_npiq.h ui/font_npiq.h && echo "font ok: ui/font_npiq.h matches ui/font/" \
+	   || { echo "FAIL ui/font_npiq.h is stale: run make font"; exit 1; }
+	@bad=$$(grep -n '"' ui/*.c | grep -v '^[^:]*:[0-9]*:#include "' || true); \
+	 if [ -n "$$bad" ]; then echo "FAIL string literals outside ui/strings.h:"; echo "$$bad"; exit 1; fi; \
+	 bad=$$(grep -hn '#include <' ui/*.c ui/*.h | grep -v -E '<(stdint|stddef|stdbool)\.h>' || true); \
+	 if [ -n "$$bad" ]; then echo "FAIL ui/ includes beyond stdint/stddef/stdbool:"; echo "$$bad"; exit 1; fi; \
+	 bad=$$(grep -n -E 'UI_BANDS *\*|\* *UI_BANDS|240 *\* *240|57600' ui/*.c ui/*.h || true); \
+	 if [ -n "$$bad" ]; then echo "FAIL a full-screen buffer in ui/:"; echo "$$bad"; exit 1; fi; \
+	 echo "ui rules ok: strings only in strings.h, no SDK/libc headers, no full-screen buffer"
 
 sanitize:
 	$(MAKE) --no-print-directory sanitize-one HCC=gcc B=build/san-gcc EXTRA="$(SAN_FLAGS)"
 	$(MAKE) --no-print-directory sanitize-one HCC=clang B=build/san-clang EXTRA="$(SAN_FLAGS)"
 
 TARGET_OBJ := $(patsubst core/%.c,build/target/core/%.o,$(CORE_SRC))
+TARGET_UI_OBJ := $(patsubst ui/%.c,build/target/ui/%.o,$(UI_SRC))
+
+build/target/ui/%.o: ui/%.c $(UI_HDR)
+	@mkdir -p $(dir $@)
+	$(TARGET_CC) $(CFLAGS_TARGET) -c $< -o $@
 
 build/target/core/%.o: core/%.c $(CORE_HDR)
 	@mkdir -p $(dir $@)
@@ -94,8 +143,12 @@ build/target/sizeof_engine.o: tests/sizeof_engine.c $(CORE_HDR)
 	@mkdir -p $(dir $@)
 	$(TARGET_CC) $(CFLAGS_TARGET) -c $< -o $@
 
-target: $(TARGET_OBJ) build/target/sizeof_engine.o
+target: $(TARGET_OBJ) build/target/sizeof_engine.o $(TARGET_UI_OBJ)
 	sh tests/check_core_symbols.sh $(TARGET_NM) $(TARGET_OBJ)
+	sh tests/check_core_symbols.sh $(TARGET_NM) $(TARGET_UI_OBJ)
+	@echo "ui/ on target, section bytes (objdump -h):"; for o in $(TARGET_UI_OBJ); do \
+	   $(TARGET_OBJDUMP) -h $$o | awk -v o=$$o '$$2 ~ /^\.(text|rodata|data|bss)/ { t[$$2] += strtonum("0x" $$3) } \
+	     END { s = ""; tot = 0; for (k in t) { s = s " " k "=" t[k]; tot += t[k] } printf "    %-28s %6d %s\n", o, tot, s }'; done
 	@echo "sizeof(npiq_engine) on target: $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_engine_size_probe/ { print $$2 }') ))"
 
 # core/'s target objects linked into one ELF so every call names its target (no libraries: core/ needs none)
@@ -120,6 +173,28 @@ golden:
 	 [ -f $(GOLDEN_LOG) ] || printf '%s\n' "# Golden files" "" "Bit-exact references for core/ on the host (docs/CORE.md). \`make test\` checks them and never" "rewrites them; \`make golden\` refuses to overwrite without \`GOLDEN_UPDATE=1 REASON=\"...\"\`." "" "- \`fixture.sha256\`: sha256 of the 10 s render (seed 0x6E706971, block 256, master 4096), checked by gcc and clang." "- \`fixture.wav\`: the first 2 s of the same render, for listening." "" "## History" "" "| Date (UTC) | Old sha256 | New sha256 | Compiler | Reason |" "|---|---|---|---|---|" > $(GOLDEN_LOG); \
 	 printf '| %s | %s | %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial golden)" >> $(GOLDEN_LOG); \
 	 rm -f build/gcc/golden10.wav; echo "golden: $$old -> $$new"
+
+font:
+	$(PYTHON) tools/font/gen_font.py $(FONT_SRC) > ui/font_npiq.h
+
+ui-views:
+	$(MAKE) --no-print-directory build/gcc/ui_render HCC=gcc
+	@mkdir -p build/ui
+	@for s in $(UI_SCENES); do build/gcc/ui_render --scene $$s --scale 3 --out build/ui/$$s-x3.png || exit 1; done
+	@echo "build/ui/*-x3.png"
+
+golden-ui:
+	@if [ -f $(UI_GOLDEN)/ui.sha256 ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \
+	   echo "refusing: $(UI_GOLDEN)/ui.sha256 exists. Regenerate only on purpose: make golden-ui GOLDEN_UPDATE=1 REASON=\"why\""; exit 1; fi
+	@if [ -f $(UI_GOLDEN)/ui.sha256 ] && [ -z "$(REASON)" ]; then echo "refusing: REASON=\"...\" is required to replace a golden"; exit 1; fi
+	$(MAKE) --no-print-directory build/gcc/ui_render HCC=gcc
+	@mkdir -p $(UI_GOLDEN)
+	@old=$$( [ -f $(UI_GOLDEN)/ui.sha256 ] && sha256sum $(UI_GOLDEN)/ui.sha256 | cut -c1-16 || echo none ); \
+	 for s in $(UI_SCENES); do build/gcc/ui_render --scene $$s --out $(UI_GOLDEN)/$$s.png || exit 1; done; \
+	 (cd $(UI_GOLDEN) && sha256sum $(addsuffix .png,$(UI_SCENES)) > ui.sha256); \
+	 new=$$(sha256sum $(UI_GOLDEN)/ui.sha256 | cut -c1-16); \
+	 printf '| %s | ui %s | ui %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial ui golden)" >> $(GOLDEN_LOG); \
+	 echo "ui golden: $$old -> $$new"
 
 clean:
 	rm -rf build
