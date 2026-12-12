@@ -11,6 +11,7 @@
 
 #include "t.h"
 #include "../core/npiq.h"
+#include "../core/budget.h"
 #include "../core/mix/out.h"
 #include "../core/util/fixed.h"
 #include "../host/wav.h"
@@ -174,6 +175,11 @@ static void find_events(void)
     }
 }
 
+/* compile-time budget checks (C99: a negative array size fails the build) */
+typedef char budget_cpu_fits[(NPIQ_CYC_ALLOCATED <= NPIQ_CYC_CEILING) ? 1 : -1];
+typedef char budget_ram_fits[(NPIQ_RAM_USED <= NPIQ_RAM_PACKED_TOTAL) ? 1 : -1];
+typedef char budget_engine_fits[(sizeof(npiq_engine) <= NPIQ_RAM_ENGINE_MAX) ? 1 : -1];
+
 /* ---- tests ---- */
 
 static void test_environment(void)
@@ -186,6 +192,18 @@ static void test_environment(void)
     T_CHECK(strcmp(h, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad") == 0, "sha256(\"abc\") = %s", h);
     sha256_str("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq", h);
     T_CHECK(strcmp(h, "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1") == 0, "sha256(448 bits) = %s", h);
+}
+
+static void test_budget(void)
+{
+    T_CHECK(NPIQ_CYCLES_PER_FRAME == 8160u, "cycles per frame %u", NPIQ_CYCLES_PER_FRAME);
+    T_CHECK(NPIQ_CYC_CEILING == 4896u, "ceiling %u", NPIQ_CYC_CEILING);
+    T_CHECK(NPIQ_CYC_ALLOCATED <= NPIQ_CYC_CEILING, "allocated %u > ceiling", NPIQ_CYC_ALLOCATED);
+    T_CHECK(NPIQ_CYC_RESERVE * 10u >= NPIQ_CYC_CEILING, "reserve %u under 10 %%", NPIQ_CYC_RESERVE);
+    T_CHECK(NPIQ_RAM_USED <= NPIQ_RAM_PACKED_TOTAL, "RAM used %u", NPIQ_RAM_USED);
+    T_CHECK(NPIQ_RAM_CANVAS <= 24576u, "canvas over 24 KiB");
+    T_CHECK(NPIQ_RAM_TAPE <= 262144u, "TAPE over 256 KiB");
+    T_CHECK(sizeof(npiq_engine) <= NPIQ_RAM_ENGINE_MAX, "engine %u B over budget", (unsigned)sizeof(npiq_engine));
 }
 
 static void test_rng(void)
@@ -390,6 +408,7 @@ int main(int argc, char **argv)
 
     printf("sizeof(npiq_engine) = %u\n", (unsigned)sizeof(npiq_engine));
     T_RUN(test_environment);
+    T_RUN(test_budget);
     T_RUN(test_rng);
     T_RUN(test_mul64);
     T_RUN(test_output_stage);

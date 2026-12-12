@@ -4,6 +4,7 @@
 #   make test       core/ + tests + renderer with gcc AND clang; both must give the golden hash
 #   make sanitize   tests under ASan + UBSan (incl. float-cast-overflow), gcc and clang
 #   make target     core/ with JieLi clang 4.0.1 (fm1-base target flags) + symbol check
+#   make cost       static cycle estimate of the render path per frame (tools/cost/target_cost.py)
 #   make golden     regenerate tests/golden/ (refuses to overwrite without GOLDEN_UPDATE=1 REASON="...")
 #   make clean
 
@@ -25,9 +26,10 @@ JIELI      ?= $(HOME)/.jieli/toolchain/pi32v2/bin
 TARGET_CC  := $(JIELI)/clang
 TARGET_NM  := $(JIELI)/nm
 TARGET_OBJDUMP := $(JIELI)/objdump
+TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target golden clean check-one sanitize-one
+.PHONY: all test sanitize target cost golden clean check-one sanitize-one
 
 all: test
 
@@ -72,6 +74,11 @@ test:
 	@if cmp -s build/gcc/fixture.sha256 build/clang/fixture.sha256; then \
 	   echo "gcc and clang agree: $$(cat build/gcc/fixture.sha256)"; \
 	 else echo "FAIL gcc and clang differ: $$(cat build/gcc/fixture.sha256) vs $$(cat build/clang/fixture.sha256)"; exit 1; fi
+	$(PYTHON) tools/cost/check_budget_doc.py core/budget.h docs/BUDGETS.md
+	$(PYTHON) tools/cost/check_budget_doc.py --self-test core/budget.h docs/BUDGETS.md
+	$(PYTHON) -m unittest discover -s tools/cost -p 'test_*.py' -q
+	$(PYTHON) tools/cost/check_store_map.py docs/FLASH-MAP.md
+	$(PYTHON) tools/cost/check_store_map.py --self-test docs/FLASH-MAP.md
 
 sanitize:
 	$(MAKE) --no-print-directory sanitize-one HCC=gcc B=build/san-gcc EXTRA="$(SAN_FLAGS)"
@@ -90,6 +97,14 @@ build/target/sizeof_engine.o: tests/sizeof_engine.c $(CORE_HDR)
 target: $(TARGET_OBJ) build/target/sizeof_engine.o
 	sh tests/check_core_symbols.sh $(TARGET_NM) $(TARGET_OBJ)
 	@echo "sizeof(npiq_engine) on target: $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_engine_size_probe/ { print $$2 }') ))"
+
+# core/'s target objects linked into one ELF so every call names its target (no libraries: core/ needs none)
+build/target/cost.elf: $(TARGET_OBJ)
+	$(TARGET_LD) -e npiq_render -o $@ $(TARGET_OBJ)
+
+cost: target build/target/cost.elf
+	$(PYTHON) tools/cost/target_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --per-frame npiq_render \
+	  --budget core/budget.h --objects $(TARGET_OBJ) > build/target/cost.txt; s=$$?; cat build/target/cost.txt; exit $$s
 
 golden:
 	@if [ -f $(GOLDEN_SHA) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \

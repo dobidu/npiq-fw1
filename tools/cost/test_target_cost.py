@@ -1,0 +1,130 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# npiq FW-1 - tests for target_cost.py on hand-written pi32v2 disassembly (python3 -I -m unittest).
+import importlib.util
+import os
+import unittest
+
+_here = os.path.dirname(os.path.abspath(__file__))
+_spec = importlib.util.spec_from_file_location("target_cost", os.path.join(_here, "target_cost.py"))
+tc = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(tc)
+
+# A render loop calling a leaf twice per frame, a leaf with an if/else, and a tail call.
+GOOD = """
+x.elf:\tfile format ELF32-pi32v2
+
+Disassembly of section .text:
+init:
+   50000:    c0 ea 1e 00       \tgoto 60 <leaf : 50040 >
+
+
+render:
+   50004:    77 04             \t[--sp] = {rets, r7-r4}
+   50008:    24 16             \tr4 = r2
+   50018:    89 84             \tr1 = sp + 4
+   5001e:    80 ea 30 00       \tcall 96 <leaf : 50040 >
+   50022:    71 d6             \tr1 = r7  #
+   50024:    00 21             \t\t r0 = [sp+4]
+   50026:    80 ea c7 00       \tcall 398 <leaf : 50040 >
+   50034:    d0 61             \t[r5+4] = r0
+   50038:    04 ea ee ff       \tif (--r4 != 0) goto -36 <render+0x14 : 50018 >
+   5003e:    57 04             \t{pc, r7-r4} = [sp++]
+
+
+leaf:
+   50040:    3f e5 32 34       \tr3 = r3 * r4 (f)
+   50044:    13 e9 80 14       \tiff (r3 u>= r4) {
+   50048:    36 16             \t\tr6 = r3
+                               \t} else {
+   5004a:    56 e1 00 34       \t\tr6 = r3 ^ 0x80000000
+                               \t}
+   5004e:    f4 e1 10 32       \tr3 = r1 / r2 (u)
+   50052:    80 00             \trts
+"""
+
+
+def funcs_of(text):
+    return tc.parse(text)
+
+
+class Classify(unittest.TestCase):
+    def test_classes(self):
+        cases = {
+            "[--sp] = {rets, r7-r4}": ("push", 5),
+            "{pc, r7-r4} = [sp++]": ("return", 5),
+            "{r4, r3} = [r0+]": ("load", 1),
+            "r4 = [r0+8] ": ("load", 1),
+            "d[r0+0] = r3_r2": ("store", 1),
+            "[r5+4] = r0": ("store", 1),
+            "r3 = r3 * r4 (f)": ("float", 1),
+            "r0 = ftoi(r0) (trunc)": ("float", 1),
+            "r3 = r1 / r2 (u)": ("div", 1),
+            "r1_r0 = r1 * r0 (u)": ("mul64", 1),
+            "call 96 <leaf : 50040 >": ("call", 1),
+            "if (--r4 != 0) goto -36 <render+0x14 : 50018 >": ("branch", 1),
+            "rts": ("return", 1),
+            "r3 ^= r5": ("alu", 1),
+            "r1 = r7  #": ("alu", 1),
+            "sp += -8": ("alu", 1),
+        }
+        for text, want in cases.items():
+            self.assertEqual(tc.classify(text), want, text)
+
+
+class Parse(unittest.TestCase):
+    def test_functions_and_skipped_brace_lines(self):
+        f = funcs_of(GOOD)
+        self.assertEqual(sorted(f), ["init", "leaf", "render"])
+        self.assertEqual(len(f["leaf"]), 6)          # the two brace-only lines carry no address
+        self.assertEqual(len(f["render"]), 10)
+
+
+class PerFrame(unittest.TestCase):
+    def test_loop_body_and_callees(self):
+        f = funcs_of(GOOD)
+        leaf = sum(tc.insn_cost(t)[1] for _, t in f["leaf"])
+        self.assertEqual(leaf, 1 + 2 + 1 + 1 + 16 + 2)
+        total, rows, classes = tc.per_frame_cost(f, "render", {})
+        body = [t for a, t in f["render"] if 0x50018 <= a <= 0x50038]
+        own = sum(tc.insn_cost(t)[1] for t in body)
+        self.assertEqual(total, own + 2 * leaf)      # the leaf is called twice a frame
+        self.assertEqual(sum(classes.values()), total)
+        self.assertNotIn("push", classes)            # the prologue is outside the loop
+
+    def test_tail_call_followed(self):
+        f = funcs_of(GOOD)
+        leaf = sum(tc.insn_cost(t)[1] for _, t in f["leaf"])
+        init = sum(tc.insn_cost(t)[1] for _, t in f["init"])
+        self.assertEqual(tc.func_cost(f, "init", {}), init + leaf)
+
+    def test_no_loop_fails(self):
+        with self.assertRaisesRegex(tc.CostError, "expected one loop"):
+            tc.per_frame_cost(funcs_of(GOOD), "leaf", {})
+
+    def test_unknown_call_fails(self):
+        text = GOOD.replace("call 398 <leaf : 50040 >", "call 398 <missing : 50100 >")
+        with self.assertRaisesRegex(tc.CostError, "not in the disassembly"):
+            tc.per_frame_cost(funcs_of(text), "render", {})
+
+    def test_indirect_call_fails(self):
+        text = GOOD.replace("call 398 <leaf : 50040 >", "call r3")
+        with self.assertRaisesRegex(tc.CostError, "indirect"):
+            tc.per_frame_cost(funcs_of(text), "render", {})
+
+    def test_loop_in_callee_needs_trips(self):
+        text = GOOD.replace("   50052:    80 00             \trts",
+                            "   50050:    04 ea ee ff       \tif (--r5 != 0) goto -8 <leaf+0x4 : 50044 >\n"
+                            "   50052:    80 00             \trts")
+        f = funcs_of(text)
+        with self.assertRaisesRegex(tc.CostError, "give --trips leaf=N"):
+            tc.per_frame_cost(f, "render", {})
+        once = sum(tc.insn_cost(t)[1] for _, t in f["leaf"])
+        total, _, classes = tc.per_frame_cost(f, "render", {"leaf": 4})
+        body = [t for a, t in f["render"] if 0x50018 <= a <= 0x50038]
+        own = sum(tc.insn_cost(t)[1] for t in body)
+        self.assertEqual(total, own + 2 * 4 * once)
+        self.assertEqual(sum(classes.values()), total)
+
+
+if __name__ == "__main__":
+    unittest.main()
