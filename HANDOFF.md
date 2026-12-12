@@ -1,6 +1,6 @@
 # HANDOFF — npiq FW-1 (firmware autoral para M-VAVE FM-1)
 
-Versão 0.9 · 2026-12-12 · insumo para `/paul:init` e para a primeira rodada de `/paul:discuss` + `/paul:research`. Mudanças da 0.9 na seção 13; evidências em `.paul/phases/01-reconhecimento-e-seguranca/RESEARCH.md`.
+Versão 0.9.1 · 2026-12-12 · insumo para `/paul:init` e para a primeira rodada de `/paul:discuss` + `/paul:research`. Mudanças da 0.9 na seção 13; evidências em `.paul/phases/01-reconhecimento-e-seguranca/RESEARCH.md`.
 Nome: **npiq FW-1** — o FM-1 com o M de cabeça para baixo (e FW de firmware), assinado por npiq. O título de trabalho anterior foi abandonado. **Interface, operação, manual e código em inglês**; este handoff e o planejamento continuam em português, com os termos do vocabulário em inglês.
 
 Convenção deste documento: **[FATO]** = levantado em fonte pública (seção 10); **[VERIFICAR]** = não confirmado, a Fase 0 resolve; **[DECISÃO]** = escolha de projeto, pode ser revista por Carlos.
