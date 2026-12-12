@@ -18,10 +18,10 @@ phases = 8
 number = 2
 name = "Esqueleto host-first"
 status = "in_progress"
-plans_completed = 0
+plans_completed = 1
 
 [loop]
-position = "PLAN"
+position = "UNIFY"
 plan = "02-01"
 plan_path = "phases/02-esqueleto-host-first/02-01-PLAN.md"
 
@@ -29,6 +29,6 @@ plan_path = "phases/02-esqueleto-host-first/02-01-PLAN.md"
 groom = true
 
 [stats]
-total_plans = 3
+total_plans = 4
 total_phases = 8
-last_activity = "2026-12-12T15:30:00-03:00"
+last_activity = "2026-12-12T16:00:00-03:00"

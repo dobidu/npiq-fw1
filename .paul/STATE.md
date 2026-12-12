@@ -16,21 +16,21 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 2 of 8 (Esqueleto host-first) — Planning
-Plan: 02-01 created + audited, awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-12 — 02-01 audited (02-01-AUDIT.md)
+Phase: 2 of 8 (Esqueleto host-first) — In progress (1 of 5 plans)
+Plan: 02-01 complete (loop closed); next 02-02
+Status: Ready to plan 02-02
+Last activity: 2026-12-12 — 02-01 APPLY + UNIFY (02-01-SUMMARY.md)
 
 Progress:
 - Milestone: [█░░░░░░░░░] 12%
-- Phase 2: [░░░░░░░░░░] 0%
+- Phase 2: [██░░░░░░░░] 20%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan created, awaiting approval]
+  ✓        ✓        ✓     [Loop closed: 02-01]
 ```
 
 ## Accumulated Context
@@ -52,13 +52,16 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12 (Carlos): mul64×clock adiado para a fase 2 (M0 #3 aceito); M0 abre com a ida e volta do AC-01 (app/hello → full-restore --image dump próprio), uma vez, com Carlos; retorno = dump próprio; chave = Pico; orifício ENV/LFO sem nada (lanterna) → [FATO]
 - 2026-12-12 (Carlos): fase 2 em 5 planos (02-01 core+host áudio; 02-02 orçamentos; 02-03 tela/fonte/STAGE; 02-04 app npiq + mapa de controles; 02-05 [M0] no aparelho); golden = renderizador próprio de core/ + simulador na integração; orçamentos a 360 MHz; testes em C puro + make
 - 2026-12-12: Enterprise audit on 02-01-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 2 | golden protegido, gcc=clang, sem UB na saída, eventos por contagem regressiva
+- 2026-12-12: 02-01 concluído: core/ C99 (gcc, clang, JieLi 4.0.1 sem avisos), golden d065e8d6 (gcc = clang), independência de bloco, símbolos checados host+alvo, RT aprovado com S3; sizeof(npiq_engine) 24 B | Phase 2 | 02-01-SUMMARY.md
 - Backup por cabo: wrapper tools/recovery/backup_unit.py em volta do MvaveFM1Unbricker 331f848c (allowlist backup/extract); roteiro docs/RECOVERY.md
 - 2026-12-12: dump de fábrica c8d3d829 (V15, 0x980F/0xB36014) em dois discos internos, verificado; backup_windows.ps1 espera 20 s após o softkey (WinError 31 nas 2 primeiras tentativas) | Phase 1 | 01-02-SUMMARY.md
 - 2026-12-12: firmware de fábrica 8c1d13a5 ≠ pacote V15 público (0/143 setores; igual à unidade da issue #15) → volta preferida = full-restore --image <dump próprio> (ensaiado em mock: head inalterado, 152 setores, byte a byte); fallback restore --verify-v15 + repair-settings. Desvio D-01-02-1 (full-restore em mock, proibido pelo plano) | Phase 1 | rota confirmada por Carlos
 
 ### Deferred Issues
 - [leitura] Teste da Pico (01-03 AC-3; M0 #8/#9): pico_readonly.ps1 pronto, aguarda peças
-- Denormais/FTZ na FPU do pi32v2: não verificados (SPECIAL-FLOWS); FPU só simples confirmada pelo build
+- Denormais/FTZ na FPU do pi32v2: não verificados (SPECIAL-FLOWS); FPU só simples confirmada pelo build; core/ usa piso 1e-6 (docs/CORE.md regra 5)
+- RT-02 (02-01): 3 chamadas por quadro em npiq_render — medir em 02-02
+- CI (make test target) adiado pelo audit de 02-01 — rever depois de 02-04
 - id_prefix definitivo antes do primeiro lançamento público
 
 ### Blockers/Concerns
@@ -73,9 +76,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-12
-Stopped at: Plan 02-01 created
-Next action: /paul:apply .paul/phases/02-esqueleto-host-first/02-01-PLAN.md. Em paralelo, quando chegarem Pico e adaptador: Carlos roda scripts\pico_readonly.ps1 e cola o log (fecha M0 #8/#9)
-Resume file: .paul/phases/02-esqueleto-host-first/02-01-PLAN.md
+Stopped at: Plan 02-01 complete
+Next action: /paul:plan 02-02 (orçamentos de CPU/RAM a 360 MHz). Em paralelo, quando chegarem Pico e adaptador: Carlos roda scripts\pico_readonly.ps1 e cola o log (fecha M0 #8/#9)
+Resume file: .paul/phases/02-esqueleto-host-first/02-01-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*

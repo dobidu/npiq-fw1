@@ -1,0 +1,100 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* npiq FW-1 - host only: render core/ to a 24-bit stereo WAV.
+ *
+ *   npiq_render --out F.wav [--seed S] [--seconds T] [--block N | --random-blocks] [--master Q]
+ *
+ * --seed     engine seed (decimal or 0x hex; default 0x6E706971, "npiq")
+ * --seconds  whole seconds at the nominal 44118 Hz (default 10)
+ * --block    frames per npiq_render call, 1..4096 (default 256, the platform's block)
+ * --random-blocks  call sizes drawn 1..512 from a generator seeded from --seed
+ * --master   master_q12, 0..4096 (default 4096) */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../core/npiq.h"
+#include "wav.h"
+
+#define MAX_BLOCK 4096u
+
+static int32_t buf[2u * MAX_BLOCK];
+static uint8_t bytes[2u * MAX_BLOCK * 3u];
+static npiq_engine eng;
+
+static int parse_u32(const char *s, uint32_t *out)
+{
+    char *end;
+    unsigned long v = strtoul(s, &end, 0);
+    if (*s == '\0' || *end != '\0' || v > 0xFFFFFFFFul)
+        return 0;
+    *out = (uint32_t)v;
+    return 1;
+}
+
+static int usage(void)
+{
+    fprintf(stderr, "usage: npiq_render --out F.wav [--seed S] [--seconds T] "
+                    "[--block N | --random-blocks] [--master Q]\n");
+    return 2;
+}
+
+int main(int argc, char **argv)
+{
+    uint32_t seed = NPIQ_RNG_DEFAULT_SEED, seconds = 10u, block = 256u, master = NPIQ_MASTER_UNITY;
+    int random_blocks = 0, i;
+    const char *out = NULL;
+    uint32_t frames, done = 0u;
+    uint8_t h[WAV_HEADER_BYTES];
+    npiq_rng blocks;
+    FILE *f;
+
+    for (i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        const char *v = (i + 1 < argc) ? argv[i + 1] : NULL;
+        if (strcmp(a, "--random-blocks") == 0) { random_blocks = 1; continue; }
+        if (v == NULL) return usage();
+        if (strcmp(a, "--out") == 0) out = v;
+        else if (strcmp(a, "--seed") == 0) { if (!parse_u32(v, &seed)) return usage(); }
+        else if (strcmp(a, "--seconds") == 0) { if (!parse_u32(v, &seconds)) return usage(); }
+        else if (strcmp(a, "--block") == 0) { if (!parse_u32(v, &block)) return usage(); }
+        else if (strcmp(a, "--master") == 0) { if (!parse_u32(v, &master)) return usage(); }
+        else return usage();
+        i++;
+    }
+    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u)
+        return usage();
+
+    frames = seconds * NPIQ_FS_NOMINAL;
+    f = fopen(out, "wb");
+    if (f == NULL) {
+        perror(out);
+        return 1;
+    }
+    wav_header(h, frames, NPIQ_FS_NOMINAL);
+    if (fwrite(h, 1, sizeof h, f) != sizeof h) {
+        perror(out);
+        fclose(f);
+        return 1;
+    }
+
+    npiq_init(&eng, seed);
+    npiq_rng_seed(&blocks, seed ^ 0x9E3779B9u);
+    while (done < frames) {
+        uint32_t n = random_blocks ? 1u + npiq_rng_next(&blocks) % 512u : block;
+        if (n > frames - done)
+            n = frames - done;
+        npiq_render(&eng, buf, n, master);
+        wav_pack24(bytes, buf, 2u * n);
+        if (fwrite(bytes, 1, 6u * n, f) != 6u * n) {
+            perror(out);
+            fclose(f);
+            return 1;
+        }
+        done += n;
+    }
+    if (fclose(f) != 0) {
+        perror(out);
+        return 1;
+    }
+    return 0;
+}
