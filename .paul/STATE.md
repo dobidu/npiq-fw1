@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 1 of 8 (Reconhecimento e segurança) — In progress (1 of 3 plans)
-Plan: 01-02 APPLY in progress — tasks 1–2 done, stopped at checkpoint (Carlos: backup real [leitura]); 01-03 planned + audited
+Plan: 01-02 APPLY paused at checkpoint (Carlos: backup real [leitura]); 01-03 APPLY tasks 1–2 done (host), paused at checkpoint (Carlos: Pico [leitura])
 Status: APPLY 01-02 paused at human-action checkpoint
-Last activity: 2026-12-12 — 01-01 closed; 01-02 and 01-03 planned and audited; 01-02 tasks 1–2 applied (wrapper + 17 mock tests)
+Last activity: 2026-12-12 — committed on branch phase-1-recon, pushed to private github.com/dobidu/npiq-fw1; 01-03 host part applied (official UF2 hash-checked, RECOVERY hardware-key section, docs/M0-CHECKLIST.md)
 
 Progress:
 - Milestone: [░░░░░░░░░░] 0%
@@ -30,7 +30,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [01-02: APPLY paused at checkpoint]
+  ✓        ◐        ○     [01-02 and 01-03: APPLY paused at checkpoints]
 ```
 
 ## Accumulated Context
@@ -46,15 +46,16 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12: 01-01 APPLY: desvios D1 (hash GPL do audit errado), D2 (toolchain à mão em ~/.jieli, sem setup_toolchain.sh), D3 (basic.txt sem BLE) | Phase 1 | ver 01-01-SUMMARY.md
 - id_prefix provisório FM-1_4796 (docs/BUILDING.md)
 - 2026-12-12: "do as much as you can for 6h" (Carlos, antes de dormir) tomado como aprovação para as tarefas só-host de 01-02; checkpoints de aparelho e a decisão do M0 continuam com Carlos | Phase 1 | 01-02 parado no checkpoint
+- 2026-12-12: Carlos aprovou adiantar a parte de host de 01-03 antes do UNIFY de 01-02 (desvio D1 de 01-03); UF2 oficial v0.1.0 em vez de build local (D2)
+- Repositório: branch phase-1-recon, remoto privado github.com/dobidu/npiq-fw1; .claude/ e .serena/ ignorados
 - Backup por cabo: wrapper tools/recovery/backup_unit.py em volta do MvaveFM1Unbricker 331f848c (allowlist backup/extract); roteiro docs/RECOVERY.md
 
 ### Deferred Issues
 - Denormais/FTZ na FPU do pi32v2: não verificados (SPECIAL-FLOWS); FPU só simples confirmada pelo build
 - id_prefix definitivo antes do primeiro lançamento público
-- Nada commitado ainda: o repositório não tem commit; aguarda pedido de Carlos
 
 ### Blockers/Concerns
-- Chave de hardware (Pico RP2040 + Transporter) a caminho — planos que tocam o aparelho bloqueados até M0
+- Firmware do Transporter limita escrita a 0x4000–0x92FFF mas não confere o ID da flash; só fm1t.py write confere. Nunca usar write/selftest-write/ramrun/runapp nem o web app
 - Decisões abertas para Carlos: HANDOFF §12
 - FM-1 Transporter recusa flash 0xB36014 (confirmada na unidade): Pico só lê
 - Unidade em V15 ou V16? Muda o roteiro de retorno ao oficial (CONTEXT.md, pergunta 3)
@@ -65,8 +66,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-12 03:40
-Stopped at: 01-02 checkpoint — Carlos executa docs/RECOVERY.md passos 0–5
-Next action: Carlos revisa 01-02/01-03 (planos + audits), roda o backup real por docs/RECOVERY.md e cola a saída; depois Claude conclui 01-02 (tarefa 3) e UNIFY
+Stopped at: checkpoints de 01-02 (backup por cabo) e 01-03 (Pico em leitura)
+Next action: Carlos roda docs/RECOVERY.md passos 0–5 (cabo) e cola o bloco Backup OK; depois a seção Hardware key (Pico) e cola info/dump/compare; Claude fecha 01-02 (tarefa 3 + UNIFY), depois 01-03 (AC-3, checklist) e Carlos decide o M0
 Resume file: .paul/phases/01-reconhecimento-e-seguranca/01-02-PLAN.md
 
 ---

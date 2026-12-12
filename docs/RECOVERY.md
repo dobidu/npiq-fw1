@@ -126,7 +126,111 @@ the settings regions may differ when the unit was used between the two dumps.
 
 ## Hardware key (read-only)
 
-Added by plan 01-03.
+A second, independent way to **read** the flash: a Raspberry Pi Pico running the
+FM-1 Transporter acts as a USB host for the FM-1. It does not depend on the
+factory firmware working, so it still reaches ROM boot mode on a unit whose
+firmware is broken. With this unit's flash (`0xB36014`) it is **read-only for us**:
+restoring is always done with the Unbricker (cable).
+
+### What you need
+
+| Item | Pin / check |
+|---|---|
+| Raspberry Pi Pico (RP2040). Not a Pico 2 (RP2350): it needs extra 15 kΩ pull-downs (erratum E9) | upstream status for Pico: "builds, untested" |
+| `fm1_transporter_pico.uf2` from release `v0.1.0` of https://github.com/kurogedelic/FM-1-transporter | 167 424 bytes, sha256 `91822ed2875d953d88f5c35a4ef3cbec85744fc9e9c7d90a9599310a97a0f890`. Any other hash: stop |
+| `tools/fm1t.py` from the same repository at commit `14fd4dfe08b5afb403693142b07fcb21a95092ba`, plus `pip install pyserial` | `git rev-parse HEAD` |
+| `wl82loader.bin` (from the Unbricker's `jl-uboot-tool/data/loaderblobs/usb/`, after `fm1_unbrick.py setup`) | 24 064 bytes, sha256 `d41da6126760c9d66660bcc0cac8d27d221806c5e369a8036921efe68dca5376` |
+| A USB-C male pigtail (or a cable you can cut) and a multimeter | see below |
+| The FM-1, **fully charged**: it runs on its battery the whole time | |
+
+Check the hashes before anything else:
+
+```powershell
+Get-FileHash fm1_transporter_pico.uf2, wl82loader.bin -Algorithm SHA256   # Windows
+```
+```sh
+sha256sum fm1_transporter_pico.uf2 wl82loader.bin                           # Linux
+```
+
+### Wiring: three wires, VBUS not connected
+
+| Pico pin | FM-1 USB-C | Typical pigtail colour |
+|---|---|---|
+| **GP0** (pin 1) | D+ | green |
+| **GP1** (pin 2) | D− | white |
+| **GND** (pin 3) | GND | black |
+| nothing | VBUS (5 V) | red: **tape it off** |
+
+- **Check the colours with the multimeter** (continuity from each wire to the plug)
+  before wiring. Cable colours are not a standard. Swapped D+/D− damages nothing;
+  the FM-1 is simply not seen.
+- No resistors are needed on the RP2040 Pico.
+- **Do not use the MicroPython "plan B" wiring as published** (VBUS connected, no
+  resistors). It is not part of this procedure.
+
+### Put the Transporter on the Pico
+
+This writes the **Pico**, not the FM-1. Hold BOOTSEL, plug the Pico into the
+computer, and copy the UF2 onto the `RPI-RP2` drive. The Pico restarts and shows two
+serial ports; `fm1t.py` uses the one that answers `PONG`.
+
+### Order of connection
+
+1. Pico plugged into the computer (Transporter running).
+2. FM-1 **off**.
+3. Connect the three wires to the FM-1.
+4. Switch the FM-1 on when the tool asks for it (or now, if it runs its factory firmware:
+   `fm1t.py` then sends the soft key by itself).
+
+### Commands: only `status`, `info` and `dump`
+
+On Windows give the data port explicitly (`--port COM7`); on Linux `--port /dev/ttyACM1`.
+The default port search only works on macOS. If one port does not answer, try the other.
+
+```sh
+python3 fm1t.py --port COM7 --loader wl82loader.bin status
+python3 fm1t.py --port COM7 --loader wl82loader.bin info
+```
+
+`info` must show `key=980F` and `id=B36014`. It then prints
+`expected WL82 key 980F and flash 856014: NO`. **That `NO` is expected**: the
+Transporter was written for the older flash.
+
+**Stop rule.** If `info` fails, or shows a key other than `980F`: do **not** run
+`dump`. Switch the FM-1 off, unplug, and paste the output.
+
+If `status` shows `v15=0` (V16 or no working firmware), the soft key is not
+available. Then run `fm1t.py --port … rekey`, switch the FM-1 off, wait 5 s and switch
+it on: the Transporter sends the hardware key during boot. `rekey` restarts the
+Pico only.
+
+```sh
+python3 fm1t.py --port COM7 --loader wl82loader.bin dump D:/npiq-private/pico/fm1-pico.bin
+python3 tools/recovery/backup_unit.py compare D:/npiq-private/backups/<session>/<full_backup> \
+                                              D:/npiq-private/pico/fm1-pico.bin
+```
+
+`<full_backup>` is the file named by `full_backup` in that session's `backup.json`.
+
+`dump` reads 1 MiB and checks a CRC32 over the transfer; on a CRC mismatch it stops
+without saving. The destination follows the same rules as the cable backup: private,
+outside git and synced folders.
+
+`compare` must show **boot, firmware, Bluetooth data (`0xE9000`) and `key_mac`
+(`0xFF000`) identical**. Only the settings regions may differ, if the unit was used
+between the two dumps. A difference in a factory region means a bad read: stop and
+paste the output.
+
+Then switch the FM-1 off, wait 5 s, and switch it on.
+
+### Never, with the Transporter
+
+- `write`, `selftest-write`, `ramrun`, `runapp`. `selftest-write` erases and rewrites
+  a sector even though the bytes stay the same.
+- The Transporter's **web app**: it can write.
+- The Pico firmware itself only refuses writes outside `0x4000`–`0x92FFF`; it does
+  **not** check the flash ID. The `0x856014` check lives in `fm1t.py write`. Do not rely
+  on it: just never run a write command.
 
 ## Returning to the official firmware
 
