@@ -226,6 +226,29 @@ serial ports; `fm1t.py` uses the one that answers `PONG`.
 4. Switch the FM-1 on when the tool asks for it (or now, if it runs its factory firmware:
    `fm1t.py` then sends the soft key by itself).
 
+### One click (Windows)
+
+`tools/recovery/pico_readonly.ps1` runs the steps below in order and stops on the stop
+rule by itself. It needs no administrator rights. On Carlos's PC everything is already
+in place in `C:\Users\carlo\npiq-private`:
+
+- `tools\FM-1-transporter` at the pinned commit (`fm1t.py` sha256 `89f7cf4e…`);
+- `pico\fm1_transporter_pico.uf2` (`91822ed2…`) and `pico\wl82loader.bin` (`d41da612…`);
+- `pyserial` 3.5 in the venv;
+- the script itself in `scripts\`.
+
+With the Pico flashed and wired and the FM-1 on:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File $HOME\npiq-private\scripts\pico_readonly.ps1
+```
+
+It checks the `fm1t.py` and loader hashes, then finds the Transporter's serial port
+(USB VID 2E8A) with `status`. Next it runs `info` and requires `key=980F` and
+`id=B36014`, then runs `dump` into `backups\pico-<time>\` with `--compare`. Last, it
+runs `backup_unit.py compare` against the newest verified cable backup. Everything is
+logged to `scripts\pico-run.log`. Not yet run against hardware.
+
 ### Commands: only `status`, `info` and `dump`
 
 On Windows give the data port explicitly (`--port COM7`); on Linux `--port /dev/ttyACM1`.

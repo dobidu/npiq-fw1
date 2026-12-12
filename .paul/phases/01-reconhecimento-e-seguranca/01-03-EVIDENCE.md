@@ -54,7 +54,24 @@ jl-uboot-tool (MIT; loader blob of JieLi origin, RAM only).
 - `docs/M0-CHECKLIST.md`: 9 rows, one per ROADMAP M0 criterion; 3 met (with evidence), 6 pending;
   mul64 clock effect proposed as accepted-as-deferred, awaiting Carlos. (part of AC-4)
 
+## Prep while waiting for the Pico (2026-12-12, host only)
+
+Carlos: "let's do the most we can without the pico". Nothing ran against the FM-1 or a
+Pico; `fm1t.py` was not run (scope limit).
+
+| Step | Result |
+|---|---|
+| Transporter clone on Windows (`-c core.autocrlf=false`) | `C:\Users\carlo\npiq-private\tools\FM-1-transporter`, HEAD `14fd4dfe…`; `fm1t.py` sha256 `89f7cf4e…` = WSL copy |
+| UF2 + loader staged in `npiq-private\pico\` (Windows and WSL) | `91822ed2…` and `d41da612…`, both match |
+| `pyserial` in the Windows venv | 3.5 |
+| `tools/recovery/pico_readonly.ps1` | hash checks; port probe (VID 2E8A) with `status`; `info` with ID check (stop rule); `dump --compare`; `backup_unit.py compare` against the newest verified cable backup; only `status`/`info`/`dump`. Parser: 0 errors. **Not run against hardware** |
+| `backup_unit.py compare` on the two cable copies | all 7 regions `same`, `RESULT: consistent`, exit 0 (checks the compare path the script uses) |
+| `docs/RECOVERY.md` | new "One click (Windows)" subsection |
+
+Hole between ENV and LFO: Carlos looked with a torch, nothing visible; the manual mentions
+no microphone → HANDOFF §3 [FATO] (commit `03b4a15`).
+
 ## Checkpoints — pending
 
-- [leitura] Carlos: Pico `info` + `dump` + `compare`, torch on the ENV/LFO hole → AC-3, HANDOFF §3.
+- [leitura] Carlos: Pico `info` + `dump` + `compare` (`pico_readonly.ps1`) → AC-3. Pico arrives later; USB-C pigtail on Monday. ~~Torch on the hole~~ done.
 - Decision: open or hold M0.
