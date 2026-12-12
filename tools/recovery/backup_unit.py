@@ -13,7 +13,8 @@ two devices, and marks a session good (an `OK` file) only after every check has 
     backup_unit.py backup  --unbricker DIR --primary DIR --secondary DIR [--package FM-1.fwsc]
     backup_unit.py compare A.bin B.bin
 
-A flash dump holds this unit's factory data (0xFF000..0xFFFFF). It is private: never commit
+A flash dump holds this unit's factory data (settings sector 0x93000, Bluetooth data 0xE9000,
+key_mac 0xFF000 where present). It is private: never commit
 it, never upload it to a public place, never restore it to another unit.
 See docs/RECOVERY.md.
 """
@@ -324,7 +325,7 @@ def cmd_backup(a):
             % (p.get("product"), p.get("kind"), p.get("application_sectors_differ", -1)))
     log("  primary   %s" % session)
     log("  secondary %s" % copy)
-    log("This dump is private (factory data at 0xFF000): never commit, upload or restore it to another unit.")
+    log("This dump is private (this unit's factory and Bluetooth data): never commit, upload or restore it to another unit.")
     return 0
 
 

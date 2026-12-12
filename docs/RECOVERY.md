@@ -5,8 +5,9 @@ cable**, without writing anything to the device. This procedure belongs to
 phase 1 (before the M0 gate). Carlos runs it; Claude prepares it and never runs it
 against real hardware.
 
-> **A flash dump is private.** Its last 4 KiB (`0xFF000`–`0xFFFFF`) and the
-> Bluetooth area (`0xE9000`–`0xE9FFF`) hold this unit's own factory data.
+> **A flash dump is private.** The factory settings sector (`0x93000`), the
+> Bluetooth area (`0xE9000`–`0xE9FFF`) and, on units that have it, `key_mac`
+> (`0xFF000`–`0xFFFFF`) hold this unit's own factory data.
 > Never commit a dump to git, never put it in a synced or public folder, and never
 > restore it to another FM-1.
 
@@ -277,7 +278,24 @@ Then switch the FM-1 off, wait 5 s, and switch it on.
 
 ## Returning to the official firmware
 
-This is not part of phase 1 and is an **[M0]** step. Carlos's unit runs V15, so:
+This is not part of phase 1 and is an **[M0]** step.
+
+**Preferred: the unit's own dump.** Carlos's factory firmware differs from the public V15
+package in all 143 firmware sectors (the same factory image as another `0xB36014` unit,
+upstream issue #15), so only the own dump gives back the exact factory bytes:
+
+```sh
+fm1_unbrick.py full-restore --image <own full-flash-before.bin> --plan-only   # must say "head unchanged"
+fm1_unbrick.py full-restore --image <own full-flash-before.bin>
+```
+
+It writes every sector that differs from the dump, settings areas included, keeps the
+Bluetooth data and `key_mac`, and leaves the boot head alone when it already matches.
+Rehearsed in mock on 2026-12-12 over a simulated install: 152 sectors, head unchanged,
+read-back equal to the dump byte for byte. `full-restore` can write the boot head, so the
+`--plan-only` check comes first, and running it needs Carlos's explicit approval.
+
+**Fallback: the public package** (a working V15, not the factory bytes):
 
 1. `restore FM-1.fwsc --verify-v15` writes only the firmware region `0x4000`–`0x92FFF`.
 2. `repair-settings --factory <own dump> --package FM-1.fwsc` puts stock V15's settings store
@@ -300,4 +318,4 @@ Flash map (from `fm1_unbrick.py`):
 | `0xE9000`–`0xE9FFF` | this unit's Bluetooth data |
 | `0xEA000`–`0xFBFFF` | factory voices / preset resources |
 | `0xFC000`–`0xFEFFF` | Felucca-family globals; erased at the factory |
-| `0xFF000`–`0xFFFFF` | `key_mac`: this unit's factory data |
+| `0xFF000`–`0xFFFFF` | `key_mac`: this unit's factory data where present (erased on Carlos's unit, 2026-12-12 dump) |

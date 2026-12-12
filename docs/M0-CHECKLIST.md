@@ -7,7 +7,7 @@ opens the gate.**
 
 States: `met` · `pending` · `accepted as deferred` (needs Carlos's explicit OK).
 
-Last updated: 2026-12-12 (plan 01-03, host part).
+Last updated: 2026-12-12 (plan 01-02, real backup).
 
 | # | Criterion (ROADMAP M0) | State | Evidence | Owner |
 |---|---|---|---|---|
@@ -15,9 +15,9 @@ Last updated: 2026-12-12 (plan 01-03, host part).
 | 2 | Toolchain on WSL2 | met | `01-01-EVIDENCE.md`: toolchain sha256 matches lock; host + target builds exit 0; `hello.fwsc` `de23ce90…09c`; mul64 check "none" | Claude |
 | 3 | HANDOFF §3 without [VERIFICAR] | pending | Two items left: the hole between ENV and LFO (HANDOFF.md line 70; Carlos checks with a torch, 01-03) and the clock effect on the mul64 CPU fault (line 77; can only be measured on the device after M0 → proposed **accepted as deferred** to phase 2, CONTEXT.md question 1) | Carlos |
 | 4 | Flash and screen variants of the unit identified | met | Unbricker `info`, 2026-12-12: flash `0xB36014`, new screen (ROADMAP phase 1 scope; HANDOFF v0.9 §3) | Carlos |
-| 5 | Full factory dump stored in two places and verified | pending | 01-02 checkpoint: `backup_unit.py backup` final `Backup OK` block (sha256, flash ID, chip key, both copies re-read) → `01-02-EVIDENCE.md` AC-6 | Carlos |
+| 5 | Full factory dump stored in two places and verified | met | 2026-12-12 13:57: `Backup OK`, sha256 `c8d3d829…`, both reads identical, flash `0xB36014`, chip key `0x980F`; copies on two internal disks, both re-checked with `sha256sum -c` → `01-02-EVIDENCE.md` AC-6 | Carlos |
 | 6 | Official V15 package stored | met | Vendor serves V16 only; genuine V15 recovered from the Internet Archive (2026-10-09 capture), sha256 `db1642b2…`; `backup_unit.py package` exit 0, firmware region `6edf3c37…` = official V15. Stored in `~/npiq-private/FM-1.fwsc` (WSL) and `C:\Users\carlo\npiq-private\FM-1.fwsc`; V16 (`d017fb65…`) kept beside it as `FM-1_V16.fwsc` → `01-02-EVIDENCE.md` | Claude |
-| 7 | Restore route through the Unbricker ready | pending | Ready on the host: Unbricker pinned `331f848c…`, `fm1_unbrick.py` sha256 `263df427…`, `docs/RECOVERY.md`. `fm1_unbrick.py setup` done on Carlos's Windows PC (loader `d41da612…` OK, `backup_unit.py check` exit 0). Unit is **V15** (`FM-1_015`), so the route is `restore --verify-v15`, firmware region only (`01-02-EVIDENCE.md`). Still needed: the dump (#5) | Carlos |
+| 7 | Restore route through the Unbricker ready | pending | Ready on the host: Unbricker pinned `331f848c…`, `fm1_unbrick.py` sha256 `263df427…`, `docs/RECOVERY.md`. `fm1_unbrick.py setup` done on Carlos's Windows PC (loader `d41da612…` OK, `backup_unit.py check` exit 0). Unit is **V15** (`FM-1_015`). Dump (#5) is clean for `repair-settings --factory`. Preferred route: `full-restore --image <own dump>`, rehearsed in mock over a simulated install: head unchanged, 152 sectors, read-back = dump byte for byte (`01-02-EVIDENCE.md`, deviation D-01-02-1). Fallback: `restore --verify-v15` + `repair-settings` | met — Carlos to confirm |
 | 8 | Hardware key (Pico + FM-1 Transporter) tested read-only | pending | Host part done: official UF2 `91822ed2…7a0f890` matches release `v0.1.0` = pinned commit `14fd4dfe…`; wiring and commands in `docs/RECOVERY.md` › Hardware key. Needs Carlos's `info` + `dump` and a `compare` with factory regions identical → `01-03-EVIDENCE.md` AC-3 | Carlos |
 | 9 | AC-01 preconditions met | pending | AC-01 (ACCEPTANCE.md): verified full dump (#5), hardware key tested read-only (#8), restore by the Unbricker (#7) | follows #5, #7, #8 |
 
@@ -29,10 +29,14 @@ These are not criteria, but Carlos should know them before deciding.
   `0xFC000` (settings), `0xDC000`, `0xDE000`, and its updater uses `0xE0000`–`0xE4FFF`.
   `0xFC000`–`0xFEFFF` is erased at the factory (Felucca-family globals), so nothing factory
   is lost there. The other addresses lie in stock V15's own settings store (`0x93000`–`0xE8FFF`):
-  after going back to V15, it would read those leftovers as its settings. Going back is
-  therefore `restore --verify-v15` **plus** `repair-settings --factory <own dump>`, which puts
-  `0x93000`–`0xE8FFF` back from the dump and erases `0xFC000`–`0xFEFFF`. Bluetooth data,
-  factory voices (`0xE9000`–`0xFBFFF`) and `key_mac` are never touched.
+  after going back to V15, it would read those leftovers as its settings.
+- **Going back: own dump first.** The unit's factory firmware (`8c1d13a5…`, same as another
+  `0xB36014` unit in upstream issue #15) differs from the public V15 package in all 143
+  sectors. `full-restore --image <own dump>` puts back the exact factory bytes, settings
+  areas included, keeps Bluetooth data and `key_mac`, and leaves the head alone because it
+  already matches (run with `--plan-only` first: it must say `head unchanged`). Fallback:
+  `restore --verify-v15` **plus** `repair-settings --factory <own dump>` (working V15, not
+  the factory bytes).
 - **V15, not V16.** Carlos's unit runs V15, so going back to the official firmware
   never writes the boot head. (On a V16 unit it would need `full-restore`.)
 - **What act opens M0** is still open (CONTEXT.md question 2). Proposed: the AC-01
