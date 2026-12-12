@@ -41,7 +41,7 @@ cycles or the reserve, or its voice count goes down (HANDOFF §5.1: the voice co
 |---|---|---|---|
 | `NPIQ_CYC_PLATFORM` | 400 | platform time inside the render window | DMA interrupt entry and exit, `uac_service` nested in the audio interrupt, MIDI. Unmeasured until M0 |
 | `NPIQ_CYC_RESERVE` | 500 | general reserve (≥ 10 % of the ceiling) | worst cases: every voice starting in the same frame, parameter changes |
-| `NPIQ_CYC_SEQ` | 120 | clock ≥ 1/384, sequencer, DRAG/JITTER/RICOCHET scheduling | event-driven: a countdown per TRACK per frame; the work lands on events |
+| `NPIQ_CYC_SEQ` | 120 | clock ≥ 1/384, sequencer, DRAG/JITTER/RICOCHET scheduling | runs once per block (`npiq_seq_block`), not per frame; 03-01 estimate 35 (below) |
 | `NPIQ_CYC_KIT` | 880 | 8 mono instruments | ~110 each: a sine with pitch envelope, or FM, or noise + filter, plus an envelope |
 | `NPIQ_CYC_FM` | 800 | 4 voices × 6 operators | ~30 per operator (phase, polynomial sine, envelope, modulation) + ~20 per voice. With 4 operators instead, the same 800 buys ~6 voices. The choice is open (phase 4) |
 | `NPIQ_CYC_CLOUD` | 520 | 4 voices | 3 detuned oscillators (~25 each), one filter (~45), DRIFT (~10) |
@@ -147,6 +147,42 @@ By class: ALU 74, branch 46, float 32, return 22, store 12, load 7, push 7, call
 frame (RT-02 in 02-01) cost 6 + 22 + 7 = 35 cycles of call, return and push: about 17 % of the probe. Real
 TRACKS do much more work per call, so this matters less as the engine grows. If it does, inline them
 (`static inline` in their headers).
+
+### Result for the sequencer (03-01, 2026-12-12)
+
+`npiq_seq_block` runs once per block, so the frame model doesn't fit it. `make cost` runs the tool a second
+time with `--per-block npiq_seq_block --block 256`:
+- **Loops.** The tool finds the function's loops (backward branches, one per header). The Makefile gives a
+  bound for each, in header order; a different number of loops stops the run.
+- **Per-entry bounds.** A plain bound N limits the body to N runs each time the loop is entered.
+- **Total bounds.** `@N` limits the body to N runs in the whole block: a flow fact.
+- **Cost.** Each instruction costs its cycles times the bounds around it. The total is divided by 256.
+
+The worst case is 300 BPM, every TRACK at 1/32, every step on, all 8 KIT instruments on every step, and every
+step carrying 16 locks. A 1/32 step is then 1 102 samples, more than a 256-frame block. So at most one step per
+TRACK becomes due in a block, and the scheduler's step loop runs twice: that step, then the check that stops.
+
+| Loop (header order) | Bound | Why |
+|---|---|---|
+| chunk | 1 | a 256-frame block is one chunk (`NPIQ_SEQ_CHUNK` 1 024) |
+| TRACKS | 4 | |
+| steps | 2 | one step due a block, plus the stopping check |
+| locks | @64 | 4 steps played × 16 locks |
+| instruments | @11 | 8 on the KIT, 1 on each other TRACK |
+| insertion | @39 | a KIT step's 8 events shift past at most each other (0 + 1 + … + 7 = 28), plus 11 exits. With the total offset within half a step, an event never precedes an earlier step's event at a steady tempo |
+| merge | 12 | 11 events out, plus the exit |
+| `npiq_clock_advance` (`--trips`) | 13 | at most 12 ticks in 256 samples at 300 BPM, plus the exit |
+
+| | Cycles (model) |
+|---|---|
+| `npiq_seq_block`, whole, loops bounded | 8 008 |
+| `npiq_clock_advance` × 13 | 936 |
+| `npiq_clock_set_bpm` | 12 |
+| **Per block** | **8 956 = 35.0 a frame; × 2 = 70 = 58 % of `NPIQ_CYC_SEQ`** |
+
+Divides take 1 648 of the cycles: grid sample, half step, DRAG and lock in samples, JITTER range. A tempo jump
+can bunch steps for one block. That is a one-block event, inside the reserve. RICOCHET (03-02) adds its own
+scheduling and gets its own bound then.
 
 ### Calibration [M0]
 

@@ -5,6 +5,15 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ## [Unreleased]
 
+### Phase 3 — clock, sequencer and KIT
+
+- **03-01** The clock and the sequencer (`core/clock`, `core/seq`):
+  - an exact integer clock at 384 ticks per beat;
+  - events at exact samples with half-step lookahead;
+  - DRAG per TRACK and per KIT instrument, seeded JITTER (fixed or live), polymeter, probability, A:B conditions, fill, 16 param-locks;
+  - DRAG checked on audio with 0 samples of error;
+  - about 35 cycles a frame (static model).
+
 ### Phase 2 — host-first skeleton
 
 - **02-04** The npiq app on fm1-base (`app/npiq`):

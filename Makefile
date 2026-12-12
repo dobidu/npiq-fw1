@@ -16,7 +16,7 @@
 CFLAGS_HOST := -std=c99 -pedantic -Wall -Wextra -Werror -O2 -ffp-contract=off
 SAN_FLAGS   := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all
 
-CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/util/fixed.c
+CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/util/fixed.c core/clock/clock.c core/seq/seq.c
 CORE_HDR := $(wildcard core/*.h core/*/*.h)
 HOST_SRC := host/wav.c
 UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c
@@ -67,14 +67,25 @@ $(B)/core/%.o: core/%.c $(CORE_HDR)
 $(B)/test_core: tests/test_core.c tests/t.h $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_core.c $(HOST_SRC) $(CORE_OBJ) -lm -o $@
 
+SEQ_HOST := host/seq_scenarios.c host/wav.c
+$(B)/test_seq: tests/test_seq.c tests/t.h $(SEQ_HOST) host/seq_scenarios.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_seq.c $(SEQ_HOST) $(CORE_OBJ) -o $@
+
+$(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/seq_render.c $(SEQ_HOST) $(CORE_OBJ) -o $@
+
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
+	$(B)/test_seq
+	$(B)/seq_render --scenario drag --seconds 30 --wav $(B)/onsets.wav --csv $(B)/onsets.csv
+	$(PYTHON) tests/check_onsets.py $(B)/onsets.wav 30
+	sh tests/check_seq_blocks.sh $(B)/seq_render $(B)
 	@mkdir -p $(B)/ui
 	@for s in $(UI_SCENES); do $(B)/ui_render --scene $$s --out $(B)/ui/$$s.png --text $(B)/ui/$$s.txt || exit 1; done
 	$(PYTHON) tests/check_stage_png.py $(B)/ui
@@ -94,9 +105,10 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
+	$(B)/test_seq
 
 # ---- top-level targets ------------------------------------------------------------------------------
 test:
@@ -160,7 +172,15 @@ build/target/cost.elf: $(TARGET_OBJ)
 
 cost: target build/target/cost.elf
 	$(PYTHON) tools/cost/target_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --per-frame npiq_render \
-	  --budget core/budget.h --objects $(TARGET_OBJ) > build/target/cost.txt; s=$$?; cat build/target/cost.txt; exit $$s
+	  --budget core/budget.h --objects $(TARGET_OBJ) > build/target/cost.txt; s=$$?; cat build/target/cost.txt; [ $$s -eq 0 ] || exit $$s
+	$(PYTHON) tools/cost/target_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --per-block npiq_seq_block --block 256 \
+	  --loop-trips $(SEQ_LOOP_TRIPS) --trips npiq_clock_advance=$(SEQ_CLOCK_TRIPS) --budget core/budget.h \
+	  --budget-name NPIQ_CYC_SEQ > build/target/cost_seq.txt; s=$$?; cat build/target/cost_seq.txt; exit $$s
+
+# the sequencer's loop bounds for one 256-frame block at the worst case (docs/BUDGETS.md, "Sequencer"), in the
+# order of the loops' headers: chunk, TRACKS, steps, locks, KIT instruments, insertion, merge (@ = a total per block)
+SEQ_LOOP_TRIPS := 1,4,2,@64,@11,@39,12
+SEQ_CLOCK_TRIPS := 13
 
 golden:
 	@if [ -f $(GOLDEN_SHA) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \

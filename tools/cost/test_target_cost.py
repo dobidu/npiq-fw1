@@ -128,3 +128,47 @@ class PerFrame(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# A block function: an outer loop (bound 4) around an inner loop (bound 3) that calls a leaf.
+BLOCK = """
+blk:
+   50000:    00 41             \tr0 = 0
+   50002:    00 41             \tr1 = 0
+   50004:    80 ea 30 00       \tcall 96 <leaf2 : 50040 >
+   50008:    04 ea ee ff       \tif (--r4 != 0) goto -8 <blk+0x2 : 50002 >
+   5000c:    04 ea ee ff       \tif (--r5 != 0) goto -12 <blk+0x0 : 50000 >
+   50010:    80 00             \trts
+
+
+leaf2:
+   50040:    00 41             \tr0 = 1
+   50042:    80 00             \trts
+"""
+
+
+class PerBlock(unittest.TestCase):
+    def test_nesting(self):
+        f = funcs_of(BLOCK)
+        total, rows, classes = tc.per_block_cost(f, "blk", [4, 3], {})
+        # r0 = 0 and the outer branch: x4; r1, call, inner branch: x12; rts once; leaf (1 + 2) x12
+        want = 1 * 4 + 2 * 4 + (1 + 2 + 2) * 12 + 2 + (1 + 2) * 12
+        self.assertEqual(total, want)
+
+    def test_wrong_loop_count(self):
+        with self.assertRaises(tc.CostError):
+            tc.per_block_cost(funcs_of(BLOCK), "blk", [4], {})
+
+    def test_close_line_target(self):
+        text = "f:\n   50000:    96 e8 00 80       \tif (r6 != r0) {\n   50004:    80 ea 42 03       \t\tcall 1668\n" \
+               "                               \t} <g : 50884 >\n   50008:    80 00             \trts\n\n\ng:\n" \
+               "   50884:    80 00             \trts\n"
+        f = funcs_of(text)
+        self.assertEqual([t for _, k, t, _ in tc.transfers("f", f["f"])], ["g"])
+
+    def test_total_bound(self):
+        f = funcs_of(BLOCK)
+        # the inner loop as a total of 5 in the block: r1, call, branch and leaf x5, not x12
+        total, rows, classes = tc.per_block_cost(f, "blk", ["4", "@5"], {})
+        want = 1 * 4 + 2 * 4 + (1 + 2 + 2) * 5 + 2 + (1 + 2) * 5
+        self.assertEqual(total, want)

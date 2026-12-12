@@ -4,6 +4,18 @@
 # (plan 02-02, AC-2; docs/BUDGETS.md "Static estimate").
 #
 #   target_cost.py OBJDUMP ELF --per-frame FUNC [--trips FUNC=N ...] [--budget core/budget.h] [--objects O...]
+#   target_cost.py OBJDUMP ELF --per-block FUNC --block N --loop-trips T1,T2,... --budget-name NPIQ_CYC_X [...]
+#
+# --per-block (plan 03-01): code that runs once per block of N frames, with loops whose trip counts the caller
+# states (a worst case, argued in docs/BUDGETS.md). The loops are FUNC's backward branches, grouped by their
+# target (one loop per header) and taken in header address order; --loop-trips gives one bound for each, and a
+# different number of loops stops the run. A bound N is per entry: the loop body runs at most N times each time
+# the loop is entered. A bound @N is a total: the body runs at most N times in the whole block, however often
+# the loop is entered (a flow fact, e.g. "8 KIT instruments + 1 on each other TRACK"). An instruction costs its
+# cycles times its multiplier: going out from the innermost loop around it, the per-entry bounds multiply until
+# a total bound, which multiplies once and ends the walk. A call costs the callee's whole cost times the
+# caller's multiplier. The result, divided by the block, is compared with the named budget line (times the
+# uncertainty factor).
 #
 # ELF: core/'s target objects linked together (make cost), so every call names its target.
 # The per-frame cost is the body of FUNC's loop (its one backward branch) plus, for every call in it, the
@@ -90,8 +102,14 @@ def classify(text):
     return "other", 1
 
 
+CLOSE = re.compile(r"^\s*\}\s*(<[A-Za-z_.$][\w.$]*(?:\+0x[0-9A-Fa-f]+)? : [0-9a-f]+ >)\s*$")
+
+
 def parse(text):
-    """{function: [(addr, text), ...]} from objdump -d output (lines without an address are skipped)."""
+    """{function: [(addr, text), ...]} from objdump -d output (lines without an address are skipped).
+
+    In a conditional block the pi32v2 objdump prints the last instruction's target on the block's closing line
+    ("call 1668" then "} <npiq_clock_set_bpm : 50884 >"): that target is joined back to the instruction."""
     funcs, cur = {}, None
     for line in text.splitlines():
         m = LABEL.match(line.strip()) if not INSN.match(line) else None
@@ -102,6 +120,11 @@ def parse(text):
         m = INSN.match(line)
         if m and cur is not None:
             funcs[cur].append((int(m.group(1), 16), m.group(3)))
+            continue
+        m = CLOSE.match(line)
+        if m and cur is not None and funcs[cur] and not TARGET.search(funcs[cur][-1][1]):
+            addr, t = funcs[cur][-1]
+            funcs[cur][-1] = (addr, t + " " + m.group(1))
     return funcs
 
 
@@ -183,6 +206,56 @@ def per_frame_cost(funcs, entry, trips):
     return total, rows, classes
 
 
+def loops_of(func, insns):
+    """[(header, last back-edge address)] of func, one per header, in header order."""
+    ends = {}
+    for a, ta in backward_branches(func, insns):
+        ends[ta] = max(a, ends.get(ta, a))
+    return sorted(ends.items())
+
+
+def per_block_cost(funcs, entry, loop_trips, trips):
+    """Whole cost of entry for one block, with stated loop bounds. Returns (cycles, rows, classes)."""
+    if entry not in funcs:
+        raise CostError(f"{entry} is not in the disassembly")
+    insns = funcs[entry]
+    loops = loops_of(entry, insns)
+    if len(loops) != len(loop_trips):
+        raise CostError(f"{entry}: {len(loops)} loops in the disassembly "
+                        f"({', '.join(f'{h:#x}..{e:#x}' for h, e in loops)}), {len(loop_trips)} bounds given")
+
+    def bound(n):
+        n = str(n)
+        return (int(n[1:]), True) if n.startswith("@") else (int(n), False)
+
+    def mult(a):
+        around = [((h, e), bound(n)) for (h, e), n in zip(loops, loop_trips) if h <= a <= e]
+        around.sort(key=lambda x: x[0][1] - x[0][0])          # innermost first
+        m = 1
+        for _, (n, total) in around:
+            m *= n
+            if total:
+                break
+        return m
+
+    classes, own, callee = {}, 0, 0
+    rows = []
+    calls = {a: target for a, kind, target, ta in transfers(entry, insns) if target != entry}
+    for a, t in insns:
+        cls, c = insn_cost(t)
+        k = mult(a)
+        classes[cls] = classes.get(cls, 0) + c * k
+        own += c * k
+        if a in calls:
+            sub = []
+            callee += func_cost(funcs, calls[a], trips, (entry,), sub, classes, k) * k
+            rows.extend((d, f"{n} (x{k})", ni, o, tot * k if tot is not None else None) for d, n, ni, o, tot in reversed(sub))
+    rows.insert(0, (0, f"{entry} (whole, loops bounded)", len(insns), own, own + callee))
+    for (h, e), n in zip(loops, loop_trips):
+        rows.append((1, f"loop {h:#x}..{e:#x} bound {n}", sum(1 for a, _ in insns if h <= a <= e), mult(h), None))
+    return own + callee, rows, classes
+
+
 def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -197,14 +270,19 @@ def load_budget(path):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     raw = mod.read_defines([os.path.join(os.path.dirname(path), "npiq.h"), path])
-    return {k: mod.evaluate(k, raw) for k in ("NPIQ_CYC_CEILING", "NPIQ_COST_UNCERTAINTY")}
+    return {k: mod.evaluate(k, raw) for k in raw if k.startswith("NPIQ_CYC_") or k == "NPIQ_COST_UNCERTAINTY"}
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("objdump")
     ap.add_argument("elf")
-    ap.add_argument("--per-frame", required=True)
+    mode = ap.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--per-frame")
+    mode.add_argument("--per-block")
+    ap.add_argument("--block", type=int, default=256)
+    ap.add_argument("--loop-trips", default="")
+    ap.add_argument("--budget-name", default="NPIQ_CYC_CEILING")
     ap.add_argument("--trips", action="append", default=[], metavar="FUNC=N")
     ap.add_argument("--budget", default="core/budget.h")
     ap.add_argument("--objects", nargs="*", default=[])
@@ -228,6 +306,8 @@ def main(argv=None):
     for cls, (c, measured) in COSTS.items():
         unit = " per register" if cls in ("push", "pop") else ""
         print(f"  {cls:7s} {c:3d}{unit}{'' if measured else '  unmeasured'}")
+    if a.per_block:
+        return block_report(a, funcs, trips, budget, factor)
     try:
         total, rows, classes = per_frame_cost(funcs, a.per_frame, trips)
     except CostError as e:
@@ -245,6 +325,32 @@ def main(argv=None):
         print("FAIL over the ceiling")
         return 1
     print("within the ceiling (x%d)" % factor)
+    return 0
+
+
+def block_report(a, funcs, trips, budget, factor):
+    bounds = [x for x in a.loop_trips.split(",") if x]
+    if a.budget_name not in budget:
+        print(f"FAIL {a.budget_name} is not in {a.budget}")
+        return 1
+    try:
+        total, rows, classes = per_block_cost(funcs, a.per_block, bounds, trips)
+    except CostError as e:
+        print(f"FAIL {e}")
+        return 1
+    print(f"\nper block of {a.block} frames, from {a.per_block}:")
+    print(f"  {'function / loop':48s} {'insns':>6s} {'own':>6s} {'total':>6s}")
+    for depth, name, n, own, tot in rows:
+        print(f"  {'  ' * depth + name:48s} {n:6d} {own:6d} {tot if tot is not None else '':>6}")
+    print("  by class: " + ", ".join(f"{k} {v}" for k, v in sorted(classes.items(), key=lambda kv: -kv[1])))
+    lim = budget[a.budget_name]
+    per = total / a.block
+    print(f"\nestimate: {total} cycles/block = {per:.1f} cycles/frame; {a.budget_name} = {lim}")
+    print(f"with the x{factor} uncertainty factor: {per * factor:.1f} cycles/frame = {100.0 * per * factor / lim:.0f} % of {a.budget_name}")
+    if per * factor > lim:
+        print(f"FAIL over {a.budget_name}")
+        return 1
+    print(f"within {a.budget_name} (x{factor})")
     return 0
 
 
