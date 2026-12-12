@@ -67,14 +67,14 @@ Termos em inglês, porque são os que aparecem na tela e no código. Usar com es
 | Painel (confirmado por foto): à esquerda da tela, MASTER e SELECT na fileira de cima, PRESETS e ALGORITHM na de baixo, OCT−/OCT+ abaixo. À direita, KNOB 1–4 em fileira na altura do topo da tela; abaixo deles, grade 6×2: FX SEL ENV LFO EDIT GLO / HOME SAVE ARP SEQ PLAY-STOP REC | [FATO] |
 | Teclas pretas têm legenda impressa, em grupos 3-2-3-2-1: OP1 OP2 OP3 · OP4 OP5 · OP6 PIT GLO · MONO POLY · (sem legenda). Cada tecla tem uma fenda de luz | [FATO] |
 | Pontos impressos entre as teclas brancas marcam Dó e Fá (depois da 4ª, 7ª, 11ª e 14ª), não grupos de 4 passos | [FATO] |
-| Pequeno orifício entre os botões ENV e LFO: na PCB, sob ele, só R58 e R5 — sem microfone, sensor ou chave. Provavelmente mecânico. Não há botão de reset; o único reset é PB1 em nível baixo por 8 s, inacessível pelo painel | [VERIFICAR] (conferir com lanterna; sem impacto no projeto) |
+| Pequeno orifício entre os botões ENV e LFO: na PCB, sob ele, só R58 e R5 — sem microfone, sensor ou chave. Provavelmente mecânico. Não há botão de reset; o único reset é PB1 em nível baixo por 8 s, inacessível pelo painel | [FATO] (Carlos, 2026-12-12: lanterna não mostra nada sob o orifício; manual não cita microfone) |
 | Alto-falante, saída estéreo 3,5 mm (detecção de fone em PB5); o falante é mudo só pela chave do jack, sem GPIO | [FATO] |
 | MIDI: USB full-speed, TRS IN (UART 31.250 baud), BLE | [FATO] |
 | USB áudio é viável (Felucca, Melodee e Dinghy implementam) | [FATO] |
 | **Não há** entrada de áudio analógica nem microfone (DAC sem ADC; codec interno do SoC não ligado). Única entrada de áudio = USB (UAC1) | [FATO] |
 | Bateria legível por ADC (PB1, canal 3); flags de carga disponíveis | [FATO] |
 | Um único banco de flash e nenhum botão de recovery no bootloader de fábrica; modo download só por soft key SysEx `F0 22 24 35 7D F7` com o firmware rodando, ou pela chave USB_KEY | [FATO] |
-| **Falha da CPU** (não do compilador): multiplicação 32×32→64 inline perto de cargas de 16 bits (e, raramente, 32 bits) às vezes deixa um bit errado num registrador; vista a 360 MHz; causa raiz desconhecida. Contorno = cada multiplicação num helper `noinline` (regra em §4.11) | [FATO] (relato) · efeito do clock [VERIFICAR] |
+| **Falha da CPU** (não do compilador): multiplicação 32×32→64 inline perto de cargas de 16 bits (e, raramente, 32 bits) às vezes deixa um bit errado num registrador; vista a 360 MHz; causa raiz desconhecida. Contorno = cada multiplicação num helper `noinline` (regra em §4.11) | [FATO] (relato) · efeito do clock: adiado para a fase 2 [M0] (decisão de Carlos, 2026-12-12; até lá, regra §4.11 vale sempre) |
 
 ## 4. Restrições e decisões de base
 
@@ -298,7 +298,7 @@ Milestone pós-1.0 (não planejar agora): FORM — automações lentas de minuto
 
 ## 8. Critérios de aceite iniciais (migrar para ACCEPTANCE.md)
 
-- **AC-01 Recuperação.** Dado um FM-1 com o firmware oficial, quando o npiq FW-1 é instalado e depois o retorno ao oficial é executado, então o aparelho volta a funcionar com o firmware oficial. Pré-condições do primeiro flash: dump completo do flash de fábrica guardado e verificado; chave de hardware (XIAO RP2040 com FM-1 Transporter, ESP32-S3 ou atualizador JieLi) em mãos e testada em leitura.
+- **AC-01 Recuperação.** Dado um FM-1 com o firmware oficial, quando o npiq FW-1 é instalado e depois o retorno ao oficial é executado, então o aparelho volta a funcionar com o firmware oficial. Pré-condições do primeiro flash: dump completo do flash de fábrica guardado e verificado; chave de hardware (Raspberry Pi Pico com FM-1 Transporter, ESP32-S3 ou atualizador JieLi) em mãos e testada em leitura. *(Pico: decisão de Carlos, 2026-12-12)*
 - **AC-02 Determinismo.** Dado um projeto e uma semente fixos, quando o `host/` renderiza N compassos duas vezes, então os dois WAVs são idênticos bit a bit e batem com o golden file.
 - **AC-03 Independência de bloco.** Dado o mesmo projeto, quando renderizado com tamanhos de bloco diferentes, então a saída é idêntica (ou difere abaixo de um limiar documentado).
 - **AC-04 DRAG.** Dado DRAG de +X ms na caixa, quando o padrão toca, então cada ataque da caixa no render está deslocado X ms ± 1 amostra em relação à grade, e o bumbo permanece na grade.

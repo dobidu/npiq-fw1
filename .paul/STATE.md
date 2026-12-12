@@ -49,9 +49,10 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12: "do as much as you can for 6h" (Carlos, antes de dormir) tomado como aprovação para as tarefas só-host de 01-02; checkpoints de aparelho e a decisão do M0 continuam com Carlos | Phase 1 | 01-02 parado no checkpoint
 - 2026-12-12: Carlos aprovou adiantar a parte de host de 01-03 antes do UNIFY de 01-02 (desvio D1 de 01-03); UF2 oficial v0.1.0 em vez de build local (D2)
 - Repositório: branch phase-1-recon, remoto privado github.com/dobidu/npiq-fw1; .claude/ e .serena/ ignorados
+- 2026-12-12 (Carlos): mul64×clock adiado para a fase 2 (M0 #3 aceito); M0 abre com a ida e volta do AC-01 (app/hello → full-restore --image dump próprio), uma vez, com Carlos; retorno = dump próprio; chave = Pico; orifício ENV/LFO sem nada (lanterna) → [FATO]
 - Backup por cabo: wrapper tools/recovery/backup_unit.py em volta do MvaveFM1Unbricker 331f848c (allowlist backup/extract); roteiro docs/RECOVERY.md
 - 2026-12-12: dump de fábrica c8d3d829 (V15, 0x980F/0xB36014) em dois discos internos, verificado; backup_windows.ps1 espera 20 s após o softkey (WinError 31 nas 2 primeiras tentativas) | Phase 1 | 01-02-SUMMARY.md
-- 2026-12-12: firmware de fábrica 8c1d13a5 ≠ pacote V15 público (0/143 setores; igual à unidade da issue #15) → volta preferida = full-restore --image <dump próprio> (ensaiado em mock: head inalterado, 152 setores, byte a byte); fallback restore --verify-v15 + repair-settings. Desvio D-01-02-1 (full-restore em mock, proibido pelo plano) | Phase 1 | aguardando OK de Carlos
+- 2026-12-12: firmware de fábrica 8c1d13a5 ≠ pacote V15 público (0/143 setores; igual à unidade da issue #15) → volta preferida = full-restore --image <dump próprio> (ensaiado em mock: head inalterado, 152 setores, byte a byte); fallback restore --verify-v15 + repair-settings. Desvio D-01-02-1 (full-restore em mock, proibido pelo plano) | Phase 1 | rota confirmada por Carlos
 
 ### Deferred Issues
 - Denormais/FTZ na FPU do pi32v2: não verificados (SPECIAL-FLOWS); FPU só simples confirmada pelo build
@@ -59,7 +60,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 ### Blockers/Concerns
 - Firmware do Transporter limita escrita a 0x4000–0x92FFF mas não confere o ID da flash; só fm1t.py write confere. Nunca usar write/selftest-write/ramrun/runapp nem o web app
-- Decisões abertas para Carlos: HANDOFF §12
+- Decisões abertas para Carlos: HANDOFF §12; abrir ou não o M0 (checklist: só #8 Pico e #9 pendentes)
 - FM-1 Transporter recusa flash 0xB36014 (confirmada na unidade): Pico só lê
 - Dumps de flash contêm dados de fábrica da unidade (setor 0x93000, BT 0xE9000; key_mac 0xFF000 apagado nesta unidade — HANDOFF §10 ainda diz o contrário): privados, nunca no git
 - [M0] Primeira instalação: objetos do template em 0xFC000 (globals Felucca, apagada de fábrica — sem perda) e 0xDC000/0xDE000 + atualizador 0xE0000–0xE4FFF (dentro do VM de configurações do V15 0x93000–0xE8FFF). Volta ao oficial = full-restore --image <dump próprio> (preferida) ou restore --verify-v15 + repair-settings --factory <dump próprio>. Corrigido 2026-12-12 (antes dizia que 0xFC000 era área de fábrica)
@@ -69,7 +70,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 Last session: 2026-12-12 14:10
 Stopped at: 01-02 fechado; checkpoint de 01-03 (Pico em leitura)
-Next action: Carlos faz a seção Hardware key de docs/RECOVERY.md (Pico com UF2 oficial, só status/info/dump, compare com o dump c8d3d829) e olha o furo ENV/LFO com lanterna; responde CONTEXT Q1/Q2 e confirma a rota de volta pelo dump próprio; Claude fecha 01-03 (AC-3, checklist #3/#8/#9) e Carlos decide o M0
+Next action: Carlos faz a seção Hardware key de docs/RECOVERY.md (Pico com UF2 oficial, só status/info/dump, compare com o dump c8d3d829) (Pico chega em algumas horas); Claude fecha 01-03 (AC-3, checklist #3/#8/#9) e Carlos decide o M0
 Resume file: .paul/phases/01-reconhecimento-e-seguranca/01-03-PLAN.md
 
 ---
