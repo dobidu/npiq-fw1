@@ -204,29 +204,29 @@ cost: target build/target/cost.elf
 	$(PYTHON) tools/cost/target_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --per-block npiq_seq_block --block 256 \
 	  --loop-trips $(SEQ_LOOP_TRIPS) --trips npiq_clock_advance=$(SEQ_CLOCK_TRIPS) --budget core/budget.h \
 	  --budget-name NPIQ_CYC_SEQ > build/target/cost_seq.txt; s=$$?; cat build/target/cost_seq.txt; [ $$s -eq 0 ] || exit $$s
-	$(PYTHON) tools/cost/target_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --per-block npiq_kit_render_add --block 256 \
-	  --loop-trips $(KIT_LOOP_TRIPS) --budget core/budget.h --budget-name NPIQ_CYC_KIT > build/target/cost_kit.txt; \
-	  s=$$?; cat build/target/cost_kit.txt; [ $$s -eq 0 ] || exit $$s
 	$(PYTHON) tools/cost/render_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --seq-trips $(SEQ_LOOP_TRIPS) \
-	  --clock-trips $(SEQ_CLOCK_TRIPS) --kit-trips $(KIT_LOOP_TRIPS) --render-trips $(RENDER_LOOP_TRIPS) \
-	  --probe-trips $(PROBE_LOOP_TRIPS) $(RENDER_CALL_BOUNDS) --budget core/budget.h > build/target/cost.txt; \
-	  s=$$?; cat build/target/cost.txt; exit $$s
+	  --clock-trips $(SEQ_CLOCK_TRIPS) --kind-trips $(KIND_LOOP_TRIPS) --kit-voices $(KIT_VOICES) \
+	  --render-trips $(RENDER_LOOP_TRIPS) --probe-trips $(PROBE_LOOP_TRIPS) $(RENDER_CALL_BOUNDS) \
+	  --budget core/budget.h > build/target/cost.txt; s=$$?; cat build/target/cost.txt; exit $$s
 
 # the sequencer's loop bounds for one 256-frame block at the worst case (docs/BUDGETS.md, "Sequencer"), in the
 # order of the loops' headers (@ = a total per block): chunk, TRACKS, steps, locks, KIT instruments, insertion,
 # merge rounds that end in a queue event (and the exit), every merge round, ball scan, gaps thrown, gaps reversed
 SEQ_LOOP_TRIPS := 1,4,2,@64,@11,@39,@12,@45,@495,@176,@88
-# the KIT: one 256-frame chunk; then for each voice its crossfade (at most FADE_N = 32 frames a call) and the
-# rest of its frames, every voice on (docs/BUDGETS.md, "KIT")
-KIT_LOOP_TRIPS := 1,32,256,32,256,32,256,32,256,32,256,32,256,32,256,32,256
 SEQ_CLOCK_TRIPS := 13
-# npiq_render in instrument mode (tools/cost/render_cost.py; docs/BUDGETS.md "The render"): the probe's loop 0,
-# one chunk (a block of 256), the event loop at most NPIQ_ENGINE_EV_MAX (55); the KIT's cut and trigger at most
-# NPIQ_ENGINE_KIT_EV_MAX (40) a block, each at its call site. The probe mode: its loop 256, the rest 0.
-RENDER_LOOP_TRIPS := 0,1,@55
-PROBE_LOOP_TRIPS := 256,0,0
-# npiq_kit_silence (a panic): its loop over the 8 voices, the whole function counted 8 times
-RENDER_CALL_BOUNDS := --call-bound npiq_kit_trigger=40 --call-bound npiq_kit_render_add=40 --trips npiq_kit_silence=8
+# a KIT voice's function for one 256-frame block (docs/BUDGETS.md, "KIT"): the chunk, the crossfade (at most
+# FADE_N = 32 frames a call), the rest; one function a voice
+KIND_LOOP_TRIPS := 32,256
+KIT_VOICES := npiq_kit_kick=1,npiq_kit_snare=1,npiq_kit_chat=1,npiq_kit_ohat=1,npiq_kit_clap=1,npiq_kit_ltom=1,npiq_kit_htom=1,npiq_kit_click=1
+# npiq_render in instrument mode (tools/cost/render_cost.py; docs/BUDGETS.md "The render"), loops in header order:
+# the probe's 0; one chunk (a block of 256); the KIT events counted by voice, at most NPIQ_ENGINE_EV_MAX (55); the
+# runs' starts (8; 9 kept); the events sorted by voice (55); then each voice's run, kick to click: a voice gets at
+# most 2 steps and 3 bounces of its ball in a chunk (NPIQ_ENGINE_VOICE_EV_MAX = 5), the open hat also the closed
+# hat's 5 as chokes (10). The choke's call sits in every run, so it counts 8 x 5 (it runs 5 at most): over, by
+# about 600 cycles a block. npiq_kit_silence (a panic) loops over 8 voices. The probe mode: its loop 256, the rest 0.
+RENDER_LOOP_TRIPS := 0,1,@55,9,@55,@5,@5,@5,@10,@5,@5,@5,@5
+PROBE_LOOP_TRIPS := 256,0,0,0,0,0,0,0,0,0,0,0,0
+RENDER_CALL_BOUNDS := --trips npiq_kit_silence=8
 
 golden:
 	@if [ -f $(GOLDEN_SHA) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \

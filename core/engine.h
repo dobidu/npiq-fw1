@@ -26,6 +26,9 @@
  * balls of its 8 voices */
 #define NPIQ_ENGINE_KIT_EV_MAX (NPIQ_ENGINE_STEPS_PER_CHUNK * NPIQ_KIT_INSTR + \
                                 NPIQ_KIT_INSTR * NPIQ_ENGINE_BOUNCES_PER_CHUNK)                /* 16 + 24 = 40 */
+/* one KIT voice's events in a chunk: its 2 steps and its ball's 3 bounces (make cost's bound on each voice's run; the
+ * open hat's also holds the closed hat's as chokes: twice this) */
+#define NPIQ_ENGINE_VOICE_EV_MAX (NPIQ_ENGINE_STEPS_PER_CHUNK + NPIQ_ENGINE_BOUNCES_PER_CHUNK)              /* 5 */
 
 /* the shortest step in samples >= a chunk: 48 ticks at NPIQ_BPM100_MAX (Fs x 60 x 100 / (bpm100 x 384) per tick) */
 typedef char npiq_engine_step_fits[(48ull * 24000000ull * 6000ull) / (544ull * NPIQ_BPM100_MAX * 384ull)

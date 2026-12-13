@@ -89,8 +89,26 @@ int npiq_kit_set_inst(npiq_kit *k, uint32_t inst, const npiq_kit_set *s);
 void npiq_kit_silence(npiq_kit *k);
 
 /* A hit, at the sample about to be rendered: velocity 1..127, pitch offset in cents (RICOCHET rise; tune + cents is
- * held within +-2400). Out-of-range arguments are clamped; a bad instrument is ignored. */
+ * held within +-2400). Out-of-range arguments are clamped; a bad instrument is ignored. A closed hat chokes the open
+ * one (npiq_kit_choke, then npiq_kit_hit). */
 void npiq_kit_trigger(npiq_kit *k, uint32_t inst, uint32_t vel, int32_t cents);
+
+/* The two halves of npiq_kit_trigger, for a render that takes one voice at a time (the engine): the hit on its own
+ * voice only, and the closed hat's choke of the open hat (a 32-sample fade if it sounds), at the open hat's sample. */
+void npiq_kit_hit(npiq_kit *k, uint32_t inst, uint32_t vel, int32_t cents);
+void npiq_kit_choke(npiq_kit *k);
+
+/* One voice (inst 0..7) over n frames, added to lr. Rendering every voice over the same frames in instrument order
+ * is npiq_kit_render_add. The engine calls the voices' own functions instead (no dispatch on the audio path). */
+void npiq_kit_render_voice(npiq_kit *k, uint32_t inst, float *lr, uint32_t n);
+void npiq_kit_kick(npiq_kit *k, float *lr, uint32_t n);
+void npiq_kit_snare(npiq_kit *k, float *lr, uint32_t n);
+void npiq_kit_chat(npiq_kit *k, float *lr, uint32_t n);
+void npiq_kit_ohat(npiq_kit *k, float *lr, uint32_t n);
+void npiq_kit_clap(npiq_kit *k, float *lr, uint32_t n);
+void npiq_kit_ltom(npiq_kit *k, float *lr, uint32_t n);
+void npiq_kit_htom(npiq_kit *k, float *lr, uint32_t n);
+void npiq_kit_click(npiq_kit *k, float *lr, uint32_t n);
 
 /* One stereo frame, added to *l and *r. */
 void npiq_kit_tick(npiq_kit *k, float *l, float *r);

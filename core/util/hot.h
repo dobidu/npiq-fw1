@@ -12,6 +12,9 @@
  * caller, wherever that lives (fm1-base plat.h, PLAT_RAM_CODE: "a helper RAM code uses is always_inline"). */
 #define NPIQ_INLINE static inline __attribute__((always_inline))
 
+/* Kept out of line: each kind of KIT voice is one function the cost tool estimates on its own (plan 03-03). */
+#define NPIQ_NOINLINE __attribute__((noinline))
+
 /* A compiler barrier: no load or store moves across it. The pattern handover (docs/CORE.md) needs it so the UI's
  * plain stores into a pattern are done before the one volatile word that publishes it: volatile orders volatile
  * accesses only. One core, the render in an interrupt: no hardware barrier is needed (docs/CORE.md). */

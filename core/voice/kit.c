@@ -121,7 +121,27 @@ NPIQ_HOT void npiq_kit_silence(npiq_kit *k)
     }
 }
 
+NPIQ_HOT void npiq_kit_choke(npiq_kit *k)
+{
+    if (k->v[NPIQ_KIT_OHAT].on) {
+        npiq_kit_voice *o = &k->v[NPIQ_KIT_OHAT];   /* the open hat fades out over 32 samples */
+        o->on = 0;
+        o->tail = o->last;
+        o->tail_d = 1.0f / (float)FADE_N;
+        o->mix = o->tail_d;
+        o->env = o->env2 = 0.0f;
+        o->svf.ic1 = o->svf.ic2 = 0.0f;
+    }
+}
+
 NPIQ_HOT void npiq_kit_trigger(npiq_kit *k, uint32_t inst, uint32_t vel, int32_t cents)
+{
+    if (inst == NPIQ_KIT_CHAT)
+        npiq_kit_choke(k);
+    npiq_kit_hit(k, inst, vel, cents);
+}
+
+NPIQ_HOT void npiq_kit_hit(npiq_kit *k, uint32_t inst, uint32_t vel, int32_t cents)
 {
     npiq_kit_voice *v;
     npiq_kit_set s;
@@ -176,15 +196,6 @@ NPIQ_HOT void npiq_kit_trigger(npiq_kit *k, uint32_t inst, uint32_t vel, int32_t
         v->index = mix;                       /* noise share */
         svf_set(&v->svf, 3200.0f * ratio, 1.2f);
     } else if (inst == NPIQ_KIT_CHAT || inst == NPIQ_KIT_OHAT) {   /* 2-op FM at 5.4 kHz x 1.4831, high-pass 7 kHz */
-        if (inst == NPIQ_KIT_CHAT && k->v[NPIQ_KIT_OHAT].on) {
-            npiq_kit_voice *o = &k->v[NPIQ_KIT_OHAT];   /* choke: the open hat fades out over 32 samples */
-            o->on = 0;
-            o->tail = o->last;
-            o->tail_d = 1.0f / (float)FADE_N;
-            o->mix = o->tail_d;
-            o->env = o->env2 = 0.0f;
-            o->svf.ic1 = o->svf.ic2 = 0.0f;
-        }
         v->f0 = clampf(5400.0f * ratio * INV_FS, 0.0f, F_MAX);
         v->f2 = clampf(5400.0f * 1.4831f * ratio * INV_FS, 0.0f, F_MAX);
         v->index = 0.4f + 0.6f * mix;
@@ -381,21 +392,65 @@ NPIQ_INLINE void voice_block(npiq_kit_voice *restrict v, float (*sound)(hot *, c
     v->last = last;
 }
 
-NPIQ_HOT void npiq_kit_render_add(npiq_kit *k, float *lr, uint32_t n)
+/* one voice over n frames, in chunks of at most CHUNK (the envelopes are flushed after each). One function a voice,
+ * its index a constant (as when all eight were inlined into one render: the same code, no slower), out of line so
+ * make cost estimates each on its own, per call and per block (docs/BUDGETS.md) */
+#define VOICE_BLOCK(name, inst, sound)                                            \
+    NPIQ_HOT NPIQ_NOINLINE void name(npiq_kit *k, float *restrict lr, uint32_t n) \
+    {                                                                             \
+        voice_block(&k->v[inst], sound, lr, n);                                   \
+    }
+VOICE_BLOCK(npiq_kit_kick, NPIQ_KIT_KICK, voice_drum)
+VOICE_BLOCK(npiq_kit_snare, NPIQ_KIT_SNARE, voice_snare)
+VOICE_BLOCK(npiq_kit_chat, NPIQ_KIT_CHAT, voice_hat)
+VOICE_BLOCK(npiq_kit_ohat, NPIQ_KIT_OHAT, voice_hat)
+VOICE_BLOCK(npiq_kit_clap, NPIQ_KIT_CLAP, voice_clap)
+VOICE_BLOCK(npiq_kit_ltom, NPIQ_KIT_LTOM, voice_drum)
+VOICE_BLOCK(npiq_kit_htom, NPIQ_KIT_HTOM, voice_drum)
+VOICE_BLOCK(npiq_kit_click, NPIQ_KIT_CLICK, voice_click)
+
+static void render_voice_chunk(npiq_kit *k, uint32_t inst, float *lr, uint32_t n);
+
+NPIQ_HOT void npiq_kit_render_voice(npiq_kit *k, uint32_t inst, float *lr, uint32_t n)
 {
     while (n) {                               /* chunks of at most CHUNK frames: the envelopes are flushed after each */
         uint32_t m = n < CHUNK ? n : CHUNK;
-        voice_block(&k->v[NPIQ_KIT_KICK], voice_drum, lr, m);
-        voice_block(&k->v[NPIQ_KIT_SNARE], voice_snare, lr, m);
-        voice_block(&k->v[NPIQ_KIT_CHAT], voice_hat, lr, m);
-        voice_block(&k->v[NPIQ_KIT_OHAT], voice_hat, lr, m);
-        voice_block(&k->v[NPIQ_KIT_CLAP], voice_clap, lr, m);
-        voice_block(&k->v[NPIQ_KIT_LTOM], voice_drum, lr, m);
-        voice_block(&k->v[NPIQ_KIT_HTOM], voice_drum, lr, m);
-        voice_block(&k->v[NPIQ_KIT_CLICK], voice_click, lr, m);
+        render_voice_chunk(k, inst, lr, m);
         lr += 2u * m;
         n -= m;
     }
+}
+
+NPIQ_HOT static void render_voice_chunk(npiq_kit *k, uint32_t inst, float *lr, uint32_t n)
+{
+    if (inst == NPIQ_KIT_KICK)
+        npiq_kit_kick(k, lr, n);
+    else if (inst == NPIQ_KIT_SNARE)
+        npiq_kit_snare(k, lr, n);
+    else if (inst == NPIQ_KIT_CHAT)
+        npiq_kit_chat(k, lr, n);
+    else if (inst == NPIQ_KIT_OHAT)
+        npiq_kit_ohat(k, lr, n);
+    else if (inst == NPIQ_KIT_CLAP)
+        npiq_kit_clap(k, lr, n);
+    else if (inst == NPIQ_KIT_LTOM)
+        npiq_kit_ltom(k, lr, n);
+    else if (inst == NPIQ_KIT_HTOM)
+        npiq_kit_htom(k, lr, n);
+    else
+        npiq_kit_click(k, lr, n);
+}
+
+/* (npiq_kit_render_voice's chain compiles to a jump table on the target: the engine calls each voice's function
+ * itself; this one is for the host and the tests) */
+
+/* every voice, one at a time in instrument order: each frame gets its voices added in the same order as one frame at
+ * a time would, so the result is the same bit for bit */
+NPIQ_HOT void npiq_kit_render_add(npiq_kit *k, float *lr, uint32_t n)
+{
+    uint32_t i;
+    for (i = 0; i < NPIQ_KIT_N; i++)
+        npiq_kit_render_voice(k, i, lr, n);
 }
 
 NPIQ_HOT void npiq_kit_tick(npiq_kit *k, float *l, float *r)

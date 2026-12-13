@@ -42,9 +42,9 @@ cycles or the reserve, or its voice count goes down (HANDOFF §5.1: the voice co
 | `NPIQ_CYC_PLATFORM` | 400 | platform time inside the render window | DMA interrupt entry and exit, `uac_service` nested in the audio interrupt, MIDI. Unmeasured until M0 |
 | `NPIQ_CYC_RESERVE` | 490 | general reserve (≥ 10 % of the ceiling) | worst cases: every voice starting in the same frame, parameter changes. 490 = 10 % of the ceiling (03-02) |
 | `NPIQ_CYC_SEQ` | 220 | clock ≥ 1/384, sequencer, DRAG/JITTER/RICOCHET scheduling | runs once per block (`npiq_seq_block`), not per frame; 03-01 estimate 35, 03-02 with RICOCHET 109 (below) |
-| `NPIQ_CYC_KIT` | 2460 | 8 mono instruments | 03-02 estimate 1 180 with all 8 voices on, every path counted (below); was 880 (~110 a voice), a guess about 3 times low |
-| `NPIQ_CYC_FM` | 320 | voices × operators set in phase 4 | cut from 800 in 03-02 to fit the KIT. At the KIT's measured rate (~150 a voice), 320 at × 2 buys ~1 small voice: phase 4 decides voices and operators against it, or the M0 calibration frees cycles |
-| `NPIQ_CYC_CLOUD` | 260 | 4 voices | cut from 520 in 03-02. 3 detuned oscillators, one filter, DRIFT a voice; the voice count follows |
+| `NPIQ_CYC_KIT` | 2640 | 8 mono instruments, their hits and their cuts | 03-02 estimate 1 180 with all 8 voices on, every path counted (below); was 880 (~110 a voice), a guess about 3 times low. **03-03: + 180** (Carlos, 2026-12-13): the hits (`npiq_kit_hit`, 40 a block at most), the per-voice cuts and the engine's sorting were not in the 03-02 line; after the per-voice render the whole instrument path is 1 484 a frame (below) |
+| `NPIQ_CYC_FM` | 230 | voices × operators set in phase 4 | cut from 800 in 03-02 to fit the KIT, and by 90 in 03-03 (to the KIT). At the KIT's rate (~150 a voice), 230 at × 2 buys less than one voice: phase 4 decides voices and operators against it, or the M0 calibration frees cycles |
+| `NPIQ_CYC_CLOUD` | 170 | voices set in phase 4 | cut from 520 in 03-02, and by 90 in 03-03 (to the KIT). 3 detuned oscillators, one filter, DRIFT a voice; the voice count follows (4 is no longer affordable at × 2) |
 | `NPIQ_CYC_TAPE` | 100 | 1 mono track | recording at Fs/2, varispeed playback with interpolation (03-02: 120 → 100) |
 | `NPIQ_CYC_MIX` | 60 | 4 TRACK gains, pan, sends | 03-02: 80 → 60 |
 | `NPIQ_CYC_PUMP` | 30 | ducking from a key TRACK | one envelope follower, one gain (03-02: 40 → 30) |
@@ -252,29 +252,40 @@ RAM code.
 
 ### The render, instrument mode (03-03, 2026-12-13)
 
-`make cost` runs `tools/cost/render_cost.py`, which composes one 256-frame block of `npiq_render`:
+The engine renders the KIT one voice at a time, in instrument order, each voice cut only at its own hits (the
+open hat also at the closed hat's chokes); each voice is its own out-of-line function (`npiq_kit_kick` …). `make
+cost` runs `tools/cost/render_cost.py`, which composes one 256-frame block:
 
 | Part | How | Cycles (model) |
 |---|---|---|
 | S `npiq_seq_block` | its own per-block estimate (above) | 28 012 |
-| K `npiq_kit_render_add` | its own per-block estimate, every voice on | 302 133 |
-| A a KIT render call with no frames | the same bounds, frame loops 0 | 661 a call |
+| K each voice | its function for one block: crossfade 32, rest 256 | 23 853 (click) … 48 114 (snare); **302 259 for the 8 = the KIT line, 1 181 a frame** |
+| A each voice | the same with no frames: one call | 107 … 114 |
 | O `npiq_out_block` | 512 samples, its one loop | 17 451 |
-| `npiq_kit_trigger` | costliest path (the `if` chain since 03-03) | 450 a call |
-| R `npiq_render` | its loops: probe 0, chunk 1, events @55; S, A and O fixed; the KIT's cut and trigger at most 40 a block each (`NPIQ_ENGINE_KIT_EV_MAX`) | 93 326 (+ panic 432) |
-| **One block** | **R + (K − A)**: each slice pays A, the slices' frames add up to one chunk | **395 183 = 1 544 a frame** |
+| `npiq_kit_hit` | costliest path (the instrument chosen by an `if` chain) | 448 a call |
+| R `npiq_render` | its loops in order: probe 0, chunk 1, KIT events counted @55, starts 9, sorted @55, then each voice's run @5 (the open hat @10: + the closed hat's chokes); S, O and each A fixed a call | 78 456 |
+| **One block** | **R + Σ (K − A)**: each call pays A, a voice's calls add up to one block of frames | **379 832 = 1 484 a frame** |
 
-× 2 = **3 087 a frame = 110 %** of `NPIQ_CYC_SEQ + NPIQ_CYC_KIT + NPIQ_CYC_MIX + NPIQ_CYC_LIMITER` (2 800).
-**Over the lines: open, for Carlos's decision at the 03-03 checkpoint.** The KIT line was sized in 03-02 on the
-KIT's render alone (96 %); the trigger (≈ 70 a frame at the bound), the per-slice overhead (≈ 106) and the output
-stage (≈ 68) were not in it. Already done to narrow it: the cut only at KIT events (40, not 55), the output
-stage without a call a sample, the trigger's costliest path in place of its sum (932 → 450).
+× 2 = **2 967 a frame = 100 %** of `NPIQ_CYC_SEQ + NPIQ_CYC_KIT + NPIQ_CYC_MIX + NPIQ_CYC_LIMITER` (2 980). The
+KIT's render alone: × 2 = 2 361 = 89 % of `NPIQ_CYC_KIT`.
 
-Bounds: an event loop of at most 55 a block, of which 40 on the KIT (docs/CORE.md, "Event bound"). The worst-case
-pattern reaches 11 in a chunk, so the bound is far from what music does; it is what the timing rules allow.
+How it got there (Carlos's choice at the 03-03 checkpoint: make it cheaper first, then move the rest):
+
+| Step | Cycles a frame | × 2, of the lines |
+|---|---|---|
+| first composed estimate (the KIT cut at every event, trigger summed over all its branches) | 1 731 | 124 % of 2 800 |
+| the cut only at KIT events; the output stage one call a chunk; the trigger's costliest path | 1 544 | 110 % |
+| each voice cut only at its own hits, its own function (no chunk loop: the engine passes ≤ 256) | 1 484 | 106 % |
+| `NPIQ_CYC_KIT` + 180 from FM (− 90) and CLOUD (− 90): the hits, cuts and sorting were not in the 03-02 line | 1 484 | **100 % of 2 980** |
+
+Bounds: an event loop of at most 55 a block, 40 of them on the KIT, at most 5 on one voice (2 steps and 3 bounces
+of its ball; `NPIQ_ENGINE_VOICE_EV_MAX`, asserted in the worst-case test, which reaches 3). The choke's call is
+compiled into every voice's run, so it counts 8 × 5 where 5 is the most: about 600 cycles a block over. A shared
+function per kind of voice was tried and dropped: its loops came out 6–8 % longer (one more spill), which ate the
+saving.
 
 RAM (03-03, target): `sizeof(npiq_engine)` **12 392 B** of `NPIQ_RAM_ENGINE_MAX` (24 576). The app's RAM code
-(`tools/ramcode.py`): **15 484 B** in 15 functions (`.ram_text` 18 892 B with the platform's) of
+(`tools/ramcode.py`): **17 304 B** in 26 functions (`.ram_text` 20 712 B with the platform's) of
 `NPIQ_RAM_RAMCODE` (24 576).
 
 ### Calibration [M0]

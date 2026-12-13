@@ -38,13 +38,17 @@ It rounds half away from zero and clamps again as an integer.
    reseeded (a start sounds the same every time). Stop: nothing more is emitted; queued hits and RICOCHET balls
    are dropped, sounding voices ring out; playheads `NPIQ_PLAYHEAD_NONE`.
 3. **Panic** (once a call): every KIT sound fades out over 32 samples (`npiq_panic`, below).
-4. **Chunks** of at most 256 frames (`NPIQ_ENGINE_CHUNK`): the sequencer's events for the chunk; the KIT renders
-   up to each KIT event's sample, is triggered, goes on; the output stage puts the chunk out and zeroes the mix.
+4. **Chunks** of at most 256 frames (`NPIQ_ENGINE_CHUNK`): the sequencer's events for the chunk; the KIT's
+   events sorted by voice (a stable counting sort: same-sample ties keep the sequencer's order); then each voice in
+   instrument order renders up to each of its own hits, is hit, goes on (the open hat also stops where a closed hat
+   chokes it); the output stage puts the chunk out and zeroes the mix. Voice by voice in instrument order, each
+   frame gets its voices added in the same order as one frame at a time, so the sound is the same bit for bit.
    The result is the same, bit for bit, in every block size (`tests/test_engine.c`).
 
 **Event bound.** At most 2 steps a TRACK fall in a chunk (the shortest step, 1/32 at 300 BPM, is 1 103 samples:
 static assert), so 2 × (8 KIT instruments + 3 other TRACKS) + 11 voices × 3 bounces = **55**
-(`NPIQ_ENGINE_EV_MAX`), of which **40** on the KIT (`NPIQ_ENGINE_KIT_EV_MAX`). The worst-case pattern (300 BPM,
+(`NPIQ_ENGINE_EV_MAX`), of which **40** on the KIT (`NPIQ_ENGINE_KIT_EV_MAX`) and **5** on one voice
+(`NPIQ_ENGINE_VOICE_EV_MAX`). The worst-case pattern (300 BPM,
 1/32, every instrument, RICOCHET on every step, JITTER 100 %) drops nothing; the most seen in a chunk is 11.
 
 **Words the UI reads** (each written by the render only, one aligned word): `ack`, `live`, `playing`,

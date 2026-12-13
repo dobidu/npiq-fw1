@@ -5,7 +5,7 @@
 #include "npiq.h"
 #include "mix/out.h"
 
-typedef char npiq_engine_ev_fits[NPIQ_ENGINE_EV_MAX <= 64u ? 1 : -1];
+typedef char npiq_engine_ev_fits[NPIQ_ENGINE_EV_MAX <= 64u ? 1 : -1];   /* an event index fits in 7 bits */
 
 static void zero(void *p, uint32_t n)
 {
@@ -90,28 +90,88 @@ NPIQ_INLINE void take_panic(npiq_engine *e)
 NPIQ_INLINE void instrument_chunk(npiq_engine *e, int32_t *lr, uint32_t m, float gain)
 {
     float *mix = e->mix;
-    uint32_t ne = 0, k, at = 0;
+    uint32_t ne = 0, k, v;
 
     if (e->playing)
         ne = npiq_seq_block(&e->seq, m, e->ev, NPIQ_ENGINE_EV_MAX);
-    for (k = 0; k < ne; k++) {
+    for (k = 0; k < ne; k++) {                 /* the words the UI reads */
         const npiq_event *ev = &e->ev[k];
         if (ev->bounce == 0u)
             e->playhead[ev->track] = ev->step;
-        if (ev->track != NPIQ_TRACK_KIT)
-            continue;                      /* no sound of its own yet: no cut in the KIT's render */
-        if (ev->offset > at) {             /* the KIT renders up to the hit, which then starts on its sample */
-            npiq_kit_render_add(&e->kit, &mix[2u * at], ev->offset - at);
-            at = ev->offset;
+        if (ev->track == NPIQ_TRACK_KIT) {
+            e->kit_dev = ev->dev;
+            e->inst_dev[ev->inst & (NPIQ_KIT_INSTR - 1u)] = ev->dev;
+            e->kit_hits = e->kit_hits + 1u;
         }
-        npiq_kit_trigger(&e->kit, ev->inst, ev->vel, ev->cents);
-        e->kit_dev = ev->dev;
-        e->inst_dev[ev->inst & (NPIQ_KIT_INSTR - 1u)] = ev->dev;
-        e->kit_hits = e->kit_hits + 1u;
     }
-    if (m > at)
-        npiq_kit_render_add(&e->kit, &mix[2u * at], m - at);
     e->events += ne;
+    /* the KIT one voice at a time, in instrument order (each frame gets its voices added in the same order as one
+     * frame at a time: the same result, bit for bit), each cut only at its own hits, and the open hat also where a
+     * closed hat chokes it. The KIT's events are first sorted by voice (a stable counting sort, so same-sample ties
+     * keep the sequencer's order): each voice then reads only its own */
+    {
+        uint8_t idx[2u * NPIQ_ENGINE_EV_MAX], first[NPIQ_KIT_INSTR + 1u];   /* each event at most twice: no overflow
+                                                                             * whatever the events (a tempo jump) */
+        uint32_t i;
+        for (v = 0; v <= NPIQ_KIT_INSTR; v++)
+            first[v] = 0;
+        for (k = 0; k < ne; k++) {            /* how many each voice gets: first[v + 1] */
+            const npiq_event *ev = &e->ev[k];
+            if (ev->track != NPIQ_TRACK_KIT)
+                continue;
+            first[(ev->inst & 7u) + 1u]++;
+            if (ev->inst == NPIQ_KIT_CHAT)
+                first[NPIQ_KIT_OHAT + 1u]++;
+        }
+        for (v = 0; v < NPIQ_KIT_INSTR; v++)  /* where each voice's run starts */
+            first[v + 1u] = (uint8_t)(first[v + 1u] + first[v]);
+        {
+            uint8_t at[NPIQ_KIT_INSTR];
+            for (v = 0; v < NPIQ_KIT_INSTR; v++)
+                at[v] = first[v];
+            for (k = 0; k < ne; k++) {        /* each event into its voice's run; a closed hat's also as a choke */
+                const npiq_event *ev = &e->ev[k];
+                uint32_t w = ev->inst & 7u;
+                if (ev->track != NPIQ_TRACK_KIT)
+                    continue;
+                if (w == NPIQ_KIT_CHAT || w == NPIQ_KIT_OHAT) {   /* the open hat's run keeps hits and chokes in order */
+                    if (w == NPIQ_KIT_CHAT)
+                        idx[at[NPIQ_KIT_CHAT]++] = (uint8_t)k;
+                    idx[at[NPIQ_KIT_OHAT]++] = (uint8_t)(k | (w == NPIQ_KIT_CHAT ? 0x80u : 0u));
+                    continue;
+                }
+                idx[at[w]++] = (uint8_t)k;
+            }
+        }
+        /* one run a voice, in instrument order, each calling its voice's own function (no dispatch: a chain of 8
+         * compiles to a jump table make cost cannot follow) */
+#define VOICE_RUN(inst, render)                                                    \
+        {                                                                          \
+            uint32_t pos = 0;                                                      \
+            for (i = first[inst]; i < first[(inst) + 1u]; i++) {                   \
+                const npiq_event *ev = &e->ev[idx[i] & 0x7Fu];                     \
+                if (ev->offset > pos) {                                            \
+                    render(&e->kit, &mix[2u * pos], ev->offset - pos);             \
+                    pos = ev->offset;                                              \
+                }                                                                  \
+                if (idx[i] & 0x80u)                                                \
+                    npiq_kit_choke(&e->kit);                                       \
+                else                                                               \
+                    npiq_kit_hit(&e->kit, inst, ev->vel, ev->cents);               \
+            }                                                                      \
+            if (m > pos)                                                           \
+                render(&e->kit, &mix[2u * pos], m - pos);                          \
+        }
+        VOICE_RUN(NPIQ_KIT_KICK, npiq_kit_kick)
+        VOICE_RUN(NPIQ_KIT_SNARE, npiq_kit_snare)
+        VOICE_RUN(NPIQ_KIT_CHAT, npiq_kit_chat)
+        VOICE_RUN(NPIQ_KIT_OHAT, npiq_kit_ohat)
+        VOICE_RUN(NPIQ_KIT_CLAP, npiq_kit_clap)
+        VOICE_RUN(NPIQ_KIT_LTOM, npiq_kit_ltom)
+        VOICE_RUN(NPIQ_KIT_HTOM, npiq_kit_htom)
+        VOICE_RUN(NPIQ_KIT_CLICK, npiq_kit_click)
+#undef VOICE_RUN
+    }
     npiq_out_block(mix, lr, 2u * m, gain);
 }
 

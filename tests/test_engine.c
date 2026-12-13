@@ -68,13 +68,13 @@ static npiq_seq rs;
 static npiq_kit rk;
 static npiq_event rev[256];
 static float rf[2u * 4096u];
-static uint32_t reference(int32_t *out, uint32_t frames, uint32_t *events)
+static uint32_t reference_of(const npiq_pattern *p, uint32_t bpm100, int32_t *out, uint32_t frames,
+                             uint32_t *events)
 {
     uint32_t done = 0, total = 0;
-    demo_bpm = npiq_pattern_demo_beat(&D);
-    npiq_seq_init(&rs, &D, demo_bpm);
+    npiq_seq_init(&rs, p, bpm100);
     npiq_kit_init(&rk, KIT_SEED);
-    npiq_kit_use(&rk, D.kit);
+    npiq_kit_use(&rk, p->kit);
     while (done < frames) {
         uint32_t n = frames - done < 4096u ? frames - done : 4096u, ne = npiq_seq_block(&rs, n, rev, 256u), at = 0, k, i;
         for (i = 0; i < 2u * n; i++)
@@ -93,6 +93,12 @@ static uint32_t reference(int32_t *out, uint32_t frames, uint32_t *events)
     }
     *events = total;
     return rs.dropped;
+}
+
+static uint32_t reference(int32_t *out, uint32_t frames, uint32_t *events)
+{
+    demo_bpm = npiq_pattern_demo_beat(&D);
+    return reference_of(&D, demo_bpm, out, frames, events);
 }
 
 /* ---- AC-1 ---- */
@@ -560,6 +566,48 @@ static void test_shape_changes(void)
     }
 }
 
+
+/* every voice busy, the closed hat choking the open one (steps and bounces), RICOCHET with rise, JITTER: the engine's
+ * voice-at-a-time render (each voice cut at its own hits, the open hat also at the chokes) equals the reference's
+ * cut-everything-at-every-event render, bit for bit, in every block size */
+static void test_dense_kit(void)
+{
+    static const uint32_t blocks[] = { 1u, 7u, 64u, 256u, 1000u, 4096u, 0u };
+    static npiq_pattern p;
+    npiq_rico r = { 40u, 70u, 6u, 10u, 30, NPIQ_RICO_NORMAL, 0 };
+    uint32_t frames = 3u * FS, ev_ref = 0, b, k;
+    int32_t *ref = malloc(2u * frames * sizeof *ref), *got = malloc(2u * frames * sizeof *got);
+    if (!ref || !got)
+        return;
+    npiq_pattern_init(&p);
+    p.trk[0].div = NPIQ_DIV_32;
+    p.trk[0].jitter = 60;
+    for (k = 0; k < 16; k++) {
+        p.trk[0].step[k].on = 1;
+        p.trk[0].step[k].kit = (uint8_t)((k & 1u ? 1u << NPIQ_KIT_OHAT : 1u << NPIQ_KIT_CHAT) |
+                                         (1u << (k % 8u)) | (k % 3u == 0u ? 0xF1u : 0u));
+        p.trk[0].step[k].flags = (uint8_t)(k % 4u == 1u ? NPIQ_STEP_RICOCHET : 0u);
+    }
+    p.kit_drag10[NPIQ_KIT_CHAT] = 60;              /* the closed hat late, into the open hat's ring */
+    p.kit_drag10[NPIQ_KIT_OHAT] = -40;
+    for (k = 0; k < NPIQ_KIT_INSTR; k++)
+        (void)npiq_pattern_rico_set(&p, NPIQ_TRACK_KIT, k, &r);
+    T_CHECK(reference_of(&p, 17300u, ref, frames, &ev_ref) == 0u, "reference dropped events");
+    for (b = 0; b < sizeof blocks / sizeof blocks[0]; b++) {
+        uint32_t d;
+        npiq_init_instrument(&E1, KIT_SEED, 17300u, &p);
+        npiq_transport(&E1, 1u);
+        render(&E1, got, frames, blocks[b]);
+        d = first_diff(ref, got, 2u * frames);
+        T_CHECK(d == 2u * frames, "block %u: differs from the reference at frame %u", blocks[b], d / 2u);
+        T_CHECK(E1.events == ev_ref, "block %u: %u events, reference %u", blocks[b], (unsigned)E1.events, ev_ref);
+    }
+    printf("     dense KIT (8 voices, hat chokes, RICOCHET, JITTER 60 %%, 1/32 at 173 BPM): %u events in 3 s, %u on "
+           "the KIT, equal to the reference in 7 block patterns\n", (unsigned)E1.events, (unsigned)E1.kit_hits);
+    free(ref);
+    free(got);
+}
+
 /* ---- the panic (npiq_panic: from the main loop while the render runs) ---- */
 
 static void test_panic(void)
@@ -632,22 +680,31 @@ static void test_worst_case(void)
     {   /* the most events any chunk carried: the same pattern on a bare sequencer, chunk by chunk */
         static npiq_seq ws;
         static npiq_event wev[256];
-        uint32_t most = 0, most_kit = 0, ne, i, nk;
+        uint32_t most = 0, most_kit = 0, most_voice = 0, ne, i, nk, per[NPIQ_KIT_INSTR];
         npiq_seq_init(&ws, &p, NPIQ_BPM100_MAX);
         for (k = 0; k < frames; k += NPIQ_ENGINE_CHUNK) {
             if ((ne = npiq_seq_block(&ws, NPIQ_ENGINE_CHUNK, wev, 256u)) > most)
                 most = ne;
+            for (i = 0; i < NPIQ_KIT_INSTR; i++)
+                per[i] = 0;
             for (i = 0, nk = 0; i < ne; i++)
-                nk += wev[i].track == NPIQ_TRACK_KIT;
+                if (wev[i].track == NPIQ_TRACK_KIT) {
+                    nk++;
+                    if (++per[wev[i].inst & 7u] > most_voice)
+                        most_voice = per[wev[i].inst & 7u];
+                }
             if (nk > most_kit)
                 most_kit = nk;
         }
         T_CHECK(most <= NPIQ_ENGINE_EV_MAX, "a chunk carried %u events > %u", most, NPIQ_ENGINE_EV_MAX);
         T_CHECK(most_kit <= NPIQ_ENGINE_KIT_EV_MAX, "a chunk carried %u KIT events > %u", most_kit,
                 NPIQ_ENGINE_KIT_EV_MAX);
+        T_CHECK(most_voice <= NPIQ_ENGINE_VOICE_EV_MAX, "a voice got %u events in a chunk > %u", most_voice,
+                NPIQ_ENGINE_VOICE_EV_MAX);
         printf("     worst case (300 BPM, 1/32, 8 instruments + RICOCHET on every step, 4 TRACKS): %u events in 10 s, "
-               "0 dropped; at most %u in a %u-frame chunk (bound %u), %u on the KIT (bound %u)\n", (unsigned)E1.events,
-               most, NPIQ_ENGINE_CHUNK, NPIQ_ENGINE_EV_MAX, most_kit, NPIQ_ENGINE_KIT_EV_MAX);
+               "0 dropped; at most %u in a %u-frame chunk (bound %u), %u on the KIT (bound %u), %u on one voice (bound %u)\n",
+               (unsigned)E1.events, most, NPIQ_ENGINE_CHUNK, NPIQ_ENGINE_EV_MAX, most_kit, NPIQ_ENGINE_KIT_EV_MAX,
+               most_voice, NPIQ_ENGINE_VOICE_EV_MAX);
     }
     free(buf);
 }
@@ -673,6 +730,7 @@ int main(void)
     T_RUN(test_interleaving);
     T_RUN(test_swap_semantics);
     T_RUN(test_shape_changes);
+    T_RUN(test_dense_kit);
     T_RUN(test_panic);
     T_RUN(test_worst_case);
     T_RUN(test_size);

@@ -237,9 +237,20 @@ def longest_path(funcs, name, callee_cost):
                 st.append((b, iter(succ[b])))
     visit(funcs[name][0][0])
     for a in order:                              # post-order: successors first
-        c = insn_cost(text[a])[1] + callee_cost(a)
+        t = text[a].strip()
+        c = insn_cost(text[a])[1]
         tail = max(((best[b], b) for b in succ[a]), default=(0, None))
-        best[a] = c + tail[0]
+        if re.search(r"\bgoto\b", t) and not t.startswith("call") and callee_cost(a):
+            # a tail call: taken, the callee and the end of this function; not taken (a conditional one), on
+            m = TARGET.search(t)
+            fall = [b for b in succ[a] if not (m and int(m.group(2), 16) == b)]
+            on = max(((best[b], b) for b in fall), default=(0, None))
+            if callee_cost(a) >= on[0]:
+                best[a], nxt[a] = c + callee_cost(a), None
+            else:
+                best[a], nxt[a] = c + on[0], on[1]
+            continue
+        best[a] = c + callee_cost(a) + tail[0]
         nxt[a] = tail[1]
     path, a = [], funcs[name][0][0]
     while a is not None:
@@ -304,7 +315,8 @@ def path_cost(funcs, name, trips, stack, rows, classes, mult, fixed):
         own += c
         if classes is not None:
             classes[cls] = classes.get(cls, 0) + c * mult
-        if a in calls:                            # once more, to fill rows and classes along the path
+        tail_skipped = re.search(r"\bgoto\b", text[a]) and a != path[-1]
+        if a in calls and not tail_skipped:       # once more, to fill rows and classes along the path
             func_cost(funcs, calls[a], trips, stack + (name,), rows, classes, mult, fixed)
     if rows is not None:
         rows.append((len(stack), name + " (costliest path)", len(path), own, total))

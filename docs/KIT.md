@@ -15,12 +15,16 @@ machine (HANDOFF §6): the voices are described by what they are.
 | `npiq_kit_use(k, settings)` | render, at a block start (the handover) | read the settings from the live pattern's `kit[8]` from the next hit on (NULL: the KIT's own) |
 | `npiq_kit_reseed(k, seed)` | render, at a start | the noise from `seed` again: a start sounds the same every time |
 | `npiq_kit_silence(k)` | render (a panic) | every sound fades out over 32 samples |
-| `npiq_kit_trigger(k, inst, vel, cents)` | render, at the event's sample | start the instrument; `cents` is RICOCHET's rise or a lock |
+| `npiq_kit_trigger(k, inst, vel, cents)` | render, at the event's sample | start the instrument; `cents` is RICOCHET's rise or a lock. A closed hat chokes the open one: `npiq_kit_choke` then `npiq_kit_hit` |
+| `npiq_kit_hit(k, inst, vel, cents)`, `npiq_kit_choke(k)` | render (the engine) | the two halves of the trigger, for a render that takes one voice at a time |
+| `npiq_kit_kick(k, lr, n)` … `npiq_kit_click` | render (the engine) | one voice over n ≤ 256 frames, added into `lr`; one out-of-line function a voice, so `make cost` estimates each |
+| `npiq_kit_render_voice(k, inst, lr, n)` | host, tests | one voice over any n (its `if` chain is a jump table on the target: not on the audio path) |
 | `npiq_kit_render_add(k, lr, n)` | render | add n stereo frames into `lr` (interleaved); `lr` must not overlap `k` |
 | `npiq_kit_tick(k, &l, &r)` | tests | one frame |
 
-The render splits its block at each KIT event's offset: render up to the event, trigger, go on (`host/seq_render`
-and the engine do exactly this). In the engine the settings live in the pattern (`npiq_pattern.kit`), so an edit
+`host/seq_render` splits its block at each KIT event's offset: render every voice up to the event, trigger, go on.
+The engine goes voice by voice instead, each cut only at its own hits (docs/CORE.md); both give the same sound,
+bit for bit (`test_dense_kit`). In the engine the settings live in the pattern (`npiq_pattern.kit`), so an edit
 reaches the KIT through the handover, never field by field under the render. The result is the same, bit for bit, in every block size.
 
 ## Instruments
@@ -108,14 +112,14 @@ block size (`tests/check_seq_blocks.sh`). `make demo-kit` writes each instrument
 ## Cost
 
 **About 1 180 cycles a frame** (model), all 8 voices on, every path counted; 2 360 with the ×2 factor, against
-`NPIQ_CYC_KIT` = 2 460. The derivation and the 03-02 rebalance are in docs/BUDGETS.md. Code: 11.1 KB of
+`NPIQ_CYC_KIT` = 2 640 (2 460 until 03-03). The derivation and the rebalances are in docs/BUDGETS.md. Code: 11.1 KB of
 `.text`.
 
-`npiq_kit_trigger` costs **450 cycles** on its costliest path (the instrument chosen by an `if` chain since
-03-03: a `switch` compiled to a jump table the cost tool cannot follow), once a KIT event; the engine's whole
-render is in docs/BUDGETS.md, "The render".
+`npiq_kit_hit` costs **448 cycles** on its costliest path (the instrument chosen by an `if` chain since 03-03: a
+`switch` compiled to a jump table the cost tool cannot follow), once a KIT event. Since 03-03 the line is 2 640: it
+also carries the hits and the per-voice cuts. The engine's whole render is in docs/BUDGETS.md, "The render".
 
-Each kind of voice is its own inlined function (no `switch` in the render), each voice renders its chunk in two
+Each voice is its own function (no `switch` in the render), each renders its chunk in two
 loops (the crossfade, then the rest), and the state that changes every sample lives in a local copy, so the
 compiler keeps it in registers.
 

@@ -15,7 +15,9 @@ Until then, entries are by plan (see `.paul/phases/`).
   - the STAGE's LANES drawn from the pattern, one dot per KIT instrument at the DEVIATION the sequencer applies,
     and a cursor on each TRACK's playing step;
   - an RT-safe panic (`npiq_panic`): the platform's `app_panic` no longer re-initialises under the render;
-  - `make cost` estimates the whole instrument render per block (`tools/cost/render_cost.py`).
+  - the KIT rendered voice by voice, each cut only at its own hits (same sound, bit for bit);
+  - `make cost` estimates the whole instrument render per block (`tools/cost/render_cost.py`): 1 484 cycles a
+    frame; CPU lines moved: KIT 2 640 (+ 180), FM 230, CLOUD 170 (docs/BUDGETS.md).
 - **03-02** The KIT and RICOCHET:
   - the KIT (`core/voice/kit`): 8 synthesized mono instruments (kick, snare, closed and open hat, clap, low and
     high tom, click), no samples, with tune, decay, level, pan and color, a 32-sample crossfade on retrigger

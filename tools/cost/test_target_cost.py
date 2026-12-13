@@ -227,3 +227,37 @@ class Paths(unittest.TestCase):
         self.assertIsNone(tc.successors(f, "arms"))
         with self.assertRaises(tc.CostError):
             tc.per_block_cost(f, "top", [], {})
+
+
+# a dispatch: two conditional tail calls and a last plain one; the costliest path takes one callee only
+DISPATCH = """
+top2:
+   50000:    80 ea 30 00       \tcall 96 <disp : 50040 >
+   50004:    80 00             \trts
+
+
+disp:
+   50040:    01 4b             \tif (r2 == 0) goto 32 <big : 50080 >
+   50042:    01 4b             \tif (r2 == 1) goto 64 <small : 500a0 >
+   50044:    08 80             \tgoto 96 <small : 500a0 >
+
+
+big:
+   50080:    00 41             \tr0 = 1
+   50082:    00 41             \tr0 = 1
+   50084:    00 41             \tr0 = 1
+   50086:    80 00             \trts
+
+
+small:
+   500a0:    80 00             \trts
+"""
+
+
+class Dispatch(unittest.TestCase):
+    def test_one_callee_on_the_path(self):
+        f = funcs_of(DISPATCH)
+        # call 2 + rts 2; disp's paths: taken to big 2 + 5 = 7; to small 2 + 2 + 2 = 6; through both branches to the
+        # last small 2 + 2 + 2 + 2 = 8. The costliest is 8, not every callee summed (2 + 5 + 2 + 2 + 2 + 2 = 15)
+        total, rows, classes = tc.per_block_cost(f, "top2", [], {})
+        self.assertEqual(total, 2 + 2 + 8)
