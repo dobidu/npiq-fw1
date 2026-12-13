@@ -23,7 +23,7 @@ UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c
 UI_HDR   := $(wildcard ui/*.h)
 UI_HOST  := host/png.c host/ui_fixtures.c
 UI_HOST_HDR := host/png.h host/ui_fixtures.h
-UI_SCENES := basic drag20 states editing rec
+UI_SCENES := basic drag20 states editing rec time-kit time-fm
 UI_GOLDEN := tests/golden/ui
 FONT_SRC := ui/font/label.txt ui/font/digits.txt
 
