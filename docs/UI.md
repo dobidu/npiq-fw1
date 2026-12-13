@@ -46,6 +46,8 @@ canvas budget `NPIQ_RAM_CANVAS` (23 040 B, docs/BUDGETS.md).
   | mute | dotted ring |
 
 - **JITTER** is a dithered halo. **RICOCHET** is a row of shrinking squares after the dot.
+- **Cursor** (03-03): a 1 px line in the LANE's colour at the left edge of the step last played (`ui_lane.cursor`:
+  0 none, k + 1 column k), under the dots. The KIT draws several dots on one column, one per instrument.
 
 ## Colours and contrast
 

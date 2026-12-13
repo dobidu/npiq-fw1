@@ -32,7 +32,8 @@ Nothing is copied, and fm1-base is not changed.
 
 ## Audio
 
-`app_render` calls `npiq_render` and does nothing else to the samples. On the FM-1:
+`app_render` calls `npiq_render` (instrument mode, the demo beat; PLAY starts it) and does nothing else to the
+samples. `app_panic` calls `npiq_panic` (docs/CORE.md, "Panic"). On the FM-1:
 - **RAM code.** Every function on the audio path is marked `NPIQ_HOT` (`core/util/hot.h`). The wrapper unit
   defines it as fm1-base's `PLAT_RAM_CODE`, so the path runs from RAM, clear of XIP cache misses. On the host,
   and in `core/` itself, the macro is empty.
@@ -40,11 +41,12 @@ Nothing is copied, and fm1-base is not changed.
 - **Inline helpers.** Small helpers that set-up code calls too (the RNG) are `NPIQ_INLINE`
   (`always_inline`), not RAM code. A RAM function called from flash code does not reach (the linker's
   "relocation truncated to fit").
-- **The build's check.** `tools/ramcode.py` confirms that the RAM code calls only RAM code: 632 B in
-  4 functions.
+- **The build's check.** `tools/ramcode.py` confirms that the RAM code calls only RAM code: 15 484 B in
+  15 functions (03-03), of `NPIQ_RAM_RAMCODE` (24 576). Helpers that set-up code and the render both call
+  (`npiq_kit_use`, `npiq_kit_reseed`, the clock's clamp) are inline, for the same reason.
 
-In the simulator the audio is core/'s golden render. `tests/check_app_sim.py audio` compares 10 s of the
-simulator's WAV with `npiq_render`'s output. The simulator records 16 bits (`(int16_t)(s / 2^23 * 32767.0f)`)
+In the simulator the audio is core/'s render. `tests/check_app_sim.py audio` taps PLAY, records 10 s and compares
+them with `npiq_render --instrument`'s output. The simulator records 16 bits (`(int16_t)(s / 2^23 * 32767.0f)`)
 and starts recording a few blocks after boot, so the check converts the same way and finds that block offset.
 
 ## Screen
@@ -56,16 +58,19 @@ and starts recording a few blocks after boot, so the check converts the same way
    reads big-endian.
 3. `lcd_blit(0, 40·k, 240, 40)` sends it.
 
-The boot screen is STAGE scene 0, the same scene `host/ui_render` draws. `tests/check_app_sim.py png` compares
+The LANES are drawn from the pattern (`app/npiq/live.c`): one dot per step played (per instrument on the KIT) at
+the DEVIATION the sequencer applies (`npiq_seq_planned_dev`, the scheduler's own code; JITTER as the halo), and a
+cursor on the step each TRACK last played (its `playhead` word). The page shown is the playhead's. The boot screen
+is the demo pattern stopped, the same screen `host/ui_render --scene demo` draws. `tests/check_app_sim.py png` compares
 the simulator's shot with it, pixel for pixel in RGB565. Platform messages (`app_say`) show in the knob band for
 1.3 s, in lowercase.
 
-## Render and UI share nothing yet
+## What render and UI share
 
-In this phase the view model belongs to the UI alone. The render reads nothing of it, so the two share only
-the MASTER value that the platform passes. Phase 3 connects the sequencer. From then on, values the render
-reads are handed over as single words, or through a double buffer the UI fills and the render picks up at a
-block's start; there is no lock on the audio path.
+The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and
+panic requests one way; `ack`, `live`, `playing`, the playheads and the counters the other. The view model is
+the UI's alone. A control's turn goes into the writable pattern; while a publish is pending it waits in the app
+and goes in with the next one.
 
 ## Build and run
 
@@ -87,4 +92,9 @@ not have. The stack depth will be measured on the device instead (02-05 [M0]).
 | `focus` | 0..3 |
 | `edit` | the knob column showing a value, −1 none |
 | `bands_max` | most bands drawn in one frame |
+| `play` | the render's transport (`playing`) |
+| `cursor0`..`cursor3` | the LANE's cursor column, −1 none |
+| `kit_dev`, `kit_dev0`..`kit_dev7` | the last KIT hit's DEVIATION in samples; each instrument's |
+| `kit_hits`, `events` | KIT hits; events of every TRACK |
+| `publishes`, `dropped` | pattern publishes; events the sequencer dropped |
 | `dirty` | bands waiting to be drawn |

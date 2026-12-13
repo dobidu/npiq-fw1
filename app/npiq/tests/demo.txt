@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# make demo-app (plan 03-03 checkpoint, AC-7): the demo beat for listening and looking. Not a test: no expectations
+# beyond the transport. Writes play.wav (the whole session) and numbered STAGE shots at fixed moments.
+master 4096
+wait 1000
+shot 1-stopped.png
+wav play.wav
+tap PLAY
+wait 4000
+shot 2-playing.png
+# DRAG +20 ms on the KIT (the focus TRACK at boot): 20 detents of SELECT
+spin SELECT 20
+wait 300
+shot 3-drag-20ms.png
+wait 4000
+# length 16 -> 12 (KNOB 3)
+spin K3 -4
+wait 4000
+shot 4-length-12.png
+# divisor 1/16 -> 1/8T (KNOB 4, shown as 12)
+spin K4 1
+wait 4000
+shot 5-div-8t.png
+# stop: the tails ring out
+tap PLAY
+wait 2500
+shot 6-stopped.png
+# and again from step 0
+tap PLAY
+wait 4000
+shot 7-restarted.png
+wavstop
+expect play 1
+expect dropped 0

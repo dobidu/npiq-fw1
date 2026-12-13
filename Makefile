@@ -42,7 +42,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit demo-kit font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one
+.PHONY: all test sanitize target cost golden golden-ui golden-kit demo-kit demo-app font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one
 
 all: test
 
@@ -264,6 +264,12 @@ demo-kit:
 	$(MAKE) --no-print-directory build/gcc/seq_render HCC=gcc
 	@mkdir -p build/demo
 	build/gcc/seq_render --demo build/demo
+
+# the app in the simulator for listening and looking (plan 03-03 checkpoint): play.wav and STAGE shots
+demo-app: app-host
+	@rm -rf build/demo-app && mkdir -p build/demo-app
+	$(APP_SIM) $(APP_DIR)/tests/demo.txt build/demo-app > build/demo-app/run.log 2>&1 || { cat build/demo-app/run.log; exit 1; }
+	@ls build/demo-app
 
 # ---- the app on fm1-base (docs/APP.md) ------------------------------------------------------------------
 FM1B_BUILD := python3 platform/fm1-base/tools/build.py

@@ -12,12 +12,16 @@ machine (HANDOFF §6): the voices are described by what they are.
 |---|---|---|
 | `npiq_kit_init(k, seed)` | outside the render | defaults; the noise seeded from `seed` (same seed, same sound) |
 | `npiq_kit_set_inst(k, inst, &set)` | outside the render, between blocks (RT-01) | store an instrument's settings, clamped; −1 for a bad instrument |
+| `npiq_kit_use(k, settings)` | render, at a block start (the handover) | read the settings from the live pattern's `kit[8]` from the next hit on (NULL: the KIT's own) |
+| `npiq_kit_reseed(k, seed)` | render, at a start | the noise from `seed` again: a start sounds the same every time |
+| `npiq_kit_silence(k)` | render (a panic) | every sound fades out over 32 samples |
 | `npiq_kit_trigger(k, inst, vel, cents)` | render, at the event's sample | start the instrument; `cents` is RICOCHET's rise or a lock |
 | `npiq_kit_render_add(k, lr, n)` | render | add n stereo frames into `lr` (interleaved); `lr` must not overlap `k` |
 | `npiq_kit_tick(k, &l, &r)` | tests | one frame |
 
-The render splits its block at each event's offset: render up to the event, trigger, go on (`host/seq_render`
-does exactly this). The result is the same, bit for bit, in every block size.
+The render splits its block at each KIT event's offset: render up to the event, trigger, go on (`host/seq_render`
+and the engine do exactly this). In the engine the settings live in the pattern (`npiq_pattern.kit`), so an edit
+reaches the KIT through the handover, never field by field under the render. The result is the same, bit for bit, in every block size.
 
 ## Instruments
 
@@ -107,6 +111,10 @@ block size (`tests/check_seq_blocks.sh`). `make demo-kit` writes each instrument
 `NPIQ_CYC_KIT` = 2 460. The derivation and the 03-02 rebalance are in docs/BUDGETS.md. Code: 11.1 KB of
 `.text`.
 
+`npiq_kit_trigger` costs **450 cycles** on its costliest path (the instrument chosen by an `if` chain since
+03-03: a `switch` compiled to a jump table the cost tool cannot follow), once a KIT event; the engine's whole
+render is in docs/BUDGETS.md, "The render".
+
 Each kind of voice is its own inlined function (no `switch` in the render), each voice renders its chunk in two
 loops (the crossfade, then the rest), and the state that changes every sample lives in a local copy, so the
 compiler keeps it in registers.
@@ -115,4 +123,4 @@ compiler keeps it in registers.
 
 - Aliasing is not treated: the hats' FM reaches past Nyquist at high tune and color (the demo's spectrum peaks
   near 18.6 kHz). Audible or not is for the listening check; band-limiting would cost cycles.
-- Settings change between blocks only (RT-01, 03-03).
+- Settings change between blocks only, through the pattern handover (RT-01, closed in 03-03).

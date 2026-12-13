@@ -56,8 +56,11 @@ tick scales by old ÷ new.
 |---|---|---|---|---|---|---|
 | ticks per step | 48 | 64 | 96 | 128 | 192 | 384 |
 
-The struct (`npiq_seq`, with the RICOCHET balls) is 5 812 B on the target. It goes into `npiq_engine` in 03-03,
-within `NPIQ_RAM_ENGINE_MAX`.
+**The pattern** (`npiq_pattern`, 03-03) holds all of it: the 4 TRACKS, the KIT's DRAG and RICOCHET per
+instrument, and the KIT's sound settings, 2 528 B on the host. The sequencer only points at one
+(`npiq_seq.pat`); the engine keeps two and hands them over at a block start (docs/CORE.md). `npiq_seq` is
+3 360 B on the host. `npiq_seq_restart` and `npiq_seq_stop` are the transport; `npiq_seq_planned_dev` gives the
+DEVIATION a step will be played at without JITTER (the scheduler's own code), which the STAGE draws.
 
 ## Scheduling (`npiq_seq_block`)
 
@@ -190,10 +193,10 @@ ball is marked inside the queue with `bounce = NPIQ_BOUNCE_THROW` and emitted wi
 ## Cost
 
 **About 109 cycles a frame** (model) with RICOCHET's worst case, 218 with the ×2 factor, against `NPIQ_CYC_SEQ`
-= 220 (moved from 120 in 03-02). The derivation is in docs/BUDGETS.md, "Result for the sequencer".
+= 220 (moved from 120 in 03-02; the loop bounds re-mapped in 03-03, same result). The derivation is in docs/BUDGETS.md, "Result for the sequencer".
 
 ## Limits
 
 - The tempo is taken once a block; a change mid-block waits for the next block.
 - No external clock or MIDI (phase 7).
-- RICOCHET settings are written field by field; in 03-03 the UI hands them over at a block boundary (RT-01).
+- Every setting reaches the render through the pattern handover (RT-01, closed in 03-03).

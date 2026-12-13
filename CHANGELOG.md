@@ -7,6 +7,15 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 3 — clock, sequencer and KIT
 
+- **03-03** The app plays:
+  - the engine's instrument mode: sequencer → KIT → output, in chunks of 256, the same in every block size;
+  - the pattern handover (RT-01): two patterns, the render takes a published one at a block start, no lock;
+  - PLAY starts and stops the demo beat; the controls edit the pattern the render plays (DRAG, JITTER, length,
+    div), no turn lost while a publish is pending;
+  - the STAGE's LANES drawn from the pattern, one dot per KIT instrument at the DEVIATION the sequencer applies,
+    and a cursor on each TRACK's playing step;
+  - an RT-safe panic (`npiq_panic`): the platform's `app_panic` no longer re-initialises under the render;
+  - `make cost` estimates the whole instrument render per block (`tools/cost/render_cost.py`).
 - **03-02** The KIT and RICOCHET:
   - the KIT (`core/voice/kit`): 8 synthesized mono instruments (kick, snare, closed and open hat, clap, low and
     high tom, click), no samples, with tune, decay, level, pan and color, a 32-sample crossfade on retrigger

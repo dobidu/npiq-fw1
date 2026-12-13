@@ -94,7 +94,7 @@ The FM-1 has 512 KiB of SRAM and no external RAM. fm1-base offers two layouts (`
 | `NPIQ_RAM_PLATFORM_POOL` | 512 | pool | the template's 68 KB pool, less its 240 × 144 canvas (67.5 KiB, `device/gfx.c` `cv_px` in `.pool`) |
 | `NPIQ_RAM_UAC_DEEP` | 4096 | .bss | `FELUCCA_UAC_DEEP`'s 1 024-frame ring (`bsp/chip/usb.c`); counted in full on top of the template, whose own (shallower) ring is already in its 27 KB: errs high |
 | `NPIQ_RAM_RAMCODE` | 24576 | RAM code | the audio path as `PLAT_RAM_CODE`, out of the XIP cache's way (plat.h). Estimate; the build reports it |
-| `NPIQ_RAM_ENGINE_MAX` | 24576 | .bss | `npiq_engine`: voices, sequencer, effects' state (not their delay lines). Today 24 B; a test fails above this |
+| `NPIQ_RAM_ENGINE_MAX` | 24576 | .bss | `npiq_engine`: voices, sequencer, effects' state (not their delay lines). 03-03: 12 392 B on the target (two patterns, sequencer, KIT, events, mix); a test fails above this |
 | `NPIQ_RAM_PROJECT` | 12288 | .bss | the working project (format estimate in docs/FLASH-MAP.md) |
 | `NPIQ_RAM_CANVAS` | 23040 | pool | `APP_CANVAS_PX` = 240 × 48 RGB565 (≤ 24 KiB, HANDOFF §4.8; a band is drawn in strips) |
 | `NPIQ_RAM_TAPE` | 262144 | pool | 256 KiB: mono, 16-bit, Fs/2 (22 059 Hz) = **5.94 s** (≥ 4 s, HANDOFF §5.1) |
@@ -137,7 +137,10 @@ target. It then runs `tools/cost/target_cost.py` over the JieLi `objdump -d -mcp
 - **The per-frame body** is the instructions of `npiq_render`'s one loop (from its backward branch's target
   to the branch). Each call in it adds the callee's whole cost, recursively, tail calls included.
 - **A callee's cost** is the sum of all its instructions, both sides of every `if` counted, so it is an upper
-  bound on any one path.
+  bound on any one path. A callee whose flow has no cycle costs its **costliest path** instead (03-03): a
+  conditional block (`if (c) {`) counts whole, every call on the path adds its callee.
+- **Composed estimates** (03-03, `tools/cost/render_cost.py`): a callee may be given a fixed cost a call, from
+  its own per-block run, and a call site a bound per block (a flow fact, as `@N` for loops).
 - **It stops rather than guesses** on: an indirect call or jump, a call to a symbol it cannot see, a loop in
   a callee without `--trips FUNC=N`, or an entry function without exactly one loop.
 - **The cost table:** 1 cycle an instruction; branch, call and return 2; push and pop 1 per register;
@@ -148,7 +151,11 @@ target. It then runs `tools/cost/target_cost.py` over the JieLi `objdump -d -mcp
 - **The report records** the objdump binary's sha256, the ELF's and each object's, so a number can be
   reproduced.
 
-### Result for the 02-01 probe (2026-12-12)
+### Result for the 02-01 probe (2026-12-12; 03-03: per block)
+
+Since 03-03 `npiq_render` has instrument-mode loops too, so the probe is estimated per block with its loop at 256
+and the others at 0: **203 cycles a frame, × 2 = 8.4 %** of the ceiling (the instrument's set-up code counted
+once). The 02-01 table:
 
 | Function | Instructions | Cycles (model) |
 |---|---|---|
@@ -236,12 +243,39 @@ block in chunks of at most 256 frames; each voice renders its chunk in two loops
 
 95–175 instructions a voice a frame; float is a third of them. Each kind of voice is its own inlined function
 (no `switch`, so no jump table the tool cannot follow), and its changing state lives in a local copy so it stays
-in registers. `npiq_kit_trigger` runs per hit, not per frame, and is not estimated: its instrument `switch`
+in registers. `npiq_kit_trigger` runs per hit, not per frame, and was not estimated in 03-02: its instrument `switch`
 compiles to a `tbh` jump table that the tool does not follow.
 
 RAM: `npiq_kit` is 928 B, `npiq_seq` 5 812 B on the target: 6 740 B of `NPIQ_RAM_ENGINE_MAX` (24 576).
 Code: `kit.o` 11.1 KB and `seq.o` 3.6 KB of `.text`, against `NPIQ_RAM_RAMCODE` (24 576) once the audio path is
 RAM code.
+
+### The render, instrument mode (03-03, 2026-12-13)
+
+`make cost` runs `tools/cost/render_cost.py`, which composes one 256-frame block of `npiq_render`:
+
+| Part | How | Cycles (model) |
+|---|---|---|
+| S `npiq_seq_block` | its own per-block estimate (above) | 28 012 |
+| K `npiq_kit_render_add` | its own per-block estimate, every voice on | 302 133 |
+| A a KIT render call with no frames | the same bounds, frame loops 0 | 661 a call |
+| O `npiq_out_block` | 512 samples, its one loop | 17 451 |
+| `npiq_kit_trigger` | costliest path (the `if` chain since 03-03) | 450 a call |
+| R `npiq_render` | its loops: probe 0, chunk 1, events @55; S, A and O fixed; the KIT's cut and trigger at most 40 a block each (`NPIQ_ENGINE_KIT_EV_MAX`) | 93 326 (+ panic 432) |
+| **One block** | **R + (K − A)**: each slice pays A, the slices' frames add up to one chunk | **395 183 = 1 544 a frame** |
+
+× 2 = **3 087 a frame = 110 %** of `NPIQ_CYC_SEQ + NPIQ_CYC_KIT + NPIQ_CYC_MIX + NPIQ_CYC_LIMITER` (2 800).
+**Over the lines: open, for Carlos's decision at the 03-03 checkpoint.** The KIT line was sized in 03-02 on the
+KIT's render alone (96 %); the trigger (≈ 70 a frame at the bound), the per-slice overhead (≈ 106) and the output
+stage (≈ 68) were not in it. Already done to narrow it: the cut only at KIT events (40, not 55), the output
+stage without a call a sample, the trigger's costliest path in place of its sum (932 → 450).
+
+Bounds: an event loop of at most 55 a block, of which 40 on the KIT (docs/CORE.md, "Event bound"). The worst-case
+pattern reaches 11 in a chunk, so the bound is far from what music does; it is what the timing rules allow.
+
+RAM (03-03, target): `sizeof(npiq_engine)` **12 392 B** of `NPIQ_RAM_ENGINE_MAX` (24 576). The app's RAM code
+(`tools/ramcode.py`): **15 484 B** in 15 functions (`.ram_text` 18 892 B with the platform's) of
+`NPIQ_RAM_RAMCODE` (24 576).
 
 ### Calibration [M0]
 
