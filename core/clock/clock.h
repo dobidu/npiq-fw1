@@ -33,6 +33,10 @@ void npiq_clock_init(npiq_clock *c, uint32_t bpm100, uint32_t start_sample);
 /* A new tempo from now. The position in the beat is kept exactly; the time left to the next tick scales by old / new. */
 void npiq_clock_set_bpm(npiq_clock *c, uint32_t bpm100);
 
+/* Back to tick 0 on sample 0 at the current tempo, as npiq_clock_init(c, bpm, 0) would (audio path: the transport's
+ * start). */
+void npiq_clock_restart(npiq_clock *c);
+
 /* Samples from now to tick (c->tick + j), 0 = this sample; j <= NPIQ_CLOCK_LOOKAHEAD_TICKS. */
 NPIQ_INLINE uint32_t npiq_clock_samples_to(const npiq_clock *c, uint32_t j)
 {

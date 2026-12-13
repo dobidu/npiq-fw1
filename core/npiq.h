@@ -47,6 +47,10 @@ npiq_pattern *npiq_edit_begin(npiq_engine *e);
 int npiq_edit_publish(npiq_engine *e);
 /* STALE -> EDITABLE (0); EDITABLE: nothing to do (0); PENDING: -1 (busy). */
 int npiq_edit_sync(npiq_engine *e);
+/* The newest pattern the UI wrote, for reading only (what the STAGE should show): its own buffer while EDITABLE,
+ * the published one while PENDING or STALE. Safe against the render's swap happening during the call. */
+const npiq_pattern *npiq_edit_view(const npiq_engine *e);
+
 /* The pattern the render plays, for reading only (it may be read while the render reads it). */
 const npiq_pattern *npiq_live_pattern(const npiq_engine *e);
 

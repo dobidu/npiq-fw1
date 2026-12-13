@@ -69,12 +69,6 @@ void npiq_kit_init(npiq_kit *k, uint32_t seed)
     npiq_kit_reseed(k, seed);
 }
 
-NPIQ_HOT void npiq_kit_reseed(npiq_kit *k, uint32_t seed)
-{
-    uint32_t i;
-    for (i = 0; i < NPIQ_KIT_N; i++)
-        npiq_rng_seed(&k->v[i].noise, seed ^ (0x9E3779B9u * (i + 1u)));
-}
 
 void npiq_kit_defaults(npiq_kit_set *s)
 {
@@ -89,10 +83,6 @@ void npiq_kit_defaults(npiq_kit_set *s)
     }
 }
 
-NPIQ_HOT void npiq_kit_use(npiq_kit *k, const npiq_kit_set *s)
-{
-    k->use = s ? s : k->set;
-}
 
 int npiq_kit_set_inst(npiq_kit *k, uint32_t inst, const npiq_kit_set *s)
 {

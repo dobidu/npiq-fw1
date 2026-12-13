@@ -1,39 +1,89 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# The control map on the STAGE (plan 02-04 AC-4, docs/CONTROLS.md).
+# The control map on the STAGE (plans 02-04 AC-4 and 03-03 AC-4, docs/CONTROLS.md): the controls edit the pattern
+# the render plays, through the handover; the LANES follow the playheads.
 wait 1500
 expect focus 0
 expect edit -1
-# SELECT is the focus TRACK's TIME DEVIATION: DRAG, 1 ms a detent, shown in KNOB 1's column
-spin SELECT 20
+expect play 0
+expect cursor0 -1
+# PLAY: the transport starts at the next block; the cursors walk
+tap PLAY
+wait 600
+expect play 1
+shot playing.png
+# KNOB 2 is JITTER, 0-100 %: off on the KIT, so every kick is exactly at its DRAG
+spin K2 -20
+wait 100
+expect jitter 0
+expect edit 1
+wait 1200
+expect kit_dev0 0
+# SELECT is the focus TRACK's TIME DEVIATION: DRAG, 1 ms a detent; the next kicks are 10 ms late (441 samples)
+spin SELECT 10
+wait 100
+expect drag 10
+expect edit 0
+wait 1200
+expect kit_dev0 441
+spin SELECT 10
 wait 100
 expect drag 20
-expect edit 0
 shot drag.png
 # back to the labels 800 ms after the last turn
 wait 900
 expect edit -1
 shot labels.png
-# KNOB 1 is DRAG too; KNOB 2 JITTER
+# KNOB 1 is DRAG too; ten detents in ten frames all arrive (none lost while a publish is pending)
 spin K1 -5
 wait 100
 expect drag 15
-spin K2 3
+spin K1 1
+spin K1 1
+spin K1 1
+spin K1 1
+spin K1 1
+spin K1 1
+spin K1 1
+spin K1 1
+spin K1 1
+spin K1 1
 wait 100
-expect jitter 3
-expect edit 1
+expect drag 25
+wait 1200
+expect kit_dev0 1103
+# KNOB 3 length 1-64, KNOB 4 the divisor (32 24 16 12 8 4)
+spin K3 -4
+wait 100
+expect length 12
+spin K4 1
+wait 100
+expect div 12
+expect edit 3
+wait 1500
 # PRESETS and ALGORITHM: the PITCH and SIGNAL DEVIATIONS (no screen of their own on the STAGE)
 spin PRESET 7
 spin ALGO 12
 wait 50
 expect pitch 7
 expect wear 12
-# SEL held: the printed meaning, SELECT chooses the TRACK
+# SEL held: the printed meaning, SELECT chooses the TRACK; FM's DRAG is the demo's +12 ms
 press SEL
 spin SELECT 1
 wait 50
 release SEL
 wait 1000
 expect focus 1
-expect drag 0
+expect drag 12
 shot focus.png
+# stop: no cursor; PLAY again starts over
+tap PLAY
+wait 300
+expect play 0
+expect cursor0 -1
+expect cursor1 -1
+shot stopped.png
+tap PLAY
+wait 300
+expect play 1
 expect bands_max 2
+expect dropped 0

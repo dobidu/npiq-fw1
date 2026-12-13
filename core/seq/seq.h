@@ -90,6 +90,12 @@ uint32_t npiq_rico_r_q8(uint32_t bounce);
  * max; more are counted in dropped). Returns how many. */
 uint32_t npiq_seq_block(npiq_seq *s, uint32_t n, npiq_event *out, uint32_t max);
 
+/* What the UI draws (not for the audio path): a hit's DEVIATION from its grid in samples without JITTER (DRAG of
+ * the TRACK and, on the KIT, of the instrument, plus the step's time lock; all held within half a step, as the
+ * scheduler holds them: the same code), and half a step in samples (JITTER's reach at 100 %). */
+int32_t npiq_seq_planned_dev(const npiq_pattern *p, uint32_t t, uint32_t inst, uint32_t pos, uint32_t bpm100);
+uint32_t npiq_seq_half_step(uint32_t div, uint32_t bpm100);
+
 /* Helpers, exposed for tests and the UI. */
 uint32_t npiq_seq_ticks_per_step(uint32_t div);
 int32_t npiq_seq_ms10_to_samples(int32_t ms10);

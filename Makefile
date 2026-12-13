@@ -58,8 +58,12 @@ $(B)/ui/%.o: ui/%.c $(UI_HDR)
 $(B)/test_ui: tests/test_ui.c tests/t.h $(UI_HOST) $(UI_HOST_HDR) $(UI_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_ui.c $(UI_HOST) $(UI_OBJ) -lm -o $@
 
-$(B)/ui_render: host/ui_render.c $(UI_HOST) $(UI_HOST_HDR) $(UI_OBJ)
-	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/ui_render.c $(UI_HOST) $(UI_OBJ) -o $@
+LIVE := app/npiq/live.c
+$(B)/ui_render: host/ui_render.c $(UI_HOST) $(UI_HOST_HDR) $(UI_OBJ) $(LIVE) app/npiq/live.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/ui_render.c $(UI_HOST) $(LIVE) $(UI_OBJ) $(CORE_OBJ) -o $@
+
+$(B)/test_live: tests/test_live.c tests/t.h $(LIVE) app/npiq/live.h $(UI_OBJ) $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_live.c $(LIVE) $(UI_OBJ) $(CORE_OBJ) -o $@
 
 $(B)/core/%.o: core/%.c $(CORE_HDR)
 	@mkdir -p $(dir $@)
@@ -84,7 +88,7 @@ $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_engine
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_engine $(B)/test_live
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
@@ -92,6 +96,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	$(B)/test_seq
 	$(B)/test_kit
 	$(B)/test_engine
+	$(B)/test_live
 	$(B)/seq_render --scenario beat --seconds 10 --audio $(B)/kit_beat.wav
 	@want=$$(cut -c1-64 $(KIT_GOLDEN)); got=$$(sha256sum $(B)/kit_beat.wav | cut -c1-64); \
 	 if [ "$$got" = "$$want" ]; then echo "kit golden ok ($(HCC)): $$got"; \
@@ -127,12 +132,13 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_engine
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_engine $(B)/test_live
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_seq
 	$(B)/test_kit
 	$(B)/test_engine
+	$(B)/test_live
 
 # ---- top-level targets ------------------------------------------------------------------------------
 test:
@@ -264,11 +270,11 @@ app-test:
 	@mkdir -p build/app
 	$(MAKE) --no-print-directory app-host
 	$(MAKE) --no-print-directory build/gcc/npiq_render build/gcc/ui_render HCC=gcc
-	build/gcc/npiq_render --seed $(SEED) --seconds 12 --out build/app/core.wav
-	build/gcc/ui_render --scene basic --out build/app/ref_basic.png
+	build/gcc/npiq_render --instrument --seconds 12 --out build/app/core.wav
+	build/gcc/ui_render --scene demo --out build/app/ref_demo.png
 	@for s in stage audio controls; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
 	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls"
-	$(PYTHON) tests/check_app_sim.py png build/app/stage.png build/app/ref_basic.png
+	$(PYTHON) tests/check_app_sim.py png build/app/stage.png build/app/ref_demo.png
 	$(PYTHON) tests/check_app_sim.py audio build/app/audio.wav build/app/core.wav
 	$(PYTHON) tests/check_app_sim.py controls build/app
 	$(PYTHON) tools/cost/check_store_map.py --app-h $(APP_DIR)/app.h docs/FLASH-MAP.md

@@ -53,6 +53,7 @@ typedef struct npiq_engine {
     volatile uint32_t events;      /* events emitted since init (every TRACK, bounces included) */
     volatile uint32_t kit_hits;    /* KIT hits (steps and bounces) since init */
     volatile int32_t kit_dev;      /* the last KIT hit's DEVIATION, samples (+ late) */
+    volatile int32_t inst_dev[NPIQ_KIT_INSTR];   /* each KIT instrument's last DEVIATION, samples */
     /* the UI's own */
     uint32_t edit_pending;         /* published, and not yet brought up to date by npiq_edit_sync */
 } npiq_engine;

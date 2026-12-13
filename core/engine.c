@@ -93,6 +93,7 @@ NPIQ_INLINE void instrument_chunk(npiq_engine *e, int32_t *lr, uint32_t m, float
         if (ev->track == NPIQ_TRACK_KIT) {
             npiq_kit_trigger(&e->kit, ev->inst, ev->vel, ev->cents);
             e->kit_dev = ev->dev;
+            e->inst_dev[ev->inst & (NPIQ_KIT_INSTR - 1u)] = ev->dev;
             e->kit_hits = e->kit_hits + 1u;
         }
         if (ev->bounce == 0u)
@@ -171,6 +172,19 @@ int npiq_edit_sync(npiq_engine *e)
     npiq_pattern_copy(&e->pat[l ^ 1u], &e->pat[l]);
     e->edit_pending = 0u;
     return 0;
+}
+
+const npiq_pattern *npiq_edit_view(const npiq_engine *e)
+{
+    uint32_t a, l;
+    if (!e->edit_pending)
+        return &e->pat[e->live ^ 1u];      /* no publish in flight: live does not move */
+    do {                                   /* the render may swap between the reads: read until ack is steady */
+        a = e->ack;
+        l = e->live;
+    } while (a != e->ack);
+    /* taken (ack = published): the published buffer is now live; otherwise it is still the other one */
+    return a == e->published ? &e->pat[l] : &e->pat[l ^ 1u];
 }
 
 const npiq_pattern *npiq_live_pattern(const npiq_engine *e)

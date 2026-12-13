@@ -7,6 +7,9 @@
 #                                             fm1-base's simulator converts it (host/plat_host.c: float l = s / 8388608.0f;
 #                                             (int16_t)(l * 32767.0f)), for every frame both have
 #   check_app_sim.py controls DIR             the shots of app/npiq/tests/controls.txt: what each step must show
+#
+# Plan 03-03: the boot screen is host/ui_render --scene demo (the demo pattern through app/npiq/live.c); the audio is
+# npiq_render --instrument (the demo beat), which starts with PLAY in the simulator.
 import importlib.util
 import os
 import struct
@@ -92,15 +95,32 @@ def audio(sim, core):
 def controls(d):
     fails = []
     kit_orange = csp.KIT
+    kit_dim = (98, 48, 0)        # ui_dim(UI_C_KIT) as the panel shows it (RGB565 expanded)
 
     def white_in(img, x0, x1, y0, y1):
         return sum(1 for y in range(y0, y1) for x in range(x0, x1) if to565(img[y][x]) == (31, 63, 31))
 
+    def rows_with(img, y0, step, colour, n=3):
+        xs = range(csp.LANE_X0 + step * csp.STEP_W, csp.LANE_X0 + (step + 1) * csp.STEP_W)
+        return [y - y0 for y in range(y0, y0 + 40) if sum(1 for x in xs if img[y][x] == colour) >= n]
+
+    def cursor_cols(img, y0, colour):
+        """Columns with a 1 px line of the LANE's colour at a step's left edge + 1, most of the band's height."""
+        return [s for s in range(16) if sum(1 for y in range(y0 + 2, y0 + 38)
+                                            if img[y][csp.LANE_X0 + s * csp.STEP_W + 1] == colour) >= 30]
+
+    playing = csp.read_png(os.path.join(d, "playing.png"))
+    if len(cursor_cols(playing, 40, kit_orange)) != 1:
+        fails.append(f"playing.png: KIT cursor columns {cursor_cols(playing, 40, kit_orange)}, expected one")
+
+    # DRAG +20 ms on the KIT (JITTER 0), LENS 25: step 8 holds the kick (+20 ms: 14 px) and the hat (-8 + 20 = +12 ms:
+    # 8.6 -> 9 px); their 7 px dots span rows z + 6 .. z + 17
     drag = csp.read_png(os.path.join(d, "drag.png"))
-    z = csp.zero_row(drag, 40)
-    dots = [csp.dot_centre(drag, 40, s, kit_orange) for s in (0, 4, 8, 12)]
-    if any(v is None or v - z != 14 for v in dots):
-        fails.append(f"drag.png: KIT dots at {[None if v is None else v - z for v in dots]} px, expected +14 (DRAG 20 ms, LENS 25)")
+    z = csp.zero_row(drag, 40) - 40
+    r = rows_with(drag, 40, 8, kit_orange)
+    if not r or (r[0] - z, r[-1] - z) != (6, 17):
+        fails.append(f"drag.png: step 8's dots span rows {None if not r else (r[0] - z, r[-1] - z)} from the ZERO-LINE, "
+                     f"expected (6, 17): kick at +14 px, hat at +9 px")
     if white_in(drag, 1, 59, 2, 26) < 150:
         fails.append("drag.png: no big value in KNOB 1's column")
     labels = csp.read_png(os.path.join(d, "labels.png"))
@@ -110,16 +130,20 @@ def controls(d):
     bar = lambda img, y0: sum(1 for y in range(y0 + 4, y0 + 36) for x in (0, 1) if to565(img[y][x]) != (0, 0, 0))
     if bar(focus, 80) != 64 or bar(focus, 40) != 0:
         fails.append(f"focus.png: the focus bar is not on the FM LANE alone (fm {bar(focus, 80)}, kit {bar(focus, 40)} px)")
-    zf = csp.zero_row(focus, 40)
-    if csp.dot_centre(focus, 40, 0, csp.c565(0x662F00)) is None and csp.dot_centre(focus, 40, 0, kit_orange) is not None:
+    if not rows_with(focus, 40, 0, kit_dim) or rows_with(focus, 40, 0, kit_orange):
         fails.append("focus.png: the KIT LANE is still at full brightness")
-    if zf != 60:
-        fails.append(f"focus.png: KIT ZERO-LINE at row {zf}")
+    if csp.zero_row(focus, 40) != 60:
+        fails.append(f"focus.png: KIT ZERO-LINE at row {csp.zero_row(focus, 40)}")
+    stopped = csp.read_png(os.path.join(d, "stopped.png"))
+    for t, y0, col in ((0, 40, kit_dim), (1, 80, csp.c565(0x00E5FF))):
+        if cursor_cols(stopped, y0, col):
+            fails.append(f"stopped.png: LANE {t} still shows a cursor")
     for f in fails:
         print("FAIL " + f)
     if fails:
         sys.exit(1)
-    print("controls ok: DRAG moves the KIT dots +14 px and shows +20 ms; the column returns to its label; SEL+SELECT moves the focus to FM")
+    print("controls ok: PLAY shows a KIT cursor; DRAG +20 ms moves the kick 14 px (hat 9 px) and shows +20 ms; the "
+          "column returns to its label; SEL+SELECT moves the focus to FM; stopped: no cursor")
 
 
 def main():

@@ -25,9 +25,14 @@ typedef char npiq_rico_voices_fit[NPIQ_VOICES <= 16u ? 1 : -1];
 #define SALT_JITTER 0x4A495454u
 #define SALT_PROB   0x50524F42u
 
-uint32_t npiq_seq_ticks_per_step(uint32_t div)
+NPIQ_INLINE uint32_t ticks_per_step(uint32_t div)
 {
     return npiq_div_ticks[div < NPIQ_DIVS ? div : NPIQ_DIV_16];
+}
+
+uint32_t npiq_seq_ticks_per_step(uint32_t div)
+{
+    return ticks_per_step(div);
 }
 
 /* tenths of a millisecond to samples, rounded half away from zero: Fs / 10 000 = 2 400 000 / 544 = 75 / 17 */
@@ -145,10 +150,11 @@ void npiq_seq_init(npiq_seq *s, const npiq_pattern *p, uint32_t bpm100)
     s->bpm_pending = s->clock.inc / NPIQ_CLOCK_K;
 }
 
-void npiq_seq_restart(npiq_seq *s)
+NPIQ_HOT void npiq_seq_restart(npiq_seq *s)
 {
     uint32_t t, i;
-    npiq_clock_init(&s->clock, s->bpm_pending, 0);
+    npiq_clock_set_bpm(&s->clock, s->bpm_pending);
+    npiq_clock_restart(&s->clock);
     s->bpm_pending = s->clock.inc / NPIQ_CLOCK_K;
     for (t = 0; t < NPIQ_TRACKS; t++) {
         npiq_track_run *r = &s->run[t];
@@ -164,7 +170,7 @@ void npiq_seq_restart(npiq_seq *s)
     s->balls_on = 0;
 }
 
-void npiq_seq_stop(npiq_seq *s)
+NPIQ_HOT void npiq_seq_stop(npiq_seq *s)
 {
     uint32_t t;
     for (t = 0; t < NPIQ_TRACKS; t++)
@@ -262,14 +268,52 @@ NPIQ_INLINE int32_t jitter_samples(const npiq_track_cfg *c, uint32_t t, uint32_t
     return (r * amp) / 2048;                       /* |r x amp| < 2^11 x 2^17 */
 }
 
+/* half a step in samples at the clock's increment (rounded) */
+NPIQ_INLINE int32_t half_step(uint32_t tps, uint32_t inc)
+{
+    return (int32_t)(((tps >> 1) * NPIQ_CLOCK_DEN + (inc >> 1)) / inc);
+}
+
+/* a hit's offset from its grid, samples: DRAG (TRACK + instrument, tenths of ms) held within half a step, then
+ * JITTER (samples) and the time lock (tenths of ms), the total held within half a step again. The scheduler and
+ * npiq_seq_planned_dev share it, so what the UI draws is what plays. */
+NPIQ_INLINE int32_t dev_of(int32_t drag10, int32_t jit, int32_t lock10, int32_t half)
+{
+    int32_t off = clamp_i32(ms10_to_samples(drag10), -half, half);
+    off += jit;
+    off += ms10_to_samples(lock10);
+    return clamp_i32(off, -half, half);
+}
+
+int32_t npiq_seq_planned_dev(const npiq_pattern *p, uint32_t t, uint32_t inst, uint32_t pos, uint32_t bpm100)
+{
+    npiq_clock c;
+    const npiq_track_cfg *tc;
+    int32_t drag, lock_t = 0, vel = 0;
+    if (t >= NPIQ_TRACKS || pos >= NPIQ_STEPS_MAX)
+        return 0;
+    tc = &p->trk[t];
+    npiq_clock_init(&c, bpm100, 0);
+    drag = tc->drag10 + (t == NPIQ_TRACK_KIT && inst < NPIQ_KIT_INSTR ? p->kit_drag10[inst] : 0);
+    (void)locks_of(tc, pos, &lock_t, &vel);
+    return dev_of(drag, 0, lock_t, half_step(npiq_seq_ticks_per_step(tc->div), c.inc));
+}
+
+uint32_t npiq_seq_half_step(uint32_t div, uint32_t bpm100)
+{
+    npiq_clock c;
+    npiq_clock_init(&c, bpm100, 0);
+    return (uint32_t)half_step(npiq_seq_ticks_per_step(div), c.inc);
+}
+
 /* schedule TRACK t's steps whose earliest time falls inside the next m samples */
 NPIQ_HOT static void schedule_track(npiq_seq *s, uint32_t t, uint32_t m)
 {
     const npiq_track_cfg *c = &s->pat->trk[t];
     npiq_track_run *r = &s->run[t];
-    uint32_t tps = npiq_seq_ticks_per_step(c->div);
+    uint32_t tps = ticks_per_step(c->div);
     uint32_t len = c->length == 0 ? 1u : (c->length > NPIQ_STEPS_MAX ? NPIQ_STEPS_MAX : c->length);
-    int32_t half = (int32_t)(((tps >> 1) * NPIQ_CLOCK_DEN + (s->clock.inc >> 1)) / s->clock.inc);
+    int32_t half = half_step(tps, s->clock.inc);
     uint32_t now = s->clock.sample;
 
     for (;;) {
@@ -304,10 +348,7 @@ NPIQ_HOT static void schedule_track(npiq_seq *s, uint32_t t, uint32_t m)
                     continue;
                 if (t == NPIQ_TRACK_KIT)
                     drag += s->pat->kit_drag10[i];
-                off = clamp_i32(ms10_to_samples(drag), -half, half);
-                off += jitter_samples(c, (t << 4) | i, pos, loop, half);
-                off += ms10_to_samples(lock_t);
-                off = clamp_i32(off, -half, half);
+                off = dev_of(drag, jitter_samples(c, (t << 4) | i, pos, loop, half), lock_t, half);
                 at = grid + off;
                 if (at < 0) {
                     at = 0;

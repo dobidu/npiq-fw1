@@ -9,7 +9,7 @@ typedef char npiq_clock_lookahead_fits[((uint64_t)(NPIQ_CLOCK_LOOKAHEAD_TICKS + 
 typedef char npiq_clock_advance_fits[((uint64_t)4096u * NPIQ_BPM100_MAX * NPIQ_CLOCK_K + NPIQ_CLOCK_DEN
                                       < 4294967296ull) ? 1 : -1];
 
-static uint32_t clamp_bpm(uint32_t bpm100)
+NPIQ_INLINE uint32_t clamp_bpm(uint32_t bpm100)
 {
     return bpm100 < NPIQ_BPM100_MIN ? NPIQ_BPM100_MIN : (bpm100 > NPIQ_BPM100_MAX ? NPIQ_BPM100_MAX : bpm100);
 }
@@ -20,6 +20,13 @@ void npiq_clock_init(npiq_clock *c, uint32_t bpm100, uint32_t start_sample)
     c->u = c->inc;                         /* tick 0 falls on this sample */
     c->tick = 0;
     c->sample = start_sample;
+}
+
+NPIQ_HOT void npiq_clock_restart(npiq_clock *c)
+{
+    c->u = c->inc;
+    c->tick = 0;
+    c->sample = 0;
 }
 
 /* u is the part of a tick still to go, in units of 1 / DEN tick: it does not depend on the tempo. A new tempo

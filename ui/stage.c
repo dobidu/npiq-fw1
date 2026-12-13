@@ -103,6 +103,11 @@ static void lane_band(const ui_stage *m, int t, ui_band *b)
     for (s = 0; s < UI_PAGE_STEPS; s += 4)
         ui_vline(b, UI_LANE_X0 + s * UI_STEP_W, zero - 3, zero + 3, UI_C_GRID);
 
+    /* the step cursor: 1 px at the playhead column's left edge, the LANE's colour (never red, HANDOFF 5.5.2); under
+     * the dots */
+    if (l->cursor >= 1 && l->cursor <= UI_PAGE_STEPS)
+        ui_vline(b, UI_LANE_X0 + (l->cursor - 1) * UI_STEP_W + 1, b->y0 + 2, b->y0 + UI_BAND_H - 3, c);
+
     for (k = 0; k < l->n && k < UI_NOTES_MAX; k++) {
         const ui_note *nt = &l->note[k];
         int cx, cy, r;

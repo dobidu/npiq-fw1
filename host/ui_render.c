@@ -3,6 +3,9 @@
  *
  *   ui_render --scene NAME --out FILE.png [--scale N] [--text FILE.txt]
  *
+ * --scene demo: not a fixture but the app's boot screen, built from the demo pattern through app/npiq/live.c (the
+ * simulator's first screen is compared with it, pixel for pixel).
+ *
  * ui/ draws band by band into one 240 x 40 ui_band; only this host tool assembles the 240 x 240 picture.
  * --text writes one line per text draw: x y w h size box_x1 clipped missing fg bg (fg/bg as RGB565 hex). */
 #include <stdio.h>
@@ -12,6 +15,8 @@
 #include "../ui/stage.h"
 #include "png.h"
 #include "ui_fixtures.h"
+#include "../core/seq/demo.h"
+#include "../app/npiq/live.h"
 
 static void rec_text(void *ctx, const ui_text_rec *r)
 {
@@ -49,8 +54,12 @@ int main(int argc, char **argv)
         return 2;
     }
     band.px = band_px;
-    k = ui_fixture_find(scene);
-    if (k < 0 || ui_fixture(k, &m) != 0) {
+    if (!strcmp(scene, "demo")) {
+        static npiq_pattern p;
+        uint32_t bpm100 = npiq_pattern_demo_beat(&p);
+        live_stage_init(&m, &p, bpm100);
+        k = 0;
+    } else if ((k = ui_fixture_find(scene)) < 0 || ui_fixture(k, &m) != 0) {
         fprintf(stderr, "ui_render: unknown scene %s\n", scene);
         return 2;
     }

@@ -1,7 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# The audio path is core/ alone (plan 02-04 AC-2): MASTER at unity, 10 s recorded with no input.
-# tests/check_app_sim.py compares it with core/'s golden render (build/gcc/fixture.wav), at the simulator's 16 bits.
+# The app plays (plan 03-03 AC-1, AC-4): PLAY starts the demo beat; the audio path is core/ alone, MASTER at unity.
+# tests/check_app_sim.py compares the 10 s recorded with core/'s instrument render of the same pattern
+# (npiq_render --instrument), at the simulator's 16 bits, from the block where the recording began.
 master 4096
+expect play 0
+tap PLAY
 wav audio.wav
 wait 10000
 wavstop
+expect play 1
+expect dropped 0
