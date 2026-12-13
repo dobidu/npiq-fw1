@@ -671,6 +671,47 @@ static void test_rico_cut(void)
     T_CHECK(snare_b == 16, "snare's ball cut by the kick's hit: %u bounces", snare_b);
 }
 
+/* the cut is made when the hit is emitted, not when it is queued (half a step earlier): bounces that fall before
+ * the hit all sound. A plain kick at 250 ms is queued at 187.5 ms; the ball's bounces at about 187, 209, 228 and
+ * 245 ms must survive in every block size (a cut at queue time loses them) */
+static void test_rico_cut_keeps(void)
+{
+    static const uint32_t blocks[] = { 256, 1, 7, 1000, 4096 };
+    npiq_rico r = { 50, 90, 16, 5, 0, NPIQ_RICO_NORMAL, 0 };
+    uint32_t b, n, k, cut_at, want, got, late, g, rq, cum, at;
+    for (b = 0; b < sizeof blocks / sizeof blocks[0]; b++) {
+        npiq_seq_init(&S, 12000);
+        S.trk[0].step[0].on = 1;
+        S.trk[0].step[0].kit = 1;
+        S.trk[0].step[0].flags = NPIQ_STEP_RICOCHET;
+        S.trk[0].step[2].on = 1;
+        S.trk[0].step[2].kit = 1;                       /* a plain kick on the grid at 250 ms */
+        (void)npiq_seq_rico_set(&S, 0, 0, &r);
+        n = run(&S, 44118u * 4u / 10u, blocks[b], R1);
+        for (k = 0, cut_at = 0; k < n; k++)
+            if (R1[k].e.inst == 0 && R1[k].e.bounce == 0 && R1[k].e.step == 2)
+                cut_at = R1[k].at;
+        g = npiq_rico_first_gap_q7(r.grav);             /* the bounces of a hit at sample 0, before the cut */
+        rq = npiq_rico_r_q8(r.bounce);
+        for (want = 0, cum = 0; want < r.count; want++) {
+            cum += g;
+            at = (cum + 64u) >> 7;
+            if (at >= cut_at)
+                break;
+            g = (g * rq) >> 8;
+        }
+        for (k = 0, got = 0, late = 0; k < n; k++)
+            if (R1[k].e.inst == 0 && R1[k].e.bounce > 0) {
+                got++;
+                late += R1[k].at >= cut_at;
+            }
+        if (b == 0)
+            printf("     cut keeps: %u bounces before the hit at sample %u\n", got, cut_at);
+        T_CHECK(cut_at > 0 && want >= 4 && got == want && late == 0, "block %u: %u bounces before the cut, want %u",
+                blocks[b], got, want);
+    }
+}
+
 /* a ball is in ms: a tempo change while it bounces moves nothing; nor does the counter wrapping */
 static void test_rico_tempo_wrap(void)
 {
@@ -772,6 +813,7 @@ int main(void)
     T_RUN(test_rico_exact);
     T_RUN(test_rico_rest_decay_rise);
     T_RUN(test_rico_cut);
+    T_RUN(test_rico_cut_keeps);
     T_RUN(test_rico_tempo_wrap);
     T_RUN(test_rico_settings_safe);
     return T_EXIT();
