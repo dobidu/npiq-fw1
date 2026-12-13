@@ -286,6 +286,8 @@ static void test_n_zero(void)
     int i;
     npiq_engine e1, e2;
     for (i = 0; i < 64; i++) a[i] = b[i] = 0x5A5A5A;
+    memset(&e1, 0, sizeof e1);             /* npiq_init sets the probe mode's fields only: compare like with like */
+    memset(&e2, 0, sizeof e2);
     npiq_init(&e1, 7u);
     npiq_init(&e2, 7u);
     npiq_render(&e1, a, 0u, 4096u);

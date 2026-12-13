@@ -4,6 +4,7 @@
 #define NPIQ_PATTERN_H
 
 #include <stdint.h>
+#include "../voice/kit.h"
 
 #define NPIQ_TRACKS      4u
 #define NPIQ_TRACK_KIT   0u
@@ -64,7 +65,33 @@ typedef struct npiq_track_cfg {
     uint8_t live;          /* 0: JITTER seed fixed (repeats every loop); 1: live */
     int16_t drag10;        /* DRAG, tenths of ms (+ late) */
     uint32_t seed;
-    npiq_rico rico;        /* non-KIT TRACKS (the KIT has one per instrument: npiq_seq.kit_rico) */
+    npiq_rico rico;        /* non-KIT TRACKS (the KIT has one per instrument: npiq_pattern.kit_rico) */
 } npiq_track_cfg;
+
+/* Everything the UI edits that the render reads: the four TRACKS, the KIT's per-instrument DRAG and RICOCHET, and
+ * its instruments' sound settings. The sequencer and the KIT read it through a pointer (never a copy); the engine
+ * holds two and hands the edited one to the render at a block start (docs/CORE.md, "Pattern handover"). */
+typedef struct npiq_pattern {
+    npiq_track_cfg trk[NPIQ_TRACKS];
+    int16_t kit_drag10[NPIQ_KIT_INSTR];   /* DRAG per KIT instrument, added to the KIT TRACK's */
+    npiq_rico kit_rico[NPIQ_KIT_INSTR];   /* RICOCHET per KIT instrument */
+    npiq_kit_set kit[NPIQ_KIT_INSTR];     /* the KIT's sound settings, read at each hit */
+} npiq_pattern;
+
+/* Defaults: every TRACK 16 steps at 1/16, all steps off, velocity 100, probability 100 %; default RICOCHET and
+ * KIT settings. Not for the audio path (it writes the whole pattern). */
+void npiq_pattern_init(npiq_pattern *p);
+
+/* dst = src, byte by byte (core/ links no memcpy). Not for the audio path. */
+void npiq_pattern_copy(npiq_pattern *dst, const npiq_pattern *src);
+
+/* Store a param-lock; returns 0, or -1 if the TRACK already has NPIQ_LOCKS_MAX (nothing is overwritten). A lock
+ * on the same step and parameter is replaced. */
+int npiq_pattern_lock_set(npiq_pattern *p, uint32_t track, uint32_t step, uint32_t param, int32_t value);
+void npiq_pattern_lock_clear(npiq_pattern *p, uint32_t track, uint32_t step, uint32_t param);
+
+/* RICOCHET settings for a voice (TRACK, and the instrument on the KIT), clamped to their ranges. Returns 0, or -1
+ * for a bad TRACK or instrument. */
+int npiq_pattern_rico_set(npiq_pattern *p, uint32_t track, uint32_t inst, const npiq_rico *r);
 
 #endif

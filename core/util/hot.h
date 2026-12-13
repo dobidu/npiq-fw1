@@ -11,3 +11,12 @@
 /* Small helpers that both the audio path and set-up code call are not RAM code: they are always inlined into their
  * caller, wherever that lives (fm1-base plat.h, PLAT_RAM_CODE: "a helper RAM code uses is always_inline"). */
 #define NPIQ_INLINE static inline __attribute__((always_inline))
+
+/* A compiler barrier: no load or store moves across it. The pattern handover (docs/CORE.md) needs it so the UI's
+ * plain stores into a pattern are done before the one volatile word that publishes it: volatile orders volatile
+ * accesses only. One core, the render in an interrupt: no hardware barrier is needed (docs/CORE.md). */
+#if defined(__GNUC__) || defined(__clang__)
+#define NPIQ_BARRIER() __asm__ __volatile__("" ::: "memory")
+#else
+#error "NPIQ_BARRIER needs a compiler barrier for this compiler"
+#endif

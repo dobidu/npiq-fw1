@@ -4,6 +4,7 @@
 #define NPIQ_HOST_SEQ_SCENARIOS_H
 
 #include "../core/seq/seq.h"
+#include "../core/seq/demo.h"
 
 /* AC-04: 120 BPM, 1/16. KIT kick (instrument 0) on steps 0 4 8 12; snare (instrument 1) on steps 4 and 12, the same
  * steps as the kick, with DRAG +20 ms on the snare alone. All at velocity 127. Nothing on the other TRACKS. */
@@ -25,7 +26,8 @@
 #define SCEN_RICO_SNARE_MS10   100
 
 /* Returns 0, or -1 for an unknown name. Names: "drag" (above), "beat" (all four TRACKS: DRAG, JITTER live,
- * probability, conditions, polymeter 16/5/12/7, a time lock, a RICOCHET kick on step 0), "rico" (above) */
-int seq_scenario(npiq_seq *s, const char *name);
+ * probability, conditions, polymeter 16/5/12/7, a time lock, a RICOCHET kick on step 0: core/seq/demo.c), "rico"
+ * (above). The pattern is p (set up from scratch); s plays it. */
+int seq_scenario(npiq_seq *s, npiq_pattern *p, const char *name);
 
 #endif

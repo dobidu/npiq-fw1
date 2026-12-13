@@ -64,14 +64,34 @@ void npiq_kit_init(npiq_kit *k, uint32_t seed)
     volatile uint8_t *p = (volatile uint8_t *)k;   /* no memset: core/ links no libc (init only) */
     for (i = 0; i < (uint32_t)sizeof *k; i++)
         p[i] = 0;
-    for (i = 0; i < NPIQ_KIT_N; i++) {
-        k->set[i].tune = 0;
-        k->set[i].decay = inst_def[i].ddef;
-        k->set[i].level = 100;
-        k->set[i].pan = inst_def[i].pan;
-        k->set[i].color = i == NPIQ_KIT_SNARE ? 60 : 40;
+    npiq_kit_defaults(k->set);
+    k->use = k->set;
+    npiq_kit_reseed(k, seed);
+}
+
+NPIQ_HOT void npiq_kit_reseed(npiq_kit *k, uint32_t seed)
+{
+    uint32_t i;
+    for (i = 0; i < NPIQ_KIT_N; i++)
         npiq_rng_seed(&k->v[i].noise, seed ^ (0x9E3779B9u * (i + 1u)));
+}
+
+void npiq_kit_defaults(npiq_kit_set *s)
+{
+    uint32_t i;
+    for (i = 0; i < NPIQ_KIT_N; i++) {
+        s[i].tune = 0;
+        s[i].decay = inst_def[i].ddef;
+        s[i].level = 100;
+        s[i].pan = inst_def[i].pan;
+        s[i].color = i == NPIQ_KIT_SNARE ? 60 : 40;
+        s[i].pad = 0;
     }
+}
+
+NPIQ_HOT void npiq_kit_use(npiq_kit *k, const npiq_kit_set *s)
+{
+    k->use = s ? s : k->set;
 }
 
 int npiq_kit_set_inst(npiq_kit *k, uint32_t inst, const npiq_kit_set *s)
@@ -103,7 +123,7 @@ NPIQ_HOT void npiq_kit_trigger(npiq_kit *k, uint32_t inst, uint32_t vel, int32_t
     if (inst >= NPIQ_KIT_N)
         return;
     v = &k->v[inst];
-    s = set_clamped(inst, k->set[inst]);
+    s = set_clamped(inst, k->use[inst]);
     vel = vel < 1u ? 1u : (vel > 127u ? 127u : vel);
     ratio = npiq_exp2((float)clampi((int32_t)s.tune + clampi(cents, -2400, 2400), -2400, 2400) * (1.0f / 1200.0f));
     a = (float)vel * (1.0f / 127.0f);

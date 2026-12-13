@@ -16,7 +16,7 @@
 CFLAGS_HOST := -std=c99 -pedantic -Wall -Wextra -Werror -O2 -ffp-contract=off
 SAN_FLAGS   := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all
 
-CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/voice/kit.c
+CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/seq/demo.c core/voice/kit.c
 CORE_HDR := $(wildcard core/*.h core/*/*.h)
 HOST_SRC := host/wav.c
 UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c
@@ -75,23 +75,34 @@ $(B)/test_seq: tests/test_seq.c tests/t.h $(SEQ_HOST) host/seq_scenarios.h $(COR
 $(B)/test_kit: tests/test_kit.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_kit.c $(CORE_OBJ) -lm -o $@
 
+$(B)/test_engine: tests/test_engine.c tests/t.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_engine.c $(CORE_OBJ) -o $@
+
 $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/seq_render.c $(SEQ_HOST) $(CORE_OBJ) -o $@
 
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_engine
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_seq
 	$(B)/test_kit
+	$(B)/test_engine
 	$(B)/seq_render --scenario beat --seconds 10 --audio $(B)/kit_beat.wav
 	@want=$$(cut -c1-64 $(KIT_GOLDEN)); got=$$(sha256sum $(B)/kit_beat.wav | cut -c1-64); \
 	 if [ "$$got" = "$$want" ]; then echo "kit golden ok ($(HCC)): $$got"; \
 	 else echo "FAIL kit golden ($(HCC)): renderer $$got, golden $$want"; exit 1; fi
+	@for b in 1 7 64 256 1000 4096; do \
+	   $(B)/npiq_render --instrument --seconds 10 --block $$b --out $(B)/engine.wav || exit 1; \
+	   cmp -s $(B)/engine.wav $(B)/kit_beat.wav || { echo "FAIL engine (instrument) --block $$b differs from the kit golden"; exit 1; }; \
+	 done; \
+	 $(B)/npiq_render --instrument --seconds 10 --random-blocks --out $(B)/engine.wav || exit 1; \
+	 cmp -s $(B)/engine.wav $(B)/kit_beat.wav || { echo "FAIL engine (instrument) --random-blocks differs"; exit 1; }; \
+	 rm -f $(B)/engine.wav; echo "engine instrument mode = kit golden ($(HCC)): blocks 1 7 64 256 1000 4096 random"
 	$(B)/seq_render --scenario drag --seconds 30 --wav $(B)/onsets.wav --csv $(B)/onsets.csv
 	$(PYTHON) tests/check_onsets.py $(B)/onsets.wav 30
 	$(B)/seq_render --scenario rico --seconds 20 --wav $(B)/rico.wav --csv $(B)/rico.csv
@@ -116,11 +127,12 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_engine
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_seq
 	$(B)/test_kit
+	$(B)/test_engine
 
 # ---- top-level targets ------------------------------------------------------------------------------
 test:

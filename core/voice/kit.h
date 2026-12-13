@@ -53,9 +53,21 @@ typedef struct npiq_kit_voice {
 } npiq_kit_voice;
 
 typedef struct npiq_kit {
-    npiq_kit_set set[NPIQ_KIT_N];
+    npiq_kit_set set[NPIQ_KIT_N];  /* its own settings, used unless npiq_kit_use points it elsewhere */
+    const npiq_kit_set *use;       /* the settings read at each hit: set, or a pattern's (never copied) */
     npiq_kit_voice v[NPIQ_KIT_N];
 } npiq_kit;
+
+/* Reseed every voice's noise from seed, as npiq_kit_init does (the transport's start: a fixed seed repeats). A
+ * sounding voice goes on with the new noise. */
+void npiq_kit_reseed(npiq_kit *k, uint32_t seed);
+
+/* Every instrument's default settings into s[0..NPIQ_KIT_N-1]. */
+void npiq_kit_defaults(npiq_kit_set *s);
+
+/* Read the settings from s[0..NPIQ_KIT_N-1] from the next hit on (NULL: the KIT's own). A sounding voice keeps the
+ * settings it took at its hit. Called at a block start only (the engine's pattern handover, docs/CORE.md). */
+void npiq_kit_use(npiq_kit *k, const npiq_kit_set *s);
 
 /* Defaults for every instrument; noise seeded from seed (same seed, same sound). */
 void npiq_kit_init(npiq_kit *k, uint32_t seed);

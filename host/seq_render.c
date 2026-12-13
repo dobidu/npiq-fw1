@@ -24,6 +24,7 @@
 #define MAX_EV    256u
 
 static npiq_seq seq;
+static npiq_pattern pat;
 static npiq_event ev[MAX_EV];
 static int32_t buf[2u * MAX_BLOCK];
 static uint8_t bytes[2u * MAX_BLOCK * 3u];
@@ -79,9 +80,10 @@ static int demo_scenario(const char *dir, const char *name, uint32_t seconds)
     uint32_t frames = seconds * 44118u, done = 0;
     FILE *f;
     snprintf(path, sizeof path, "%s/%s.wav", dir, name);
-    if (seq_scenario(&seq, name) != 0 || !(f = open_wav(path, frames)))
+    if (seq_scenario(&seq, &pat, name) != 0 || !(f = open_wav(path, frames)))
         return 1;
     npiq_kit_init(&kit, KIT_SEED);
+    npiq_kit_use(&kit, pat.kit);
     while (done < frames) {
         uint32_t n = frames - done < 256u ? frames - done : 256u, ne = npiq_seq_block(&seq, n, ev, MAX_EV);
         kit_block(ev, ne, n);
@@ -163,7 +165,7 @@ int main(int argc, char **argv)
     }
     if (!name || seconds < 1 || seconds > 600 || block < 1 || block > MAX_BLOCK)
         return usage();
-    if (seq_scenario(&seq, name) != 0) {
+    if (seq_scenario(&seq, &pat, name) != 0) {
         fprintf(stderr, "unknown scenario %s\n", name);
         return 2;
     }
@@ -172,6 +174,7 @@ int main(int argc, char **argv)
     if (wav && !(fw = fopen(wav, "wb"))) { perror(wav); return 1; }
     if (audio && !(fa = open_wav(audio, frames))) return 1;
     npiq_kit_init(&kit, KIT_SEED);
+    npiq_kit_use(&kit, pat.kit);
     if (fc)
         fprintf(fc, "sample,track,inst,step,note,vel,dev,bounce,cents\n");
     if (fw) {

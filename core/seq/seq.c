@@ -91,39 +91,85 @@ NPIQ_INLINE npiq_rico rico_clamped(npiq_rico r)
 
 static const npiq_rico rico_default = { 10u, 60u, 8u, 15u, 0, NPIQ_RICO_NORMAL, 0u };
 
-int npiq_seq_rico_set(npiq_seq *s, uint32_t track, uint32_t inst, const npiq_rico *r)
+int npiq_pattern_rico_set(npiq_pattern *p, uint32_t track, uint32_t inst, const npiq_rico *r)
 {
     if (track >= NPIQ_TRACKS || (track == NPIQ_TRACK_KIT && inst >= NPIQ_KIT_INSTR))
         return -1;
     if (track == NPIQ_TRACK_KIT)
-        s->kit_rico[inst] = rico_clamped(*r);
+        p->kit_rico[inst] = rico_clamped(*r);
     else
-        s->trk[track].rico = rico_clamped(*r);
+        p->trk[track].rico = rico_clamped(*r);
     return 0;
 }
 
-void npiq_seq_init(npiq_seq *s, uint32_t bpm100)
+void npiq_pattern_init(npiq_pattern *p)
 {
     uint32_t t, i;
-    volatile uint8_t *p = (volatile uint8_t *)s;   /* volatile: the compiler would make this loop a memset call,
-                                                     * and core/ links no libc (init only, not the audio path) */
-    for (i = 0; i < (uint32_t)sizeof *s; i++)
-        p[i] = 0;
-    npiq_clock_init(&s->clock, bpm100, 0);
+    volatile uint8_t *b = (volatile uint8_t *)p;   /* volatile: the compiler would make this loop a memset call,
+                                                     * and core/ links no libc (not the audio path) */
+    for (i = 0; i < (uint32_t)sizeof *p; i++)
+        b[i] = 0;
     for (t = 0; t < NPIQ_TRACKS; t++) {
-        s->trk[t].length = 16;
-        s->trk[t].div = NPIQ_DIV_16;
-        s->trk[t].seed = 0x6E706971u + t;
+        p->trk[t].length = 16;
+        p->trk[t].div = NPIQ_DIV_16;
+        p->trk[t].seed = 0x6E706971u + t;
         for (i = 0; i < NPIQ_STEPS_MAX; i++) {
-            s->trk[t].step[i].vel = 100;
-            s->trk[t].step[i].prob = 100;
-            s->trk[t].step[i].note = 60;
+            p->trk[t].step[i].vel = 100;
+            p->trk[t].step[i].prob = 100;
+            p->trk[t].step[i].note = 60;
         }
-        s->trk[t].rico = rico_default;
+        p->trk[t].rico = rico_default;
     }
     for (i = 0; i < NPIQ_KIT_INSTR; i++)
-        s->kit_rico[i] = rico_default;
+        p->kit_rico[i] = rico_default;
+    npiq_kit_defaults(p->kit);
+}
+
+void npiq_pattern_copy(npiq_pattern *dst, const npiq_pattern *src)
+{
+    volatile uint8_t *d = (volatile uint8_t *)dst;  /* volatile: not a memcpy call (no libc) */
+    const uint8_t *q = (const uint8_t *)src;
+    uint32_t i;
+    for (i = 0; i < (uint32_t)sizeof *dst; i++)
+        d[i] = q[i];
+}
+
+void npiq_seq_init(npiq_seq *s, const npiq_pattern *p, uint32_t bpm100)
+{
+    uint32_t i;
+    volatile uint8_t *b = (volatile uint8_t *)s;   /* as npiq_pattern_init: no memset */
+    for (i = 0; i < (uint32_t)sizeof *s; i++)
+        b[i] = 0;
+    s->pat = p;
+    npiq_clock_init(&s->clock, bpm100, 0);
     s->bpm_pending = s->clock.inc / NPIQ_CLOCK_K;
+}
+
+void npiq_seq_restart(npiq_seq *s)
+{
+    uint32_t t, i;
+    npiq_clock_init(&s->clock, s->bpm_pending, 0);
+    s->bpm_pending = s->clock.inc / NPIQ_CLOCK_K;
+    for (t = 0; t < NPIQ_TRACKS; t++) {
+        npiq_track_run *r = &s->run[t];
+        r->next_grid = 0;
+        r->steps_done = 0;
+        r->pos = 0;
+        r->loop = 0;
+        r->head = 0;
+        r->nq = 0;
+        for (i = 0; i < NPIQ_KIT_INSTR; i++)
+            r->last[i] = 0;
+    }
+    s->balls_on = 0;
+}
+
+void npiq_seq_stop(npiq_seq *s)
+{
+    uint32_t t;
+    for (t = 0; t < NPIQ_TRACKS; t++)
+        s->run[t].nq = 0;
+    s->balls_on = 0;
 }
 
 void npiq_seq_set_bpm(npiq_seq *s, uint32_t bpm100)
@@ -131,13 +177,13 @@ void npiq_seq_set_bpm(npiq_seq *s, uint32_t bpm100)
     s->bpm_pending = bpm100;
 }
 
-int npiq_seq_lock_set(npiq_seq *s, uint32_t track, uint32_t step, uint32_t param, int32_t value)
+int npiq_pattern_lock_set(npiq_pattern *p, uint32_t track, uint32_t step, uint32_t param, int32_t value)
 {
     npiq_track_cfg *c;
     uint32_t i;
     if (track >= NPIQ_TRACKS || step >= NPIQ_STEPS_MAX || param >= NPIQ_LOCK_PARAMS)
         return -1;
-    c = &s->trk[track];
+    c = &p->trk[track];
     value = clamp_i32(value, -32768, 32767);
     for (i = 0; i < c->nlocks; i++)
         if (c->lock[i].step == step && c->lock[i].param == param) {
@@ -153,13 +199,13 @@ int npiq_seq_lock_set(npiq_seq *s, uint32_t track, uint32_t step, uint32_t param
     return 0;
 }
 
-void npiq_seq_lock_clear(npiq_seq *s, uint32_t track, uint32_t step, uint32_t param)
+void npiq_pattern_lock_clear(npiq_pattern *p, uint32_t track, uint32_t step, uint32_t param)
 {
     npiq_track_cfg *c;
     uint32_t i;
     if (track >= NPIQ_TRACKS)
         return;
-    c = &s->trk[track];
+    c = &p->trk[track];
     for (i = 0; i < c->nlocks; i++)
         if (c->lock[i].step == step && c->lock[i].param == param) {
             c->lock[i] = c->lock[c->nlocks - 1u];
@@ -219,7 +265,7 @@ NPIQ_INLINE int32_t jitter_samples(const npiq_track_cfg *c, uint32_t t, uint32_t
 /* schedule TRACK t's steps whose earliest time falls inside the next m samples */
 NPIQ_HOT static void schedule_track(npiq_seq *s, uint32_t t, uint32_t m)
 {
-    npiq_track_cfg *c = &s->trk[t];
+    const npiq_track_cfg *c = &s->pat->trk[t];
     npiq_track_run *r = &s->run[t];
     uint32_t tps = npiq_seq_ticks_per_step(c->div);
     uint32_t len = c->length == 0 ? 1u : (c->length > NPIQ_STEPS_MAX ? NPIQ_STEPS_MAX : c->length);
@@ -257,7 +303,7 @@ NPIQ_HOT static void schedule_track(npiq_seq *s, uint32_t t, uint32_t m)
                 if (!(mask & 1u))
                     continue;
                 if (t == NPIQ_TRACK_KIT)
-                    drag += s->kit_drag10[i];
+                    drag += s->pat->kit_drag10[i];
                 off = clamp_i32(ms10_to_samples(drag), -half, half);
                 off += jitter_samples(c, (t << 4) | i, pos, loop, half);
                 off += ms10_to_samples(lock_t);
@@ -318,7 +364,7 @@ NPIQ_HOT static void ball_hit(npiq_seq *s, const npiq_event *e)
     s->balls_on &= (uint16_t)~(1u << v);
     if (e->bounce != NPIQ_BOUNCE_THROW)
         return;
-    r = rico_clamped(e->track == NPIQ_TRACK_KIT ? s->kit_rico[e->inst] : s->trk[e->track].rico);
+    r = rico_clamped(e->track == NPIQ_TRACK_KIT ? s->pat->kit_rico[e->inst] : s->pat->trk[e->track].rico);
     g = rico_first_gap_q7(r.grav);
     rq = rico_r_q8(r.bounce);
     for (n = 0; n < r.count && g >= (NPIQ_RICO_MIN_GAP << 7); n++) {   /* the ball comes to rest early */

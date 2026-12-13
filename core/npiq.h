@@ -17,14 +17,44 @@
 /* master_q12 at unity (fm1-base plat_master: 0..4096). */
 #define NPIQ_MASTER_UNITY 4096u
 
-/* Set up an engine from a seed. Same seed, same output, bit for bit, on the same binary. */
+/* Set up an engine in probe mode from a seed (the test signal of plan 02-01; golden d065e8d6). Same seed, same
+ * output, bit for bit, on the same binary. */
 void npiq_init(npiq_engine *e, uint32_t seed);
+
+/* Set up an engine in instrument mode: the sequencer plays the pattern (both buffers start as a copy of p, or of
+ * npiq_pattern_init's defaults if p is NULL) at bpm100, the KIT sounds TRACK 0 (its noise seeded from seed);
+ * TRACKS 1-3 are sequenced but have no voices yet. Stopped. Not for the audio path. */
+void npiq_init_instrument(npiq_engine *e, uint32_t seed, uint32_t bpm100, const npiq_pattern *p);
 
 /* Render n stereo frames, interleaved L R, 24-bit in int32 (+-8388607): the same shape as fm1-base's
  * app_render (plat.h), which calls it from the audio interrupt. master_q12: 0..4096 (4096 = unity,
  * higher values count as 4096), read once per call. Any n, including 0 (writes nothing); the output
- * does not depend on how a render is split into calls. lr must hold 2 * n samples (the caller checks it:
- * nothing is checked here, in the audio interrupt). */
+ * does not depend on how a render is split into calls, except that the transport and a published pattern are
+ * taken at the start of a call. lr must hold 2 * n samples (the caller checks it: nothing is checked here, in
+ * the audio interrupt). */
 void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t master_q12);
+
+/* ---- the UI's side (main loop; never from the audio interrupt). docs/CORE.md, "Pattern handover". ----
+ *
+ * EDITABLE: npiq_edit_begin gives the pattern the UI may write (the render never reads it).
+ * PENDING:  after npiq_edit_publish, until the render takes it at its next block start.
+ * STALE:    taken: the UI's buffer is now the old pattern. npiq_edit_sync copies the live one into it -> EDITABLE.
+ * While PENDING or STALE, npiq_edit_begin returns NULL and npiq_edit_publish returns -1 (busy). */
+enum npiq_edit_state { NPIQ_EDIT_EDITABLE, NPIQ_EDIT_PENDING, NPIQ_EDIT_STALE };
+
+uint32_t npiq_edit_state(const npiq_engine *e);
+npiq_pattern *npiq_edit_begin(npiq_engine *e);
+int npiq_edit_publish(npiq_engine *e);
+/* STALE -> EDITABLE (0); EDITABLE: nothing to do (0); PENDING: -1 (busy). */
+int npiq_edit_sync(npiq_engine *e);
+/* The pattern the render plays, for reading only (it may be read while the render reads it). */
+const npiq_pattern *npiq_live_pattern(const npiq_engine *e);
+
+/* The transport: 1 play, 0 stop (one word; taken at the next block start). Start: every TRACK at step 0, loop 0.
+ * Stop: nothing more is emitted, sounding voices ring out. */
+void npiq_transport(npiq_engine *e, uint32_t play);
+
+/* Tempo, BPM x 100 (one word; taken at the next block while playing, or at the next start). */
+void npiq_set_bpm(npiq_engine *e, uint32_t bpm100);
 
 #endif

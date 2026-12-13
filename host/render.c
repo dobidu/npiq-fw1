@@ -1,18 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* npiq FW-1 - host only: render core/ to a 24-bit stereo WAV.
  *
- *   npiq_render --out F.wav [--seed S] [--seconds T] [--block N | --random-blocks] [--master Q]
+ *   npiq_render --out F.wav [--seed S] [--seconds T] [--block N | --random-blocks] [--master Q] [--instrument]
  *
  * --seed     engine seed (decimal or 0x hex; default 0x6E706971, "npiq")
  * --seconds  whole seconds at the nominal 44118 Hz (default 10)
  * --block    frames per npiq_render call, 1..4096 (default 256, the platform's block)
  * --random-blocks  call sizes drawn 1..512 from a generator seeded from --seed
- * --master   master_q12, 0..4096 (default 4096) */
+ * --master   master_q12, 0..4096 (default 4096)
+ * --instrument  instrument mode: the demo beat (core/seq/demo.c) playing from the first sample; the seed defaults
+ *            to 0x6B697431 ("kit1"), the KIT golden's, so at unity the output is host/seq_render's "beat" audio */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../core/npiq.h"
+#include "../core/seq/demo.h"
 #include "wav.h"
 
 #define MAX_BLOCK 4096u
@@ -20,6 +23,7 @@
 static int32_t buf[2u * MAX_BLOCK];
 static uint8_t bytes[2u * MAX_BLOCK * 3u];
 static npiq_engine eng;
+static npiq_pattern demo;
 
 static int parse_u32(const char *s, uint32_t *out)
 {
@@ -34,14 +38,14 @@ static int parse_u32(const char *s, uint32_t *out)
 static int usage(void)
 {
     fprintf(stderr, "usage: npiq_render --out F.wav [--seed S] [--seconds T] "
-                    "[--block N | --random-blocks] [--master Q]\n");
+                    "[--block N | --random-blocks] [--master Q] [--instrument]\n");
     return 2;
 }
 
 int main(int argc, char **argv)
 {
     uint32_t seed = NPIQ_RNG_DEFAULT_SEED, seconds = 10u, block = 256u, master = NPIQ_MASTER_UNITY;
-    int random_blocks = 0, i;
+    int random_blocks = 0, instrument = 0, seed_given = 0, i;
     const char *out = NULL;
     uint32_t frames, done = 0u;
     uint8_t h[WAV_HEADER_BYTES];
@@ -52,9 +56,10 @@ int main(int argc, char **argv)
         const char *a = argv[i];
         const char *v = (i + 1 < argc) ? argv[i + 1] : NULL;
         if (strcmp(a, "--random-blocks") == 0) { random_blocks = 1; continue; }
+        if (strcmp(a, "--instrument") == 0) { instrument = 1; continue; }
         if (v == NULL) return usage();
         if (strcmp(a, "--out") == 0) out = v;
-        else if (strcmp(a, "--seed") == 0) { if (!parse_u32(v, &seed)) return usage(); }
+        else if (strcmp(a, "--seed") == 0) { if (!parse_u32(v, &seed)) return usage(); seed_given = 1; }
         else if (strcmp(a, "--seconds") == 0) { if (!parse_u32(v, &seconds)) return usage(); }
         else if (strcmp(a, "--block") == 0) { if (!parse_u32(v, &block)) return usage(); }
         else if (strcmp(a, "--master") == 0) { if (!parse_u32(v, &master)) return usage(); }
@@ -77,7 +82,15 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    npiq_init(&eng, seed);
+    if (instrument) {
+        uint32_t bpm100 = npiq_pattern_demo_beat(&demo);
+        if (!seed_given)
+            seed = 0x6B697431u;
+        npiq_init_instrument(&eng, seed, bpm100, &demo);
+        npiq_transport(&eng, 1u);
+    } else {
+        npiq_init(&eng, seed);
+    }
     npiq_rng_seed(&blocks, seed ^ 0x9E3779B9u);
     while (done < frames) {
         uint32_t n = random_blocks ? 1u + npiq_rng_next(&blocks) % 512u : block;
