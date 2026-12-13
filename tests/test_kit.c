@@ -311,9 +311,9 @@ static int sub(float x)
     return x != 0.0f && fabsf(x) < FLT_MIN;
 }
 
-static void test_no_subnormal(void)
+static uint32_t subnormal_run(uint32_t block)
 {
-    uint32_t i, f, bad = 0, first = 0;
+    uint32_t i, f, bad = 0;
     npiq_kit_init(&K, 9u);
     for (i = 0; i < NPIQ_KIT_N; i++) {
         npiq_kit_set s = K.set[i];
@@ -321,20 +321,26 @@ static void test_no_subnormal(void)
         (void)npiq_kit_set_inst(&K, i, &s);
         npiq_kit_trigger(&K, i, 127, 0);
     }
-    for (f = 0; f < 5u * 44118u; f++) {
-        float l = 0.0f, r = 0.0f;
-        npiq_kit_tick(&K, &l, &r);
+    for (f = 0; f < 5u * 44118u; f += block) {
+        for (i = 0; i < 2u * block; i++)
+            L[i] = 0.0f;
+        npiq_kit_render_add(&K, L, block);
+        for (i = 0; i < 2u * block; i++)
+            bad += sub(L[i]);
         for (i = 0; i < NPIQ_KIT_N; i++) {
             const npiq_kit_voice *v = &K.v[i];
-            if (sub(v->env) || sub(v->env2) || sub(v->penv) || sub(v->svf.ic1) || sub(v->svf.ic2) || sub(v->last)
-                || sub(v->tail) || sub(l) || sub(r)) {
-                if (bad++ == 0)
-                    first = f * 100u + i;
-            }
+            bad += sub(v->env) || sub(v->env2) || sub(v->penv) || sub(v->svf.ic1) || sub(v->svf.ic2)
+                   || sub(v->last) || sub(v->tail);
         }
     }
-    printf("     subnormal: %u voice-frames (first at frame %u, voice %u)\n", bad, first / 100u, first % 100u);
-    T_CHECK(bad == 0, "subnormal state in %u voice-frames", bad);
+    return bad;
+}
+
+static void test_no_subnormal(void)
+{
+    uint32_t b1 = subnormal_run(1u), b256 = subnormal_run(256u), b1000 = subnormal_run(1000u);
+    printf("     subnormal: %u / %u / %u in blocks of 1 / 256 / 1000\n", b1, b256, b1000);
+    T_CHECK(b1 == 0 && b256 == 0 && b1000 == 0, "subnormal state or output");
 }
 
 static void test_choke_retrigger(void)

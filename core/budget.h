@@ -20,22 +20,22 @@
 
 /* the split of NPIQ_CYC_CEILING (docs/BUDGETS.md, "CPU split") */
 #define NPIQ_CYC_PLATFORM      400u   /* platform time inside the render window (DMA IRQ, nested uac_service) */
-#define NPIQ_CYC_RESERVE       500u   /* general reserve, >= 10 % of the ceiling */
-#define NPIQ_CYC_SEQ           120u   /* clock, sequencer, DRAG/JITTER/RICOCHET scheduling */
-#define NPIQ_CYC_KIT           880u   /* 8 mono instruments, 110 each */
-#define NPIQ_CYC_FM            800u   /* 4 voices x 6 operators */
-#define NPIQ_CYC_CLOUD         520u   /* 4 voices, unison + filter + DRIFT */
-#define NPIQ_CYC_TAPE          120u   /* record + varispeed playback, 1 mono */
-#define NPIQ_CYC_MIX            80u   /* track gains, pan, sends */
-#define NPIQ_CYC_PUMP           40u
-#define NPIQ_CYC_WEAR          400u   /* the whole chain on the master, stereo */
-#define NPIQ_CYC_ECHO          180u
-#define NPIQ_CYC_REVERB        250u
-#define NPIQ_CYC_LIMITER        80u
+#define NPIQ_CYC_RESERVE       490u   /* general reserve, >= 10 % of the ceiling */
+#define NPIQ_CYC_SEQ           220u   /* clock, sequencer, DRAG/JITTER/RICOCHET scheduling (03-02: estimate 109) */
+#define NPIQ_CYC_KIT           2460u  /* 8 mono instruments (03-02: estimate 1229) */
+#define NPIQ_CYC_FM            320u   /* voice count set in phase 4 (03-02 cut it from 800) */
+#define NPIQ_CYC_CLOUD         260u   /* voice count set in phase 4 (03-02 cut it from 520) */
+#define NPIQ_CYC_TAPE          100u   /* record + varispeed playback, 1 mono */
+#define NPIQ_CYC_MIX            60u   /* track gains, pan, sends */
+#define NPIQ_CYC_PUMP           30u
+#define NPIQ_CYC_WEAR          230u   /* the whole chain on the master, stereo */
+#define NPIQ_CYC_ECHO          120u
+#define NPIQ_CYC_REVERB        140u
+#define NPIQ_CYC_LIMITER        60u
 #define NPIQ_CYC_ALLOCATED (NPIQ_CYC_PLATFORM + NPIQ_CYC_RESERVE + NPIQ_CYC_SEQ + NPIQ_CYC_KIT + NPIQ_CYC_FM + \
                             NPIQ_CYC_CLOUD + NPIQ_CYC_TAPE + NPIQ_CYC_MIX + NPIQ_CYC_PUMP + NPIQ_CYC_WEAR + \
-                            NPIQ_CYC_ECHO + NPIQ_CYC_REVERB + NPIQ_CYC_LIMITER)          /* 4370 */
-#define NPIQ_CYC_UNALLOCATED (NPIQ_CYC_CEILING - NPIQ_CYC_ALLOCATED)                      /* 526 */
+                            NPIQ_CYC_ECHO + NPIQ_CYC_REVERB + NPIQ_CYC_LIMITER)          /* 4890 */
+#define NPIQ_CYC_UNALLOCATED (NPIQ_CYC_CEILING - NPIQ_CYC_ALLOCATED)                      /* 6 */
 
 /* ---- RAM (bytes) ----------------------------------------------------------------------------------- */
 /* fm1-base areas (device/app_packed.ld, ram_layout = "packed": RAM code, .data/.bss and pool in one budget) */

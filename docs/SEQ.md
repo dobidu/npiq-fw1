@@ -47,7 +47,7 @@ tick scales by old ÷ new.
 - note, velocity;
 - probability (0–100 %);
 - a condition A:B;
-- flags: fill, and RICOCHET (reserved for 03-02).
+- flags: fill, and RICOCHET (the hit throws a ball: "RICOCHET" below).
 
 **A TRACK** has length 1–64, divisor, DRAG (tenths of ms), JITTER (0–100 %), seed, fixed or live, and up to
 16 param-locks. The KIT also has a DRAG per instrument, added to the TRACK's.
@@ -56,7 +56,8 @@ tick scales by old ÷ new.
 |---|---|---|---|---|---|---|
 | ticks per step | 48 | 64 | 96 | 128 | 192 | 384 |
 
-The struct is 4 656 B on the target. It goes into `npiq_engine` in 03-03, within `NPIQ_RAM_ENGINE_MAX`.
+The struct (`npiq_seq`, with the RICOCHET balls) is 5 812 B on the target. It goes into `npiq_engine` in 03-03,
+within `NPIQ_RAM_ENGINE_MAX`.
 
 ## Scheduling (`npiq_seq_block`)
 
@@ -81,8 +82,10 @@ chunk:
 4. **Emit.** The events inside the chunk come out in time order. Ties go in TRACK order, then in the order they
    were scheduled.
 
-**The event** carries its sample offset in the block, TRACK, instrument, step, note, velocity, and the DEVIATION
-applied in samples (`dev`, for the STAGE).
+**The event** (16 B) carries its sample offset in the block, TRACK, instrument, step, note, velocity, the
+DEVIATION applied in samples (`dev`, for the STAGE), and for a RICOCHET bounce its number (`bounce`, 0 for the
+step's own hit) and pitch offset (`cents`). It is kept at 16 B so the target compiler copies it inline: at 20 B
+it called `memcpy`, which core/ must not link.
 
 **DRAG in samples:** `round(ms10 × 75 / 17)`, since Fs ÷ 10 000 = 75/17. For example, 20 ms is 882 samples.
 
@@ -120,6 +123,60 @@ The seed makes the whole run repeatable.
 Each TRACK has its own length and divisor. Tracks of 16 and 5 steps meet again at step 80 and not before
 (AC-07, from the event log).
 
+## RICOCHET
+
+A step with the RICOCHET flag throws a **ball** from its hit: the voice repeats with gaps that follow a body
+bouncing under gravity, each bounce weaker than the one before (HANDOFF 5.2).
+
+**Physics.** A body dropped so that it lands at the hit with speed v bounces up and lands again after
+t₁ = 2v / g. With restitution r, each bounce leaves at r times the speed it landed with, so each gap is r times
+the previous one: tₖ = t₁ · rᵏ⁻¹. The gaps shrink geometrically and the ball comes to rest (a sum of
+t₁ / (1 − r)).
+
+**Settings** (`npiq_rico`, per voice: one per KIT instrument, one per other TRACK). They are clamped on write and
+on read.
+
+| Setting | Range | Meaning |
+|---|---|---|
+| `grav` | 1–100 | gravity, about m/s²: the first gap is 2 000 / grav ms (10 → 200 ms) |
+| `bounce` | 1–95 % | restitution r |
+| `count` | 1–16 | bounces after the hit, at most |
+| `decay` | 0–100 % | velocity lost each bounce |
+| `rise` | ±1 200 cents | pitch change each bounce (k × rise on bounce k) |
+| `dir` | normal / inverted | normal: gaps shrink (the ball accelerates); inverted: the same gaps in reverse order |
+
+**Integer form.** All time is in samples × 128 (Q7), so nothing drifts and nothing depends on the block size.
+- First gap, in exact integers: `I1_q7 = (2·192 000 000 + 17·grav) / (34·grav)`, which is
+  `round(2 · Fs · 128 / grav)` with Fs = 24 MHz / 544. grav 10 gives 1 129 412 (200 ms).
+- Restitution: `r_q8 = (256·bounce + 50) / 100`; bounce 95 gives 243.
+- Next gap: `gap = (gap · r_q8) >> 8`, at most 16 times; the bounds are checked at compile time.
+- Bounce k sounds at `t0 + ((cum_k + 64) >> 7)`, where cum_k is the sum of the first k gaps: the rounding never
+  accumulates.
+- **Rest.** A gap under 2 ms (`NPIQ_RICO_MIN_GAP`, 88 samples) ends the ball early: below that it would be a
+  buzz, not bounces.
+- **Inverted** computes the n gaps, then reverses them.
+- **Velocity:** `vel8 = (vel8 · keep16) >> 16`, with keep16 = round((100 − decay) % × 65 536), and the event's
+  velocity is vel8 rounded, at least 1. No division per bounce.
+- **Pitch:** `cents = k · rise`, carried in the event; the voice adds it to its tune (the KIT clamps the sum
+  to ±2 400).
+
+**One ball per voice** (8 KIT instruments + TRACKS 1–3 = 11). Any new hit on a voice, a RICOCHET step or not,
+cuts that voice's ball: the bounces at or after the hit never sound. The ball is thrown and cut **at emit
+time**, in time order, so a cut is the same whatever the block size. The merge emits the queues' heads and the
+balls' next bounces earliest first; ties go: queue before ball, then TRACK, then voice. A hit that throws a
+ball is marked inside the queue with `bounce = NPIQ_BOUNCE_THROW` and emitted with `bounce = 0`.
+
+**Proofs** (`tests/test_seq.c`, `tests/check_onsets.py --rico`):
+
+| What | How |
+|---|---|
+| timing | the "rico" scenario on audio: every bounce onset within ±1 sample of an oracle in exact fractions; each gap within ±1 sample of I1 · rᵏ (worst 0.58 and 0.68 samples) |
+| intensity | amplitudes never rise along a ball; decay 0 keeps the velocity; rise gives k · rise cents |
+| cut | a hit cuts the ball, also with a −60 ms time lock moving the hit in front of a bounce |
+| tempo and wrap | the bounces don't follow the tempo (a body falls in seconds, not beats); counter wrap gives the same events |
+| safe settings | every out-of-range setting is clamped; extremes never overflow (static asserts) |
+| block independence | "beat" and "rico" give the same events in every block size |
+
 ## Proofs
 
 | AC | How |
@@ -132,10 +189,11 @@ Each TRACK has its own length and divisor. Tracks of 16 and 5 steps meet again a
 
 ## Cost
 
-**About 35 cycles a frame** (model), 70 with the ×2 factor, against `NPIQ_CYC_SEQ` = 120. The derivation is in
-docs/BUDGETS.md, "Result for the sequencer".
+**About 109 cycles a frame** (model) with RICOCHET's worst case, 218 with the ×2 factor, against `NPIQ_CYC_SEQ`
+= 220 (moved from 120 in 03-02). The derivation is in docs/BUDGETS.md, "Result for the sequencer".
 
 ## Limits
 
 - The tempo is taken once a block; a change mid-block waits for the next block.
-- No external clock or MIDI (phase 7), and no RICOCHET yet (03-02).
+- No external clock or MIDI (phase 7).
+- RICOCHET settings are written field by field; in 03-03 the UI hands them over at a block boundary (RT-01).

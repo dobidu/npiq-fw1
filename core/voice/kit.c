@@ -7,9 +7,11 @@
 #define INV_FS    (1.0f / FS)
 #define MS        (FS / 1000.0f)    /* samples per ms */
 #define FLOOR     1.0e-6f           /* a main envelope below this ends the voice: exact silence */
-#define FLUSH     1.0e-20f          /* any envelope below this is 0: never subnormal (pi32v2 FTZ unverified; RT-02).
-                                     * 1e-20 is under every sum's resolution it enters (f0 >= 2e-5, phase, env2 >= 1e-6),
-                                     * so the flush changes no output bit */
+#define FLUSH     1.0e-20f          /* an envelope below this is 0 at the end of each chunk: never subnormal (RT-02) */
+#define CHUNK     256u              /* frames between flushes. The fastest decay that reaches FLUSH (the kick's 10 ms
+                                     * blip, -60 dB in 441 frames) falls < 2 decades in a chunk: 1e-20 -> 1e-22, far
+                                     * above FLT_MIN 1.2e-38. 1e-20 is under the resolution of every sum it enters
+                                     * (f0 >= 2e-5, phase, env2 >= 1e-6), so the flush changes no output bit */
 #define FADE_N    32u               /* retrigger and choke crossfade, samples */
 #define F_MAX     0.45f             /* highest oscillator or filter frequency, turns per sample */
 
@@ -231,17 +233,15 @@ NPIQ_INLINE float hot_svf(hot *h, const npiq_svf *f, float x, float *high)
     return f->k * v1;
 }
 
-/* one step of an exponential decay, flushed to 0 before it can go subnormal */
-NPIQ_INLINE float decay_step(float x, float k)
+NPIQ_INLINE float flush(float x)
 {
-    x *= k;
     return x < FLUSH ? 0.0f : x;
 }
 
 /* the main envelope's step, and the end: exact silence, and a filter that cannot go denormal (FTZ unverified) */
 NPIQ_INLINE float voice_end(hot *h, const npiq_kit_voice *v, float x, int done)
 {
-    h->env = decay_step(h->env, v->env_k);
+    h->env *= v->env_k;
     if (h->env < FLOOR && done) {
         h->on = 0;
         h->env = 0.0f;
@@ -261,8 +261,8 @@ NPIQ_INLINE float voice_drum(hot *h, const npiq_kit_voice *v)
     if (h->ph >= 1.0f) h->ph -= 1.0f;
     h->ph2 += f * v->f2;
     if (h->ph2 >= 1.0f) h->ph2 -= 1.0f;
-    h->penv = decay_step(h->penv, v->penv_k);
-    h->env2 = decay_step(h->env2, v->env2_k);
+    h->penv *= v->penv_k;
+    h->env2 *= v->env2_k;
     return voice_end(h, v, x * h->env, 1);
 }
 
@@ -277,7 +277,7 @@ NPIQ_INLINE float voice_snare(hot *h, const npiq_kit_voice *v)
     h->ph2 += v->f2;
     if (h->ph2 >= 1.0f) h->ph2 -= 1.0f;
     x = (1.0f - v->index) * t * h->env2 + v->index * n * h->env;
-    h->env2 = decay_step(h->env2, v->env2_k);
+    h->env2 *= v->env2_k;
     return voice_end(h, v, x, 1);
 }
 
@@ -306,7 +306,7 @@ NPIQ_INLINE float voice_clap(hot *h, const npiq_kit_voice *v)
             h->env2 = 0.6f;                   /* the tail starts with the last burst */
     }
     x = n * (h->env + h->env2);
-    h->env2 = decay_step(h->env2, v->env2_k);
+    h->env2 *= v->env2_k;
     if (h->env2 < FLOOR)
         h->env2 = 0.0f;
     return voice_end(h, v, x, h->bursts == 0 && h->env2 == 0.0f);
@@ -331,39 +331,52 @@ NPIQ_INLINE void voice_block(npiq_kit_voice *restrict v, float (*sound)(hot *, c
     uint32_t i;
     float last = v->last;
     hot_load(&h, v);
-    for (i = 0; i < n; i++) {
-        float out;
-        if (!h.on && v->tail_d == 0.0f) {
-            last = 0.0f;
-            break;
-        }
-        out = h.on ? sound(&h, v) * v->amp : 0.0f;
-        if (v->tail_d != 0.0f) {              /* crossfade from the previous sound's last value */
-            out = out * v->mix + v->tail * (1.0f - v->mix);
-            v->mix += v->tail_d;
-            if (v->mix >= 1.0f) {
-                v->tail = 0.0f;
-                v->tail_d = 0.0f;
-            }
+    for (i = 0; i < n && v->tail_d != 0.0f; i++) {   /* crossfade from the previous sound's last value: at most
+                                                     * FADE_N frames a call, since triggers fall between calls */
+        float out = h.on ? sound(&h, v) * v->amp : 0.0f;
+        out = out * v->mix + v->tail * (1.0f - v->mix);
+        v->mix += v->tail_d;
+        if (v->mix >= 1.0f) {
+            v->tail = 0.0f;
+            v->tail_d = 0.0f;
         }
         last = out;
         lr[2u * i] += out * v->gl;
         lr[2u * i + 1u] += out * v->gr;
     }
+    for (; i < n; i++) {
+        float out;
+        if (!h.on) {
+            last = 0.0f;
+            break;
+        }
+        out = sound(&h, v) * v->amp;
+        last = out;
+        lr[2u * i] += out * v->gl;
+        lr[2u * i + 1u] += out * v->gr;
+    }
+    h.env = flush(h.env);                     /* the main envelope of a voice that has not ended (the clap's tail) */
+    h.env2 = flush(h.env2);
+    h.penv = flush(h.penv);
     hot_store(v, &h);
     v->last = last;
 }
 
 NPIQ_HOT void npiq_kit_render_add(npiq_kit *k, float *lr, uint32_t n)
 {
-    voice_block(&k->v[NPIQ_KIT_KICK], voice_drum, lr, n);
-    voice_block(&k->v[NPIQ_KIT_SNARE], voice_snare, lr, n);
-    voice_block(&k->v[NPIQ_KIT_CHAT], voice_hat, lr, n);
-    voice_block(&k->v[NPIQ_KIT_OHAT], voice_hat, lr, n);
-    voice_block(&k->v[NPIQ_KIT_CLAP], voice_clap, lr, n);
-    voice_block(&k->v[NPIQ_KIT_LTOM], voice_drum, lr, n);
-    voice_block(&k->v[NPIQ_KIT_HTOM], voice_drum, lr, n);
-    voice_block(&k->v[NPIQ_KIT_CLICK], voice_click, lr, n);
+    while (n) {                               /* chunks of at most CHUNK frames: the envelopes are flushed after each */
+        uint32_t m = n < CHUNK ? n : CHUNK;
+        voice_block(&k->v[NPIQ_KIT_KICK], voice_drum, lr, m);
+        voice_block(&k->v[NPIQ_KIT_SNARE], voice_snare, lr, m);
+        voice_block(&k->v[NPIQ_KIT_CHAT], voice_hat, lr, m);
+        voice_block(&k->v[NPIQ_KIT_OHAT], voice_hat, lr, m);
+        voice_block(&k->v[NPIQ_KIT_CLAP], voice_clap, lr, m);
+        voice_block(&k->v[NPIQ_KIT_LTOM], voice_drum, lr, m);
+        voice_block(&k->v[NPIQ_KIT_HTOM], voice_drum, lr, m);
+        voice_block(&k->v[NPIQ_KIT_CLICK], voice_click, lr, m);
+        lr += 2u * m;
+        n -= m;
+    }
 }
 
 NPIQ_HOT void npiq_kit_tick(npiq_kit *k, float *l, float *r)

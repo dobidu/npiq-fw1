@@ -7,6 +7,15 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 3 — clock, sequencer and KIT
 
+- **03-02** The KIT and RICOCHET:
+  - the KIT (`core/voice/kit`): 8 synthesized mono instruments (kick, snare, closed and open hat, clap, low and
+    high tom, click), no samples, with tune, decay, level, pan and color, a 32-sample crossfade on retrigger
+    and choke, and a fixed headroom (peak ≤ 0.9);
+  - RICOCHET (AC-06): a hit throws a ball whose bounces follow gravity and restitution in exact integers, with
+    decay and rise, one ball per voice, cut by the next hit; timing checked on audio within ±1 sample;
+  - golden `kit_beat.sha256`, the same on gcc and clang and in every block size; `make demo-kit` writes the
+    sounds for listening;
+  - CPU lines rebalanced: KIT 2 460, sequencer 220, later parts cut to fit (docs/BUDGETS.md).
 - **03-01** The clock and the sequencer (`core/clock`, `core/seq`):
   - an exact integer clock at 384 ticks per beat;
   - events at exact samples with half-step lookahead;

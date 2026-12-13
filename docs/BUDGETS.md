@@ -40,23 +40,37 @@ cycles or the reserve, or its voice count goes down (HANDOFF §5.1: the voice co
 | Macro | Cycles/frame | Buys | Reasoning |
 |---|---|---|---|
 | `NPIQ_CYC_PLATFORM` | 400 | platform time inside the render window | DMA interrupt entry and exit, `uac_service` nested in the audio interrupt, MIDI. Unmeasured until M0 |
-| `NPIQ_CYC_RESERVE` | 500 | general reserve (≥ 10 % of the ceiling) | worst cases: every voice starting in the same frame, parameter changes |
-| `NPIQ_CYC_SEQ` | 120 | clock ≥ 1/384, sequencer, DRAG/JITTER/RICOCHET scheduling | runs once per block (`npiq_seq_block`), not per frame; 03-01 estimate 35 (below) |
-| `NPIQ_CYC_KIT` | 880 | 8 mono instruments | ~110 each: a sine with pitch envelope, or FM, or noise + filter, plus an envelope |
-| `NPIQ_CYC_FM` | 800 | 4 voices × 6 operators | ~30 per operator (phase, polynomial sine, envelope, modulation) + ~20 per voice. With 4 operators instead, the same 800 buys ~6 voices. The choice is open (phase 4) |
-| `NPIQ_CYC_CLOUD` | 520 | 4 voices | 3 detuned oscillators (~25 each), one filter (~45), DRIFT (~10) |
-| `NPIQ_CYC_TAPE` | 120 | 1 mono track | recording at Fs/2, varispeed playback with interpolation |
-| `NPIQ_CYC_MIX` | 80 | 4 TRACK gains, pan, sends | |
-| `NPIQ_CYC_PUMP` | 40 | ducking from a key TRACK | one envelope follower, one gain |
-| `NPIQ_CYC_WEAR` | 400 | the master chain, stereo | saturation, rate, bits, wow/flutter, noise, compressor, each stage ~30 per channel |
-| `NPIQ_CYC_ECHO` | 180 | tape echo, mono line | modulated read with interpolation, loop filter, saturation |
-| `NPIQ_CYC_REVERB` | 250 | small FDN or Schroeder, on a send | 4 lines at Fs/2 |
-| `NPIQ_CYC_LIMITER` | 80 | output limiter | stereo, look-ahead free |
-| `NPIQ_CYC_ALLOCATED` | 4370 | | sum |
-| `NPIQ_CYC_UNALLOCATED` | 526 | | ceiling − sum: the first place a part over its line takes from |
+| `NPIQ_CYC_RESERVE` | 490 | general reserve (≥ 10 % of the ceiling) | worst cases: every voice starting in the same frame, parameter changes. 490 = 10 % of the ceiling (03-02) |
+| `NPIQ_CYC_SEQ` | 220 | clock ≥ 1/384, sequencer, DRAG/JITTER/RICOCHET scheduling | runs once per block (`npiq_seq_block`), not per frame; 03-01 estimate 35, 03-02 with RICOCHET 109 (below) |
+| `NPIQ_CYC_KIT` | 2460 | 8 mono instruments | 03-02 estimate 1 180 with all 8 voices on, every path counted (below); was 880 (~110 a voice), a guess about 3 times low |
+| `NPIQ_CYC_FM` | 320 | voices × operators set in phase 4 | cut from 800 in 03-02 to fit the KIT. At the KIT's measured rate (~150 a voice), 320 at × 2 buys ~1 small voice: phase 4 decides voices and operators against it, or the M0 calibration frees cycles |
+| `NPIQ_CYC_CLOUD` | 260 | 4 voices | cut from 520 in 03-02. 3 detuned oscillators, one filter, DRIFT a voice; the voice count follows |
+| `NPIQ_CYC_TAPE` | 100 | 1 mono track | recording at Fs/2, varispeed playback with interpolation (03-02: 120 → 100) |
+| `NPIQ_CYC_MIX` | 60 | 4 TRACK gains, pan, sends | 03-02: 80 → 60 |
+| `NPIQ_CYC_PUMP` | 30 | ducking from a key TRACK | one envelope follower, one gain (03-02: 40 → 30) |
+| `NPIQ_CYC_WEAR` | 230 | the master chain, stereo | saturation, rate, bits, wow/flutter, noise, compressor (03-02: 400 → 230; fewer stages, or some at Fs/2) |
+| `NPIQ_CYC_ECHO` | 120 | tape echo, mono line | modulated read with interpolation, loop filter, saturation (03-02: 180 → 120) |
+| `NPIQ_CYC_REVERB` | 140 | small FDN or Schroeder, on a send | 4 lines at Fs/2 (03-02: 250 → 140) |
+| `NPIQ_CYC_LIMITER` | 60 | output limiter | stereo, look-ahead free (03-02: 80 → 60) |
+| `NPIQ_CYC_ALLOCATED` | 4890 | | sum |
+| `NPIQ_CYC_UNALLOCATED` | 6 | | ceiling − sum: the first place a part over its line takes from |
 
 The per-part costs assume single-precision float on the FPU, code in RAM (`PLAT_RAM_CODE`), and no
 libm (polynomials instead: docs/CORE.md). They are design guesses. The ×2 rule below keeps them honest.
+
+**The 03-02 rebalance (2026-12-12, Carlos).** The KIT's first estimate, 1 229 cycles a frame (× 2 = 2 459; 1 180 after
+the crossfade got its own loop),
+came in 2.8 times over its 880, and the sequencer with RICOCHET at 109 (× 2 = 218) over its 120. The
+880 assumed ~110 a voice; a voice with two polynomial sines, a filter and its envelopes costs 95–170 in the
+model. Making the voices fit 880 would have meant redesigning them, so the lines moved instead: the KIT to
+2 460, the sequencer to 220. The 526 unallocated cycles, 10 from the reserve (now exactly 10 %) and cuts
+to the later parts (FM 800 → 320, CLOUD 520 → 260, WEAR 400 → 230, REVERB 250 → 140, ECHO 180 → 120,
+and 20 or less from TAPE, MIX, PUMP and LIMITER) pay for it. The frame is now fully allocated.
+
+What follows from it: the later lines are now tight, and the same ×3 surprise in FM or CLOUD would not
+fit. Their voice counts are targets (HANDOFF §5.1) and go down first. The calibration at M0 is the other
+lever: the model counts both sides of every `if` and treats the estimate × 2, so if the device runs at, say,
+half the model, the factor and these lines are redone with the measured numbers.
 
 ### Estimating cost on the host: `make cost`
 
@@ -181,8 +195,53 @@ TRACK becomes due in a block, and the scheduler's step loop runs twice: that ste
 | **Per block** | **8 956 = 35.0 a frame; × 2 = 70 = 58 % of `NPIQ_CYC_SEQ`** |
 
 Divides take 1 648 of the cycles: grid sample, half step, DRAG and lock in samples, JITTER range. A tempo jump
-can bunch steps for one block. That is a one-block event, inside the reserve. RICOCHET (03-02) adds its own
-scheduling and gets its own bound then.
+can bunch steps for one block. That is a one-block event, inside the reserve.
+
+**With RICOCHET (03-02).** Every voice may have a ball in flight. A gap is at least 88 samples, so a ball
+bounces at most 3 times in a 256-frame block: 11 × 3 = 33 bounces. The merge then has 12 more loops' worth
+of work, and the optimiser splits it into these loops (header order, after the first six above):
+
+| Loop | Bound | Why |
+|---|---|---|
+| merge | @45 | 11 step events + 33 bounces + the exit |
+| merge, through a queue event | @12 | 11 + the exit |
+| merge, through a bounce | @34 | 33 + the exit |
+| ball scan | @495 | 45 merge rounds × 11 voices |
+| gaps thrown | @176 | 11 hits × 16 gaps |
+| gaps reversed (inverted) | @88 | 11 hits × 8 swaps |
+
+| | Cycles (model) |
+|---|---|
+| `npiq_seq_block`, whole, loops bounded | 26 966 |
+| `npiq_clock_advance` × 13, `npiq_clock_set_bpm` | 948 |
+| **Per block** | **27 914 = 109.0 a frame; × 2 = 218 = 99 % of `NPIQ_CYC_SEQ` (220)** |
+
+Divides: 2 224 cycles (the first gap and restitution once per hit; none per bounce).
+
+### Result for the KIT (03-02, 2026-12-12)
+
+`npiq_kit_render_add` runs once per block, so `make cost` estimates it with `--per-block --block 256`. The worst
+case is all 8 voices on for the whole block, each starting with its 32-frame crossfade. The render takes the
+block in chunks of at most 256 frames; each voice renders its chunk in two loops, the crossfade (at most
+`FADE_N` = 32 frames: triggers fall between calls) and the rest.
+
+| Loop | Bound |
+|---|---|
+| chunk | 1 |
+| per voice: crossfade, rest | 32, 256 (× 8 voices) |
+
+| | Cycles (model) |
+|---|---|
+| **Per block** | **302 133 = 1 180 a frame; × 2 = 2 360 = 96 % of `NPIQ_CYC_KIT` (2 460)** |
+
+95–175 instructions a voice a frame; float is a third of them. Each kind of voice is its own inlined function
+(no `switch`, so no jump table the tool cannot follow), and its changing state lives in a local copy so it stays
+in registers. `npiq_kit_trigger` runs per hit, not per frame, and is not estimated: its instrument `switch`
+compiles to a `tbh` jump table that the tool does not follow.
+
+RAM: `npiq_kit` is 928 B, `npiq_seq` 5 812 B on the target: 6 740 B of `NPIQ_RAM_ENGINE_MAX` (24 576).
+Code: `kit.o` 11.1 KB and `seq.o` 3.6 KB of `.text`, against `NPIQ_RAM_RAMCODE` (24 576) once the audio path is
+RAM code.
 
 ### Calibration [M0]
 

@@ -187,11 +187,18 @@ cost: target build/target/cost.elf
 	  --budget core/budget.h --objects $(TARGET_OBJ) > build/target/cost.txt; s=$$?; cat build/target/cost.txt; [ $$s -eq 0 ] || exit $$s
 	$(PYTHON) tools/cost/target_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --per-block npiq_seq_block --block 256 \
 	  --loop-trips $(SEQ_LOOP_TRIPS) --trips npiq_clock_advance=$(SEQ_CLOCK_TRIPS) --budget core/budget.h \
-	  --budget-name NPIQ_CYC_SEQ > build/target/cost_seq.txt; s=$$?; cat build/target/cost_seq.txt; exit $$s
+	  --budget-name NPIQ_CYC_SEQ > build/target/cost_seq.txt; s=$$?; cat build/target/cost_seq.txt; [ $$s -eq 0 ] || exit $$s
+	$(PYTHON) tools/cost/target_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --per-block npiq_kit_render_add --block 256 \
+	  --loop-trips $(KIT_LOOP_TRIPS) --budget core/budget.h --budget-name NPIQ_CYC_KIT > build/target/cost_kit.txt; \
+	  s=$$?; cat build/target/cost_kit.txt; exit $$s
 
 # the sequencer's loop bounds for one 256-frame block at the worst case (docs/BUDGETS.md, "Sequencer"), in the
-# order of the loops' headers: chunk, TRACKS, steps, locks, KIT instruments, insertion, merge (@ = a total per block)
+# order of the loops' headers (@ = a total per block): chunk, TRACKS, steps, locks, KIT instruments, insertion,
+# merge, merge exits through a queue event, merge through a bounce, ball scan, gaps thrown, gaps reversed
 SEQ_LOOP_TRIPS := 1,4,2,@64,@11,@39,@45,@12,@34,@495,@176,@88
+# the KIT: one 256-frame chunk; then for each voice its crossfade (at most FADE_N = 32 frames a call) and the
+# rest of its frames, every voice on (docs/BUDGETS.md, "KIT")
+KIT_LOOP_TRIPS := 1,32,256,32,256,32,256,32,256,32,256,32,256,32,256,32,256
 SEQ_CLOCK_TRIPS := 13
 
 golden:
