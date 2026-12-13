@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# make demo-keys (plan 03-05 checkpoint, AC-7): real-time recording on the KIT, for listening and looking. Not a test:
+# few expectations. The beat plays; armed, a clap and tom figure is played over it by hand (off the grid on purpose);
+# disarmed, the loop plays the figure back where it was played. Writes play.wav, numbered shots and leds.txt.
+master 4096
+wait 1000
+wav play.wav
+tap SEQ
+expect keysmode 1
+spin K2 -20
+tap PLAY
+wait 2000
+shot 01-beat.png
+tap REC
+wait 30
+expect armed 1
+leds
+# the figure, once (a 1.94 s loop at 124 BPM): claps a little late, toms rushing
+wait 160
+tapkey w4
+wait 380
+tapkey w5
+wait 90
+tapkey w6
+wait 200
+tapkey w4
+wait 300
+tapkey w5
+wait 60
+tapkey w5
+wait 70
+tapkey w6
+wait 130
+tapkey w4
+wait 50
+shot 02-recorded.png
+tap REC
+wait 30
+expect armed 0
+# the loop plays it back, three times
+wait 6000
+shot 03-playback.png
+leds
+tap PLAY
+wait 600

@@ -115,16 +115,22 @@ release REC
 wait 50
 expect lock4 -32768
 expect step_on4 1
-# REC held alone: no red (the recording pictogram is for recording, plan 03-05); REC tapped alone: nothing
+# REC held alone (350 ms: a hold, not a tap): no red (the recording pictogram is for recording, plan 03-05); REC tapped alone arms recording (plan
+# 03-05: nothing to record in STEPS), a second tap disarms
 press REC
-wait 100
+wait 350
 expect heldon 0
+expect armed 0
 shot rec.png
 release REC
 tap REC
 wait 50
+expect armed 1
 expect queued 0
 expect play 1
+tap REC
+wait 50
+expect armed 0
 # KIT length 32: OCT+ turns to page 2 (steps 16-31), no further
 spin K3 16
 wait 100
@@ -384,10 +390,10 @@ shot held_full.png
 key w0 up
 wait 60
 expect step_on16 1
-# SEQ: KEYS, lights off; back to STEPS
+# SEQ: KEYS, no step lights (KEYS' own lights, plan 03-05: keys.txt); back to STEPS
 tap SEQ
 expect mode 0
-expect ledmid 0
+expect ledbright 0
 tap SEQ
 expect mode 1
 expect dropped 0

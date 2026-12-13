@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# KEYS mode and real-time recording (plan 03-05, docs/CONTROLS.md "KEYS"). In KEYS the keys play the focus TRACK through
+# core/'s live-note queue: on the KIT white keys 1-8 are the 8 instruments; on TRACKS 1-3 every key is a note (F3 at
+# octave 0). A REC tap arms recording; armed and playing, each note the render took becomes its nearest step, on, with
+# the time lock that puts it where it was heard. tests/check_app_sim.py keys checks the shots and the "leds" lines.
+wait 1500
+expect keymap 1
+tap SEQ
+expect keysmode 1
+expect focus 0
+expect armed 0
+# KIT, stopped: white keys 1-8 dim
+leds
+shot keys_leds.png
+# white keys 1-8: the eight instruments, live (stopped: nothing recorded, nothing armed)
+tapkey w0
+tapkey w1
+tapkey w2
+tapkey w3
+tapkey w4
+tapkey w5
+tapkey w6
+tapkey w7
+wait 50
+expect notes_pushed 8
+expect live_hits 8
+expect stamps 8
+expect recorded 0
+# the other keys play nothing on the KIT
+tapkey w8
+tapkey w15
+tapkey b8
+wait 50
+expect notes_pushed 8
+expect live_hits 8
+# SEL + OP2: FM is the focus (no note); a key there is a note (no FM voice until phase 4: no KIT hit)
+press SEL
+tapkey b1
+release SEL
+expect focus 1
+expect notes_pushed 8
+tapkey w0
+wait 50
+expect notes_pushed 9
+expect stamps 9
+expect live_hits 8
+# the octave: -2..+2
+tap OCT-
+expect octave -1
+tap OCT-
+tap OCT-
+expect octave -2
+tap OCT+
+tap OCT+
+tap OCT+
+tap OCT+
+tap OCT+
+expect octave 2
+tap OCT-
+tap OCT-
+expect octave 0
+# back to the KIT
+press SEL
+tapkey b0
+release SEL
+expect focus 0
+# REC: a tap arms (the red rec pictogram), a hold does not toggle, REC + a key is the LAYER (no note)
+tap REC
+wait 50
+expect armed 1
+shot armed.png
+press REC
+wait 400
+release REC
+expect armed 1
+press REC
+tapkey w0
+release REC
+wait 50
+expect armed 1
+expect notes_pushed 9
+# armed but stopped: the note plays, nothing is recorded
+tapkey w4
+wait 50
+expect notes_pushed 10
+expect recorded 0
+# play, JITTER 0 on the KIT (the replay is then exact)
+spin K2 -20
+tap PLAY
+wait 700
+expect jitter 0
+# one clap (not in the beat), where the script's time puts it: its step on, the lock its stamp asks for
+tapkey w4
+wait 50
+expect recorded 1
+expect rec_pos 6
+expect rec_dev 2283
+expect rec_want 517
+expect rec_lock 517
+expect rec_kit 20
+shot recorded.png
+# a loop later (16 steps, 1.94 s at 124 BPM) the clap plays where it was played (within 3 samples: AC-5)
+wait 2100
+expect rec_err 2
+# an overdub: the low and high toms together, one step: the step keeps its hat, the lock is the last hit's
+key w5 down
+key w6 down
+wait 30
+key w5 up
+key w6 up
+wait 50
+expect recorded 3
+expect rec_pos 9
+expect rec_kit 100
+expect rec_want -10
+expect rec_lock -10
+# the TRACK changed between the note and its edit: KNOB 3 turned after the render took the note (the wait puts the
+# render's block between the press and the turn), length 17 at the handover, 16 in the stamp: refused, nothing written
+wait 5
+key w4 down
+spin K3 1
+key w4 up
+wait 50
+expect length 17
+expect rec_refused 1
+expect recorded 3
+# length 32, then 24 notes about a step apart (125 ms; a step is 121 ms at 124 BPM): 16 locks on the KIT, the rest
+# refused (full), their steps on all the same
+spin K3 15
+wait 200
+expect length 32
+strum 0 7 125
+strum 0 7 125
+strum 0 7 125
+wait 100
+expect nlocks 16
+expect recorded 27
+expect full 10
+expect lost 0
+expect notes_full 0
+leds
+# a tap disarms
+tap REC
+wait 50
+expect armed 0
+shot disarmed.png
+expect dropped 0

@@ -86,6 +86,23 @@ shows what plays.
 **RAM added** (static, the app's): `steps_state` 280 B, `shown_pat` 2 528 B (one `npiq_pattern`), and a few
 words: about 2.8 KiB. No allocation; `core/` and `sizeof(npiq_engine)` are unchanged.
 
+## KEYS and real-time recording (plan 03-05)
+
+`keys.c` is pure C, like `steps.c`: the octave, the armed flag, REC's tap/hold timing and the key edges. In KEYS the
+frame's new presses become `npiq_note`s, pushed with `npiq_note_push` (a full queue drops the note: `notes_full`).
+Each frame, before the handover, the app reads every stamp (`npiq_note_taken`); armed and playing, each becomes a
+`STEPS_OP_RECORD` edit in STEPS' queue, so it is applied, previewed and deferred exactly like a step entered by hand
+(the preview property in `tests/test_steps.c` includes recorded notes). The lock uses the stamp's half step, so a
+tempo change between note and handover cannot push it past the sequencer's reach.
+
+Latency in the simulator: keys read every 1 ms, then the next block start (≤ 5.8 ms): ≤ 6.8 ms. A frame (STAGE
+drawing) every 15.9 ms. The device's figure is 03-07 [M0]'s.
+
+**RAM added** (static, the app's): `steps_op` grew from 8 B to 20 B for the recorded note's step, length, divisor,
+DEVIATION and half step: `steps_state` 280 → 672 B; `keys_state` 32 B; the last recorded stamp 20 B (host checks) and
+a counter: about 0.45 KiB. On the stack, `input()` holds 16 notes (128 B). core/'s queues are in `npiq_engine`
+(docs/CORE.md).
+
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and
@@ -96,8 +113,9 @@ and goes in with the next one.
 ## Build and run
 
 ```sh
-make app-test      # host simulator: builds it, runs app/npiq/tests/{stage,audio,controls,steps}.txt, checks the results
+make app-test      # host simulator: builds it, runs app/npiq/tests/{stage,audio,controls,steps,keys}.txt, checks the results
 make demo-steps    # the STEPS session for listening and looking (plan 03-04): build/app/steps/
+make demo-keys     # real-time recording for listening and looking (plan 03-05): build/app/keys/
 make app-device    # the .fwsc in app/npiq/build/ (gitignored): NOT installed before M0
 app/npiq/build/host/npiq_host SCRIPT.txt OUTDIR    # any simulator script (platform/fm1-base/host/plat_host.c lists the commands)
 ```
@@ -127,3 +145,8 @@ not have. The stack depth will be measured on the device instead (02-05 [M0]).
 | `nlocks` | the focus TRACK's locks |
 | `ledbright`, `ledmid`, `leddim` | the white keys' lights, bit i = white key i |
 | `keymap` | 1 if steps.h's key tables equal plat.h's `PLAT_WHITE_KEYS` / `PLAT_BLACK_KEYS` |
+| `keysmode`, `octave`, `armed` | KEYS: 1 in KEYS; the octave −2..+2; recording armed |
+| `notes_pushed`, `notes_full`, `live_hits` | notes pushed; pushes refused (queue full); core/'s live KIT hits |
+| `stamps`, `lost`, `recorded`, `rec_refused` | stamps read; stamps core/ dropped; recorded notes applied; refused (the TRACK changed) |
+| `rec_pos`, `rec_dev`, `rec_kit`, `rec_lock`, `rec_want`, `rec_err` | the last note recorded: its step; DEVIATION in samples; the step's KIT bits and time lock as shown; the lock its stamp asks for; \|its instrument's last hit DEVIATION − `rec_dev`\| |
+| `frames` | `app_frame` calls |

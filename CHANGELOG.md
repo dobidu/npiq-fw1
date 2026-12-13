@@ -7,6 +7,20 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 3 — clock, sequencer and KIT
 
+- **03-05** KEYS and real-time recording (host and simulator):
+  - KEYS plays the focus TRACK through a live-note queue in `core/` (16 notes, UI → render): the render takes it at
+    the next block start, before the sequencer's events; a KIT note at offset 0, at most 8 a block and one per KIT
+    voice; a ball's bounces stop when its voice is retriggered;
+  - every note taken comes back as a stamp: the nearest step and its DEVIATION in samples, exact
+    (`npiq_seq_where`, with the clock's new `npiq_clock_samples_ahead` / `_since`);
+  - the KIT on white keys 1–8, TRACKS 1–3 as notes from F3 with OCT−/OCT+ −2..+2; SEL + OP1–OP4 the focus TRACK;
+    velocity 100 for now;
+  - a REC tap (< 300 ms, no key) arms recording, the red rec pictogram; a hold stays the LAYER;
+  - armed and playing, each stamp becomes a recorded step: on, with the time lock that puts it where it was heard
+    (overdubs keep the KIT's other instruments; a 17th lock refused; refused if the TRACK changed meanwhile);
+    200 recorded notes replay on the engine within 3 samples;
+  - budget (Carlos): 8 live notes a block paid from the reserve, 490 → 427 lines (8.7 %), KIT 2 640 → 2 703;
+  - `make demo-keys`; key-to-sound in the simulator ≤ 6.8 ms.
 - **03-04** STEPS: the keyboard writes the pattern (host and simulator):
   - SEQ toggles KEYS / STEPS (boots in STEPS); the 16 white keys are the steps of a page, OCT−/OCT+ the pages,
     OP1–OP4 the focus TRACK, MONO / the last black key the step type (plain or RICOCHET); SEL + ALGORITHM the

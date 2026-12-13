@@ -187,9 +187,10 @@ def steps(d):
             fails.append(f"locked.png: step {s}'s dots span rows {None if not r else (r[0], r[-1])} from the ZERO-LINE, "
                          f"expected ({lo}, {hi})")
 
-    # the "leds" lines, in the script's order (boot, KEYS, the snare's steps playing, the clap's ten steps stopped)
+    # the "leds" lines, in the script's order (boot, KEYS, the snare's steps playing, the clap's ten steps stopped). KEYS
+    # on the KIT, stopped: white keys 1-8 dim (plan 03-05, keys_leds; in 03-04 KEYS lit nothing)
     want = ["buttons SEQ | white +...+...+...+... black #+++....#.+",
-            "buttons | white ................ black ...........",
+            "buttons | white ++++++++........ black ...........",
             "buttons SEQ PLAY | white +...+#..+...+... black #+++....#.+",
             "buttons SEQ | white ++++++++++..+... black #+++....#.+"]
     got = [l.split("leds: ", 1)[1].strip() for l in open(os.path.join(d, "steps.log")) if "leds: " in l]
@@ -203,6 +204,45 @@ def steps(d):
           "DRAG, 8 on the ZERO-LINE; the leds lines match")
 
 
+def keys(d):
+    """KEYS (plan 03-05): red only in the rec pictogram's box (status band, x 70-82) while armed; none in the other
+    shots; the clap recorded on step 6, 51.7 ms late (its lock), drawn at the LENS's reach below the ZERO-LINE with the
+    step's hat (-8 + 51.7 ms, also past the reach); the "leds" lines"""
+    fails = []
+    for n, armed in (("keys_leds.png", 0), ("armed.png", 1), ("recorded.png", 1), ("disarmed.png", 0)):
+        img = csp.read_png(os.path.join(d, n))
+        box = sum(1 for y in range(200, 240) for x in range(70, 83) if to565(img[y][x]) == RED)
+        rest = reds(img) - box
+        if rest:
+            fails.append(f"{n}: {rest} red pixels outside the rec pictogram")
+        if armed and box < 40:
+            fails.append(f"{n}: armed, {box} red pixels in the rec pictogram (expected the disc)")
+        if not armed and box:
+            fails.append(f"{n}: not armed, {box} red pixels in the rec pictogram")
+    img = csp.read_png(os.path.join(d, "recorded.png"))
+    z = csp.zero_row(img, 40)
+    xs = lambda s: range(csp.LANE_X0 + s * csp.STEP_W, csp.LANE_X0 + (s + 1) * csp.STEP_W)
+    rows = lambda s: [y - z for y in range(40, 80) if sum(1 for x in xs(s) if img[y][x] == csp.KIT) >= 3]
+    for s, lo, hi in ((6, 15, 19), (5, -9, -3)):
+        r = rows(s)
+        if not r or (r[0], r[-1]) != (lo, hi):
+            fails.append(f"recorded.png: step {s}'s dots span rows {None if not r else (r[0], r[-1])} from the "
+                         f"ZERO-LINE, expected ({lo}, {hi})")
+    # stopped, KIT focus: white keys 1-8 dim; playing and armed (REC lit), the same keys (the playhead's key mid, shown
+    # as the dim keys' "+" when it is one of them)
+    want = ["buttons | white ++++++++........ black ...........",
+            "buttons PLAY REC | white ++++++++........ black ..........."]
+    got = [l.split("leds: ", 1)[1].strip() for l in open(os.path.join(d, "keys.log")) if "leds: " in l]
+    if got != want:
+        fails.append(f"keys.log leds lines {got}, expected {want}")
+    for f in fails:
+        print("FAIL " + f)
+    if fails:
+        sys.exit(1)
+    print("keys ok: red only in the rec pictogram while armed; the recorded clap on step 6 at the reach; the leds lines "
+          "match")
+
+
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "png":
         png(sys.argv[2], sys.argv[3])
@@ -212,6 +252,8 @@ def main():
         controls(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "steps":
         steps(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "keys":
+        keys(sys.argv[2])
     else:
         sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR")
 

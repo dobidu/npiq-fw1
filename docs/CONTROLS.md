@@ -31,17 +31,41 @@ The encoders have no end stops, so there is no jump and no soft takeover. One de
 | GLO | SETUP | phase 7 |
 | PLAY | start / stop the pattern | yes: from step 0; a stop lets the sounds ring out |
 | SEQ | toggles KEYS / STEPS | yes: lit in STEPS; the app boots in STEPS |
-| REC | real-time recording | REC alone: nothing yet (plan 03-05) |
+| REC | real-time recording | yes (plan 03-05): a **tap** (released within 300 ms, no key pressed meanwhile) arms or disarms, in either mode; armed: the red rec pictogram, REC lit. Recording writes only from KEYS while playing |
 | SAVE | save; held = undo | phase 7 |
-| OCT− / OCT+ | octave, page in STEPS, back / confirm in SETUP | yes in STEPS: the 16-step pages of the focus TRACK, up to its length, no wrap |
+| OCT− / OCT+ | octave, page in STEPS, back / confirm in SETUP | yes: in KEYS the octave of TRACKS 1–3, −2..+2 (KNOB 3's column shows it, unit "oct"); in STEPS the 16-step pages of the focus TRACK, up to its length, no wrap |
 | ARP held | LAYER: glitch gestures on TAPE | phase 6 |
-| REC held | LAYER: erase / silence | REC held + a white key (STEPS): clears that step's time lock, the step stays on; nothing is red |
-| SEL held | LAYER: focus and mute on the black keys, printed meaning on the encoders | focus on SELECT only |
+| REC held | LAYER: erase / silence | a hold of 300 ms or more, or REC with a key, does not arm. REC held + a white key (STEPS): clears that step's time lock, the step stays on; nothing is red. In KEYS the keys play nothing while REC is down |
+| SEL held | LAYER: focus and mute on the black keys, printed meaning on the encoders | focus on SELECT; SEL + OP1–OP4 (KEYS) picks the focus TRACK, no note |
 
 ## Keys
 
-**KEYS** mode plays the focus TRACK with velocity: plan 03-05 (until then the keys do nothing in KEYS, and every
-key light is off).
+**KEYS** mode (plan 03-05, `app/npiq/keys.c`) plays the focus TRACK through core/'s live-note queue
+(docs/CORE.md, "Live notes"). Velocity is 100 until the device plan (pressure and velocity sensing, 03-07 [M0]).
+
+| Focus | Keys |
+|---|---|
+| KIT | white keys 1–8: kick, snare, closed hat, open hat, clap, low tom, high tom, click (SEL + ALGORITHM's order). The other keys play nothing |
+| TRACKS 1–3 | every key a note: key 1 is F3 (53) at octave 0, a semitone a key, OCT−/OCT+ ±12 (−2..+2). Sequenced and stamped; silent until phase 4 |
+
+A note sounds at the start of the next audio block after the frame that read the key (the render takes the queue
+there, before the sequencer's events; a KIT note at offset 0 of the block). A full queue (16) drops the note and
+counts it; nothing waits. A key held across a SEQ change plays nothing.
+
+**Real-time recording.** Armed (REC tap) and playing, every note the render took comes back as a stamp: the step it
+was nearest to and its DEVIATION in samples, as the sequencer counts them. The app turns it into an edit
+(`steps_record`), applied at the next handover: the step on (KIT: the instrument's bit added, the others kept; TRACKS
+1–3: the note set, an overdub replaces it), and the time lock that puts the step where the note was heard (the
+nearest the sequencer can play, ties to the smaller lock; on the grid, no lock). One lock a step: the last hit wins.
+A 17th lock is refused (`full`), the step stays on. If the TRACK's length or divisor changed between the note and the
+handover, the edit is refused (`rec_refused`). Stopped, or not armed, nothing is written.
+
+**Latency** (simulator, measured): the keys are read every millisecond (`app_input_only`; a frame every 15.9 ms,
+630 frames in 10 040 ms); a note then waits for the next block start, at most 256 frames (5.8 ms). Key to sound
+≤ 6.8 ms in the simulator. On the FM-1 the main loop's period sets the first term: measured in 03-07 [M0].
+
+**Key lights in KEYS**: a held key bright; the focus TRACK's playhead step (mod 16) mid on its white key while
+playing; on the KIT white keys 1–8 dim; the rest off. REC is lit while armed.
 
 **STEPS** mode (plan 03-04, `app/npiq/steps.c`) is step recording: the keyboard writes the pattern.
 
@@ -65,6 +89,7 @@ HANDOFF 5.5.5 has the full map.
 
 ## Checked by
 
-`app/npiq/tests/controls.txt` and `app/npiq/tests/steps.txt`, run by `make test` (`make app-test`), with
-`tests/check_app_sim.py controls` and `steps` checking the screenshots and the lights; the STEPS model alone in
-`tests/test_steps.c`.
+`app/npiq/tests/controls.txt`, `steps.txt` and `keys.txt`, run by `make test` (`make app-test`), with
+`tests/check_app_sim.py controls`, `steps` and `keys` checking the screenshots and the lights; the STEPS model alone
+in `tests/test_steps.c`, KEYS and recording in `tests/test_keys.c` (200 recorded notes replayed on the engine
+within 3 samples of where they were heard).

@@ -9,7 +9,8 @@
  *   input   the controls edit the pattern through core/'s handover (npiq_edit_*): the app writes only the buffer the
  *           render does not read, publishes it with one word, and the render takes it at its next block start;
  *           PLAY writes the transport word (docs/CONTROLS.md). In STEPS the keyboard writes the steps (steps.c): its
- *           edits wait in a queue applied at the same handover
+ *           edits wait in a queue applied at the same handover. In KEYS the keyboard plays the focus TRACK through
+ *           core/'s live-note queue (keys.c); armed, the stamps the render hands back become steps edits (recording)
  *
  * The render and the UI share only those words and the two patterns (docs/CORE.md, "Pattern handover"). */
 #include "../../core/npiq.h"
@@ -20,6 +21,7 @@
 #include "../../ui/strings.h"
 #include "live.h"
 #include "steps.h"
+#include "keys.h"
 
 #define KIT_SEED 0x6B697431u             /* the KIT golden's seed (tests/golden/kit_beat.sha256): the simulator plays it */
 #define EDIT_HOLD_MS 800u                /* a knob column shows its value this long after the last turn (HANDOFF 5.5.3) */
@@ -57,6 +59,11 @@ static steps_state st;
 static npiq_pattern shown_pat;           /* view() + the queued edits, rebuilt when either changes (docs/APP.md: RAM) */
 static uint8_t shown_ok;
 static uint32_t full_seen, full_until;   /* a refused 17th lock: "full" in KNOB 1's column for EDIT_HOLD_MS */
+
+/* KEYS mode (keys.c, plan 03-05): the notes go to core/'s live-note queue; armed, their stamps come back as edits */
+static keys_state ks;
+static uint32_t notes_full;              /* pushes refused: core/'s queue was full (nothing waits: the note is dropped) */
+static npiq_note_stamp rec_last;         /* the last stamp recorded (host checks: rec_*) */
 
 static int16_t pitch[UI_TRACKS];         /* cents (PRESETS: the PITCH DEVIATION; no sound until phase 4) */
 static int16_t wear[UI_TRACKS];          /* % (ALGORITHM: the SIGNAL DEVIATION; phase 5) */
@@ -208,6 +215,7 @@ void app_init(void)
 {
     bpm100 = npiq_pattern_demo_beat(&boot_pat);
     steps_init(&st);
+    keys_init(&ks);
     npiq_init_instrument(&eng, KIT_SEED, bpm100, &boot_pat);
     settings_load();
 }
@@ -291,11 +299,17 @@ static void labels(void)
     }
 }
 
-/* the key lights: STEPS' steps, cursor and beats (steps_leds); buttons lit while held, SEQ in STEPS, PLAY playing */
+/* the key lights: STEPS' steps, cursor and beats (steps_leds), KEYS' held keys and playhead (keys_leds); buttons lit
+ * while held, SEQ in STEPS, PLAY playing, REC armed */
 static void lights(uint32_t btn)
 {
-    uint32_t b = btn | (eng.playing ? 1u << B_PLAY : 0u) | (st.mode == STEPS_MODE_STEPS ? 1u << B_SEQ : 0u);
-    steps_leds(&st, shown(), ui.m.focus, eng.playhead[ui.m.focus], &ui.led_bright, &ui.led_mid, &ui.led_dim);
+    uint32_t b = btn | (eng.playing ? 1u << B_PLAY : 0u) | (st.mode == STEPS_MODE_STEPS ? 1u << B_SEQ : 0u) |
+                 (ks.armed ? 1u << B_REC : 0u);
+    if (st.mode == STEPS_MODE_STEPS)
+        steps_leds(&st, shown(), ui.m.focus, eng.playhead[ui.m.focus], &ui.led_bright, &ui.led_mid, &ui.led_dim);
+    else
+        keys_leds(&ks, plat_keys(), ui.m.focus, eng.playing ? eng.playhead[ui.m.focus] : NPIQ_PLAYHEAD_NONE,
+                  &ui.led_bright, &ui.led_mid, &ui.led_dim);
     plat_lights(b, ui.led_bright, ~b & ((1u << NB) - 1u), ui.led_dim, 1);
     plat_lights_mid(0, ui.led_mid);
 }
@@ -305,21 +319,42 @@ static void input(void)
     uint32_t btn = plat_buttons(), down = btn & ~ui.btn;
     int sel = (int)(btn >> B_SEL & 1u), f = ui.m.focus, e, k;
     uint8_t len[UI_TRACKS], nf = (uint8_t)f;
+    uint32_t keys;
     int holding;
 
     /* PLAY toggles the transport (one word; the render takes it at its next block start) */
     if (down >> B_PLAY & 1u)
         npiq_transport(&eng, !eng.play_req);
 
-    /* STEPS (steps.c): SEQ toggles KEYS / STEPS; the keys, OCT-/OCT+ and the black keys; REC held + a key clears a lock
-     * (REC alone does nothing yet: its tap is real-time recording, plan 03-05) */
+    /* SEQ toggles KEYS / STEPS. REC: a tap arms recording (keys.c), a hold is the LAYER (REC + a key in STEPS clears a
+     * lock; in KEYS the keys play nothing while REC is down) */
     if (down >> B_SEQ & 1u) {
         steps_toggle_mode(&st);
         steps_changed();
     }
+    keys = plat_keys();
+    if (keys_rec(&ks, (int)(btn >> B_REC & 1u), plat_ms(), keys) && ui.m.rec != ks.armed) {
+        ui.m.rec = ks.armed;             /* the status band's rec pictogram, red while armed */
+        ui.dirty |= 1u << 5;
+    }
+    /* KEYS (keys.c): new presses play the focus TRACK; SEL + OP1-OP4 picks the focus. A full queue drops the note */
+    if (st.mode == STEPS_MODE_KEYS) {
+        npiq_note notes[STEPS_PAGE];
+        uint32_t i, n = keys_press(&ks, keys, sel, &nf, notes, STEPS_PAGE);
+        for (i = 0; i < n; i++)
+            if (npiq_note_push(&eng, &notes[i]) != 0)
+                notes_full++;
+        if ((down >> B_OCTDN & 1u) || (down >> B_OCTUP & 1u)) {
+            (void)keys_octave(&ks, (down >> B_OCTUP & 1u) ? 1 : -1);
+            show_edit(2, ks.octave, UI_S_OCT);
+        }
+    } else {
+        keys_sync(&ks, keys);            /* back in KEYS, a key still held from STEPS plays nothing */
+    }
+    /* STEPS (steps.c): the keys, OCT-/OCT+ and the black keys */
     for (k = 0; k < UI_TRACKS; k++)
         len[k] = (uint8_t)cur_length(k);
-    if (steps_keys(&st, plat_keys(), (int)(btn >> B_REC & 1u), &nf, len))
+    if (steps_keys(&st, keys, (int)(btn >> B_REC & 1u), &nf, len))
         steps_changed();
     if (nf != f)
         set_focus(f = nf);
@@ -395,9 +430,22 @@ static void after_handover(void)
     lights(ui.btn);
 }
 
+/* the stamps of the notes the render took: armed and playing, each becomes a recorded step (steps.c), applied at this
+ * frame's handover */
+static void stamps(void)
+{
+    npiq_note_stamp s;
+    while (npiq_note_taken(&eng, &s))
+        if (keys_stamp(&ks, &st, &s)) {
+            rec_last = s;
+            steps_changed();
+        }
+}
+
 void app_input_only(void)
 {
     input();
+    stamps();
     handover();
     after_handover();
 }
@@ -470,6 +518,7 @@ void app_frame(void)
 {
     int k, drawn = 0;
     input();
+    stamps();
     handover();
     after_handover();
     follow_render();
@@ -508,7 +557,12 @@ void app_file_changed(uint32_t obj)
  *   waited out a PENDING publish), heldon (red state), keymap (1: steps.h's
  *   key tables = plat.h's); for step N of the focus TRACK as shown: step_onN (the KIT: the focus instrument's),
  *   lockN (stored, tenths of ms; -32768 none), effN (applied, tenths of ms), chanceN, ricoN; nlocks (focus TRACK);
- *   ledbright, ledmid, leddim (white keys' lights, bit i = white key i) */
+ *   ledbright, ledmid, leddim (white keys' lights, bit i = white key i)
+ *   KEYS (plan 03-05): keysmode (1 in KEYS), octave, armed, notes_pushed, notes_full (pushes refused), stamps (read),
+ *   recorded (recorded notes applied), rec_refused (refused: the TRACK changed), lost (stamps core/ dropped),
+ *   live_hits (core/'s live KIT hits), frames (app_frame calls); the last note recorded: rec_pos, rec_dev (samples),
+ *   rec_kit (its step's KIT bits as shown), rec_lock (its step's time lock as shown), rec_want (the lock its stamp asks
+ *   for, steps_record_lock10 on the pattern as shown), rec_err (|its instrument's last hit DEVIATION - rec_dev|) */
 static int num_after(const char *what, const char *prefix, int *n)
 {
     size_t k = strlen(prefix);
@@ -524,6 +578,43 @@ int app_expect(const char *what, int *got)
     const npiq_pattern *p = shown();
     if (!strcmp(what, "mode"))
         *got = st.mode;
+    else if (!strcmp(what, "keysmode"))
+        *got = st.mode == STEPS_MODE_KEYS;
+    else if (!strcmp(what, "octave"))
+        *got = ks.octave;
+    else if (!strcmp(what, "armed"))
+        *got = ks.armed;
+    else if (!strcmp(what, "notes_pushed"))
+        *got = (int)ks.pushed;
+    else if (!strcmp(what, "notes_full"))
+        *got = (int)notes_full;
+    else if (!strcmp(what, "stamps"))
+        *got = (int)ks.stamps;
+    else if (!strcmp(what, "recorded"))
+        *got = (int)st.recorded;
+    else if (!strcmp(what, "rec_refused"))
+        *got = (int)st.rec_refused;
+    else if (!strcmp(what, "lost"))
+        *got = (int)npiq_note_lost(&eng);
+    else if (!strcmp(what, "live_hits"))
+        *got = (int)eng.live_hits;
+    else if (!strcmp(what, "frames"))
+        *got = ui.frames;
+    else if (!strcmp(what, "rec_pos"))
+        *got = rec_last.pos;
+    else if (!strcmp(what, "rec_dev"))
+        *got = (int)rec_last.dev;
+    else if (!strcmp(what, "rec_kit"))
+        *got = p->trk[rec_last.track & 3u].step[rec_last.pos % NPIQ_STEPS_MAX].kit;
+    else if (!strcmp(what, "rec_lock"))
+        *got = (int)steps_lock10(p, rec_last.track & 3u, rec_last.pos % NPIQ_STEPS_MAX);
+    else if (!strcmp(what, "rec_want")) {
+        int32_t l = steps_record_lock10(p, rec_last.track & 3u, rec_last.inst, rec_last.dev, rec_last.half);
+        *got = l ? (int)l : (int)STEPS_LOCK_NONE;
+    } else if (!strcmp(what, "rec_err")) {
+        int32_t d = eng.inst_dev[rec_last.inst & 7u] - rec_last.dev;
+        *got = (int)(d < 0 ? -d : d);
+    }
     else if (!strcmp(what, "page"))
         *got = st.page;
     else if (!strcmp(what, "inst"))
