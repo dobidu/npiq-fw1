@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 3 of 8 (Relógio, sequenciador e KIT) — 1 of 4 plans (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-02 created + audited, awaiting approval
-Status: PLAN created (KIT + RICOCHET, host); 02-05 [M0] espera o portão
-Last activity: 2026-12-13 — Audited 03-02-PLAN.md
+Plan: 03-02 APPLY — tarefas 1–3 feitas; checkpoint de escuta (AC-6) aguardando Carlos
+Status: APPLY em andamento (KIT + RICOCHET, host); 02-05 [M0] espera o portão
+Last activity: 2026-12-12 — 03-02 tarefas 1–3, evidência, orçamento rebalanceado (Carlos)
 
 Progress:
 - Milestone: [█░░░░░░░░░] 12%
@@ -30,7 +30,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 03-02 created, awaiting audit/approval]
+  ✓        ◐        ○     [03-02: tasks 1-3 done; human-verify checkpoint (make demo-kit) pending]
 ```
 
 ## Accumulated Context
