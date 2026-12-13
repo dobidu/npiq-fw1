@@ -24,6 +24,7 @@ typedef char npiq_rico_voices_fit[NPIQ_VOICES <= 16u ? 1 : -1];
 
 #define SALT_JITTER 0x4A495454u
 #define SALT_PROB   0x50524F42u
+#define SALT_DROP   0x44524F50u   /* the instrument's (TRACK's) own chance, plan 03-06 */
 
 NPIQ_INLINE uint32_t ticks_per_step(uint32_t div)
 {
@@ -255,17 +256,33 @@ NPIQ_INLINE int step_plays(const npiq_seq *s, const npiq_track_cfg *c, uint32_t 
     return 1;
 }
 
-/* JITTER in samples: a hash of (seed, TRACK and KIT instrument, step, and the loop when live), spread over +-amp */
-NPIQ_INLINE int32_t jitter_samples(const npiq_track_cfg *c, uint32_t t, uint32_t pos, uint32_t loop, int32_t half)
+/* JITTER in samples: a hash of (seed, TRACK and KIT instrument, step, and the loop when live), spread over +-amp.
+ * pct: the TRACK's JITTER plus the KIT instrument's (plan 03-06), held at 100; 0 draws nothing */
+NPIQ_INLINE int32_t jitter_samples(const npiq_track_cfg *c, uint32_t pct, uint32_t t, uint32_t pos, uint32_t loop,
+                                   int32_t half)
 {
     int32_t amp, r;
     uint32_t h;
-    if (c->jitter == 0)
+    if (pct == 0)
         return 0;
-    amp = (int32_t)((uint32_t)(c->jitter > 100u ? 100u : c->jitter) * (uint32_t)half / 100u);
+    amp = (int32_t)((pct > 100u ? 100u : pct) * (uint32_t)half / 100u);
     h = npiq_hash3(c->seed ^ SALT_JITTER, (t << 8) | pos, c->live ? loop + 1u : 0u);
     r = (int32_t)(h >> 20) - 2048;                 /* -2048..2047 */
     return (r * amp) / 2048;                       /* |r x amp| < 2^11 x 2^17 */
+}
+
+/* the instrument's (off the KIT: the TRACK's) own chance, after the step's chance and condition (plan 03-06):
+ * drop % of its hits are skipped, by a hash with its own salt of (seed, TRACK and instrument, step, loop), so the
+ * step's roll and the other instruments' are untouched. drop 0 draws nothing (the goldens), 100 never plays. */
+NPIQ_INLINE int inst_plays(const npiq_track_cfg *c, uint32_t drop, uint32_t ti, uint32_t pos, uint32_t loop)
+{
+    uint32_t h;
+    if (drop == 0u)
+        return 1;
+    if (drop >= 100u)
+        return 0;
+    h = npiq_hash3(c->seed ^ SALT_DROP, (ti << 8) | pos, loop);
+    return (((h >> 8) * 100u) >> 24) >= drop;   /* 0..99 without a divide: 2^24 / 100 inputs a value, +-1 */
 }
 
 /* half a step in samples at the clock's increment (rounded) */
@@ -342,13 +359,18 @@ NPIQ_HOT static void schedule_track(npiq_seq *s, uint32_t t, uint32_t m)
             (void)locks_of(c, pos, &lock_t, &vel);
             for (i = 0; mask; i++, mask >>= 1) {     /* up to the highest instrument played: 1 pass off the KIT */
                 int32_t drag = c->drag10, at;
-                uint32_t k, abs_at;
+                uint32_t k, abs_at, jit = c->jitter, drop = c->drop;
                 npiq_event *e;
                 if (!(mask & 1u))
                     continue;
-                if (t == NPIQ_TRACK_KIT)
+                if (t == NPIQ_TRACK_KIT) {
                     drag += s->pat->kit_drag10[i];
-                off = dev_of(drag, jitter_samples(c, (t << 4) | i, pos, loop, half), lock_t, half);
+                    jit += s->pat->kit_jitter[i];
+                    drop = s->pat->kit_drop[i];
+                }
+                if (!inst_plays(c, drop, (t << 4) | i, pos, loop))
+                    continue;                       /* not this time: no hit, no ball thrown or cut */
+                off = dev_of(drag, jitter_samples(c, jit, (t << 4) | i, pos, loop, half), lock_t, half);
                 at = grid + off;
                 if (at < 0) {
                     at = 0;

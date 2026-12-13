@@ -223,8 +223,9 @@ cost: target build/target/cost.elf
 
 # the sequencer's loop bounds for one 256-frame block at the worst case (docs/BUDGETS.md, "Sequencer"), in the
 # order of the loops' headers (@ = a total per block): chunk, TRACKS, steps, locks, KIT instruments, insertion,
-# merge rounds that end in a queue event (and the exit), every merge round, ball scan, gaps thrown, gaps reversed
-SEQ_LOOP_TRIPS := 1,4,2,@64,@11,@39,@12,@45,@495,@176,@88
+# merge's entry and bounce writes (03-06 layout), merge rounds that end in a queue event (and the exit), every merge
+# round, ball scan, gaps thrown, gaps reversed
+SEQ_LOOP_TRIPS := 1,4,2,@64,@11,@39,@34,@12,@45,@495,@176,@88
 SEQ_CLOCK_TRIPS := 13
 # a KIT voice's function for one 256-frame block (docs/BUDGETS.md, "KIT"): the chunk, the crossfade (at most
 # FADE_N = 32 frames a call), the rest; one function a voice

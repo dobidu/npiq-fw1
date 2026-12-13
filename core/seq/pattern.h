@@ -63,6 +63,9 @@ typedef struct npiq_track_cfg {
     uint8_t div;           /* enum npiq_div */
     uint8_t jitter;        /* 0..100 % of half a step */
     uint8_t live;          /* 0: JITTER seed fixed (repeats every loop); 1: live */
+    uint8_t drop;          /* FM / CLOUD / TAPE: 100 - the TRACK's chance, % (0: every note plays). The KIT uses
+                            * kit_drop per instrument. Stored inverted so a zeroed pattern plays everything (plan
+                            * 03-06); it sits in what was padding: the struct's size is unchanged */
     int16_t drag10;        /* DRAG, tenths of ms (+ late) */
     uint32_t seed;
     npiq_rico rico;        /* non-KIT TRACKS (the KIT has one per instrument: npiq_pattern.kit_rico) */
@@ -75,11 +78,17 @@ typedef struct npiq_pattern {
     npiq_track_cfg trk[NPIQ_TRACKS];
     int16_t kit_drag10[NPIQ_KIT_INSTR];   /* DRAG per KIT instrument, added to the KIT TRACK's */
     npiq_rico kit_rico[NPIQ_KIT_INSTR];   /* RICOCHET per KIT instrument */
+    uint8_t kit_jitter[NPIQ_KIT_INSTR];   /* JITTER per KIT instrument, % of half a step, added to the KIT TRACK's
+                                           * (the sum held at 100) */
+    uint8_t kit_drop[NPIQ_KIT_INSTR];     /* 100 - the instrument's chance, % (0: plays whenever its step plays) */
     npiq_kit_set kit[NPIQ_KIT_INSTR];     /* the KIT's sound settings, read at each hit */
 } npiq_pattern;
 
 /* Defaults: every TRACK 16 steps at 1/16, all steps off, velocity 100, probability 100 %; default RICOCHET and
  * KIT settings. Not for the audio path (it writes the whole pattern). */
+/* the TRACK's drop sits in former padding (plan 03-06): the TRACK settings keep their 596 bytes */
+typedef char npiq_track_cfg_size[sizeof(npiq_track_cfg) == 596u ? 1 : -1];
+
 void npiq_pattern_init(npiq_pattern *p);
 
 /* dst = src, byte by byte (core/ links no memcpy). Not for the audio path. */

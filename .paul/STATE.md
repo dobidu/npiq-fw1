@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 3 of 8 (Relógio, sequenciador e KIT) — Planning; 5 of 8 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-06 created + audited, awaiting approval
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-13 — Enterprise audit on 03-06-PLAN.md
+Plan: 03-06 APPLY em andamento (Task 1 feita)
+Status: APPLY
+Last activity: 2026-12-13 — 03-06 Task 1 (core/: JITTER e chance por instrumento)
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -31,12 +31,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan created, awaiting approval]
+  ✓        ◐        ○     [APPLY em andamento]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-13 (Carlos): 03-06 acima das linhas (sequenciador 230,3 de 220; render 3 058,9 de 3 043; parte é correção do limite @12 da escrita do quique, que era @34): SEQ 220 → 240, reserva 427 → 407 (8,3 %; piso do teste 8,5 → 8,3 %); render 3 058,9 de 3 063 | Phase 3 | docs/BUDGETS.md, 03-06-EVIDENCE.md
 - Base aberta da cena; FM1 Open SDK descartado; GPL-3.0-only; C99 host-first; um núcleo (PROJECT.md › Key Decisions)
 - Nada é gravado no aparelho antes do M0; passos que tocam o aparelho marcados [M0]
 - Numeração PAUL 1–8 = HANDOFF 00–07 (ROADMAP.md)

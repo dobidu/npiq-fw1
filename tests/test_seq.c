@@ -803,6 +803,219 @@ static void test_rico_settings_safe(void)
 
 /* ---- plan 03-05: the clock's span helpers and npiq_seq_where (AC-2) ---- */
 
+/* ---- plan 03-06: per-instrument JITTER and chance ------------------------------------------------------------ */
+
+/* the KIT: every step plays all eight instruments, 1/32 at 300 BPM (one step = 48 ticks) */
+static void kit_all_setup(uint32_t live)
+{
+    uint32_t i;
+    seq_init(30000);
+    P.trk[0].div = NPIQ_DIV_32;
+    P.trk[0].live = (uint8_t)live;
+    for (i = 0; i < 16; i++) {
+        P.trk[0].step[i].on = 1;
+        P.trk[0].step[i].kit = 0xFFu;
+    }
+}
+
+static uint32_t count_inst(uint32_t n, uint32_t inst)
+{
+    uint32_t i, c = 0;
+    for (i = 0; i < n; i++)
+        c += R0[i].e.track == 0 && R0[i].e.inst == inst && R0[i].e.bounce == 0;
+    return c;
+}
+
+/* JITTER reach = min(100, TRACK + instrument) % of half a step, from the instrument's own hash: raising one
+ * instrument's JITTER leaves every other instrument's offsets as they were */
+static void test_inst_jitter(void)
+{
+    int32_t half = (int32_t)((24u * NPIQ_CLOCK_DEN + 255000u) / 510000u);   /* 1/32 = 48 ticks */
+    uint32_t n, n1, i, bad = 0, moved = 0;
+    int32_t mx = 0;
+    static const uint8_t tj[3] = { 0, 30, 80 }, ij[3] = { 40, 50, 70 };
+    uint32_t c;
+    for (c = 0; c < 3; c++) {
+        int32_t amp = (int32_t)((tj[c] + ij[c] > 100u ? 100u : (uint32_t)tj[c] + ij[c]) * (uint32_t)half / 100u);
+        int32_t amp_other = (int32_t)((uint32_t)tj[c] * (uint32_t)half / 100u);
+        kit_all_setup(1);
+        P.trk[0].jitter = tj[c];
+        P.kit_jitter[3] = ij[c];
+        n = run(&S, 44118u * 20u, 256, R0);
+        mx = 0;
+        {
+            uint32_t edge = 0, n3 = 0;
+            for (i = 0; i < n; i++) {
+                int32_t d = R0[i].e.dev < 0 ? -R0[i].e.dev : R0[i].e.dev;
+                if (R0[i].e.inst == 3) {
+                    n3++;
+                    edge += d >= half;              /* held at 100: uniform, so (almost) never on the clamp */
+                    if (d > amp)
+                        bad++;
+                    if (d > mx)
+                        mx = d;
+                } else if (d > amp_other)
+                    bad++;
+            }
+            T_CHECK(bad == 0 && mx > amp - amp / 20, "TRACK %u + inst %u: %u out of reach, max %d of %d", tj[c],
+                    ij[c], bad, mx, amp);
+            T_CHECK(edge * 50u < n3, "TRACK %u + inst %u: %u of %u on the half-step clamp (sum not held at 100)",
+                    tj[c], ij[c], edge, n3);
+        }
+    }
+    /* one instrument's JITTER does not move the others */
+    kit_all_setup(1);
+    P.trk[0].jitter = 30;
+    n = run(&S, 44118u * 4u, 256, R1);
+    kit_all_setup(1);
+    P.trk[0].jitter = 30;
+    P.kit_jitter[5] = 60;
+    n1 = run(&S, 44118u * 4u, 256, R0);
+    for (i = 0, bad = 0; i < n && i < n1; i++) {
+        /* events of one step are sorted by time: compare per (step, instrument) by search */
+        uint32_t j;
+        if (R1[i].e.inst == 5)
+            continue;
+        for (j = 0; j < n1; j++)
+            if (R0[j].e.inst == R1[i].e.inst && R0[j].e.step == R1[i].e.step && R0[j].at / 2000u == R1[i].at / 2000u)
+                break;
+        if (j == n1 || R0[j].e.dev != R1[i].e.dev)
+            bad++;
+    }
+    for (i = 0; i < n1; i++)
+        moved += R0[i].e.inst == 5 && R0[i].e.dev != 0;
+    T_CHECK(bad == 0 && moved > 0 && n == n1, "other instruments moved: %u (inst 5 non-zero %u; %u vs %u)", bad, moved,
+            n, n1);
+    /* the plan the UI draws (no JITTER) is unchanged */
+    P.kit_jitter[5] = 100;
+    T_CHECK(npiq_seq_planned_dev(&P, 0, 5, 3, 30000) == 0, "planned_dev moved by JITTER");
+}
+
+/* chance: drop 0 always, 100 never, C within 2 points over 10 000 loops, independent of the step's own chance;
+ * the other instruments untouched; repeatable across block sizes */
+static void test_inst_chance(void)
+{
+    uint32_t n, a, b, k, others = 0, n2;
+    kit_all_setup(0);
+    P.trk[0].length = 1;                            /* one step: one loop per step */
+    P.kit_drop[1] = 100;                            /* snare never */
+    P.kit_drop[2] = 30;                             /* hat 70 % */
+    n = run(&S, tick_sample(10000ull * 48ull, 30000), 256, R0);
+    a = count_inst(n, 1);
+    b = count_inst(n, 2);
+    for (k = 0; k < 8; k++)
+        if (k != 1 && k != 2)
+            others += count_inst(n, k) != 10000u;
+    T_CHECK(a == 0, "chance 0: %u hits", a);
+    T_CHECK(b >= 6800u && b <= 7200u, "chance 70: %u of 10000", b);
+    T_CHECK(others == 0, "%u instruments at 100 %% missed hits", others);
+    kit_all_setup(0);
+    P.trk[0].length = 1;
+    P.kit_drop[1] = 100;
+    P.kit_drop[2] = 30;
+    n2 = run(&S, tick_sample(10000ull * 48ull, 30000), 0, R1);
+    T_CHECK(n2 == n && same_events(R0, R1, n), "chance not repeatable across block sizes");
+    /* the step's own chance first, then the instrument's: joint rate = product (50 % x 60 % = 30 %) */
+    kit_all_setup(0);
+    P.trk[0].length = 1;
+    P.trk[0].step[0].prob = 50;
+    P.kit_drop[0] = 40;                             /* the kick: instrument 0, the step's own hash inputs but the salt */
+    P.kit_drop[4] = 40;
+    n = run(&S, tick_sample(10000ull * 48ull, 30000), 256, R0);
+    b = count_inst(n, 2);                           /* the hat at 100 %: the loops the step plays */
+    T_CHECK(b >= 4800u && b <= 5200u, "step 50 %%: hat %u", b);
+    for (k = 0; k < 2; k++) {
+        a = count_inst(n, k ? 4u : 0u);
+        /* the instrument's roll is not the step's: ~60 % of the step's loops, ~30 % in all */
+        T_CHECK(a * 100u >= b * 56u && a * 100u <= b * 64u && a >= 2800u && a <= 3200u,
+                "step 50 %% x %s 60 %%: %u of the step's %u loops (want ~60 %%)", k ? "clap" : "kick", a, b);
+    }
+    /* kick and clap roll apart: both play in ~36 % of the step's loops (0.6 x 0.6), not ~60 % (one roll) */
+    {
+        uint32_t i, j, both = 0;
+        for (i = 0; i < n; i = j) {
+            uint32_t m = 0;
+            for (j = i; j < n && R0[j].at == R0[i].at; j++)
+                m |= 1u << R0[j].e.inst;
+            both += (m & 0x11u) == 0x11u;
+        }
+        T_CHECK(both * 100u >= b * 32u && both * 100u <= b * 40u, "kick and clap together: %u of %u (want ~36 %%)",
+                both, b);
+    }
+    /* off the KIT: the TRACK's chance */
+    prob_setup(100);
+    P.trk[1].drop = 75;
+    n = run(&S, tick_sample(1999ull * 48ull, 30000) + 1u, 256, R0);
+    a = count_track(n, 1);
+    T_CHECK(a >= 440u && a <= 560u, "TRACK chance 25 %%: %u of 2000", a);
+    prob_setup(100);
+    P.trk[1].drop = 100;
+    n = run(&S, tick_sample(1999ull * 48ull, 30000) + 1u, 256, R0);
+    T_CHECK(count_track(n, 1) == 0, "TRACK chance 0: %u", count_track(n, 1));
+}
+
+/* a skipped RICOCHET throw: no bounces, and the ball in flight is not cut */
+static void test_inst_chance_rico(void)
+{
+    uint32_t n, i, bounces = 0, hits = 0;
+    seq_init(12000);
+    P.trk[0].step[0].on = 1;
+    P.trk[0].step[0].kit = 1u;
+    P.trk[0].step[0].flags = NPIQ_STEP_RICOCHET;
+    P.kit_drop[0] = 100;
+    n = run(&S, 44118u * 4u, 256, R0);
+    for (i = 0; i < n; i++) {
+        bounces += R0[i].e.bounce != 0;
+        hits += R0[i].e.bounce == 0;
+    }
+    T_CHECK(n == 0 && bounces == 0 && hits == 0, "chance 0 RICOCHET step: %u events (%u bounces)", n, bounces);
+    /* step 0 throws the kick's ball, step 2 is a plain kick: chance 50 % on the kick. In a loop where step 2 sounds
+     * the ball is cut there; where it is skipped, the ball keeps bouncing past step 2's time */
+    {
+        npiq_rico r = { 10u, 85u, 16u, 5u, 0, NPIQ_RICO_NORMAL, 0 };
+        uint32_t step_s = 44118u * 125u / 1000u, loop_s = 4u * step_s, lp, cut_ok = 0, kept_ok = 0, wrong = 0;
+        seq_init(12000);
+        P.trk[0].length = 4;
+        P.trk[0].step[0].on = 1;
+        P.trk[0].step[0].kit = 1u;
+        P.trk[0].step[0].flags = NPIQ_STEP_RICOCHET;
+        P.trk[0].step[2].on = 1;
+        P.trk[0].step[2].kit = 1u;
+        P.kit_drop[0] = 50;
+        (void)npiq_pattern_rico_set(&P, NPIQ_TRACK_KIT, 0, &r);
+        n = run(&S, loop_s * 200u, 256, R0);
+        for (lp = 0; lp < 199u; lp++) {
+            uint32_t t0 = lp * loop_s, thrown = 0, hit2 = 0, after2 = 0;
+            for (i = 0; i < n; i++) {
+                uint32_t at = R0[i].at;
+                if (at < t0 || at >= t0 + loop_s)
+                    continue;
+                if (R0[i].e.bounce == 0 && R0[i].e.step == 0)
+                    thrown = 1;
+                if (R0[i].e.bounce == 0 && R0[i].e.step == 2)
+                    hit2 = 1;
+                if (R0[i].e.bounce != 0 && R0[i].e.step == 0 && at > t0 + 2u * step_s + 4u)
+                    after2++;
+            }
+            if (!thrown)
+                continue;
+            if (hit2) {
+                if (after2)
+                    wrong++;
+                else
+                    cut_ok++;
+            } else {
+                if (after2)
+                    kept_ok++;
+                else
+                    wrong++;
+            }
+        }
+        T_CHECK(wrong == 0 && cut_ok > 20 && kept_ok > 20, "RICOCHET vs chance: %u wrong, %u cut, %u kept", wrong,
+                cut_ok, kept_ok);
+    }
+}
+
 static void test_clock_span(void)
 {
     static const uint32_t bpms[] = { 2000u, 2001u, 6000u, 12000u, 17777u, 29999u, 30000u };
@@ -951,5 +1164,8 @@ int main(void)
     T_RUN(test_clock_span);
     T_RUN(test_where);
     T_RUN(test_where_exact);
+    T_RUN(test_inst_jitter);
+    T_RUN(test_inst_chance);
+    T_RUN(test_inst_chance_rico);
     return T_EXIT();
 }

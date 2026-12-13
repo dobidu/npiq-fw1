@@ -83,6 +83,7 @@ typedef struct npiq_engine {
     volatile uint32_t playhead[NPIQ_TRACKS];   /* the step each TRACK last played, or NPIQ_PLAYHEAD_NONE */
     volatile uint32_t events;      /* events emitted since init (every TRACK, bounces included) */
     volatile uint32_t kit_hits;    /* KIT hits (steps and bounces) since init */
+    volatile uint32_t inst_hits[NPIQ_KIT_INSTR];   /* the same, per instrument (plan 03-06) */
     volatile int32_t kit_dev;      /* the last KIT hit's DEVIATION, samples (+ late) */
     volatile int32_t inst_dev[NPIQ_KIT_INSTR];   /* each KIT instrument's last DEVIATION, samples */
     /* the UI's own */

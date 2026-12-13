@@ -735,6 +735,36 @@ static int push(npiq_engine *e, uint32_t track, uint32_t inst, uint32_t id)
     return npiq_note_push(e, &n);
 }
 
+/* ---- plan 03-06: per-instrument chance in the engine, inst_hits ---- */
+
+static int32_t CB[2u * 44118u * 4u];
+
+static void test_inst_hits_chance(void)
+{
+    uint32_t k, sum = 0, live0;
+    init_demo(&E1);
+    npiq_transport(&E1, 1u);
+    render(&E1, CB, 44118u * 4u, 256);
+    for (k = 0; k < NPIQ_KIT_INSTR; k++)
+        sum += E1.inst_hits[k];
+    T_CHECK(sum == E1.kit_hits && E1.inst_hits[0] > 0 && E1.inst_hits[1] > 0, "inst_hits sum %u, kit_hits %u", sum,
+            E1.kit_hits);
+    /* the demo beat with the snare's chance at 0: no snare hit, the others as before */
+    npiq_pattern_copy(&LP, &D);
+    LP.kit_drop[NPIQ_KIT_SNARE] = 100;
+    npiq_init_instrument(&E2, KIT_SEED, demo_bpm, &LP);
+    npiq_transport(&E2, 1u);
+    render(&E2, CB, 44118u * 4u, 256);
+    T_CHECK(E2.inst_hits[NPIQ_KIT_SNARE] == 0u && E2.inst_hits[0] == E1.inst_hits[0] &&
+            E2.inst_hits[2] == E1.inst_hits[2], "snare chance 0: snare %u, kick %u/%u, hat %u/%u",
+            E2.inst_hits[NPIQ_KIT_SNARE], E2.inst_hits[0], E1.inst_hits[0], E2.inst_hits[2], E1.inst_hits[2]);
+    /* a live note never passes through the chance: a snare key sounds */
+    live0 = E2.live_hits;
+    T_CHECK(push(&E2, NPIQ_TRACK_KIT, NPIQ_KIT_SNARE, 99u) == 0, "push");
+    render(&E2, CB, 256u, 256);
+    T_CHECK(E2.live_hits == live0 + 1u, "live snare with chance 0: %u live hits", E2.live_hits - live0);
+}
+
 /* the sample of step k's grid at a tempo from the start (no DRAG): tick k x tps */
 static uint32_t grid_sample(uint32_t k, uint32_t tps, uint32_t bpm100)
 {
@@ -895,6 +925,7 @@ int main(void)
     T_RUN(test_worst_case);
     T_RUN(test_size);
     T_RUN(test_live_equals_step);
+    T_RUN(test_inst_hits_chance);
     T_RUN(test_live_none);
     T_RUN(test_live_order);
     T_RUN(test_live_transport_panic_ball);

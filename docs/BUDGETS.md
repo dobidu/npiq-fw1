@@ -40,8 +40,8 @@ cycles or the reserve, or its voice count goes down (HANDOFF §5.1: the voice co
 | Macro | Cycles/frame | Buys | Reasoning |
 |---|---|---|---|
 | `NPIQ_CYC_PLATFORM` | 400 | platform time inside the render window | DMA interrupt entry and exit, `uac_service` nested in the audio interrupt, MIDI. Unmeasured until M0 |
-| `NPIQ_CYC_RESERVE` | 427 | general reserve (≥ 8.5 % of the ceiling) | worst cases: every voice starting in the same frame, parameter changes. 490 = 10 % of the ceiling (03-02); **03-05: − 63** to the KIT for live notes (Carlos, 2026-12-13): 427 = 8.7 % |
-| `NPIQ_CYC_SEQ` | 220 | clock ≥ 1/384, sequencer, DRAG/JITTER/RICOCHET scheduling | runs once per block (`npiq_seq_block`), not per frame; 03-01 estimate 35, 03-02 with RICOCHET 109 (below) |
+| `NPIQ_CYC_RESERVE` | 407 | general reserve (≥ 8.3 % of the ceiling) | worst cases: every voice starting in the same frame, parameter changes. 490 = 10 % of the ceiling (03-02); **03-05: − 63** to the KIT for live notes (Carlos, 2026-12-13): 427 = 8.7 %; **03-06: − 20** to the sequencer (Carlos, 2026-12-13): 407 = 8.3 % |
+| `NPIQ_CYC_SEQ` | 240 | clock ≥ 1/384, sequencer, DRAG/JITTER/RICOCHET scheduling | runs once per block (`npiq_seq_block`), not per frame; 03-01 estimate 35, 03-02 with RICOCHET 109 (below); **03-06: + 20** (Carlos, 2026-12-13, from the reserve): 115.1 with the instruments' chance and JITTER and the merge's bounce write bounded at @34 (below) |
 | `NPIQ_CYC_KIT` | 2703 | 8 mono instruments, their hits and their cuts | 03-02 estimate 1 180 with all 8 voices on, every path counted (below); was 880 (~110 a voice), a guess about 3 times low. **03-03: + 180** (Carlos, 2026-12-13): the hits (`npiq_kit_hit`, 40 a block at most), the per-voice cuts and the engine's sorting were not in the 03-02 line; after the per-voice render the whole instrument path is 1 484 a frame (below). **03-05: + 63** (Carlos, 2026-12-13, from the reserve): live notes, up to 8 a block (one a voice), each a hit at offset 0; the instrument path with them is 1 521.3 a frame (below) |
 | `NPIQ_CYC_FM` | 230 | voices × operators set in phase 4 | cut from 800 in 03-02 to fit the KIT, and by 90 in 03-03 (to the KIT). At the KIT's rate (~150 a voice), 230 at × 2 buys less than one voice: phase 4 decides voices and operators against it, or the M0 calibration frees cycles |
 | `NPIQ_CYC_CLOUD` | 170 | voices set in phase 4 | cut from 520 in 03-02, and by 90 in 03-03 (to the KIT). 3 detuned oscillators, one filter, DRIFT a voice; the voice count follows (4 is no longer affordable at × 2) |
@@ -222,6 +222,26 @@ of work, and the optimiser splits it into these loops (header order, after the f
 | `npiq_seq_block`, whole, loops bounded | 26 966 |
 | `npiq_clock_advance` × 13, `npiq_clock_set_bpm` | 948 |
 | **Per block** | **27 914 = 109.0 a frame; × 2 = 218 = 99 % of `NPIQ_CYC_SEQ` (220)** |
+
+**Per-instrument chance and JITTER (03-06).** Each KIT instrument (and each other TRACK) has its own chance, a hash with
+its own salt drawn only when the chance is under 100 (`inst_plays`), and its JITTER adds to the TRACK's. The KIT
+instruments' loop grows from 183 to 216 instructions. The optimiser lays the merge out again in three loops (header
+order); the old layout put the bounce's write to `out[]` (about 25 instructions, once a bounce) in the loop bounded
+@12, an undercount of about 2.6 a frame at × 2 that 03-06 corrects:
+
+| Loop | Bound | Why |
+|---|---|---|
+| merge, entry and bounce write | @34 | the chunk's entry + 33 bounces |
+| merge, through a queue event | @12 | 11 + the exit; its first two instructions (the `best == TRACKS` exit test) run every round, up to 45: 33 × 3 cycles more, 0.8 a frame at × 2, inside the margin below |
+| merge, every round (bounce emit, head scan) | @45 | 11 step events + 33 bounces + the exit |
+| ball scan | @495 | 45 merge rounds × 11 voices |
+
+| | Cycles (model) |
+|---|---|
+| **Per block** | **29 476 = 115.1 a frame; × 2 = 230.3 = 96 % of `NPIQ_CYC_SEQ` (240)** |
+
+Over the 220 line (and the render's 3 043, at 3 058.9), Carlos moved 20 from the reserve (427 → 407, 8.3 %) to the
+sequencer (2026-12-13). The render's lines become 3 063: 3 058.9 + 0.8 fits.
 
 Divides: 2 224 cycles (the first gap and restitution once per hit; none per bounce).
 

@@ -55,7 +55,7 @@ static assert), so 2 × (8 KIT instruments + 3 other TRACKS) + 11 voices × 3 bo
 1/32, every instrument, RICOCHET on every step, JITTER 100 %) drops nothing; the most seen in a chunk is 11.
 
 **Words the UI reads** (each written by the render only, one aligned word): `ack`, `live`, `playing`,
-`playhead[4]`, `events`, `kit_hits`, `kit_dev`, `inst_dev[8]` (the sequencer's events only), `live_hits`,
+`playhead[4]`, `events`, `kit_hits`, `inst_hits[8]` (03-06: the same per instrument), `kit_dev`, `inst_dev[8]` (the sequencer's events only), `live_hits`,
 `note_tail`, `stamp_head`, `stamp_lost`.
 
 ## Live notes (plan 03-05)

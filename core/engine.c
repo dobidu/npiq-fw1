@@ -172,6 +172,7 @@ NPIQ_INLINE void instrument_chunk(npiq_engine *e, int32_t *lr, uint32_t m, float
             e->kit_dev = ev->dev;
             e->inst_dev[ev->inst & (NPIQ_KIT_INSTR - 1u)] = ev->dev;
             e->kit_hits = e->kit_hits + 1u;
+            e->inst_hits[ev->inst & (NPIQ_KIT_INSTR - 1u)] = e->inst_hits[ev->inst & (NPIQ_KIT_INSTR - 1u)] + 1u;
         }
     }
     e->events += ne - nl;

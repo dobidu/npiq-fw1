@@ -50,14 +50,16 @@ tick scales by old ÷ new.
 - flags: fill, and RICOCHET (the hit throws a ball: "RICOCHET" below).
 
 **A TRACK** has length 1–64, divisor, DRAG (tenths of ms), JITTER (0–100 %), seed, fixed or live, and up to
-16 param-locks. The KIT also has a DRAG per instrument, added to the TRACK's.
+16 param-locks, and its own chance (FM, CLOUD and TAPE; 03-06). The KIT also has, per instrument, a DRAG added to
+the TRACK's, a JITTER added to the TRACK's (the sum held at 100 %), and a chance (03-06). A chance is stored as
+`drop` = 100 − chance, so a zeroed pattern plays every note; the default is chance 100 (`drop` 0).
 
 | Divisor | 1/32 | 1/16T | 1/16 | 1/8T | 1/8 | 1/4 |
 |---|---|---|---|---|---|---|
 | ticks per step | 48 | 64 | 96 | 128 | 192 | 384 |
 
 **The pattern** (`npiq_pattern`, 03-03) holds all of it: the 4 TRACKS, the KIT's DRAG and RICOCHET per
-instrument, and the KIT's sound settings, 2 528 B on the host. The sequencer only points at one
+instrument, its JITTER and chance per instrument (03-06), and the KIT's sound settings, 2 544 B on the host. The sequencer only points at one
 (`npiq_seq.pat`); the engine keeps two and hands them over at a block start (docs/CORE.md). `npiq_seq` is
 3 360 B on the host. `npiq_seq_restart` and `npiq_seq_stop` are the transport; `npiq_seq_planned_dev` gives the
 DEVIATION a step will be played at without JITTER (the scheduler's own code), which the STAGE draws.
@@ -70,9 +72,11 @@ chunk:
 1. **Schedule.** For each TRACK, schedule every step whose **earliest possible time**, its grid sample less half
    a step, falls inside the chunk. So an event may land up to half a step before its grid sample (lookahead),
    and it is never late.
-2. **Offset.** For each instrument the step plays:
+2. **Chance, then offset.** For each instrument the step plays (the step's own probability and condition already
+   passed), its chance is rolled (below); a skipped instrument makes no hit, throws no RICOCHET ball and cuts none.
+   Then:
    ```
-   offset = clamp(DRAG_track + DRAG_instrument, ±½ step) + JITTER + time lock
+   offset = clamp(DRAG_track + DRAG_instrument, ±½ step) + JITTER(min(100, JITTER_track + JITTER_instrument)) + time lock
    offset = clamp(offset, ±½ step)
    ```
    Half a step is measured at the current tempo and divisor.
@@ -104,11 +108,20 @@ average.
 | JITTER, fixed seed | (seed, TRACK + instrument, step) | the same offsets every loop: "repeatable human" |
 | JITTER, live seed | (seed, TRACK + instrument, step, loop) | new offsets every loop: "alive" |
 | probability | (seed, TRACK, step, loop) | a new decision every loop; repeatable from the start |
+| chance (03-06) | (seed, TRACK + instrument, step, loop), own salt | as probability, per instrument; not drawn at 100 % |
 
 **The JITTER offset** is the hash's top 12 bits spread over ±(JITTER % × ½ step). JITTER 0 gives exactly 0.
 
 **Probability** always varies with the loop; otherwise 50 % would mean the same half of the steps forever.
 The seed makes the whole run repeatable.
+
+**Chance** (03-06) is rolled after the step's probability and condition, with its own salt, so it never moves the
+step's decision or another instrument's: a step at 50 % and a clap at 60 % play the clap in 30 % of the loops. The
+roll is `((h >> 8) × 100) >> 24` against `drop` (no divide; each of 0..99 gets 2^24/100 ± 1 inputs). Chance 100
+draws no hash, so a pattern without chances plays exactly as before (the goldens). Live notes (KEYS) never pass
+through it. Tests: `test_inst_chance` (10 000 loops within 2 points, the product rule, block independence),
+`test_inst_chance_rico` (a skipped hit neither cuts nor throws a ball), `test_inst_jitter` (reach =
+min(100, TRACK + instrument), other instruments' offsets untouched).
 
 ## Conditions, fill, locks
 
