@@ -11,27 +11,27 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 3 — Relógio, sequenciador e KIT (03-01..03-03 concluídos no host; M0 segurado)
+**Current focus:** Fase 3 — Relógio, sequenciador e KIT (03-01..03-03 concluídos no host; 03-04 em plano; M0 segurado)
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 3 of 8 (Relógio, sequenciador e KIT) — 3 of 5 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-03 complete
-Status: Ready for next PLAN (03-04: TIME, KEYS/STEPS, trava por passo, gravação; só host)
-Last activity: 2026-12-13 — 03-03 UNIFY: SUMMARY criado, loop fechado
+Phase: 3 of 8 (Relógio, sequenciador e KIT) — Planning; 3 of 6 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
+Plan: 03-04 created, awaiting approval
+Status: PLAN created, ready for APPLY (audit recomendado)
+Last activity: 2026-12-13 — Created .paul/phases/03-relogio-sequenciador-e-kit/03-04-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 20%
 - Phase 2: [████████░░] 80% (02-05 [M0])
-- Phase 3: [██████░░░░] 60% (03-03 de 5)
+- Phase 3: [█████░░░░░] 50% (3 de 6)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete - ready for next PLAN]
+  ✓        ○        ○     [Plan 03-04 created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -68,6 +68,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12: 03-02 concluído e aprovado de ouvido por Carlos: KIT de 8 instrumentos sintetizados, RICOCHET exato (0 amostra no áudio), golden do KIT 8f882216 (gcc = clang, todo tamanho de bloco); evento 16 B (sem memcpy no alvo); envelopes zerados abaixo de 1e-20 (RT-02); KIT 1 180 e seq 109 ciclos/quadro | Phase 3 | 03-02-SUMMARY.md
 - 2026-12-12 (Carlos): 03-03 dividido em dois planos (03-03 motor + entrega + STAGE vivo; 03-04 TIME, KEYS/STEPS, trava, gravação); plano de aparelho vira 03-05 [M0]; TRACKS 1–3 ficam mudas (sequenciadas) até 03-05 decidir os sons do M1 | Phase 3 | ROADMAP.md
 - 2026-12-13 (Carlos): checkpoint de 03-03 aprovado; orçamento: opção (b) — KIT renderizado voz a voz (cada voz cortada só nos próprios golpes, mesmo som bit a bit), depois KIT 2 460 → 2 640, FM 320 → 230, CLOUD 260 → 170; render inteiro 1 484 ciclos/quadro, × 2 = 2 967 de 2 980 | Phase 3 | docs/BUDGETS.md, 03-03-EVIDENCE.md
+- 2026-12-13 (Carlos): 03-04 dividido em dois: 03-04 = STEPS, LEDs, trava por passo; 03-05 = tela TIME, KEYS, gravação em tempo real; plano de aparelho vira 03-06 [M0]. Gravação em tempo real: nota fora da grade = passo mais próximo + trava de tempo (sem trava livre: só encaixa) | Phase 3 | ROADMAP.md, 03-04-PLAN.md
 - 2026-12-13: 03-03 concluído e aprovado por Carlos: o app toca no simulador (motor = golden do KIT em todo bloco, gcc = clang); entrega do padrão sem lock nem cópia no render (RT-01 fechado); knobs do STAGE editam o padrão; LANES vivas (ponto = som, 107 golpes); make cost compõe o render | Phase 3 | 03-03-SUMMARY.md
 - 2026-12-13: app_panic não reinicia mais o motor sob a interrupção de áudio (RT-05 S1): npiq_panic pede silêncio, o render faz fade de 32 amostras | Phase 3 | docs/CORE.md
 - 2026-12-13: Enterprise audit on 03-03-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 3 | troca vs fila de antecipação definida, estados EDITABLE/PENDING/STALE, gatilho do KIT sem tbh (make cost), limite do buffer de eventos provado
@@ -79,7 +80,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - [leitura] Teste da Pico (01-03 AC-3; M0 #8/#9): pico_readonly.ps1 pronto, aguarda peças
 - Denormais/FTZ na FPU do pi32v2: não verificados (SPECIAL-FLOWS); FPU só simples confirmada pelo build; core/ usa piso 1e-6 (docs/CORE.md regra 5); o KIT zera envelopes abaixo de 1e-20 e não depende mais de FTZ (03-02 RT-02)
 - Aliasing do FM dos chimbais (~18,6 kHz em tune/color altos): aceito de ouvido; auditoria obrigatória nas fases 4/5
-- Margem de CPU zero: render de instrumento a 100 % das linhas × 2 (2 967 de 2 980); a calibração no M0 (03-05) decide; choke contado 8 × 5 por bloco (~600 ciclos a mais) se precisar devolver
+- Margem de CPU zero: render de instrumento a 100 % das linhas × 2 (2 967 de 2 980); a calibração no M0 (03-06) decide; choke contado 8 × 5 por bloco (~600 ciclos a mais) se precisar devolver
 - RT-02 (02-01): medido em 02-02 (~35 de 206 ciclos da sonda); rever só se uma TRACK repetir o padrão
 - Calibração do make cost com C0_TL_CKCNT e NPIQ_CYC_PLATFORM (400, chute) — 02-05 [M0]
 - CI (make test target) adiado pelo audit de 02-01 — rever depois de 02-04
@@ -102,9 +103,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-13
-Stopped at: 03-03 loop fechado (UNIFY)
-Next action: /paul:plan 03-04 (TIME, KEYS/STEPS, trava por passo, gravação; só host). 02-05 e 03-05 [M0] esperam Carlos abrir o M0
-Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-03-SUMMARY.md
+Stopped at: Plan 03-04 created
+Next action: revisar e aprovar o plano (/paul:audit recomendado), depois /paul:apply .paul/phases/03-relogio-sequenciador-e-kit/03-04-PLAN.md. 02-05 e 03-06 [M0] esperam Carlos abrir o M0
+Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-04-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
