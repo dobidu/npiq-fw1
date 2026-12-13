@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 3 of 8 (Relógio, sequenciador e KIT) — Planning; 5 of 8 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-06 created, awaiting approval
+Plan: 03-06 created + audited, awaiting approval
 Status: PLAN created, ready for APPLY
-Last activity: 2026-12-13 — Created .paul/phases/03-relogio-sequenciador-e-kit/03-06-PLAN.md
+Last activity: 2026-12-13 — Enterprise audit on 03-06-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -75,6 +75,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-13: Enterprise audit on 03-03-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 3 | troca vs fila de antecipação definida, estados EDITABLE/PENDING/STALE, gatilho do KIT sem tbh (make cost), limite do buffer de eventos provado
 - 2026-12-13 (Carlos): orçamento de CPU para notas ao vivo (03-05): 8 por bloco (acorde junto, como tocado); KIT 2 640 → 2 703, reserva 490 → 427 (8,7 %; piso do teste 10 % → 8,5 %); make cost 3 042,6 de 3 043. Primeira proposta (+32) estava errada (×2 é na estimativa, não nas linhas), corrigida antes de aplicar | Phase 3 | docs/BUDGETS.md, 03-05-EVIDENCE.md
 - 2026-12-13: Enterprise audit on 03-05-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 3 | carimbo exato em toda divisão (samples_since), "primeira vez que o passo toca depois da edição", carimbo leva len/div/meio passo (recusa se mudou), latência e quantização pelo quadro escritas
+- 2026-12-13: Enterprise audit on 03-06-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 3 | página do STEPS visível no TIME, STAGE fiel aos campos novos, chance decide o arremesso do RICOCHET (notas ao vivo sem chance), custo no pior caso, inst_hits[8]
 - 2026-12-13 (Carlos): 03-06 = tela TIME página 1; JITTER e chance por instrumento entram no core/ (padrões 0/100, goldens idênticos); página 2 (figura do RICOCHET) vira 03-07, aparelho vira 03-08 [M0]; FM/CLOUD/TAPE no TIME = 4 páginas de 16; knobs editam o instrumento em foco (SEL + ALGORITHM) | Phase 3 | 03-06-PLAN.md
 - 2026-12-13 (Carlos): checkpoint de 03-05 aprovado (make demo-keys); D-vel, D-share, D-keysled, D-oct, D-rec, D-tie confirmados; desvios D1–D6 (steps_op 20 B, 3 linhas de steps.txt, caso na grade só no teste unitário) | Phase 3 | 03-05-EVIDENCE.md
 - 2026-12-13: 03-05 APPLY: fila de notas ao vivo + carimbo no core/ (npiq_seq_where exato); keys.c; STEPS_OP_RECORD reaproveita a fila e o alcance de 03-04; replay ≤ 2 amostras (200 testes + simulador); 9 mutações pegas, 1 mutante equivalente substituído; latência ≤ 6,8 ms no simulador | Phase 3 | 03-05-SUMMARY.md
