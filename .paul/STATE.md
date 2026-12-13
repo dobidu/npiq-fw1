@@ -11,26 +11,27 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 2 — Esqueleto host-first (fase 1 concluída; M0 segurado)
+**Current focus:** Fase 3 — Relógio, sequenciador e KIT (03-01..03-03 concluídos no host; M0 segurado)
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 3 of 8 (Relógio, sequenciador e KIT) — 2 of 5 plans; 03-03 applied (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-03 APPLY concluído, checkpoint aprovado por Carlos
-Status: APPLY complete (o app toca no simulador; RT-01 fechado; make cost passa após a escolha (b)); falta UNIFY
-Last activity: 2026-12-13 — 03-03 APPLY: 3 tarefas, checkpoint aprovado, KIT voz a voz, linhas de CPU movidas
+Phase: 3 of 8 (Relógio, sequenciador e KIT) — 3 of 5 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
+Plan: 03-03 complete
+Status: Ready for next PLAN (03-04: TIME, KEYS/STEPS, trava por passo, gravação; só host)
+Last activity: 2026-12-13 — 03-03 UNIFY: SUMMARY criado, loop fechado
 
 Progress:
-- Milestone: [█░░░░░░░░░] 12%
-- Phase 2: [████████░░] 80%
+- Milestone: [██░░░░░░░░] 20%
+- Phase 2: [████████░░] 80% (02-05 [M0])
+- Phase 3: [██████░░░░] 60% (03-03 de 5)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [Plan 03-03 applied, ready for UNIFY]
+  ✓        ✓        ✓     [Loop complete - ready for next PLAN]
 ```
 
 ## Accumulated Context
@@ -67,6 +68,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12: 03-02 concluído e aprovado de ouvido por Carlos: KIT de 8 instrumentos sintetizados, RICOCHET exato (0 amostra no áudio), golden do KIT 8f882216 (gcc = clang, todo tamanho de bloco); evento 16 B (sem memcpy no alvo); envelopes zerados abaixo de 1e-20 (RT-02); KIT 1 180 e seq 109 ciclos/quadro | Phase 3 | 03-02-SUMMARY.md
 - 2026-12-12 (Carlos): 03-03 dividido em dois planos (03-03 motor + entrega + STAGE vivo; 03-04 TIME, KEYS/STEPS, trava, gravação); plano de aparelho vira 03-05 [M0]; TRACKS 1–3 ficam mudas (sequenciadas) até 03-05 decidir os sons do M1 | Phase 3 | ROADMAP.md
 - 2026-12-13 (Carlos): checkpoint de 03-03 aprovado; orçamento: opção (b) — KIT renderizado voz a voz (cada voz cortada só nos próprios golpes, mesmo som bit a bit), depois KIT 2 460 → 2 640, FM 320 → 230, CLOUD 260 → 170; render inteiro 1 484 ciclos/quadro, × 2 = 2 967 de 2 980 | Phase 3 | docs/BUDGETS.md, 03-03-EVIDENCE.md
+- 2026-12-13: 03-03 concluído e aprovado por Carlos: o app toca no simulador (motor = golden do KIT em todo bloco, gcc = clang); entrega do padrão sem lock nem cópia no render (RT-01 fechado); knobs do STAGE editam o padrão; LANES vivas (ponto = som, 107 golpes); make cost compõe o render | Phase 3 | 03-03-SUMMARY.md
 - 2026-12-13: app_panic não reinicia mais o motor sob a interrupção de áudio (RT-05 S1): npiq_panic pede silêncio, o render faz fade de 32 amostras | Phase 3 | docs/CORE.md
 - 2026-12-13: Enterprise audit on 03-03-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 3 | troca vs fila de antecipação definida, estados EDITABLE/PENDING/STALE, gatilho do KIT sem tbh (make cost), limite do buffer de eventos provado
 - Backup por cabo: wrapper tools/recovery/backup_unit.py em volta do MvaveFM1Unbricker 331f848c (allowlist backup/extract); roteiro docs/RECOVERY.md
@@ -77,11 +79,16 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - [leitura] Teste da Pico (01-03 AC-3; M0 #8/#9): pico_readonly.ps1 pronto, aguarda peças
 - Denormais/FTZ na FPU do pi32v2: não verificados (SPECIAL-FLOWS); FPU só simples confirmada pelo build; core/ usa piso 1e-6 (docs/CORE.md regra 5); o KIT zera envelopes abaixo de 1e-20 e não depende mais de FTZ (03-02 RT-02)
 - Aliasing do FM dos chimbais (~18,6 kHz em tune/color altos): aceito de ouvido; auditoria obrigatória nas fases 4/5
-- Custo de npiq_kit_trigger não estimado (make cost não segue tabela de salto tbh)
+- Margem de CPU zero: render de instrumento a 100 % das linhas × 2 (2 967 de 2 980); a calibração no M0 (03-05) decide; choke contado 8 × 5 por bloco (~600 ciclos a mais) se precisar devolver
 - RT-02 (02-01): medido em 02-02 (~35 de 206 ciclos da sonda); rever só se uma TRACK repetir o padrão
 - Calibração do make cost com C0_TL_CKCNT e NPIQ_CYC_PLATFORM (400, chute) — 02-05 [M0]
 - CI (make test target) adiado pelo audit de 02-01 — rever depois de 02-04
 - id_prefix definitivo antes do primeiro lançamento público
+
+### Skill Audit (Phase 3, 03-03)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer | ○ | não carregado em 03-03 (só em 03-02); verificações equivalentes feitas (independência de bloco, n = 0, silêncio, golden, sem alocação). Carregar antes do APPLY de 03-04 se tocar core/ |
 
 ### Blockers/Concerns
 - Firmware do Transporter limita escrita a 0x4000–0x92FFF mas não confere o ID da flash; só fm1t.py write confere. Nunca usar write/selftest-write/ramrun/runapp nem o web app
@@ -95,9 +102,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-13
-Stopped at: 03-03 APPLY concluído (commit 64c54b9)
-Next action: /paul:unify .paul/phases/03-relogio-sequenciador-e-kit/03-03-PLAN.md. 02-05 e 03-05 [M0] esperam Carlos abrir o M0
-Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-03-EVIDENCE.md
+Stopped at: 03-03 loop fechado (UNIFY)
+Next action: /paul:plan 03-04 (TIME, KEYS/STEPS, trava por passo, gravação; só host). 02-05 e 03-05 [M0] esperam Carlos abrir o M0
+Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-03-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*
