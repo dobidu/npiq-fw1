@@ -11,27 +11,27 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 3 — Relógio, sequenciador e KIT (03-01..03-04 concluídos no host; próximo 03-05; M0 segurado)
+**Current focus:** Fase 3 — Relógio, sequenciador e KIT (03-01..03-04 concluídos no host; 03-05 KEYS/gravação em planejamento; M0 segurado)
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 3 of 8 (Relógio, sequenciador e KIT) — In progress; 4 of 6 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-04 complete (loop fechado)
-Status: Ready for next PLAN (03-05)
-Last activity: 2026-12-13 — 03-04 UNIFY: SUMMARY criado
+Phase: 3 of 8 (Relógio, sequenciador e KIT) — Planning; 4 of 7 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
+Plan: 03-05 created, awaiting approval
+Status: PLAN created, ready for AUDIT/APPLY
+Last activity: 2026-12-13 — Created .paul/phases/03-relogio-sequenciador-e-kit/03-05-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
 - Phase 2: [████████░░] 80% (02-05 [M0])
-- Phase 3: [███████░░░] 67% (4 de 6)
+- Phase 3: [██████░░░░] 57% (4 de 7)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete - ready for next PLAN]
+  ✓        ○        ○     [Plan created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -73,6 +73,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-13: 03-03 concluído e aprovado por Carlos: o app toca no simulador (motor = golden do KIT em todo bloco, gcc = clang); entrega do padrão sem lock nem cópia no render (RT-01 fechado); knobs do STAGE editam o padrão; LANES vivas (ponto = som, 107 golpes); make cost compõe o render | Phase 3 | 03-03-SUMMARY.md
 - 2026-12-13: app_panic não reinicia mais o motor sob a interrupção de áudio (RT-05 S1): npiq_panic pede silêncio, o render faz fade de 32 amostras | Phase 3 | docs/CORE.md
 - 2026-12-13: Enterprise audit on 03-03-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 3 | troca vs fila de antecipação definida, estados EDITABLE/PENDING/STALE, gatilho do KIT sem tbh (make cost), limite do buffer de eventos provado
+- 2026-12-13 (Carlos): 03-05 dividido: 03-05 = KEYS + gravação em tempo real; 03-06 = tela TIME; 03-07 [M0] = aparelho. Teclas lidas no laço principal, render toca no início do bloco e carimba a posição (o que se ouve é o que se grava); velocity fixa 100 até o aparelho; KIT no KEYS = brancas 1–8 | Phase 3 | 03-05-PLAN.md
 - 2026-12-13: 03-04 concluído e aprovado: STEPS no simulador (teclado escreve o padrão, LEDs em 3 níveis, trava por passo com alcance exato, chance, vermelho só segurando passo ligado); fila de 32 + prévia; app +2,8 KiB de RAM; core/ intocado | Phase 3 | 03-04-SUMMARY.md
 - 2026-12-13 (Carlos): checkpoint de 03-04 aprovado (make demo-steps); D-boot, D-inst, D-knobs, D-led, D-hold, D-lockoff e D2/D4/D13 confirmados | Phase 3 | 03-04-EVIDENCE.md
 - 2026-12-13: 03-04 APPLY (aprovado por Carlos: "1"): steps.c puro + fila de 32; alcance da trava em amostras (DRAG + trava = ½ passo exato, D1); "passo ligado" no KIT = bit do instrumento em foco (D2); 11 mutações pegas (uma só depois do burst PENDING, D11); core/, goldens, custo, RAM code inalterados | Phase 3 | 03-04-EVIDENCE.md
@@ -89,8 +90,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - Calibração do make cost com C0_TL_CKCNT e NPIQ_CYC_PLATFORM (400, chute) — 02-05 [M0]
 - CI (make test target) adiado pelo audit de 02-01 — rever depois de 02-04
 - id_prefix definitivo antes do primeiro lançamento público
-- Níveis mid/dim das teclas iguais no "leds" do simulador; níveis reais e brilho dos botões (glow 1) conferidos no aparelho — 03-06 [M0]
-- Combinações de teclas reservadas pela plataforma vs STEPS: conferir antes da instalação — 03-06 [M0]
+- Níveis mid/dim das teclas iguais no "leds" do simulador; níveis reais e brilho dos botões (glow 1) conferidos no aparelho — 03-07 [M0]
+- Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-07 [M0]
+- Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-07 [M0]
 
 ### Skill Audit (Phase 3, 03-04)
 | Expected | Invoked | Notes |
@@ -114,9 +116,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-13
-Stopped at: 03-04 loop fechado (UNIFY)
-Next action: /paul:plan 03-05 (tela TIME, KEYS, gravação em tempo real); 02-05 e 03-06 [M0] esperam Carlos abrir o M0
-Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-04-SUMMARY.md
+Stopped at: Plan 03-05 created
+Next action: /paul:audit .paul/phases/03-relogio-sequenciador-e-kit/03-05-PLAN.md, depois /paul:apply; 02-05 e 03-07 [M0] esperam Carlos abrir o M0
+Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-05-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
