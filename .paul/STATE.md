@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 3 of 8 (Relógio, sequenciador e KIT) — Planning; 5 of 8 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-06 APPLY em andamento (Task 1 feita)
+Plan: 03-06 APPLY — Tasks 1–3 feitas, no checkpoint (make demo-time)
 Status: APPLY
-Last activity: 2026-12-13 — 03-06 Task 1 (core/: JITTER e chance por instrumento)
+Last activity: 2026-12-13 — 03-06 Tasks 1–3 (core/, TIME em ui/ e live.c, ENV/HOME e knobs no app); checkpoint
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -128,8 +128,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-13
-Stopped at: Plan 03-06 created
-Next action: Review and approve plan (audit recommended), then /paul:apply .paul/phases/03-relogio-sequenciador-e-kit/03-06-PLAN.md; 02-05 e 03-08 [M0] esperam Carlos abrir o M0
+Stopped at: 03-06 checkpoint (human-verify): make demo-time
+Next action: Carlos aprova o checkpoint de 03-06 (D-groups, D-pages, D-rico4, D-chance, D1 drop, D2 rótulo branco), depois /paul:unify; 02-05 e 03-08 [M0] esperam Carlos abrir o M0
 Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-06-PLAN.md
 
 ---
