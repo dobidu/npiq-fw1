@@ -43,7 +43,7 @@ Phases: 1 of 8 complete
 |-------|------|-------|--------|--------|-----------|
 | 1 | Reconhecimento e segurança | 3 | ✅ Complete (M0 held) | **M0** | 2026-12-12 |
 | 2 | Esqueleto host-first | 5 (est.) | In progress (4/5; 02-05 [M0]) | — | - |
-| 3 | Relógio, sequenciador e KIT | 4 (est.) | In progress (2/4; 03-04 [M0]) | **M1** | - |
+| 3 | Relógio, sequenciador e KIT | 5 (est.) | In progress (2/5; 03-05 [M0]) | **M1** | - |
 | 4 | FM, CLOUD e desvio de tom | TBD | Not started | — | - |
 | 5 | Desvio de sinal | TBD | Not started | — | - |
 | 6 | TAPE e glitch | TBD | Not started | — | - |
@@ -122,8 +122,9 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 **Plans:**
 - [x] 03-01: relógio inteiro exato (384/tempo) e sequenciador: DRAG, JITTER, polimetria, probabilidade, condições, param-locks (AC-04, AC-05, AC-07) — concluído 2026-12-12
 - [x] 03-02: KIT de 8 instrumentos e RICOCHET (AC-06) — concluído 2026-12-12
-- [ ] 03-03: STAGE e TIME vivos no app; KEYS/STEPS; trava por passo; gravação
-- [ ] 03-04 **[M0]**: no aparelho; batida de 4 trilhas para o M1
+- [ ] 03-03: o app toca: motor com sequenciador + KIT, entrega do padrão no limite de bloco (RT-01), PLAY, knobs do STAGE editando o padrão, LANES vivas
+- [ ] 03-04: tela TIME; KEYS/STEPS; entrada de passos e LEDs; trava por passo; gravação em tempo real e por passo
+- [ ] 03-05 **[M0]**: no aparelho; batida de 4 trilhas para o M1 (sons das TRACKS 1–3 decididos neste plano)
 
 ### Phase 4: FM, CLOUD e desvio de tom (HANDOFF 03)
 
