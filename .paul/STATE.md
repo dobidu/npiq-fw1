@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 3 of 8 (Relógio, sequenciador e KIT) — 2 of 5 plans; 03-03 planning (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-03 created, awaiting audit/approval
+Plan: 03-03 created + audited, awaiting approval
 Status: PLAN created (o app toca: motor + KIT, entrega RT-01, STAGE vivo; só host/simulador); 02-05 [M0] espera o portão
-Last activity: 2026-12-12 — Created 03-03-PLAN.md
+Last activity: 2026-12-13 — Enterprise audit of 03-03-PLAN.md
 
 Progress:
 - Milestone: [█░░░░░░░░░] 12%
@@ -30,7 +30,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan 03-03 created, awaiting audit/approval]
+  ✓        ○        ○     [Plan 03-03 created + audited, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -66,6 +66,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12 (Carlos): orçamento de CPU rebalanceado em 03-02: KIT 880 → 2 460, sequenciador 120 → 220, reserva 490 (10 %), FM 320, CLOUD 260, WEAR 230, REVERB 140, ECHO 120, TAPE 100, MIX 60, LIMITER 60, PUMP 30; 6 ciclos livres. Contagem de vozes de FM/CLOUD segue essas linhas na fase 4; calibração no M0 pode devolver ciclos | Phase 3 | docs/BUDGETS.md
 - 2026-12-12: 03-02 concluído e aprovado de ouvido por Carlos: KIT de 8 instrumentos sintetizados, RICOCHET exato (0 amostra no áudio), golden do KIT 8f882216 (gcc = clang, todo tamanho de bloco); evento 16 B (sem memcpy no alvo); envelopes zerados abaixo de 1e-20 (RT-02); KIT 1 180 e seq 109 ciclos/quadro | Phase 3 | 03-02-SUMMARY.md
 - 2026-12-12 (Carlos): 03-03 dividido em dois planos (03-03 motor + entrega + STAGE vivo; 03-04 TIME, KEYS/STEPS, trava, gravação); plano de aparelho vira 03-05 [M0]; TRACKS 1–3 ficam mudas (sequenciadas) até 03-05 decidir os sons do M1 | Phase 3 | ROADMAP.md
+- 2026-12-13: Enterprise audit on 03-03-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 3 | troca vs fila de antecipação definida, estados EDITABLE/PENDING/STALE, gatilho do KIT sem tbh (make cost), limite do buffer de eventos provado
 - Backup por cabo: wrapper tools/recovery/backup_unit.py em volta do MvaveFM1Unbricker 331f848c (allowlist backup/extract); roteiro docs/RECOVERY.md
 - 2026-12-12: dump de fábrica c8d3d829 (V15, 0x980F/0xB36014) em dois discos internos, verificado; backup_windows.ps1 espera 20 s após o softkey (WinError 31 nas 2 primeiras tentativas) | Phase 1 | 01-02-SUMMARY.md
 - 2026-12-12: firmware de fábrica 8c1d13a5 ≠ pacote V15 público (0/143 setores; igual à unidade da issue #15) → volta preferida = full-restore --image <dump próprio> (ensaiado em mock: head inalterado, 152 setores, byte a byte); fallback restore --verify-v15 + repair-settings. Desvio D-01-02-1 (full-restore em mock, proibido pelo plano) | Phase 1 | rota confirmada por Carlos
@@ -94,7 +95,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 Last session: 2026-12-12
 Stopped at: Plan 03-03 created
-Next action: /paul:audit 03-03-PLAN.md, depois aprovação e /paul:apply. 02-05 e 03-05 [M0] esperam Carlos abrir o M0
+Next action: aprovação de Carlos e /paul:apply 03-03-PLAN.md. 02-05 e 03-05 [M0] esperam Carlos abrir o M0
 Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-03-PLAN.md
 
 ---
