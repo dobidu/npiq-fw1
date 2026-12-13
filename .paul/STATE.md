@@ -11,27 +11,27 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 3 — Relógio, sequenciador e KIT (03-01..03-04 concluídos no host; 03-05 KEYS/gravação em planejamento; M0 segurado)
+**Current focus:** Fase 3 — Relógio, sequenciador e KIT (03-01..03-05 concluídos no host; próximo 03-06 tela TIME; M0 segurado)
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 3 of 8 (Relógio, sequenciador e KIT) — Planning; 4 of 7 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-05 APPLY em andamento (Task 1 feita)
-Status: APPLY
-Last activity: 2026-12-13 — Enterprise audit on 03-05-PLAN.md
+Phase: 3 of 8 (Relógio, sequenciador e KIT) — In progress; 5 of 7 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
+Plan: 03-05 concluído (UNIFY)
+Status: Loop fechado; pronto para planejar 03-06
+Last activity: 2026-12-13 — UNIFY de 03-05 (SUMMARY)
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
 - Phase 2: [████████░░] 80% (02-05 [M0])
-- Phase 3: [██████░░░░] 57% (4 de 7)
+- Phase 3: [███████░░░] 71% (5 de 7)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [APPLY em andamento]
+  ✓        ✓        ✓     [Loop fechado: 03-05]
 ```
 
 ## Accumulated Context
@@ -75,6 +75,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-13: Enterprise audit on 03-03-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 3 | troca vs fila de antecipação definida, estados EDITABLE/PENDING/STALE, gatilho do KIT sem tbh (make cost), limite do buffer de eventos provado
 - 2026-12-13 (Carlos): orçamento de CPU para notas ao vivo (03-05): 8 por bloco (acorde junto, como tocado); KIT 2 640 → 2 703, reserva 490 → 427 (8,7 %; piso do teste 10 % → 8,5 %); make cost 3 042,6 de 3 043. Primeira proposta (+32) estava errada (×2 é na estimativa, não nas linhas), corrigida antes de aplicar | Phase 3 | docs/BUDGETS.md, 03-05-EVIDENCE.md
 - 2026-12-13: Enterprise audit on 03-05-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 3 | carimbo exato em toda divisão (samples_since), "primeira vez que o passo toca depois da edição", carimbo leva len/div/meio passo (recusa se mudou), latência e quantização pelo quadro escritas
+- 2026-12-13 (Carlos): checkpoint de 03-05 aprovado (make demo-keys); D-vel, D-share, D-keysled, D-oct, D-rec, D-tie confirmados; desvios D1–D6 (steps_op 20 B, 3 linhas de steps.txt, caso na grade só no teste unitário) | Phase 3 | 03-05-EVIDENCE.md
+- 2026-12-13: 03-05 APPLY: fila de notas ao vivo + carimbo no core/ (npiq_seq_where exato); keys.c; STEPS_OP_RECORD reaproveita a fila e o alcance de 03-04; replay ≤ 2 amostras (200 testes + simulador); 9 mutações pegas, 1 mutante equivalente substituído; latência ≤ 6,8 ms no simulador | Phase 3 | 03-05-SUMMARY.md
 - 2026-12-13 (Carlos): 03-05 dividido: 03-05 = KEYS + gravação em tempo real; 03-06 = tela TIME; 03-07 [M0] = aparelho. Teclas lidas no laço principal, render toca no início do bloco e carimba a posição (o que se ouve é o que se grava); velocity fixa 100 até o aparelho; KIT no KEYS = brancas 1–8 | Phase 3 | 03-05-PLAN.md
 - 2026-12-13: 03-04 concluído e aprovado: STEPS no simulador (teclado escreve o padrão, LEDs em 3 níveis, trava por passo com alcance exato, chance, vermelho só segurando passo ligado); fila de 32 + prévia; app +2,8 KiB de RAM; core/ intocado | Phase 3 | 03-04-SUMMARY.md
 - 2026-12-13 (Carlos): checkpoint de 03-04 aprovado (make demo-steps); D-boot, D-inst, D-knobs, D-led, D-hold, D-lockoff e D2/D4/D13 confirmados | Phase 3 | 03-04-EVIDENCE.md
@@ -95,6 +97,11 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - Níveis mid/dim das teclas iguais no "leds" do simulador; níveis reais e brilho dos botões (glow 1) conferidos no aparelho — 03-07 [M0]
 - Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-07 [M0]
 - Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-07 [M0]
+
+### Skill Audit (Phase 3, 03-05)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer, /rt-safety-reviewer | ✓ | core/ mudou (Task 1): ambos carregados; relatório RT em 03-05-EVIDENCE.md (S2 corrigido, aprovado com S3) |
 
 ### Skill Audit (Phase 3, 03-04)
 | Expected | Invoked | Notes |
@@ -118,9 +125,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-13
-Stopped at: Plan 03-05 created
-Next action: /paul:apply .paul/phases/03-relogio-sequenciador-e-kit/03-05-PLAN.md; 02-05 e 03-07 [M0] esperam Carlos abrir o M0
-Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-05-PLAN.md
+Stopped at: 03-05 UNIFY feito (SUMMARY)
+Next action: /paul:plan 03-06 (tela TIME); 02-05 e 03-07 [M0] esperam Carlos abrir o M0
+Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-05-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*
