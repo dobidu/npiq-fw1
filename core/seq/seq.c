@@ -537,7 +537,7 @@ NPIQ_HOT uint32_t npiq_seq_block(npiq_seq *s, uint32_t n, npiq_event *out, uint3
  * next_grid - A >= 0 ticks, the first grid at or after A is A + (D mod tps), kback = D / tps steps before next_grid;
  * the one before it is (tps - D mod tps) ticks before A, behind now. Both distances come from the clock exactly
  * (samples_ahead, samples_since), and the nearer wins; a tie goes to the later step. */
-void npiq_seq_where(const npiq_seq *s, uint32_t t, npiq_where *w)
+NPIQ_HOT void npiq_seq_where(const npiq_seq *s, uint32_t t, npiq_where *w)
 {
     const npiq_track_cfg *c = &s->pat->trk[t & 3u];
     const npiq_track_run *r = &s->run[t & 3u];
@@ -566,7 +566,7 @@ void npiq_seq_where(const npiq_seq *s, uint32_t t, npiq_where *w)
     w->dev = -(int32_t)dn;
 }
 
-void npiq_seq_cut_ball(npiq_seq *s, uint32_t v)
+NPIQ_HOT void npiq_seq_cut_ball(npiq_seq *s, uint32_t v)
 {
     if (v < NPIQ_VOICES)
         s->balls_on &= (uint16_t)~(1u << v);

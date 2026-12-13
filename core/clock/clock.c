@@ -53,7 +53,7 @@ NPIQ_HOT uint32_t npiq_clock_advance(npiq_clock *c, uint32_t n)
 typedef char npiq_clock_span_fits[(uint64_t)NPIQ_CLOCK_SPAN_TICKS * NPIQ_BPM100_MAX * NPIQ_CLOCK_K + NPIQ_CLOCK_DEN
                                   < 2147483648ull ? 1 : -1];
 
-uint32_t npiq_clock_samples_ahead(const npiq_clock *c, uint32_t j)
+NPIQ_HOT uint32_t npiq_clock_samples_ahead(const npiq_clock *c, uint32_t j)
 {
     uint32_t q = NPIQ_CLOCK_DEN / c->inc, r = NPIQ_CLOCK_DEN % c->inc;
     if (j > NPIQ_CLOCK_SPAN_TICKS)
@@ -61,7 +61,7 @@ uint32_t npiq_clock_samples_ahead(const npiq_clock *c, uint32_t j)
     return j * q + (c->u - 1u + j * r) / c->inc;
 }
 
-uint32_t npiq_clock_samples_since(const npiq_clock *c, uint32_t j)
+NPIQ_HOT uint32_t npiq_clock_samples_since(const npiq_clock *c, uint32_t j)
 {
     uint32_t q = NPIQ_CLOCK_DEN / c->inc, r = NPIQ_CLOCK_DEN % c->inc;
     int32_t x;

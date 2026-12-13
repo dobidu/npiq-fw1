@@ -40,9 +40,9 @@ cycles or the reserve, or its voice count goes down (HANDOFF §5.1: the voice co
 | Macro | Cycles/frame | Buys | Reasoning |
 |---|---|---|---|
 | `NPIQ_CYC_PLATFORM` | 400 | platform time inside the render window | DMA interrupt entry and exit, `uac_service` nested in the audio interrupt, MIDI. Unmeasured until M0 |
-| `NPIQ_CYC_RESERVE` | 490 | general reserve (≥ 10 % of the ceiling) | worst cases: every voice starting in the same frame, parameter changes. 490 = 10 % of the ceiling (03-02) |
+| `NPIQ_CYC_RESERVE` | 427 | general reserve (≥ 8.5 % of the ceiling) | worst cases: every voice starting in the same frame, parameter changes. 490 = 10 % of the ceiling (03-02); **03-05: − 63** to the KIT for live notes (Carlos, 2026-12-13): 427 = 8.7 % |
 | `NPIQ_CYC_SEQ` | 220 | clock ≥ 1/384, sequencer, DRAG/JITTER/RICOCHET scheduling | runs once per block (`npiq_seq_block`), not per frame; 03-01 estimate 35, 03-02 with RICOCHET 109 (below) |
-| `NPIQ_CYC_KIT` | 2640 | 8 mono instruments, their hits and their cuts | 03-02 estimate 1 180 with all 8 voices on, every path counted (below); was 880 (~110 a voice), a guess about 3 times low. **03-03: + 180** (Carlos, 2026-12-13): the hits (`npiq_kit_hit`, 40 a block at most), the per-voice cuts and the engine's sorting were not in the 03-02 line; after the per-voice render the whole instrument path is 1 484 a frame (below) |
+| `NPIQ_CYC_KIT` | 2703 | 8 mono instruments, their hits and their cuts | 03-02 estimate 1 180 with all 8 voices on, every path counted (below); was 880 (~110 a voice), a guess about 3 times low. **03-03: + 180** (Carlos, 2026-12-13): the hits (`npiq_kit_hit`, 40 a block at most), the per-voice cuts and the engine's sorting were not in the 03-02 line; after the per-voice render the whole instrument path is 1 484 a frame (below). **03-05: + 63** (Carlos, 2026-12-13, from the reserve): live notes, up to 8 a block (one a voice), each a hit at offset 0; the instrument path with them is 1 521.3 a frame (below) |
 | `NPIQ_CYC_FM` | 230 | voices × operators set in phase 4 | cut from 800 in 03-02 to fit the KIT, and by 90 in 03-03 (to the KIT). At the KIT's rate (~150 a voice), 230 at × 2 buys less than one voice: phase 4 decides voices and operators against it, or the M0 calibration frees cycles |
 | `NPIQ_CYC_CLOUD` | 170 | voices set in phase 4 | cut from 520 in 03-02, and by 90 in 03-03 (to the KIT). 3 detuned oscillators, one filter, DRIFT a voice; the voice count follows (4 is no longer affordable at × 2) |
 | `NPIQ_CYC_TAPE` | 100 | 1 mono track | recording at Fs/2, varispeed playback with interpolation (03-02: 120 → 100) |
@@ -283,6 +283,15 @@ of its ball; `NPIQ_ENGINE_VOICE_EV_MAX`, asserted in the worst-case test, which 
 compiled into every voice's run, so it counts 8 × 5 where 5 is the most: about 600 cycles a block over. A shared
 function per kind of voice was tried and dropped: its loops came out 6–8 % longer (one more spill), which ate the
 saving.
+
+**Live notes (03-05, 2026-12-13).** `take_notes` takes at most 8 notes a call (`NPIQ_NOTE_PER_CALL`), one a KIT voice;
+each KIT note is a hit at offset 0 of the first chunk. The render's loops in order: probe 0, take_notes 8, chunk 1,
+events @63, starts 9, sorted @63, each voice's run @6 (the open hat @12). R becomes 88 078; one block **389 454 = 1 521.3
+a frame, × 2 = 3 042.6**, over the 2 980 by 62.6. One note a call (the closed hat, the costliest: it also chokes the
+open hat) was already over (2 981.7): each live hit costs about 9.5 a frame at × 2. Carlos's choice: 8 a call (a chord
+plays together, as played), the KIT line + 63 from the reserve (490 → 427, 8.7 % of the ceiling): the lines are now
+2 980 + 63 = 3 043, and 3 042.6 fits them (the × 2 is on the estimate, not on the lines; a first proposal of + 32
+halved it wrongly and was corrected before it was applied).
 
 RAM (03-03, target): `sizeof(npiq_engine)` **12 392 B** of `NPIQ_RAM_ENGINE_MAX` (24 576). The app's RAM code
 (`tools/ramcode.py`): **17 304 B** in 26 functions (`.ram_text` 20 712 B with the platform's) of

@@ -199,7 +199,8 @@ static void test_budget(void)
     T_CHECK(NPIQ_CYCLES_PER_FRAME == 8160u, "cycles per frame %u", NPIQ_CYCLES_PER_FRAME);
     T_CHECK(NPIQ_CYC_CEILING == 4896u, "ceiling %u", NPIQ_CYC_CEILING);
     T_CHECK(NPIQ_CYC_ALLOCATED <= NPIQ_CYC_CEILING, "allocated %u > ceiling", NPIQ_CYC_ALLOCATED);
-    T_CHECK(NPIQ_CYC_RESERVE * 10u >= NPIQ_CYC_CEILING, "reserve %u under 10 %%", NPIQ_CYC_RESERVE);
+    /* >= 8.5 %: 10 % until 03-05, when Carlos moved 63 cycles of it to the KIT for live notes (2026-12-13) */
+    T_CHECK(NPIQ_CYC_RESERVE * 1000u >= NPIQ_CYC_CEILING * 85u, "reserve %u under 8.5 %%", NPIQ_CYC_RESERVE);
     T_CHECK(NPIQ_RAM_USED <= NPIQ_RAM_PACKED_TOTAL, "RAM used %u", NPIQ_RAM_USED);
     T_CHECK(NPIQ_RAM_CANVAS <= 24576u, "canvas over 24 KiB");
     T_CHECK(NPIQ_RAM_TAPE <= 262144u, "TAPE over 256 KiB");

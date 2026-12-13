@@ -20,9 +20,10 @@
 
 /* the split of NPIQ_CYC_CEILING (docs/BUDGETS.md, "CPU split") */
 #define NPIQ_CYC_PLATFORM      400u   /* platform time inside the render window (DMA IRQ, nested uac_service) */
-#define NPIQ_CYC_RESERVE       490u   /* general reserve, >= 10 % of the ceiling */
+#define NPIQ_CYC_RESERVE       427u   /* general reserve, >= 8.5 % of the ceiling (03-05: - 63 to the KIT, Carlos) */
 #define NPIQ_CYC_SEQ           220u   /* clock, sequencer, DRAG/JITTER/RICOCHET scheduling (03-02: estimate 109) */
-#define NPIQ_CYC_KIT           2640u  /* 8 mono instruments, their hits and cuts (03-03: + 180, Carlos's decision) */
+#define NPIQ_CYC_KIT           2703u  /* 8 mono instruments, their hits and cuts (03-03: + 180; 03-05: + 63 for
+                                       * live notes; Carlos's decisions) */
 #define NPIQ_CYC_FM            230u   /* voice count set in phase 4 (03-02 cut it from 800; 03-03 from 320) */
 #define NPIQ_CYC_CLOUD         170u   /* voice count set in phase 4 (03-02 cut it from 520; 03-03 from 260) */
 #define NPIQ_CYC_TAPE          100u   /* record + varispeed playback, 1 mono */

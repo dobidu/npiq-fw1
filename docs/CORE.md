@@ -37,8 +37,11 @@ It rounds half away from zero and clamps again as an integer.
 2. **Transport** (once a call): `play_req` is a level. Start: every TRACK at step 0, loop 0, the KIT's noise
    reseeded (a start sounds the same every time). Stop: nothing more is emitted; queued hits and RICOCHET balls
    are dropped, sounding voices ring out; playheads `NPIQ_PLAYHEAD_NONE`.
-3. **Panic** (once a call): every KIT sound fades out over 32 samples (`npiq_panic`, below).
-4. **Chunks** of at most 256 frames (`NPIQ_ENGINE_CHUNK`): the sequencer's events for the chunk; the KIT's
+3. **Panic** (once a call): every KIT sound fades out over 32 samples (`npiq_panic`, below); notes queued
+   before it are dropped.
+4. **Live notes** (once a call, below): up to 8 are taken; each KIT note becomes a hit at offset 0 of the first
+   chunk, put before the sequencer's events.
+5. **Chunks** of at most 256 frames (`NPIQ_ENGINE_CHUNK`): the sequencer's events for the chunk; the KIT's
    events sorted by voice (a stable counting sort: same-sample ties keep the sequencer's order); then each voice in
    instrument order renders up to each of its own hits, is hit, goes on (the open hat also stops where a closed hat
    chokes it); the output stage puts the chunk out and zeroes the mix. Voice by voice in instrument order, each
@@ -46,13 +49,61 @@ It rounds half away from zero and clamps again as an integer.
    The result is the same, bit for bit, in every block size (`tests/test_engine.c`).
 
 **Event bound.** At most 2 steps a TRACK fall in a chunk (the shortest step, 1/32 at 300 BPM, is 1 103 samples:
-static assert), so 2 × (8 KIT instruments + 3 other TRACKS) + 11 voices × 3 bounces = **55**
-(`NPIQ_ENGINE_EV_MAX`), of which **40** on the KIT (`NPIQ_ENGINE_KIT_EV_MAX`) and **5** on one voice
-(`NPIQ_ENGINE_VOICE_EV_MAX`). The worst-case pattern (300 BPM,
+static assert), so 2 × (8 KIT instruments + 3 other TRACKS) + 11 voices × 3 bounces + 8 live notes = **63**
+(`NPIQ_ENGINE_EV_MAX`), of which **48** on the KIT (`NPIQ_ENGINE_KIT_EV_MAX`) and **6** on one voice
+(`NPIQ_ENGINE_VOICE_EV_MAX`: 2 steps, 3 bounces, 1 live note). The worst-case pattern (300 BPM,
 1/32, every instrument, RICOCHET on every step, JITTER 100 %) drops nothing; the most seen in a chunk is 11.
 
 **Words the UI reads** (each written by the render only, one aligned word): `ack`, `live`, `playing`,
-`playhead[4]`, `events`, `kit_hits`, `kit_dev`, `inst_dev[8]`.
+`playhead[4]`, `events`, `kit_hits`, `kit_dev`, `inst_dev[8]` (the sequencer's events only), `live_hits`,
+`note_tail`, `stamp_head`, `stamp_lost`.
+
+## Live notes (plan 03-05)
+
+The keys in KEYS mode play the focus TRACK through two single-producer, single-consumer rings of 16
+(`NPIQ_NOTE_QUEUE`) in `npiq_engine`:
+
+| Ring | Writer of the entries and of `head` | Writer of `tail` |
+|---|---|---|
+| notes `note_q` | the UI (`npiq_note_push`; full: -1, `note_full`++) | the render (`take_notes`) |
+| stamps `stamp_q` | the render (`take_notes`; full: `stamp_lost`++) | the UI (`npiq_note_taken`) |
+
+Indices wrap freely; an entry is written before the index that publishes it, and read before the index that hands
+it back (`NPIQ_BARRIER`), as in the pattern handover. The render never trusts the UI's words: the TRACK and the
+instrument are masked, the velocity clamped to 1..127, and the take stops after 16 entries whatever the indices say.
+
+**The take rule.** At a call's start, after the pattern, the transport and a panic: notes in push order, at most 8
+(`NPIQ_NOTE_PER_CALL`), at most one a KIT voice. The first note that must wait (its voice already took one) stops
+the take: the notes after it wait too, so take order is push order. A KIT note is a hit at offset 0 of the first
+chunk, written into `ev[]` before the sequencer's events. The counting sort is stable, so a live hit comes before
+a step's hit on the same voice at sample 0. It plays exactly as a step's hit would at that sample: the closed hat
+chokes the open hat, and the hit ends the voice's RICOCHET ball, as a step's hit does. TRACK 1–3 notes are taken
+and stamped, with no sound (no voices yet).
+
+**The stamp** says where the note fell, for real-time recording: the TRACK, the instrument or note, `playing`,
+and from `npiq_seq_where`:
+- the nearest step's position, with a tie going to the later step;
+- `dev` = the call start's sample − that step's grid, + late;
+- the length and divisor as played;
+- half a step in samples at the take's tempo.
+
+`npiq_seq_where` is pure integer:
+- its grids are `next_grid − k × tps`;
+- the distance ahead comes from `npiq_clock_samples_ahead` and the distance behind from
+  `npiq_clock_samples_since`, both exact up to a whole step at 1/4 (384 ticks);
+- `DEN / inc` and `DEN % inc` split the product, so nothing overflows 32 bits;
+- a past grid is measured at the current tempo.
+
+`tests/test_seq.c` checks 48 000 stamps against a tick oracle: 6 divisions, 20–300 BPM, random lengths and call
+sizes, all within ±half a step. A note that lands on a grid has dev 0. A note in the call that starts the
+transport is step 0, dev 0; a note in the call that stops it is `playing` 0.
+
+**What is heard is what is stamped.** The note sounds at the call's first sample, the same sample the stamp
+measures. The input is therefore quantized to the call (5.8 ms at 256 frames) and to the UI's frame, which reads
+the keys: the latency is at most one frame plus one block. The stamp records the sound as heard, not the finger.
+
+**Cost** (docs/BUDGETS.md): 8 live hits a block cost about 9.5 cycles a frame each at × 2; the KIT line took 63
+from the reserve (Carlos, 2026-12-13).
 
 ## Pattern handover (RT-01)
 
