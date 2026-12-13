@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 3 of 8 (Relógio, sequenciador e KIT) — Planning; 3 of 6 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-04 created, awaiting approval
+Plan: 03-04 created + audited, awaiting approval
 Status: PLAN created, ready for APPLY (audit recomendado)
-Last activity: 2026-12-13 — Created .paul/phases/03-relogio-sequenciador-e-kit/03-04-PLAN.md
+Last activity: 2026-12-13 — Enterprise audit of 03-04-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 20%
@@ -69,6 +69,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12 (Carlos): 03-03 dividido em dois planos (03-03 motor + entrega + STAGE vivo; 03-04 TIME, KEYS/STEPS, trava, gravação); plano de aparelho vira 03-05 [M0]; TRACKS 1–3 ficam mudas (sequenciadas) até 03-05 decidir os sons do M1 | Phase 3 | ROADMAP.md
 - 2026-12-13 (Carlos): checkpoint de 03-03 aprovado; orçamento: opção (b) — KIT renderizado voz a voz (cada voz cortada só nos próprios golpes, mesmo som bit a bit), depois KIT 2 460 → 2 640, FM 320 → 230, CLOUD 260 → 170; render inteiro 1 484 ciclos/quadro, × 2 = 2 967 de 2 980 | Phase 3 | docs/BUDGETS.md, 03-03-EVIDENCE.md
 - 2026-12-13 (Carlos): 03-04 dividido em dois: 03-04 = STEPS, LEDs, trava por passo; 03-05 = tela TIME, KEYS, gravação em tempo real; plano de aparelho vira 03-06 [M0]. Gravação em tempo real: nota fora da grade = passo mais próximo + trava de tempo (sem trava livre: só encaixa) | Phase 3 | ROADMAP.md, 03-04-PLAN.md
+- 2026-12-13: Enterprise audit on 03-04-PLAN.md. Applied 4 must-have, 6 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 3 | alternância na soltura (segurar = trava), alcance da trava com DRAG + trava (dev_of), prova no áudio (kit_dev1 = 1 323), vermelho só com passo ligado segurado
 - 2026-12-13: 03-03 concluído e aprovado por Carlos: o app toca no simulador (motor = golden do KIT em todo bloco, gcc = clang); entrega do padrão sem lock nem cópia no render (RT-01 fechado); knobs do STAGE editam o padrão; LANES vivas (ponto = som, 107 golpes); make cost compõe o render | Phase 3 | 03-03-SUMMARY.md
 - 2026-12-13: app_panic não reinicia mais o motor sob a interrupção de áudio (RT-05 S1): npiq_panic pede silêncio, o render faz fade de 32 amostras | Phase 3 | docs/CORE.md
 - 2026-12-13: Enterprise audit on 03-03-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 3 | troca vs fila de antecipação definida, estados EDITABLE/PENDING/STALE, gatilho do KIT sem tbh (make cost), limite do buffer de eventos provado
@@ -104,7 +105,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 Last session: 2026-12-13
 Stopped at: Plan 03-04 created
-Next action: revisar e aprovar o plano (/paul:audit recomendado), depois /paul:apply .paul/phases/03-relogio-sequenciador-e-kit/03-04-PLAN.md. 02-05 e 03-06 [M0] esperam Carlos abrir o M0
+Next action: aprovação de Carlos e /paul:apply .paul/phases/03-relogio-sequenciador-e-kit/03-04-PLAN.md. 02-05 e 03-06 [M0] esperam Carlos abrir o M0
 Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-04-PLAN.md
 
 ---
