@@ -6,6 +6,7 @@
 #include "mix/out.h"
 
 typedef char npiq_engine_ev_fits[NPIQ_ENGINE_EV_MAX <= 64u ? 1 : -1];   /* an event index fits in 7 bits */
+typedef char npiq_engine_idx_fits[2u * NPIQ_ENGINE_EV_MAX <= 255u ? 1 : -1];   /* the runs' starts fit uint8 */
 
 static void zero(void *p, uint32_t n)
 {
@@ -82,19 +83,88 @@ NPIQ_INLINE void take_panic(npiq_engine *e)
     uint32_t p = e->panic_req;
     if (p != e->panic_ack) {
         npiq_kit_silence(&e->kit);
+        e->note_tail = e->note_head;       /* notes pushed before the panic never sound */
         e->panic_ack = p;
     }
+}
+
+/* the live notes, at a call start (after the pattern, the transport and a panic): in push order, at most
+ * NPIQ_NOTE_PER_CALL notes (any TRACK) and one per KIT voice; the first that must wait stops the take (later ones wait too). A KIT note
+ * becomes a hit at offset 0 of the first chunk and ends its voice's ball, as a step's hit does. Each taken note's stamp
+ * goes back; with the stamp ring full it is counted lost. Bounded by the queue's size, whatever the UI wrote. */
+NPIQ_INLINE void take_notes(npiq_engine *e)
+{
+    uint32_t head = e->note_head, tail = e->note_tail, used = 0, k, taken = 0;
+    e->nlive = 0;
+    if (head == tail)
+        return;
+    NPIQ_BARRIER();                        /* the entries before the index that published them */
+    for (k = 0; k < NPIQ_NOTE_QUEUE && tail != head && taken < NPIQ_NOTE_PER_CALL; k++) {
+        const npiq_note *q = &e->note_q[tail & (NPIQ_NOTE_QUEUE - 1u)];
+        uint32_t t = q->track & 3u, inst = q->inst & (NPIQ_KIT_INSTR - 1u), sh = e->stamp_head;
+        if (t == NPIQ_TRACK_KIT) {
+            npiq_event *ev = &e->ev[e->nlive];   /* ev is free until the first chunk */
+            if (used & (1u << inst))
+                break;
+            used |= 1u << inst;
+            ev->offset = 0;
+            ev->track = (uint8_t)t;
+            ev->inst = (uint8_t)inst;
+            ev->note = q->note;
+            ev->vel = (uint8_t)(q->vel < 1u ? 1u : (q->vel > 127u ? 127u : q->vel));
+            ev->step = 0xFFu;
+            ev->bounce = 0;
+            ev->cents = 0;
+            ev->dev = 0;
+            e->nlive++;
+            npiq_seq_cut_ball(&e->seq, inst);
+        }
+        if (sh - e->stamp_tail >= NPIQ_NOTE_QUEUE) {
+            e->stamp_lost = e->stamp_lost + 1u;
+        } else {
+            npiq_note_stamp *st = &e->stamp_q[sh & (NPIQ_NOTE_QUEUE - 1u)];
+            st->id = q->id;
+            st->track = (uint8_t)t;
+            st->inst = (uint8_t)inst;
+            st->note = q->note;
+            st->playing = (uint8_t)(e->playing != 0u);
+            if (e->playing) {
+                npiq_where w;
+                npiq_seq_where(&e->seq, t, &w);
+                st->pos = w.pos;
+                st->len = w.len;
+                st->div = w.div;
+                st->dev = w.dev;
+                st->half = w.half;
+            } else {
+                st->pos = 0;
+                st->len = 0;
+                st->div = 0;
+                st->dev = 0;
+                st->half = 0;
+            }
+            st->pad = 0;
+            NPIQ_BARRIER();                /* the stamp before the index that publishes it */
+            e->stamp_head = sh + 1u;
+        }
+        tail++;
+        taken++;
+    }
+    NPIQ_BARRIER();                        /* done reading the entries before handing them back */
+    e->note_tail = tail;
 }
 
 /* one chunk (m <= NPIQ_ENGINE_CHUNK) of the instrument: the events, the KIT cut at each one, the output stage */
 NPIQ_INLINE void instrument_chunk(npiq_engine *e, int32_t *lr, uint32_t m, float gain)
 {
     float *mix = e->mix;
-    uint32_t ne = 0, k, v;
+    uint32_t ne = e->nlive, nl = e->nlive, k, v;   /* this call's live hits are ev[0..nl) (first chunk only) */
 
+    e->nlive = 0;
+    e->live_hits += nl;
     if (e->playing)
-        ne = npiq_seq_block(&e->seq, m, e->ev, NPIQ_ENGINE_EV_MAX);
-    for (k = 0; k < ne; k++) {                 /* the words the UI reads */
+        ne += npiq_seq_block(&e->seq, m, &e->ev[nl], NPIQ_ENGINE_EV_MAX - nl);
+    for (k = nl; k < ne; k++) {                /* the words the UI reads (the sequencer's events) */
         const npiq_event *ev = &e->ev[k];
         if (ev->bounce == 0u)
             e->playhead[ev->track] = ev->step;
@@ -104,7 +174,7 @@ NPIQ_INLINE void instrument_chunk(npiq_engine *e, int32_t *lr, uint32_t m, float
             e->kit_hits = e->kit_hits + 1u;
         }
     }
-    e->events += ne;
+    e->events += ne - nl;
     /* the KIT one voice at a time, in instrument order (each frame gets its voices added in the same order as one
      * frame at a time: the same result, bit for bit), each cut only at its own hits, and the open hat also where a
      * closed hat chokes it. The KIT's events are first sorted by voice (a stable counting sort, so same-sample ties
@@ -186,6 +256,7 @@ NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t mast
         take_pattern(e);
         take_transport(e);
         take_panic(e);
+        take_notes(e);
         while (n > 0u) {
             uint32_t m = n < NPIQ_ENGINE_CHUNK ? n : NPIQ_ENGINE_CHUNK;
             instrument_chunk(e, lr, m, gain);
@@ -203,6 +274,54 @@ NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t mast
 }
 
 /* ---- the UI's side ---- */
+
+int npiq_note_push(npiq_engine *e, const npiq_note *n)
+{
+    uint32_t h = e->note_head;
+    npiq_note *q;
+    if (h - e->note_tail >= NPIQ_NOTE_QUEUE) {
+        e->note_full++;
+        return -1;
+    }
+    q = &e->note_q[h & (NPIQ_NOTE_QUEUE - 1u)];
+    q->track = n->track;
+    q->inst = n->inst;
+    q->note = n->note;
+    q->vel = n->vel;
+    q->id = n->id;
+    NPIQ_BARRIER();                        /* the note before the index that publishes it */
+    e->note_head = h + 1u;
+    return 0;
+}
+
+int npiq_note_taken(npiq_engine *e, npiq_note_stamp *out)
+{
+    uint32_t t = e->stamp_tail;
+    const npiq_note_stamp *s;
+    if (t == e->stamp_head)
+        return 0;
+    NPIQ_BARRIER();
+    s = &e->stamp_q[t & (NPIQ_NOTE_QUEUE - 1u)];
+    out->id = s->id;
+    out->track = s->track;
+    out->inst = s->inst;
+    out->note = s->note;
+    out->playing = s->playing;
+    out->pos = s->pos;
+    out->len = s->len;
+    out->div = s->div;
+    out->pad = 0;
+    out->dev = s->dev;
+    out->half = s->half;
+    NPIQ_BARRIER();                        /* read before the slot is handed back */
+    e->stamp_tail = t + 1u;
+    return 1;
+}
+
+uint32_t npiq_note_lost(const npiq_engine *e)
+{
+    return e->stamp_lost;
+}
 
 uint32_t npiq_edit_state(const npiq_engine *e)
 {

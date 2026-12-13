@@ -63,6 +63,15 @@ void npiq_transport(npiq_engine *e, uint32_t play);
  * safe at any time, unlike npiq_init_instrument, which must not run while the render can. */
 void npiq_panic(npiq_engine *e);
 
+/* ---- live notes (main loop): docs/CORE.md, "Live notes" ----
+ * npiq_note_push: 0, or -1 when the queue is full (counted in note_full; nothing overwritten). The note plays at the
+ * next render call's start: a KIT note as its instrument's hit (velocity 1..127), a TRACK 1-3 note silently (no voices
+ * yet). npiq_note_taken: 1 and the oldest stamp not yet read, or 0. npiq_note_lost: stamps dropped (the UI did not read
+ * them in time). */
+int npiq_note_push(npiq_engine *e, const npiq_note *n);
+int npiq_note_taken(npiq_engine *e, npiq_note_stamp *out);
+uint32_t npiq_note_lost(const npiq_engine *e);
+
 /* Tempo, BPM x 100 (one word; taken at the next block while playing, or at the next start). */
 void npiq_set_bpm(npiq_engine *e, uint32_t bpm100);
 

@@ -48,3 +48,28 @@ NPIQ_HOT uint32_t npiq_clock_advance(npiq_clock *c, uint32_t n)
     c->sample += n;
     return ticks;
 }
+
+/* j x DEN = j x q x inc + j x r with q = DEN / inc, r = DEN % inc < inc: j x r < 384 x 510 000 < 2^28 */
+typedef char npiq_clock_span_fits[(uint64_t)NPIQ_CLOCK_SPAN_TICKS * NPIQ_BPM100_MAX * NPIQ_CLOCK_K + NPIQ_CLOCK_DEN
+                                  < 2147483648ull ? 1 : -1];
+
+uint32_t npiq_clock_samples_ahead(const npiq_clock *c, uint32_t j)
+{
+    uint32_t q = NPIQ_CLOCK_DEN / c->inc, r = NPIQ_CLOCK_DEN % c->inc;
+    if (j > NPIQ_CLOCK_SPAN_TICKS)
+        j = NPIQ_CLOCK_SPAN_TICKS;
+    return j * q + (c->u - 1u + j * r) / c->inc;
+}
+
+uint32_t npiq_clock_samples_since(const npiq_clock *c, uint32_t j)
+{
+    uint32_t q = NPIQ_CLOCK_DEN / c->inc, r = NPIQ_CLOCK_DEN % c->inc;
+    int32_t x;
+    if (j < 1u)
+        j = 1u;
+    if (j > NPIQ_CLOCK_SPAN_TICKS)
+        j = NPIQ_CLOCK_SPAN_TICKS;
+    x = (int32_t)(j * r) - (int32_t)(c->u - 1u);                 /* |x| < 2^31 (above) */
+    /* ceil(x / inc): C division truncates toward zero, which is the ceiling for a negative x */
+    return j * q + (uint32_t)(x >= 0 ? (x + (int32_t)c->inc - 1) / (int32_t)c->inc : -((-x) / (int32_t)c->inc));
+}

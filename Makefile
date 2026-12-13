@@ -230,8 +230,10 @@ KIT_VOICES := npiq_kit_kick=1,npiq_kit_snare=1,npiq_kit_chat=1,npiq_kit_ohat=1,n
 # most 2 steps and 3 bounces of its ball in a chunk (NPIQ_ENGINE_VOICE_EV_MAX = 5), the open hat also the closed
 # hat's 5 as chokes (10). The choke's call sits in every run, so it counts 8 x 5 (it runs 5 at most): over, by
 # about 600 cycles a block. npiq_kit_silence (a panic) loops over 8 voices. The probe mode: its loop 256, the rest 0.
-RENDER_LOOP_TRIPS := 0,1,@55,9,@55,@5,@5,@5,@10,@5,@5,@5,@5
-PROBE_LOOP_TRIPS := 256,0,0,0,0,0,0,0,0,0,0,0,0
+# Plan 03-05 (live notes): take_notes after the probe's loop (NPIQ_NOTE_PER_CALL = 8 a call), the events and the sort
+# + 8 (63), each voice's run + 1 (6), the open hat's + 2 (its own and the closed hat's choke: 12).
+RENDER_LOOP_TRIPS := 0,8,1,@63,9,@63,@6,@6,@6,@12,@6,@6,@6,@6
+PROBE_LOOP_TRIPS := 256,0,0,0,0,0,0,0,0,0,0,0,0,0
 RENDER_CALL_BOUNDS := --trips npiq_kit_silence=8
 
 golden:

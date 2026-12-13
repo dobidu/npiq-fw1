@@ -96,6 +96,21 @@ uint32_t npiq_seq_block(npiq_seq *s, uint32_t n, npiq_event *out, uint32_t max);
 int32_t npiq_seq_planned_dev(const npiq_pattern *p, uint32_t t, uint32_t inst, uint32_t pos, uint32_t bpm100);
 uint32_t npiq_seq_half_step(uint32_t div, uint32_t bpm100);
 
+/* Where TRACK t is now (the current sample, between blocks): the step whose grid is nearest, as the render reads it
+ * for a live note (docs/CORE.md, "Live notes"). Pure integer, no pass over the pattern. */
+typedef struct npiq_where {
+    uint8_t pos;           /* the nearest step's position in the pattern, 0..len-1 */
+    uint8_t len, div;      /* the TRACK's length and divisor as played */
+    uint8_t pad;
+    int32_t dev;           /* now - that step's grid, samples (+ late); a tie (now halfway) goes to the later step */
+    int32_t half;          /* half a step in samples at the current tempo (npiq_seq_half_step) */
+} npiq_where;
+void npiq_seq_where(const npiq_seq *s, uint32_t t, npiq_where *w);
+
+/* End voice v's ball (v as in NPIQ_VOICES): a hit from outside the sequencer (a live note) cuts it as a step's hit
+ * does. */
+void npiq_seq_cut_ball(npiq_seq *s, uint32_t v);
+
 /* Helpers, exposed for tests and the UI. */
 uint32_t npiq_seq_ticks_per_step(uint32_t div);
 int32_t npiq_seq_ms10_to_samples(int32_t ms10);

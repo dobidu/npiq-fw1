@@ -43,6 +43,17 @@ NPIQ_INLINE uint32_t npiq_clock_samples_to(const npiq_clock *c, uint32_t j)
     return (c->u - 1u + j * NPIQ_CLOCK_DEN) / c->inc;
 }
 
+/* The same, for any j <= NPIQ_CLOCK_SPAN_TICKS (a whole step at 1/4): DEN / inc and DEN % inc split the product, so
+ * nothing overflows 32 bits. Not for the scheduler's hot loop (two divisions). */
+#define NPIQ_CLOCK_SPAN_TICKS 384u
+uint32_t npiq_clock_samples_ahead(const npiq_clock *c, uint32_t j);
+
+/* Samples since tick (c->tick - j) fell, 1 <= j <= NPIQ_CLOCK_SPAN_TICKS, at the current tempo: the same rule as
+ * npiq_clock_samples_to read backwards (tick k falls on floor((u - 1 + (k - tick) x DEN) / inc) samples from now,
+ * for a past k too), so ceil((j x DEN - (u - 1)) / inc). After a tempo change it measures the past at the new
+ * tempo. */
+uint32_t npiq_clock_samples_since(const npiq_clock *c, uint32_t j);
+
 /* Move n samples on (n <= 4096); returns how many ticks fell inside them. */
 uint32_t npiq_clock_advance(npiq_clock *c, uint32_t n);
 

@@ -800,6 +800,131 @@ static void test_rico_settings_safe(void)
     T_CHECK(bad == 0, "extreme settings: %u bad events in %u runs", bad, runs);
 }
 
+
+/* ---- plan 03-05: the clock's span helpers and npiq_seq_where (AC-2) ---- */
+
+static void test_clock_span(void)
+{
+    static const uint32_t bpms[] = { 2000u, 2001u, 6000u, 12000u, 17777u, 29999u, 30000u };
+    uint32_t b, k, bad = 0, checks = 0;
+    for (b = 0; b < sizeof bpms / sizeof bpms[0]; b++) {
+        npiq_clock c;
+        npiq_clock_init(&c, bpms[b], 0);
+        rng_state = 11u + b;
+        for (k = 0; k < 400u; k++) {
+            uint32_t j;
+            npiq_clock_advance(&c, 1u + rnd() % 3000u);
+            for (j = 0; j <= NPIQ_CLOCK_SPAN_TICKS; j++) {
+                uint32_t want = tick_sample((uint64_t)c.tick + j, bpms[b]) - c.sample;
+                checks++;
+                if (npiq_clock_samples_ahead(&c, j) != want)
+                    bad++;
+                if (j <= NPIQ_CLOCK_LOOKAHEAD_TICKS && npiq_clock_samples_to(&c, j) != want)
+                    bad++;
+                if (j >= 1u && j <= c.tick) {
+                    uint32_t since = c.sample - tick_sample((uint64_t)c.tick - j, bpms[b]);
+                    checks++;
+                    if (npiq_clock_samples_since(&c, j) != since)
+                        bad++;
+                }
+            }
+        }
+    }
+    T_CHECK(bad == 0, "%u of %u span checks wrong", bad, checks);
+}
+
+/* the oracle: TRACK t's grids are k x tps ticks at a steady tempo from sample 0; the nearest to sample S (a tie to the
+ * later), dev = S - its grid, pos = k mod len */
+static void where_oracle(uint32_t S, uint32_t tps, uint32_t len, uint32_t bpm, uint32_t *pos, int32_t *dev)
+{
+    uint64_t k = ((uint64_t)S * bpm * NPIQ_CLOCK_K) / ((uint64_t)tps * NPIQ_CLOCK_DEN);   /* near the grid before S */
+    uint32_t g0, g1;
+    while (k > 0 && tick_sample(k * tps, bpm) > S)
+        k--;
+    while (tick_sample((k + 1u) * tps, bpm) <= S)
+        k++;
+    g0 = tick_sample(k * tps, bpm);
+    g1 = tick_sample((k + 1u) * tps, bpm);
+    if (S - g0 < g1 - S) {
+        *pos = (uint32_t)(k % len);
+        *dev = (int32_t)(S - g0);
+    } else {
+        *pos = (uint32_t)((k + 1u) % len);
+        *dev = -(int32_t)(g1 - S);
+    }
+}
+
+static void test_where(void)
+{
+    uint32_t cs, bad = 0, checks = 0, out_of_half = 0, exact = 0, behind = 0, ahead = 0;
+    int32_t worst_excess = 0;
+    for (cs = 0; cs < 1000u; cs++) {
+        uint32_t bpm, t, k, total;
+        rng_state = 1000u + cs;
+        bpm = cs % 7u == 0u ? 2000u : cs % 7u == 1u ? 30000u : 2000u + rnd() % 28001u;
+        seq_init(bpm);
+        for (t = 0; t < NPIQ_TRACKS; t++) {
+            P.trk[t].div = (uint8_t)((cs + t) % NPIQ_DIVS);
+            P.trk[t].length = (uint8_t)(1u + rnd() % NPIQ_STEPS_MAX);
+        }
+        total = 0;
+        for (k = 0; k < 12u; k++) {
+            uint32_t n = 1u + rnd() % (k & 1u ? 4096u : 300u);
+            npiq_seq_block(&S, n, EV, 512);
+            total += n;
+            for (t = 0; t < NPIQ_TRACKS; t++) {
+                npiq_where w;
+                uint32_t pos, tps = npiq_seq_ticks_per_step(P.trk[t].div), len = P.trk[t].length;
+                int32_t dev, half;
+                npiq_seq_where(&S, t, &w);
+                where_oracle(total, tps, len, bpm, &pos, &dev);
+                half = (int32_t)npiq_seq_half_step(P.trk[t].div, bpm);
+                checks++;
+                if (w.pos != pos || w.dev != dev || w.len != len || w.div != P.trk[t].div || w.half != half) {
+                    if (bad < 5u)
+                        fprintf(stderr, "  where bpm %u div %u len %u at %u: got pos %u dev %d, want pos %u dev %d\n",
+                                bpm, P.trk[t].div, len, total, w.pos, w.dev, pos, dev);
+                    bad++;
+                }
+                if (dev > half || dev < -half) {
+                    int32_t ex = dev > half ? dev - half : -half - dev;
+                    out_of_half++;
+                    if (ex > worst_excess)
+                        worst_excess = ex;
+                }
+                exact += dev == 0;
+                behind += dev > 0;
+                ahead += dev < 0;
+            }
+        }
+    }
+    T_CHECK(bad == 0, "%u of %u stamps differ from the oracle", bad, checks);
+    T_CHECK(out_of_half == 0, "%u stamps beyond half a step (worst by %d samples)", out_of_half, worst_excess);
+    T_CHECK(behind > 0 && ahead > 0, "the cases never put a grid behind (%u) or ahead (%u)", behind, ahead);
+    printf("  where: %u stamps = oracle (%u late, %u early, %u on the grid), 1000 cases, 6 divisions, 20..300 BPM\n",
+           checks, behind, ahead, exact);
+}
+
+/* a take exactly on a grid: dev 0; and before the first step is due (just started): step 0, dev 0 */
+static void test_where_exact(void)
+{
+    uint32_t bpm = 12345u, g;
+    npiq_where w;
+    seq_init(bpm);
+    P.trk[0].div = NPIQ_DIV_4;
+    P.trk[0].length = 5;
+    npiq_seq_where(&S, 0, &w);
+    T_CHECK(w.pos == 0 && w.dev == 0, "at the start: pos %u dev %d", w.pos, w.dev);
+    g = tick_sample(7u * 384u, bpm);              /* step 7 = pos 2 of 5 */
+    npiq_seq_block(&S, g - 100u, EV, 512);
+    npiq_seq_block(&S, 100u, EV, 512);
+    npiq_seq_where(&S, 0, &w);
+    T_CHECK(w.pos == 2 && w.dev == 0, "on step 7's grid: pos %u dev %d (want 2, 0)", w.pos, w.dev);
+    npiq_seq_block(&S, 1u, EV, 512);
+    npiq_seq_where(&S, 0, &w);
+    T_CHECK(w.pos == 2 && w.dev == 1, "one sample after: pos %u dev %d", w.pos, w.dev);
+}
+
 int main(void)
 {
     T_RUN(test_clock_exact);
@@ -823,5 +948,8 @@ int main(void)
     T_RUN(test_rico_cut_keeps);
     T_RUN(test_rico_tempo_wrap);
     T_RUN(test_rico_settings_safe);
+    T_RUN(test_clock_span);
+    T_RUN(test_where);
+    T_RUN(test_where_exact);
     return T_EXIT();
 }

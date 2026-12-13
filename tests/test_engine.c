@@ -718,6 +718,166 @@ static void test_size(void)
            (unsigned)(sizeof(npiq_event) * NPIQ_ENGINE_EV_MAX));
 }
 
+
+/* ---- plan 03-05: live notes (AC-1, AC-2) ---- */
+
+static npiq_pattern LP, LQ;
+static int32_t LA[2u * 40000u], LB[2u * 40000u];
+
+static int push(npiq_engine *e, uint32_t track, uint32_t inst, uint32_t id)
+{
+    npiq_note n;
+    n.track = (uint8_t)track;
+    n.inst = (uint8_t)inst;
+    n.note = 60;
+    n.vel = 100;
+    n.id = id;
+    return npiq_note_push(e, &n);
+}
+
+/* the sample of step k's grid at a tempo from the start (no DRAG): tick k x tps */
+static uint32_t grid_sample(uint32_t k, uint32_t tps, uint32_t bpm100)
+{
+    uint64_t inc = (uint64_t)bpm100 * NPIQ_CLOCK_K;
+    return (uint32_t)(((uint64_t)k * tps * NPIQ_CLOCK_DEN + inc - 1u) / inc);
+}
+
+/* a live note sounds as the sequenced hit at the same sample, bit for bit: an open hat on step 0 in both; the closed
+ * hat as a step on 1 (LQ) or as a live note pushed for the call that starts on step 1's grid (LP). The closed hat's
+ * choke of the open hat comes with it. Every block size before and after. */
+static void test_live_equals_step(void)
+{
+    static const uint32_t blocks[] = { 1u, 7u, 64u, 256u, 1000u, 0u };
+    uint32_t bpm = 12000u, g1 = grid_sample(1u, 96u, bpm), frames = 30000u, b;
+    npiq_pattern_init(&LP);
+    LP.trk[0].step[0].on = 1;
+    LP.trk[0].step[0].kit = 1u << NPIQ_KIT_OHAT;
+    npiq_pattern_copy(&LQ, &LP);
+    LQ.trk[0].step[1].on = 1;
+    LQ.trk[0].step[1].kit = 1u << NPIQ_KIT_CHAT;
+    for (b = 0; b < sizeof blocks / sizeof blocks[0]; b++) {
+        npiq_note_stamp st;
+        npiq_init_instrument(&E1, KIT_SEED, bpm, &LP);
+        npiq_init_instrument(&E2, KIT_SEED, bpm, &LQ);
+        npiq_transport(&E1, 1u);
+        npiq_transport(&E2, 1u);
+        rng = 5u;
+        render(&E1, LA, g1, blocks[b]);
+        T_CHECK(push(&E1, 0, NPIQ_KIT_CHAT, 77u) == 0, "push refused");
+        render(&E1, LA + 2u * g1, frames - g1, blocks[b]);
+        render(&E2, LB, frames, blocks[b]);
+        T_CHECK(first_diff(LA, LB, 2u * frames) == 2u * frames && !all_zero(LA + 2u * g1, 2000u),
+                "block %u: the live closed hat differs from the step's at sample %u", blocks[b],
+                first_diff(LA, LB, 2u * frames) / 2u);
+        T_CHECK(npiq_note_taken(&E1, &st) == 1 && st.id == 77u && st.playing && st.pos == 1u && st.dev == 0 &&
+                st.len == 16u && st.div == NPIQ_DIV_16 && st.half == (int32_t)npiq_seq_half_step(NPIQ_DIV_16, bpm),
+                "block %u: stamp id %u playing %u pos %u dev %d", blocks[b], st.id, st.playing, st.pos, st.dev);
+        T_CHECK(E1.live_hits == 1u && npiq_note_taken(&E1, &st) == 0, "block %u: live hits %u", blocks[b],
+                (unsigned)E1.live_hits);
+    }
+}
+
+/* nothing pushed: the engine with the queue is the engine without it (the demo, every block size, vs the reference) */
+static void test_live_none(void)
+{
+    uint32_t ev;
+    init_demo(&E1);
+    npiq_transport(&E1, 1u);
+    render(&E1, LA, 40000u, 0u);
+    reference(LB, 40000u, &ev);
+    T_CHECK(first_diff(LA, LB, 80000u) == 80000u && E1.live_hits == 0u && E1.stamp_head == 0u,
+            "no note: output differs at %u", first_diff(LA, LB, 80000u) / 2u);
+}
+
+/* order, the per-voice rule (the first note that waits stops the take), the queue's bound, TRACK 1-3 notes */
+static void test_live_order(void)
+{
+    npiq_note_stamp st;
+    uint32_t i, ids[8], n = 0;
+    npiq_pattern_init(&LP);
+    npiq_init_instrument(&E1, KIT_SEED, 12000u, &LP);
+    push(&E1, 0, NPIQ_KIT_KICK, 1u);
+    push(&E1, 2, 0, 2u);
+    push(&E1, 0, NPIQ_KIT_KICK, 3u);           /* waits: the kick already took a note this call */
+    push(&E1, 0, NPIQ_KIT_SNARE, 4u);          /* waits behind it */
+    render(&E1, LA, 256u, 256u);
+    T_CHECK(E1.live_hits == 1u && E1.note_tail == 2u, "call 1: hits %u tail %u", (unsigned)E1.live_hits,
+            (unsigned)E1.note_tail);
+    render(&E1, LA, 256u, 256u);
+    T_CHECK(E1.live_hits == 3u && E1.note_tail == 4u, "call 2: hits %u tail %u", (unsigned)E1.live_hits,
+            (unsigned)E1.note_tail);
+    while (npiq_note_taken(&E1, &st) && n < 8u)
+        ids[n++] = st.id;
+    T_CHECK(n == 4u && ids[0] == 1u && ids[1] == 2u && ids[2] == 3u && ids[3] == 4u, "stamps out of order (%u)", n);
+    T_CHECK(st.playing == 0u, "stopped, yet a stamp says playing");
+    /* the bound: 16 queued, the 17th refused and counted, nothing overwritten */
+    for (i = 0; i < NPIQ_NOTE_QUEUE; i++)
+        T_CHECK(push(&E1, 1, 0, 100u + i) == 0, "push %u refused", i);
+    T_CHECK(push(&E1, 1, 0, 999u) == -1 && E1.note_full == 1u, "the 17th note was taken");
+    render(&E1, LA, 256u, 256u);               /* at most NPIQ_NOTE_PER_CALL a call */
+    T_CHECK(E1.note_head - E1.note_tail == NPIQ_NOTE_QUEUE - NPIQ_NOTE_PER_CALL, "%u left after one call",
+            (unsigned)(E1.note_head - E1.note_tail));
+    render(&E1, LA, 256u, 256u);
+    for (i = 0, n = 0; npiq_note_taken(&E1, &st); i++)
+        n += st.id == 100u + i;
+    T_CHECK(n == NPIQ_NOTE_QUEUE && npiq_note_lost(&E1) == 0u, "%u of 16 stamps in order, %u lost", n,
+            npiq_note_lost(&E1));
+    /* stamps not read: the oldest 16 are kept, the rest counted lost (the notes still taken) */
+    for (i = 0; i < 24u; i++) {
+        if (push(&E1, 1, 0, 200u + i) != 0)
+            render(&E1, LA, 64u, 64u), (void)push(&E1, 1, 0, 200u + i);
+    }
+    render(&E1, LA, 64u, 64u);
+    render(&E1, LA, 64u, 64u);
+    render(&E1, LA, 64u, 64u);
+    T_CHECK(npiq_note_lost(&E1) == 8u && E1.note_head == E1.note_tail, "lost %u (want 8)", npiq_note_lost(&E1));
+    T_CHECK(npiq_note_taken(&E1, &st) && st.id == 200u, "the oldest stamp was not kept (%u)", st.id);
+}
+
+/* a note with the transport's start in the same call: step 0, dev 0; with the stop: not playing. A panic drops the
+ * notes queued before it. A live hit ends its voice's ball, as a step's hit does. */
+static void test_live_transport_panic_ball(void)
+{
+    npiq_note_stamp st;
+    uint32_t ev, ev2;
+    npiq_pattern_init(&LP);
+    npiq_init_instrument(&E1, KIT_SEED, 9000u, &LP);
+    push(&E1, 3, 0, 1u);
+    npiq_transport(&E1, 1u);
+    render(&E1, LA, 100u, 100u);
+    T_CHECK(npiq_note_taken(&E1, &st) && st.playing && st.pos == 0u && st.dev == 0, "start: playing %u pos %u dev %d",
+            st.playing, st.pos, st.dev);
+    render(&E1, LA, 5000u, 0u);
+    push(&E1, 3, 0, 2u);
+    npiq_transport(&E1, 0u);
+    render(&E1, LA, 100u, 100u);
+    T_CHECK(npiq_note_taken(&E1, &st) && !st.playing, "stop: the stamp says playing");
+    push(&E1, 0, NPIQ_KIT_KICK, 3u);
+    npiq_panic(&E1);
+    render(&E1, LA, 2000u, 256u);
+    T_CHECK(E1.live_hits == 0u && all_zero(LA, 4000u) && npiq_note_taken(&E1, &st) == 0,
+            "a note pushed before a panic sounded");
+    /* the ball: a RICOCHET kick on step 0; a live kick between its bounces ends it */
+    LP.trk[0].step[0].on = 1;
+    LP.trk[0].step[0].kit = 1u << NPIQ_KIT_KICK;
+    LP.trk[0].step[0].flags = NPIQ_STEP_RICOCHET;
+    LP.trk[0].length = 64;
+    LP.trk[0].div = NPIQ_DIV_4;
+    npiq_init_instrument(&E1, KIT_SEED, 6000u, &LP);
+    npiq_init_instrument(&E2, KIT_SEED, 6000u, &LP);
+    npiq_transport(&E1, 1u);
+    npiq_transport(&E2, 1u);
+    render(&E1, LA, 3000u, 256u);
+    render(&E2, LB, 3000u, 256u);
+    ev = E1.events;
+    push(&E1, 0, NPIQ_KIT_KICK, 4u);
+    render(&E1, LA, 30000u, 256u);
+    render(&E2, LB, 30000u, 256u);
+    ev2 = E2.events;
+    T_CHECK(ev >= 1u && ev2 > ev && E1.events == ev, "the live kick did not end the ball: %u events after (ball alone %u)",
+            (unsigned)(E1.events - ev), (unsigned)(ev2 - ev));
+}
+
 int main(void)
 {
     T_RUN(test_unity);
@@ -734,5 +894,9 @@ int main(void)
     T_RUN(test_panic);
     T_RUN(test_worst_case);
     T_RUN(test_size);
+    T_RUN(test_live_equals_step);
+    T_RUN(test_live_none);
+    T_RUN(test_live_order);
+    T_RUN(test_live_transport_panic_ball);
     return T_EXIT();
 }
