@@ -75,6 +75,17 @@ NPIQ_INLINE void take_transport(npiq_engine *e)
     e->playing = want;
 }
 
+/* a panic (after take_transport, which has stopped the sequencer: npiq_panic lowers play_req first): every KIT
+ * sound fades out over 32 samples */
+NPIQ_INLINE void take_panic(npiq_engine *e)
+{
+    uint32_t p = e->panic_req;
+    if (p != e->panic_ack) {
+        npiq_kit_silence(&e->kit);
+        e->panic_ack = p;
+    }
+}
+
 /* one chunk (m <= NPIQ_ENGINE_CHUNK) of the instrument: the events, the KIT cut at each one, the output stage */
 NPIQ_INLINE void instrument_chunk(npiq_engine *e, int32_t *lr, uint32_t m, float gain)
 {
@@ -114,6 +125,7 @@ NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t mast
             return;
         take_pattern(e);
         take_transport(e);
+        take_panic(e);
         while (n > 0u) {
             uint32_t m = n < NPIQ_ENGINE_CHUNK ? n : NPIQ_ENGINE_CHUNK;
             instrument_chunk(e, lr, m, gain);
@@ -191,6 +203,13 @@ const npiq_pattern *npiq_live_pattern(const npiq_engine *e)
 void npiq_transport(npiq_engine *e, uint32_t play)
 {
     e->play_req = play != 0u;
+}
+
+void npiq_panic(npiq_engine *e)
+{
+    e->play_req = 0u;
+    NPIQ_BARRIER();                        /* stopped before the panic is seen: no new hit after the fade */
+    e->panic_req = e->panic_req + 1u;
 }
 
 void npiq_set_bpm(npiq_engine *e, uint32_t bpm100)

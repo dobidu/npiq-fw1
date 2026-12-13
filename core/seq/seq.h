@@ -60,7 +60,7 @@ typedef struct npiq_seq {
     npiq_ball ball[NPIQ_VOICES];
     uint16_t balls_on;     /* bit v: ball[v] has bounces left */
     npiq_track_run run[NPIQ_TRACKS];
-    uint32_t bpm_pending;  /* written by the UI (one word), taken at the next block */
+    volatile uint32_t bpm_pending;   /* written by the UI (one word), read once a block; a start sets it clamped */
     uint8_t fill;
     uint32_t dropped;      /* events refused: a full queue (should stay 0) */
     uint32_t late;         /* events that would have fallen before now (only at the start or after a jump) */

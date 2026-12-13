@@ -110,7 +110,8 @@ def main(argv=None):
     print("within the lines (x%d)" % factor if ok else "FAIL over the lines")
 
     try:
-        p, _, _ = tc.per_block_cost(funcs, "npiq_render", bounds(a.probe_trips), {}, {
+        p, _, _ = tc.per_block_cost(funcs, "npiq_render", bounds(a.probe_trips), {
+            t.split("=")[0]: int(t.split("=")[1]) for t in a.trips}, {
             "npiq_seq_block": s, "npiq_kit_render_add": a0, "npiq_kit_trigger": 0, "npiq_out_block": 0})
     except tc.CostError as e:
         print(f"FAIL probe: {e}")

@@ -462,10 +462,10 @@ NPIQ_HOT static void ball_emit(npiq_seq *s, uint32_t v, npiq_event *e, uint32_t 
 
 NPIQ_HOT uint32_t npiq_seq_block(npiq_seq *s, uint32_t n, npiq_event *out, uint32_t max)
 {
-    uint32_t done = 0, count = 0, t, now;
+    uint32_t done = 0, count = 0, t, now, bpm = s->bpm_pending;   /* read once: the UI may write it */
 
-    if (s->bpm_pending != s->clock.inc / NPIQ_CLOCK_K)
-        npiq_clock_set_bpm(&s->clock, s->bpm_pending);
+    if (bpm != s->clock.inc / NPIQ_CLOCK_K)
+        npiq_clock_set_bpm(&s->clock, bpm);
 
     while (done < n) {
         uint32_t m = n - done;

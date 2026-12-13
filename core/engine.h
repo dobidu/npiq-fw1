@@ -49,8 +49,10 @@ typedef struct npiq_engine {
     /* written by the UI only, read by the render at a block start */
     volatile uint32_t published;   /* publishes so far */
     volatile uint32_t play_req;    /* the wanted transport state: 0 stopped, 1 playing (a level, not an edge) */
+    volatile uint32_t panic_req;   /* panics asked for so far (npiq_panic) */
     /* written by the render only, read by the UI */
     volatile uint32_t ack;         /* the last publish taken */
+    volatile uint32_t panic_ack;   /* the last panic taken */
     volatile uint32_t live;        /* which pattern the render reads */
     volatile uint32_t playing;
     volatile uint32_t playhead[NPIQ_TRACKS];   /* the step each TRACK last played, or NPIQ_PLAYHEAD_NONE */

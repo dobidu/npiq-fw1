@@ -30,7 +30,7 @@ static const int16_t div_shown[NPIQ_DIVS] = { 32, 24, 16, 12, 8, 4 };
 
 /* ------------------------------------------------------------------ audio --- */
 static npiq_engine eng;
-static npiq_pattern boot_pat;            /* the demo beat the app starts with (and starts again with after a panic) */
+static npiq_pattern boot_pat;            /* the demo beat the app starts with */
 static uint32_t bpm100;
 
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
@@ -142,9 +142,9 @@ static void handover(void)
 
 void app_panic(void)
 {
-    npiq_init_instrument(&eng, KIT_SEED, bpm100, &boot_pat);   /* stopped, the boot pattern, every voice silent */
-    want.any = 0;
-    lanes_all();
+    /* the platform calls this from the main loop while the audio interrupt may still render: the engine is told, not
+     * re-initialised (npiq_init_instrument under the render would tear it; RT review 03-03) */
+    npiq_panic(&eng);
 }
 
 /* --------------------------------------------------------------- settings --- */

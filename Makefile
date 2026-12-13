@@ -225,7 +225,8 @@ SEQ_CLOCK_TRIPS := 13
 # NPIQ_ENGINE_KIT_EV_MAX (40) a block, each at its call site. The probe mode: its loop 256, the rest 0.
 RENDER_LOOP_TRIPS := 0,1,@55
 PROBE_LOOP_TRIPS := 256,0,0
-RENDER_CALL_BOUNDS := --call-bound npiq_kit_trigger=40 --call-bound npiq_kit_render_add=40
+# npiq_kit_silence (a panic): its loop over the 8 voices, the whole function counted 8 times
+RENDER_CALL_BOUNDS := --call-bound npiq_kit_trigger=40 --call-bound npiq_kit_render_add=40 --trips npiq_kit_silence=8
 
 golden:
 	@if [ -f $(GOLDEN_SHA) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \

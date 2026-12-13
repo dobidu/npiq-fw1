@@ -58,6 +58,11 @@ const npiq_pattern *npiq_live_pattern(const npiq_engine *e);
  * Stop: nothing more is emitted, sounding voices ring out. */
 void npiq_transport(npiq_engine *e, uint32_t play);
 
+/* Silence now, from the main loop while the render may run (the platform's app_panic): the transport stops and every
+ * KIT sound fades out over 32 samples, from the next block start. Nothing else changes (the patterns, the handover);
+ * safe at any time, unlike npiq_init_instrument, which must not run while the render can. */
+void npiq_panic(npiq_engine *e);
+
 /* Tempo, BPM x 100 (one word; taken at the next block while playing, or at the next start). */
 void npiq_set_bpm(npiq_engine *e, uint32_t bpm100);
 

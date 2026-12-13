@@ -85,6 +85,9 @@ void npiq_kit_init(npiq_kit *k, uint32_t seed);
  * blocks (RT-01). */
 int npiq_kit_set_inst(npiq_kit *k, uint32_t inst, const npiq_kit_set *s);
 
+/* Every sound fades out over 32 samples, as a choked hat (the engine's panic, docs/CORE.md). Audio path. */
+void npiq_kit_silence(npiq_kit *k);
+
 /* A hit, at the sample about to be rendered: velocity 1..127, pitch offset in cents (RICOCHET rise; tune + cents is
  * held within +-2400). Out-of-range arguments are clamped; a bad instrument is ignored. */
 void npiq_kit_trigger(npiq_kit *k, uint32_t inst, uint32_t vel, int32_t cents);

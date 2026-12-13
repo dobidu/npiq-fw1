@@ -560,6 +560,42 @@ static void test_shape_changes(void)
     }
 }
 
+/* ---- the panic (npiq_panic: from the main loop while the render runs) ---- */
+
+static void test_panic(void)
+{
+    static const uint32_t blocks[] = { 1u, 7u, 64u, 256u, 1000u, 0u };
+    uint32_t at = 2u * FS + 1234u, b, i, loud, ev, pub;
+    int32_t *pre = malloc(2u * at * sizeof *pre), *post = malloc(2u * 4096u * sizeof *post);
+    if (!pre || !post)
+        return;
+    for (b = 0; b < sizeof blocks / sizeof blocks[0]; b++) {
+        init_demo(&E1);
+        npiq_transport(&E1, 1u);
+        render(&E1, pre, at, blocks[b]);
+        for (i = 2u * (at - 64u), loud = 0; i < 2u * at; i++)
+            loud |= pre[i] != 0;
+        T_CHECK(loud, "block %u: nothing sounding when the panic comes (the check would prove nothing)", blocks[b]);
+        pub = E1.published;
+        npiq_panic(&E1);
+        ev = E1.events;
+        render(&E1, post, 4096u, blocks[b]);
+        for (i = 0, loud = 0; i < 2u * 4096u; i++)
+            if (post[i] != 0)
+                loud = i / 2u + 1u;
+        T_CHECK(loud <= 32u, "block %u: sound %u frames after the panic (fade 32)", blocks[b], loud);
+        T_CHECK(E1.events == ev && !E1.playing && E1.play_req == 0u, "block %u: still playing after the panic",
+                blocks[b]);
+        T_CHECK(E1.published == pub && npiq_live_pattern(&E1)->trk[0].length == D.trk[0].length,
+                "block %u: the panic touched the patterns", blocks[b]);
+        npiq_transport(&E1, 1u);                 /* and it plays again */
+        render(&E1, post, 4096u, blocks[b]);
+        T_CHECK(E1.events > ev, "block %u: no events after PLAY following a panic", blocks[b]);
+    }
+    free(pre);
+    free(post);
+}
+
 /* ---- the event bound ---- */
 
 static void test_worst_case(void)
@@ -637,6 +673,7 @@ int main(void)
     T_RUN(test_interleaving);
     T_RUN(test_swap_semantics);
     T_RUN(test_shape_changes);
+    T_RUN(test_panic);
     T_RUN(test_worst_case);
     T_RUN(test_size);
     return T_EXIT();

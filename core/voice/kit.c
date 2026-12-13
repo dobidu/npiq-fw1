@@ -104,6 +104,23 @@ NPIQ_INLINE void svf_set(npiq_svf *f, float fc_hz, float k)
     f->a3 = g * f->a2;
 }
 
+NPIQ_HOT void npiq_kit_silence(npiq_kit *k)
+{
+    uint32_t i;
+    for (i = 0; i < NPIQ_KIT_N; i++) {             /* as the hat's choke: each sound fades out over FADE_N samples */
+        npiq_kit_voice *o = &k->v[i];
+        if (!o->on && o->tail_d == 0.0f)
+            continue;
+        o->on = 0;
+        o->bursts = 0;
+        o->tail = o->last;
+        o->tail_d = 1.0f / (float)FADE_N;
+        o->mix = o->tail_d;
+        o->env = o->env2 = 0.0f;
+        o->svf.ic1 = o->svf.ic2 = 0.0f;
+    }
+}
+
 NPIQ_HOT void npiq_kit_trigger(npiq_kit *k, uint32_t inst, uint32_t vel, int32_t cents)
 {
     npiq_kit_voice *v;
