@@ -43,13 +43,16 @@ typedef struct ui_stage {
     uint8_t focus;            /* enum ui_track */
     uint8_t lens;             /* enum ui_lens */
     uint16_t step_ms10;       /* one step, tenths of ms (for the horizontal position and the half-step LENS) */
-    uint8_t knob_label[4];    /* enum ui_str_id, KNOB 1-4 */
+    uint8_t knob_label[4];    /* enum ui_str_id, KNOB 1-4; UI_KNOB_BLANK: nothing */
     int8_t edit;              /* knob column being turned, -1 = none */
     int16_t edit_value;       /* shown as a signed integer, -999..999 */
     uint8_t edit_unit;        /* enum ui_str_id */
     uint16_t bpm;
     uint8_t play, rec, scene_b, clock, clock_locked, mute_mask, step_lock, tape_rec, batt_low;
+    uint8_t held;             /* a step is held in STEPS: KNOB 1-2's column (label or value) red (HANDOFF 5.5.2) */
 } ui_stage;
+
+#define UI_KNOB_BLANK 0xFFu       /* a knob with no meaning now: its column is left empty */
 
 /* Vertical offset of a DEVIATION in px for a LENS: round half away from zero, clamped to the reach. */
 int ui_lens_px(int dev10, int lens10);

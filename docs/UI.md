@@ -65,6 +65,11 @@ The colours are HANDOFF 5.5.2's, in `ui/palette.h`:
 
 - **Red** is used only for recording (rec, TAPE rec) and step lock. `check_stage_png.py` fails if a scene
   without those shows red.
+- **Held step** (`ui_stage.held`, plan 03-04): while a step that is on is held in STEPS, KNOB 1–2's columns (label
+  or value: drag = its time lock, chance) and the step-lock padlock are red; KNOB 3–4's labels are blank
+  (`UI_KNOB_BLANK`). Holding a step that is off, or REC, shows no red. With `held` 0 every pixel is as before (the
+  ui goldens and reference PNGs are unchanged). `check_app_sim.py steps` counts red pixels in every shot of
+  `steps.txt` and the 03-03 scripts.
 - **Contrast:** text is opaque white on black, 21:1 (AC-14 needs ≥ 7:1). The check is measured on the PNG's
   pixels inside each text box.
 - **Unlit pictograms** are drawn in grid grey and are never text.

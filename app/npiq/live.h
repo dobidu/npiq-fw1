@@ -18,6 +18,10 @@ uint16_t live_step_ms10(const npiq_pattern *p, uint32_t t, uint32_t bpm100);
  * below 100 % (or a condition, or a fill step) gives a half dot, below 50 % a hollow one, 0 % a muted one. */
 void live_lane(const npiq_pattern *p, uint32_t t, uint32_t ph, uint32_t bpm100, int lens10, ui_lane *out);
 
+/* The same on a given 16-step page (STEPS mode: the page being edited); the cursor only if the playhead is on it. */
+void live_lane_page(const npiq_pattern *p, uint32_t t, uint32_t ph, uint32_t page, uint32_t bpm100, int lens10,
+                    ui_lane *out);
+
 /* The STAGE as the app boots: focus KIT, LENS +-25 ms, the knob labels, stopped, every LANE from p with no cursor
  * (host/ui_render --demo draws the same, for the simulator's boot screen to be compared with). */
 void live_stage_init(ui_stage *m, const npiq_pattern *p, uint32_t bpm100);

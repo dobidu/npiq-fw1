@@ -7,6 +7,8 @@
 #                                             fm1-base's simulator converts it (host/plat_host.c: float l = s / 8388608.0f;
 #                                             (int16_t)(l * 32767.0f)), for every frame both have
 #   check_app_sim.py controls DIR             the shots of app/npiq/tests/controls.txt: what each step must show
+#   check_app_sim.py steps DIR                the shots and lights of app/npiq/tests/steps.txt (plan 03-04): red only while a
+#                                             step that is on is held; the locked snare's dot; the "leds" lines
 #
 # Plan 03-03: the boot screen is host/ui_render --scene demo (the demo pattern through app/npiq/live.c); the audio is
 # npiq_render --instrument (the demo beat), which starts with PLAY in the simulator.
@@ -146,6 +148,61 @@ def controls(d):
           "column returns to its label; SEL+SELECT moves the focus to FM; stopped: no cursor")
 
 
+RED = (31, 10, 5)            # UI_C_RED (0xFF, 0x2A, 0x2A) in RGB565
+
+
+def reds(img):
+    return sum(1 for y in range(240) for x in range(240) if to565(img[y][x]) == RED)
+
+
+def steps(d):
+    fails = []
+    kit_orange = csp.KIT
+    held = ["held.png", "held_lock.png", "held_full.png"]
+    clear = ["locked.png", "heldoff.png", "rec.png", "page2.png", "stage.png", "playing.png", "drag.png", "labels.png",
+             "focus.png", "stopped.png"]
+    for n in held:
+        r = reds(csp.read_png(os.path.join(d, n)))
+        if r < 50:
+            fails.append(f"{n}: a step is held, {r} red pixels (expected the padlock and KNOB 1-2's column)")
+        img = csp.read_png(os.path.join(d, n))
+        if sum(1 for y in range(0, 40) for x in range(120, 240) if to565(img[y][x]) == RED):
+            fails.append(f"{n}: red in KNOB 3-4's columns")
+    for n in clear:
+        r = reds(csp.read_png(os.path.join(d, n)))
+        if r:
+            fails.append(f"{n}: {r} red pixels with no step held (AC-23: red is reserved)")
+
+    # the snare on step 4 locked +15 ms on its DRAG +15 ms: 30 ms, past LENS 25's reach -> the full 18 px; the kick
+    # on 4 at the lock alone (15 ms: 11 px), the hat at -8 + 15 = 7 ms (5 px). Step 12's snare: its DRAG alone (11 px);
+    # step 8's kick on the ZERO-LINE. A 7 px dot spans its row +-3; at the full reach it is cut at the band's last row
+    # (ZERO-LINE + 19).
+    img = csp.read_png(os.path.join(d, "locked.png"))
+    z = csp.zero_row(img, 40)
+    xs = lambda s: range(csp.LANE_X0 + s * csp.STEP_W, csp.LANE_X0 + (s + 1) * csp.STEP_W)
+    rows = lambda s: [y - z for y in range(40, 80) if sum(1 for x in xs(s) if img[y][x] == kit_orange) >= 3]
+    for s, lo, hi in ((4, 2, 19), (12, -9, 14), (8, -9, 3)):
+        r = rows(s)
+        if not r or (r[0], r[-1]) != (lo, hi):
+            fails.append(f"locked.png: step {s}'s dots span rows {None if not r else (r[0], r[-1])} from the ZERO-LINE, "
+                         f"expected ({lo}, {hi})")
+
+    # the "leds" lines, in the script's order (boot, KEYS, the snare's steps playing, the clap's ten steps stopped)
+    want = ["buttons SEQ | white +...+...+...+... black #+++....#.+",
+            "buttons | white ................ black ...........",
+            "buttons SEQ PLAY | white +...+#..+...+... black #+++....#.+",
+            "buttons SEQ | white ++++++++++..+... black #+++....#.+"]
+    got = [l.split("leds: ", 1)[1].strip() for l in open(os.path.join(d, "steps.log")) if "leds: " in l]
+    if got != want:
+        fails.append(f"steps.log leds lines {got}, expected {want}")
+    for f in fails:
+        print("FAIL " + f)
+    if fails:
+        sys.exit(1)
+    print("steps ok: red only in the held shots (padlock, KNOB 1-2); the locked snare on 4 at the reach, 12 at its "
+          "DRAG, 8 on the ZERO-LINE; the leds lines match")
+
+
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "png":
         png(sys.argv[2], sys.argv[3])
@@ -153,8 +210,10 @@ def main():
         audio(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 3 and sys.argv[1] == "controls":
         controls(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "steps":
+        steps(sys.argv[2])
     else:
-        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR")
+        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR")
 
 
 if __name__ == "__main__":

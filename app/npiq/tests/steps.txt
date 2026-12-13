@@ -1,0 +1,394 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# STEPS mode (plan 03-04, docs/CONTROLS.md): the keyboard writes the pattern. The white keys are the steps of the page,
+# a key toggles at its release unless an encoder turned while it was held; holding a step and turning SELECT / KNOB 1
+# writes its time lock, KNOB 2 its chance; REC held + a key clears the lock; red only while a step that is on is held.
+# tests/check_app_sim.py steps checks the shots (red, the locked dot) and the "leds" lines.
+wait 1500
+expect keymap 1
+expect mode 1
+expect page 0
+expect inst 0
+expect etype 0
+expect held -1
+expect heldon 0
+# boot: the demo's kicks on 0 4 8 12 (mid), no guide left uncovered, stopped: no cursor; OP1 and MONO bright
+expect ledmid 4369
+expect leddim 0
+expect ledbright 0
+leds
+# SEQ: KEYS, every key light off, the keys do nothing (plan 03-05); SEQ again: STEPS
+tap SEQ
+expect mode 0
+expect ledmid 0
+leds
+tapkey w1
+expect queued 0
+expect step_on1 0
+tap SEQ
+expect mode 1
+# play; JITTER 0 on the KIT so the DEVIATIONS below are exact
+tap PLAY
+spin K2 -20
+wait 300
+expect jitter 0
+# two kicks entered (MONO): steps 2 and 10
+tapkey w2
+tapkey w10
+wait 50
+expect step_on2 1
+expect step_on10 1
+expect ledmid 5397
+# SEL + ALGORITHM: the KIT's focus instrument, the snare (on 4 and 12; guides on 0 and 8)
+press SEL
+spin ALGO 1
+release SEL
+wait 50
+expect inst 1
+expect ledmid 4112
+expect leddim 257
+leds
+# the snare on 12 off: the snare on 4 alone, for the DEVIATION check
+tapkey w12
+wait 50
+expect step_on12 0
+# hold step 4 (the snare is on): red; SELECT +15 detents = a +15 ms time lock
+key w4 down
+wait 60
+expect held 4
+expect heldon 1
+shot held.png
+spin SELECT 15
+wait 100
+expect lock4 150
+expect eff4 150
+expect edit 0
+shot held_lock.png
+key w4 up
+wait 60
+# released after a turn: no toggle, no red
+expect step_on4 1
+expect held -1
+expect heldon 0
+# the snare on 4 plays at DRAG +15 ms + lock +15 ms = 30 ms
+wait 2500
+expect kit_dev1 1324
+# the snare on 12 back: no lock, its DEVIATION is the snare's DRAG alone
+tapkey w12
+wait 50
+expect step_on12 1
+expect lock12 -32768
+expect eff12 0
+wait 1000
+expect edit -1
+shot locked.png
+# chance: the closed hat on step 1, KNOB 2 -50 -> 50 %
+press SEL
+spin ALGO 1
+release SEL
+expect inst 2
+key w1 down
+wait 60
+spin K2 -50
+wait 100
+expect chance1 50
+expect edit 1
+key w1 up
+wait 60
+expect step_on1 1
+# RICOCHET: the kick on 8 becomes a RICOCHET step (the unlabelled black key), still on; MONO again
+press SEL
+spin ALGO -2
+release SEL
+expect inst 0
+tapkey b10
+expect etype 1
+tapkey w8
+wait 50
+expect step_on8 1
+expect rico8 1
+tapkey b8
+expect etype 0
+# REC held + the key: step 4's time lock cleared, the step stays on
+press REC
+tapkey w4
+release REC
+wait 50
+expect lock4 -32768
+expect step_on4 1
+# REC held alone: no red (the recording pictogram is for recording, plan 03-05); REC tapped alone: nothing
+press REC
+wait 100
+expect heldon 0
+shot rec.png
+release REC
+tap REC
+wait 50
+expect queued 0
+expect play 1
+# KIT length 32: OCT+ turns to page 2 (steps 16-31), no further
+spin K3 16
+wait 100
+expect length 32
+tap OCT+
+wait 50
+expect page 1
+tap OCT+
+wait 50
+expect page 1
+shot page2.png
+# ten presses in ten frames while playing (the clap, steps 16-25): all applied, none lost
+press SEL
+spin ALGO 4
+release SEL
+expect inst 4
+key w0 down
+wait 20
+key w0 up
+wait 20
+key w1 down
+wait 20
+key w1 up
+wait 20
+key w2 down
+wait 20
+key w2 up
+wait 20
+key w3 down
+wait 20
+key w3 up
+wait 20
+key w4 down
+wait 20
+key w4 up
+wait 20
+key w5 down
+wait 20
+key w5 up
+wait 20
+key w6 down
+wait 20
+key w6 up
+wait 20
+key w7 down
+wait 20
+key w7 up
+wait 20
+key w8 down
+wait 20
+key w8 up
+wait 20
+key w9 down
+wait 20
+key w9 up
+wait 20
+wait 100
+expect queued 0
+expect refused 0
+expect step_on16 1
+expect step_on17 1
+expect step_on18 1
+expect step_on19 1
+expect step_on20 1
+expect step_on21 1
+expect step_on22 1
+expect step_on23 1
+expect step_on24 1
+expect step_on25 1
+# stopped (no cursor): the ten steps mid, the guide on 28 dim, then play again
+tap PLAY
+wait 100
+expect play 0
+expect ledbright 0
+expect ledmid 1023
+expect leddim 4096
+leds
+tap PLAY
+wait 100
+# a burst while playing: key edges and KNOB 2 detents a frame apart, faster than the render takes a publish; edits
+# made while a publish is PENDING wait in the queue (deferred_any) and all arrive: steps 26-30 on, chance 100 -> 90
+key w10 down
+key w10 up
+key w11 down
+key w11 up
+key w12 down
+key w12 up
+key w13 down
+key w13 up
+key w14 down
+key w14 up
+key w10 down
+spin K2 -1
+spin K2 -1
+spin K2 -1
+spin K2 -1
+spin K2 -1
+spin K2 -1
+spin K2 -1
+spin K2 -1
+spin K2 -1
+spin K2 -1
+key w10 up
+wait 100
+expect deferred_any 1
+expect queued 0
+expect step_on26 1
+expect step_on27 1
+expect step_on28 1
+expect step_on29 1
+expect step_on30 1
+expect chance26 90
+# the burst's steps off again (w10 needs no second press: it was held and turned)
+tapkey w11
+tapkey w12
+tapkey w13
+tapkey w14
+tapkey w10
+wait 100
+expect step_on26 0
+expect step_on30 0
+# holding a step that is off: no red, SELECT keeps its STAGE meaning (the TRACK's DRAG), no toggle at the release
+key w11 down
+wait 60
+expect held 11
+expect heldon 0
+spin SELECT 2
+wait 100
+expect drag 2
+shot heldoff.png
+spin SELECT -2
+wait 50
+key w11 up
+wait 60
+expect step_on27 0
+expect drag 0
+# 16 time locks on the closed hat's steps 0-15 (page 1), then a 17th refused: "full", nothing overwritten
+press SEL
+spin ALGO -2
+release SEL
+expect inst 2
+tap OCT-
+wait 50
+expect page 0
+key w0 down
+wait 20
+spin SELECT 1
+wait 20
+key w0 up
+wait 20
+key w1 down
+wait 20
+spin SELECT 1
+wait 20
+key w1 up
+wait 20
+key w2 down
+wait 20
+spin SELECT 1
+wait 20
+key w2 up
+wait 20
+key w3 down
+wait 20
+spin SELECT 1
+wait 20
+key w3 up
+wait 20
+key w4 down
+wait 20
+spin SELECT 1
+wait 20
+key w4 up
+wait 20
+key w5 down
+wait 20
+spin SELECT 1
+wait 20
+key w5 up
+wait 20
+key w6 down
+wait 20
+spin SELECT 1
+wait 20
+key w6 up
+wait 20
+key w7 down
+wait 20
+spin SELECT 1
+wait 20
+key w7 up
+wait 20
+key w8 down
+wait 20
+spin SELECT 1
+wait 20
+key w8 up
+wait 20
+key w9 down
+wait 20
+spin SELECT 1
+wait 20
+key w9 up
+wait 20
+key w10 down
+wait 20
+spin SELECT 1
+wait 20
+key w10 up
+wait 20
+key w11 down
+wait 20
+spin SELECT 1
+wait 20
+key w11 up
+wait 20
+key w12 down
+wait 20
+spin SELECT 1
+wait 20
+key w12 up
+wait 20
+key w13 down
+wait 20
+spin SELECT 1
+wait 20
+key w13 up
+wait 20
+key w14 down
+wait 20
+spin SELECT 1
+wait 20
+key w14 up
+wait 20
+key w15 down
+wait 20
+spin SELECT 1
+wait 20
+key w15 up
+wait 20
+wait 100
+expect nlocks 16
+expect full 0
+tap OCT+
+wait 50
+tapkey w0
+wait 50
+expect step_on16 1
+key w0 down
+wait 40
+spin SELECT 1
+wait 100
+expect full 1
+expect nlocks 16
+expect lock16 -32768
+shot held_full.png
+key w0 up
+wait 60
+expect step_on16 1
+# SEQ: KEYS, lights off; back to STEPS
+tap SEQ
+expect mode 0
+expect ledmid 0
+tap SEQ
+expect mode 1
+expect dropped 0
+expect refused 0

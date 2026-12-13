@@ -31,13 +31,25 @@ static uint8_t dot_state(const npiq_step *st)
     return UI_DOT_FULL;
 }
 
+static uint32_t lane_len(const npiq_track_cfg *c)
+{
+    return c->length == 0u ? 1u : (c->length > NPIQ_STEPS_MAX ? NPIQ_STEPS_MAX : c->length);
+}
+
 void live_lane(const npiq_pattern *p, uint32_t t, uint32_t ph, uint32_t bpm100, int lens10, ui_lane *out)
 {
+    live_lane_page(p, t, ph, ph < lane_len(&p->trk[t]) ? ph / UI_PAGE_STEPS : 0u, bpm100, lens10, out);
+}
+
+void live_lane_page(const npiq_pattern *p, uint32_t t, uint32_t ph, uint32_t page, uint32_t bpm100, int lens10,
+                    ui_lane *out)
+{
     const npiq_track_cfg *c = &p->trk[t];
-    uint32_t len = c->length == 0u ? 1u : (c->length > NPIQ_STEPS_MAX ? NPIQ_STEPS_MAX : c->length);
-    uint32_t page = ph < len ? ph / UI_PAGE_STEPS : 0u, k, end, halo = 0;
+    uint32_t len = lane_len(c), k, end, halo = 0;
+    if (page > (len - 1u) / UI_PAGE_STEPS)
+        page = (len - 1u) / UI_PAGE_STEPS;
     out->n = 0;
-    out->cursor = (uint8_t)(ph < len ? ph % UI_PAGE_STEPS + 1u : 0u);
+    out->cursor = (uint8_t)(ph < len && ph / UI_PAGE_STEPS == page ? ph % UI_PAGE_STEPS + 1u : 0u);
     if (c->jitter) {
         uint32_t j = c->jitter > 100u ? 100u : c->jitter;
         int32_t reach = (int32_t)(j * npiq_seq_half_step(c->div, bpm100) / 100u);

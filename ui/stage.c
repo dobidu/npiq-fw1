@@ -68,13 +68,14 @@ static void knob_band(const ui_stage *m, ui_band *b)
     int i;
     for (i = 0; i < 4; i++) {
         int x = i * UI_KNOB_COL_W, x1 = x + UI_KNOB_COL_W - 1;
+        uint16_t c = m->held && i < 2 ? UI_C_RED : UI_C_TEXT;   /* a held step's lock and chance: red */
         if (m->edit == i) {
             char v[5];
             format_value(m->edit_value, v);
-            ui_text(b, x + 1, b->y0 + 2, UI_TEXT_BIG, v, UI_C_TEXT, UI_C_BLACK, x1);
-            ui_text(b, x + 1, b->y0 + 27, UI_TEXT_LABEL, ui_str((enum ui_str_id)m->edit_unit), UI_C_TEXT, UI_C_BLACK, x1);
-        } else {
-            ui_text(b, x + 4, b->y0 + 14, UI_TEXT_LABEL, ui_str((enum ui_str_id)m->knob_label[i]), UI_C_TEXT, UI_C_BLACK, x1);
+            ui_text(b, x + 1, b->y0 + 2, UI_TEXT_BIG, v, c, UI_C_BLACK, x1);
+            ui_text(b, x + 1, b->y0 + 27, UI_TEXT_LABEL, ui_str((enum ui_str_id)m->edit_unit), c, UI_C_BLACK, x1);
+        } else if (m->knob_label[i] < UI_S_COUNT) {
+            ui_text(b, x + 4, b->y0 + 14, UI_TEXT_LABEL, ui_str((enum ui_str_id)m->knob_label[i]), c, UI_C_BLACK, x1);
         }
     }
 }

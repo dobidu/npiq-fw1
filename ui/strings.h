@@ -30,7 +30,17 @@
     X(SCENE_B,  "b")                       \
     X(CLK_INT,  "int")                     \
     X(CLK_USB,  "usb")                     \
-    X(CLK_TRS,  "trs")
+    X(CLK_TRS,  "trs")                     \
+    X(CHANCE,   "chance")                  \
+    X(FULL,     "full")                    \
+    X(KICK,     "kick")                    \
+    X(SNARE,    "snare")                   \
+    X(CHAT,     "chat")                    \
+    X(OHAT,     "ohat")                    \
+    X(CLAP,     "clap")                    \
+    X(LTOM,     "ltom")                    \
+    X(HTOM,     "htom")                    \
+    X(CLICK,    "click")
 
 #define UI_STR_ENUM_(id, text) UI_S_##id,
 enum ui_str_id { UI_STRING_TABLE(UI_STR_ENUM_) UI_S_COUNT };

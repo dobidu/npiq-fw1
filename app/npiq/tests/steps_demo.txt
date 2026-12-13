@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# make demo-steps (plan 03-04 checkpoint, AC-7): a beat entered from the keys in STEPS, for listening and looking. Not a
+# test: few expectations. Writes play.wav (the whole session), numbered STAGE shots and "leds" lines (leds.txt).
+master 4096
+wait 1000
+wav play.wav
+tap PLAY
+wait 2000
+shot 01-demo-beat.png
+# empty the KIT: the kicks (step 0 is a RICOCHET step: the RICOCHET type turns its kick off), the snares, the closed
+# hats (in MONO the first press on step 0 makes it a plain step, the second turns it off)
+tapkey b10
+tapkey w0
+tapkey b8
+tapkey w4
+tapkey w8
+tapkey w12
+press SEL
+spin ALGO 1
+release SEL
+tapkey w4
+tapkey w12
+press SEL
+spin ALGO 1
+release SEL
+tapkey w0
+tapkey w0
+tapkey w1
+tapkey w2
+tapkey w3
+tapkey w4
+tapkey w5
+tapkey w6
+tapkey w7
+tapkey w8
+tapkey w9
+tapkey w10
+tapkey w11
+tapkey w12
+tapkey w13
+tapkey w14
+tapkey w15
+wait 1500
+shot 02-kit-empty.png
+leds
+# a beat from the keys: closed hats on the eighths, snares on 2 and 4, kicks on 1, the "and" of 2, 3 and the "e" of 4
+tapkey w0
+tapkey w2
+tapkey w4
+tapkey w6
+tapkey w8
+tapkey w10
+tapkey w12
+tapkey w14
+press SEL
+spin ALGO -1
+release SEL
+tapkey w4
+tapkey w12
+press SEL
+spin ALGO -1
+release SEL
+tapkey w0
+tapkey w6
+tapkey w8
+tapkey w13
+wait 4000
+shot 03-beat-entered.png
+leds
+# one snare 15 ms late: hold step 5 (the snare, DRAG +15 ms) and turn SELECT 15 detents: it plays at 30 ms, the
+# snare on 13 at its DRAG
+press SEL
+spin ALGO 1
+release SEL
+key w4 down
+wait 300
+shot 04-held.png
+spin SELECT 15
+wait 300
+shot 05-held-lock-15ms.png
+key w4 up
+wait 4000
+shot 06-locked.png
+# one hat sometimes drops: the closed hat on step 7, chance 50 %
+press SEL
+spin ALGO 1
+release SEL
+key w6 down
+wait 200
+spin K2 -50
+wait 300
+shot 07-hat-chance-50.png
+key w6 up
+wait 4000
+# one kick bounces: the kick on step 9 turned RICOCHET (the last black key)
+press SEL
+spin ALGO -2
+release SEL
+tapkey b10
+tapkey w8
+tapkey b8
+wait 4000
+shot 08-kick-ricochet.png
+leds
+# a 32-step KIT: page 2 (OCT+) gets its own kicks and snares
+spin K3 16
+wait 300
+tap OCT+
+wait 200
+tapkey w0
+tapkey w3
+tapkey w8
+tapkey w10
+press SEL
+spin ALGO 1
+release SEL
+tapkey w4
+tapkey w12
+press SEL
+spin ALGO 1
+release SEL
+tapkey w0
+tapkey w2
+tapkey w4
+tapkey w6
+tapkey w8
+tapkey w10
+tapkey w12
+tapkey w14
+wait 300
+shot 09-page-2.png
+leds
+wait 8000
+shot 10-page-2-playing.png
+tap OCT-
+wait 4000
+shot 11-page-1.png
+wavstop
+expect dropped 0
+expect refused 0
+expect queued 0

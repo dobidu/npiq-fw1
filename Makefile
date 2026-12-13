@@ -42,7 +42,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit demo-kit demo-app font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one
+.PHONY: all test sanitize target cost golden golden-ui golden-kit demo-kit demo-app demo-steps font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one
 
 all: test
 
@@ -64,6 +64,10 @@ $(B)/ui_render: host/ui_render.c $(UI_HOST) $(UI_HOST_HDR) $(UI_OBJ) $(LIVE) app
 
 $(B)/test_live: tests/test_live.c tests/t.h $(LIVE) app/npiq/live.h $(UI_OBJ) $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_live.c $(LIVE) $(UI_OBJ) $(CORE_OBJ) -o $@
+
+STEPS := app/npiq/steps.c
+$(B)/test_steps: tests/test_steps.c tests/t.h $(STEPS) app/npiq/steps.h $(LIVE) app/npiq/live.h $(UI_OBJ) $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_steps.c $(STEPS) $(LIVE) $(UI_OBJ) $(CORE_OBJ) -o $@
 
 $(B)/core/%.o: core/%.c $(CORE_HDR)
 	@mkdir -p $(dir $@)
@@ -88,7 +92,7 @@ $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_engine $(B)/test_live
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_engine $(B)/test_live $(B)/test_steps
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
@@ -97,6 +101,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	$(B)/test_kit
 	$(B)/test_engine
 	$(B)/test_live
+	$(B)/test_steps
 	$(B)/seq_render --scenario beat --seconds 10 --audio $(B)/kit_beat.wav
 	@want=$$(cut -c1-64 $(KIT_GOLDEN)); got=$$(sha256sum $(B)/kit_beat.wav | cut -c1-64); \
 	 if [ "$$got" = "$$want" ]; then echo "kit golden ok ($(HCC)): $$got"; \
@@ -132,13 +137,14 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_engine $(B)/test_live
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_engine $(B)/test_live $(B)/test_steps
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_seq
 	$(B)/test_kit
 	$(B)/test_engine
 	$(B)/test_live
+	$(B)/test_steps
 
 # ---- top-level targets ------------------------------------------------------------------------------
 test:
@@ -271,6 +277,13 @@ demo-app: app-host
 	$(APP_SIM) $(APP_DIR)/tests/demo.txt build/demo-app > build/demo-app/run.log 2>&1 || { cat build/demo-app/run.log; exit 1; }
 	@ls build/demo-app
 
+# STEPS for listening and looking (plan 03-04 checkpoint): play.wav, numbered shots, leds.txt
+demo-steps: app-host
+	@rm -rf build/app/steps && mkdir -p build/app/steps
+	$(APP_SIM) $(APP_DIR)/tests/steps_demo.txt build/app/steps > build/app/steps/run.log 2>&1 || { cat build/app/steps/run.log; exit 1; }
+	@grep 'leds:' build/app/steps/run.log > build/app/steps/leds.txt
+	@ls build/app/steps
+
 # ---- the app on fm1-base (docs/APP.md) ------------------------------------------------------------------
 FM1B_BUILD := python3 platform/fm1-base/tools/build.py
 APP_DIR    := app/npiq
@@ -287,11 +300,12 @@ app-test:
 	$(MAKE) --no-print-directory build/gcc/npiq_render build/gcc/ui_render HCC=gcc
 	build/gcc/npiq_render --instrument --seconds 12 --out build/app/core.wav
 	build/gcc/ui_render --scene demo --out build/app/ref_demo.png
-	@for s in stage audio controls; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
-	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls"
+	@for s in stage audio controls steps; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
+	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps"
 	$(PYTHON) tests/check_app_sim.py png build/app/stage.png build/app/ref_demo.png
 	$(PYTHON) tests/check_app_sim.py audio build/app/audio.wav build/app/core.wav
 	$(PYTHON) tests/check_app_sim.py controls build/app
+	$(PYTHON) tests/check_app_sim.py steps build/app
 	$(PYTHON) tools/cost/check_store_map.py --app-h $(APP_DIR)/app.h docs/FLASH-MAP.md
 
 app-device:

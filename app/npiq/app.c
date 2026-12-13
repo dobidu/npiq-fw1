@@ -8,7 +8,8 @@
  *           240 x 40 bands a frame, into fm1-base's canvas
  *   input   the controls edit the pattern through core/'s handover (npiq_edit_*): the app writes only the buffer the
  *           render does not read, publishes it with one word, and the render takes it at its next block start;
- *           PLAY writes the transport word (docs/CONTROLS.md)
+ *           PLAY writes the transport word (docs/CONTROLS.md). In STEPS the keyboard writes the steps (steps.c): its
+ *           edits wait in a queue applied at the same handover
  *
  * The render and the UI share only those words and the two patterns (docs/CORE.md, "Pattern handover"). */
 #include "../../core/npiq.h"
@@ -18,6 +19,7 @@
 #include "../../ui/stage.h"
 #include "../../ui/strings.h"
 #include "live.h"
+#include "steps.h"
 
 #define KIT_SEED 0x6B697431u             /* the KIT golden's seed (tests/golden/kit_beat.sha256): the simulator plays it */
 #define EDIT_HOLD_MS 800u                /* a knob column shows its value this long after the last turn (HANDOFF 5.5.3) */
@@ -49,6 +51,13 @@ static struct {
     int any;
 } want;
 
+/* STEPS mode (steps.c): the keyboard's edits wait in its queue until the handover takes them; meanwhile the LEDs and the
+ * LANES show the pattern with them applied (shown) */
+static steps_state st;
+static npiq_pattern shown_pat;           /* view() + the queued edits, rebuilt when either changes (docs/APP.md: RAM) */
+static uint8_t shown_ok;
+static uint32_t full_seen, full_until;   /* a refused 17th lock: "full" in KNOB 1's column for EDIT_HOLD_MS */
+
 static int16_t pitch[UI_TRACKS];         /* cents (PRESETS: the PITCH DEVIATION; no sound until phase 4) */
 static int16_t wear[UI_TRACKS];          /* % (ALGORITHM: the SIGNAL DEVIATION; phase 5) */
 
@@ -62,8 +71,10 @@ static struct {
     char say[24];
     uint32_t say_until;
     int bands_max;                       /* the most bands drawn in one frame (host checks: expect bands_max) */
+    uint32_t led_bright, led_mid, led_dim;   /* the key lights last set (host checks) */
     int frames;
     uint32_t publishes;                  /* host checks */
+    uint32_t deferred;                   /* handovers that found STEPS' edits waiting and the publish PENDING */
 } ui;
 
 static int clampi(int v, int lo, int hi)
@@ -77,15 +88,37 @@ static const npiq_pattern *view(void)
     return npiq_edit_view(&eng);
 }
 
+/* what the LEDs and the LANES show: the newest pattern, with STEPS' queued edits applied */
+static const npiq_pattern *shown(void)
+{
+    if (!st.count)
+        return view();
+    if (!shown_ok) {
+        steps_preview(&st, view(), &shown_pat, bpm100);
+        shown_ok = 1;
+    }
+    return &shown_pat;
+}
+
 static void lanes_all(void)
 {
     ui.dirty |= 0x1Eu;
 }
 
+/* STEPS changed something the focus LANE or the lights show */
+static void steps_changed(void)
+{
+    shown_ok = 0;
+    ui.dirty |= (uint8_t)(1u << (ui.m.focus + 1u));
+}
+
 static void lane_build(int t)
 {
-    const npiq_pattern *p = view();
-    live_lane(p, (uint32_t)t, ui.seen_ph[t], bpm100, ui_lens_tenths(&ui.m), &ui.m.lane[t]);
+    const npiq_pattern *p = shown();
+    if (st.mode == STEPS_MODE_STEPS && t == ui.m.focus)   /* the page being edited */
+        live_lane_page(p, (uint32_t)t, ui.seen_ph[t], st.page, bpm100, ui_lens_tenths(&ui.m), &ui.m.lane[t]);
+    else
+        live_lane(p, (uint32_t)t, ui.seen_ph[t], bpm100, ui_lens_tenths(&ui.m), &ui.m.lane[t]);
 }
 
 static void show_edit(int knob, int value, int unit)
@@ -122,8 +155,13 @@ static void handover(void)
     int t;
     if (npiq_edit_state(&eng) == NPIQ_EDIT_STALE)
         (void)npiq_edit_sync(&eng);
-    if (!want.any || (w = npiq_edit_begin(&eng)) == 0)
+    if (!want.any && !st.count)
         return;
+    if ((w = npiq_edit_begin(&eng)) == 0) {
+        if (st.count)
+            ui.deferred++;               /* PENDING: STEPS' edits wait in their queue, none is lost */
+        return;
+    }
     for (t = 0; t < UI_TRACKS; t++) {
         npiq_track_cfg *c = &w->trk[t];
         int d = clampi(c->div + want.div[t], 0, NPIQ_DIVS - 1), r = drag_reach10(w, t, d);
@@ -134,6 +172,9 @@ static void handover(void)
         want.drag10[t] = want.jitter[t] = want.length[t] = want.div[t] = 0;
     }
     want.any = 0;
+    if (st.count)
+        (void)steps_apply(&st, w, bpm100);   /* after the TRACK settings: a toggle sees the new length */
+    shown_ok = 0;
     if (npiq_edit_publish(&eng) == 0)
         ui.publishes++;
     lanes_all();
@@ -166,6 +207,7 @@ static void settings_load(void)
 void app_init(void)
 {
     bpm100 = npiq_pattern_demo_beat(&boot_pat);
+    steps_init(&st);
     npiq_init_instrument(&eng, KIT_SEED, bpm100, &boot_pat);
     settings_load();
 }
@@ -192,47 +234,172 @@ static void knob(int k, int f, int e)
     want.any = 1;
 }
 
+static int ms_of(int32_t tenths)
+{
+    return tenths >= 0 ? (int)((tenths + 5) / 10) : -(int)((-tenths + 5) / 10);
+}
+
+static void set_focus(int f)
+{
+    ui.m.focus = (uint8_t)f;
+    ui.m.step_ms10 = live_step_ms10(view(), ui.m.focus, bpm100);
+    steps_cancel_hold(&st);
+    steps_fit(&st, (uint32_t)cur_length(f));
+    lanes_all();                         /* every LANE: focus, dimming and the LENS text move */
+}
+
+/* a white key is held in STEPS: knob LOCK (SELECT, KNOB 1) or CHANCE (KNOB 2) turned e detents. Returns 1 if the held
+ * step took it (it is on); else the knob keeps its STAGE meaning (any turn still cancels the toggle at release) */
+static int held_turn(int kn, int e)
+{
+    const npiq_pattern *p;
+    if (!steps_turn(&st, shown(), kn, e))
+        return 0;
+    shown_ok = 0;
+    p = shown();
+    if (kn == STEPS_KNOB_LOCK)
+        show_edit(0, ms_of(steps_effective_lock10(p, st.held_track, st.inst, st.held_step, bpm100)), UI_S_MS);
+    else
+        show_edit(1, p->trk[st.held_track].step[st.held_step].prob, UI_S_PCT);
+    steps_changed();
+    return 1;
+}
+
+/* the knob row's labels and the red held state (HANDOFF 5.5.2: red only while a step that can take a lock is held) */
+static void labels(void)
+{
+    int held = steps_held_on(&st, shown());
+    uint8_t want_l[4];
+    int i;
+    want_l[0] = (uint8_t)(full_until && plat_ms() < full_until ? UI_S_FULL : UI_S_DRAG);
+    want_l[1] = (uint8_t)(held ? UI_S_CHANCE : UI_S_JITTER);
+    want_l[2] = (uint8_t)(held ? UI_KNOB_BLANK : UI_S_LENGTH);
+    want_l[3] = (uint8_t)(held ? UI_KNOB_BLANK : UI_S_DIV);
+    if (full_until && plat_ms() >= full_until)
+        full_until = 0;
+    for (i = 0; i < 4; i++)
+        if (ui.m.knob_label[i] != want_l[i]) {
+            ui.m.knob_label[i] = want_l[i];
+            ui.dirty |= 1u;
+        }
+    if (ui.m.held != held) {
+        if (held)
+            ui.m.edit = -1;              /* a hold starts on the labels: KNOB 1-2 are now its lock and chance */
+        ui.m.held = (uint8_t)held;
+        ui.m.step_lock = (uint8_t)held;  /* the status band's padlock */
+        ui.dirty |= 1u | 1u << 5;
+    }
+}
+
+/* the key lights: STEPS' steps, cursor and beats (steps_leds); buttons lit while held, SEQ in STEPS, PLAY playing */
+static void lights(uint32_t btn)
+{
+    uint32_t b = btn | (eng.playing ? 1u << B_PLAY : 0u) | (st.mode == STEPS_MODE_STEPS ? 1u << B_SEQ : 0u);
+    steps_leds(&st, shown(), ui.m.focus, eng.playhead[ui.m.focus], &ui.led_bright, &ui.led_mid, &ui.led_dim);
+    plat_lights(b, ui.led_bright, ~b & ((1u << NB) - 1u), ui.led_dim, 1);
+    plat_lights_mid(0, ui.led_mid);
+}
+
 static void input(void)
 {
-    uint32_t btn = plat_buttons();
+    uint32_t btn = plat_buttons(), down = btn & ~ui.btn;
     int sel = (int)(btn >> B_SEL & 1u), f = ui.m.focus, e, k;
+    uint8_t len[UI_TRACKS], nf = (uint8_t)f;
+    int holding;
 
     /* PLAY toggles the transport (one word; the render takes it at its next block start) */
-    if ((btn & ~ui.btn) >> B_PLAY & 1u)
+    if (down >> B_PLAY & 1u)
         npiq_transport(&eng, !eng.play_req);
 
-    /* the three left encoders: the focus TRACK's three DEVIATIONS; with SEL held, the printed meaning (HANDOFF 5.5.5) */
+    /* STEPS (steps.c): SEQ toggles KEYS / STEPS; the keys, OCT-/OCT+ and the black keys; REC held + a key clears a lock
+     * (REC alone does nothing yet: its tap is real-time recording, plan 03-05) */
+    if (down >> B_SEQ & 1u) {
+        steps_toggle_mode(&st);
+        steps_changed();
+    }
+    for (k = 0; k < UI_TRACKS; k++)
+        len[k] = (uint8_t)cur_length(k);
+    if (steps_keys(&st, plat_keys(), (int)(btn >> B_REC & 1u), &nf, len))
+        steps_changed();
+    if (nf != f)
+        set_focus(f = nf);
+    if (st.mode == STEPS_MODE_STEPS && ((down >> B_OCTDN & 1u) || (down >> B_OCTUP & 1u)))
+        if (steps_page(&st, (down >> B_OCTUP & 1u) ? 1 : -1, len[f]))
+            steps_changed();
+    {
+        uint8_t page = st.page;
+        steps_fit(&st, len[f]);          /* a length cut */
+        if (page != st.page)
+            steps_changed();
+    }
+    holding = st.mode == STEPS_MODE_STEPS && st.held >= 0;
+
+    /* the three left encoders: the focus TRACK's three DEVIATIONS; with SEL held, the printed meaning (HANDOFF 5.5.5);
+     * a held step takes SELECT as its time lock */
     if ((e = plat_enc(EN_SELECT)) != 0) {
-        if (sel) {
-            ui.m.focus = (uint8_t)((f + e % UI_TRACKS + UI_TRACKS) % UI_TRACKS);
-            ui.m.step_ms10 = live_step_ms10(view(), ui.m.focus, bpm100);
-            lanes_all();                 /* every LANE: focus, dimming and the LENS text move */
-        } else {
+        if (sel)
+            set_focus(f = (f + e % UI_TRACKS + UI_TRACKS) % UI_TRACKS);
+        else if (!(holding && held_turn(STEPS_KNOB_LOCK, e)))
             knob(0, f, e);
+    }
+    if ((e = plat_enc(EN_PRESET)) != 0) {
+        if (holding)
+            (void)steps_turn(&st, shown(), -1, e);   /* a turn: no toggle at the release */
+        if (!sel)
+            pitch[f] = (int16_t)clampi(pitch[f] + e, -50, 50);
+    }
+    if ((e = plat_enc(EN_ALGO)) != 0) {
+        if (sel) {                       /* SEL + ALGORITHM: the printed "sound", the KIT's focus instrument */
+            steps_inst(&st, e);
+            show_edit(0, st.inst + 1, UI_S_KICK + st.inst);
+            steps_changed();
+        } else {
+            if (holding)
+                (void)steps_turn(&st, shown(), -1, e);
+            wear[f] = (int16_t)clampi(wear[f] + e, 0, 100);
         }
     }
-    if ((e = plat_enc(EN_PRESET)) != 0 && !sel)
-        pitch[f] = (int16_t)clampi(pitch[f] + e, -50, 50);
-    if ((e = plat_enc(EN_ALGO)) != 0 && !sel)
-        wear[f] = (int16_t)clampi(wear[f] + e, 0, 100);
+    holding = st.mode == STEPS_MODE_STEPS && st.held >= 0;
 
-    /* KNOB 1-4 on the STAGE: DRAG, JITTER, length, div of the focus TRACK */
-    for (k = 0; k < 4; k++)
-        if ((e = plat_enc(EN_K1 + k)) != 0)
-            knob(k, ui.m.focus, e);
+    /* KNOB 1-4 on the STAGE: DRAG, JITTER, length, div of the focus TRACK; a held step that is on: lock, chance, -, - */
+    for (k = 0; k < 4; k++) {
+        if ((e = plat_enc(EN_K1 + k)) == 0)
+            continue;
+        if (holding) {
+            if (held_turn(k == 0 ? STEPS_KNOB_LOCK : k == 1 ? STEPS_KNOB_CHANCE : -1, e))
+                continue;
+            if (steps_held_on(&st, shown()))
+                continue;                /* KNOB 3-4: nothing while a step is held */
+        }
+        knob(k, ui.m.focus, e);
+    }
     if (ui.m.edit >= 0 && plat_ms() - ui.edit_at >= EDIT_HOLD_MS) {
         ui.m.edit = -1;                  /* back to the labels */
         ui.dirty |= 1u;
     }
     ui.btn = btn;
-    plat_glow(1);
-    plat_leds(eng.playing ? btn | (1u << B_PLAY) : btn, 0);
+}
+
+/* after the handover: a refused lock shows "full"; the labels, the red state and the lights follow */
+static void after_handover(void)
+{
+    if (st.full != full_seen) {
+        full_seen = st.full;
+        full_until = plat_ms() + EDIT_HOLD_MS;
+        if (!full_until)
+            full_until = 1;
+        ui.m.edit = -1;
+        ui.dirty |= 1u;
+    }
+    labels();
+    lights(ui.btn);
 }
 
 void app_input_only(void)
 {
     input();
     handover();
+    after_handover();
 }
 
 /* ----------------------------------------------------------------- screen --- */
@@ -304,6 +471,7 @@ void app_frame(void)
     int k, drawn = 0;
     input();
     handover();
+    after_handover();
     follow_render();
     if (ui.say_until && plat_ms() >= ui.say_until) {
         ui.say_until = 0;
@@ -334,11 +502,69 @@ void app_file_changed(uint32_t obj)
  *   drag (ms), jitter (%), length, div (shown value), pitch, wear: the focus TRACK's, as the controls left them
  *   focus, edit (-1 or the knob column), bands_max, dirty (bands waiting)
  *   play (the render's transport), cursor0..3 (the LANE's cursor column, -1 none), kit_dev (the last KIT hit's
- *   DEVIATION, samples), kit_dev0..7 (each instrument's), kit_hits, events, publishes, dropped */
+ *   DEVIATION, samples), kit_dev0..7 (each instrument's), kit_hits, events, publishes, dropped
+ *   STEPS (plan 03-04): mode (0 KEYS, 1 STEPS), page, inst (KIT focus instrument 0..7), etype (0 MONO, 1 RICOCHET),
+ *   held (white key, -1), queued, refused (queue full), full (locks refused), deferred_any (1: STEPS' edits have
+ *   waited out a PENDING publish), heldon (red state), keymap (1: steps.h's
+ *   key tables = plat.h's); for step N of the focus TRACK as shown: step_onN (the KIT: the focus instrument's),
+ *   lockN (stored, tenths of ms; -32768 none), effN (applied, tenths of ms), chanceN, ricoN; nlocks (focus TRACK);
+ *   ledbright, ledmid, leddim (white keys' lights, bit i = white key i) */
+static int num_after(const char *what, const char *prefix, int *n)
+{
+    size_t k = strlen(prefix);
+    if (strncmp(what, prefix, k) || what[k] < '0' || what[k] > '9')
+        return 0;
+    *n = atoi(what + k);
+    return *n >= 0 && *n < (int)NPIQ_STEPS_MAX;
+}
+
 int app_expect(const char *what, int *got)
 {
-    int f = ui.m.focus;
-    if (!strcmp(what, "drag"))
+    int f = ui.m.focus, n;
+    const npiq_pattern *p = shown();
+    if (!strcmp(what, "mode"))
+        *got = st.mode;
+    else if (!strcmp(what, "page"))
+        *got = st.page;
+    else if (!strcmp(what, "inst"))
+        *got = st.inst;
+    else if (!strcmp(what, "etype"))
+        *got = st.type;
+    else if (!strcmp(what, "held"))
+        *got = st.held;
+    else if (!strcmp(what, "heldon"))
+        *got = ui.m.held;
+    else if (!strcmp(what, "queued"))
+        *got = st.count;
+    else if (!strcmp(what, "refused"))
+        *got = (int)st.refused;
+    else if (!strcmp(what, "full"))
+        *got = (int)st.full;
+    else if (!strcmp(what, "deferred_any"))
+        *got = ui.deferred > 0u;
+    else if (!strcmp(what, "nlocks"))
+        *got = p->trk[f].nlocks;
+    else if (!strcmp(what, "keymap")) {
+        static const uint8_t pw[16] = PLAT_WHITE_KEYS, pb[11] = PLAT_BLACK_KEYS, sw[16] = STEPS_WHITE_KEYS,
+                             sb[11] = STEPS_BLACK_KEYS;
+        *got = !memcmp(pw, sw, sizeof pw) && !memcmp(pb, sb, sizeof pb);
+    } else if (!strcmp(what, "ledbright"))
+        *got = (int)steps_white_mask(ui.led_bright);
+    else if (!strcmp(what, "ledmid"))
+        *got = (int)steps_white_mask(ui.led_mid);
+    else if (!strcmp(what, "leddim"))
+        *got = (int)steps_white_mask(ui.led_dim);
+    else if (num_after(what, "step_on", &n))
+        *got = steps_step_on(p, (uint32_t)f, (uint32_t)n, st.inst);
+    else if (num_after(what, "lock", &n))
+        *got = (int)steps_lock10(p, (uint32_t)f, (uint32_t)n);
+    else if (num_after(what, "eff", &n))
+        *got = (int)steps_effective_lock10(p, (uint32_t)f, st.inst, (uint32_t)n, bpm100);
+    else if (num_after(what, "chance", &n))
+        *got = p->trk[f].step[n].prob;
+    else if (num_after(what, "rico", &n))
+        *got = (p->trk[f].step[n].flags & NPIQ_STEP_RICOCHET) != 0u;
+    else if (!strcmp(what, "drag"))
         *got = cur_drag10(f) / 10;
     else if (!strcmp(what, "jitter"))
         *got = cur_jitter(f);

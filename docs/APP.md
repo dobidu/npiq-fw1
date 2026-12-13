@@ -12,6 +12,7 @@ in two places:
 | the app: render, screen, input | `app/npiq/app.c` | inside fm1-base's unity build (device/unity.c, host/plat_host.c) |
 | `core/` | `app/npiq/units/core_unit.c` #includes core/'s .c files | one -O2 unit (`o2`) |
 | `ui/` and the STAGE fixtures | `app/npiq/units/ui_unit.c` #includes ui/'s .c files and `host/ui_fixtures.c` | one unit, -Os on the FM-1 (`os`) |
+| the LANES and STEPS mode | `app/npiq/live.c`, `app/npiq/steps.c` (no platform call; host-tested by `tests/test_live.c`, `tests/test_steps.c`) | in the `ui/` unit |
 | settings | `app/npiq/fm1.toml`, `app/npiq/app.h` | |
 
 fm1-base takes `o2` units only from under the app's directory, so each wrapper unit includes the real sources.
@@ -65,6 +66,26 @@ is the demo pattern stopped, the same screen `host/ui_render --scene demo` draws
 the simulator's shot with it, pixel for pixel in RGB565. Platform messages (`app_say`) show in the knob band for
 1.3 s, in lowercase.
 
+## STEPS (plan 03-04)
+
+The keyboard writes the pattern (docs/CONTROLS.md, "Keys"). `steps.c` is pure C: it holds the mode, the page, the
+KIT's focus instrument, the entry type and the held key, turns key edges and encoder turns into edits, and keeps
+them in a queue of 32 (`steps_op`, 8 B each). The app calls `steps_apply` at the handover, between
+`npiq_edit_begin` and `npiq_edit_publish`, after its own `want` deltas; nothing else writes the pattern. While a
+publish is PENDING or STALE the edits wait; none is lost, and a 33rd is refused and counted.
+
+What the LEDs and the LANES show is `shown()`: the pattern the UI last wrote, plus the queued edits
+(`steps_preview`, a copy into `shown_pat`, rebuilt only when either changes). `tests/test_steps.c` checks on 1 000
+random edit sequences that the preview equals what `steps_apply` writes.
+
+A step's time lock is held so that DRAG (TRACK + the focus instrument's on the KIT, itself held to half a step) +
+lock reaches ±half a step exactly, in samples, as `core/seq` dev_of clamps it. KNOB 1 shows the lock the sequencer
+applies (`steps_effective_lock10`, from `npiq_seq_planned_dev`), so after a div, BPM or DRAG change the screen
+shows what plays.
+
+**RAM added** (static, the app's): `steps_state` 280 B, `shown_pat` 2 528 B (one `npiq_pattern`), and a few
+words: about 2.8 KiB. No allocation; `core/` and `sizeof(npiq_engine)` are unchanged.
+
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and
@@ -75,7 +96,8 @@ and goes in with the next one.
 ## Build and run
 
 ```sh
-make app-test      # host simulator: builds it, runs app/npiq/tests/{stage,audio,controls}.txt, checks the results
+make app-test      # host simulator: builds it, runs app/npiq/tests/{stage,audio,controls,steps}.txt, checks the results
+make demo-steps    # the STEPS session for listening and looking (plan 03-04): build/app/steps/
 make app-device    # the .fwsc in app/npiq/build/ (gitignored): NOT installed before M0
 app/npiq/build/host/npiq_host SCRIPT.txt OUTDIR    # any simulator script (platform/fm1-base/host/plat_host.c lists the commands)
 ```
@@ -98,3 +120,10 @@ not have. The stack depth will be measured on the device instead (02-05 [M0]).
 | `kit_hits`, `events` | KIT hits; events of every TRACK |
 | `publishes`, `dropped` | pattern publishes; events the sequencer dropped |
 | `dirty` | bands waiting to be drawn |
+| `mode`, `page`, `inst`, `etype` | STEPS: 0 KEYS / 1 STEPS; the edit page; the KIT's focus instrument 0..7; 0 MONO / 1 RICOCHET |
+| `held`, `heldon` | the held white key (−1 none); 1 while a step that is on is held (the red state) |
+| `queued`, `refused`, `full` | edits waiting for the handover; refused (queue full); time locks refused (17th) |
+| `step_onN`, `lockN`, `effN`, `chanceN`, `ricoN` | step N of the focus TRACK as shown: on (KIT: the focus instrument's bit); stored time lock in tenths of ms (−32768 none); the lock applied; chance %; RICOCHET flag |
+| `nlocks` | the focus TRACK's locks |
+| `ledbright`, `ledmid`, `leddim` | the white keys' lights, bit i = white key i |
+| `keymap` | 1 if steps.h's key tables equal plat.h's `PLAT_WHITE_KEYS` / `PLAT_BLACK_KEYS` |

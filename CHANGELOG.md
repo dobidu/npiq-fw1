@@ -7,6 +7,19 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 3 — clock, sequencer and KIT
 
+- **03-04** STEPS: the keyboard writes the pattern (host and simulator):
+  - SEQ toggles KEYS / STEPS (boots in STEPS); the 16 white keys are the steps of a page, OCT−/OCT+ the pages,
+    OP1–OP4 the focus TRACK, MONO / the last black key the step type (plain or RICOCHET); SEL + ALGORITHM the
+    KIT's focus instrument;
+  - a key toggles at its release; held, SELECT / KNOB 1 write that step's time lock (DRAG + lock reaches exactly
+    half a step, as the sequencer clamps it) and KNOB 2 its chance; REC held + a key clears the lock; a 17th lock
+    is refused ("full");
+  - every edit waits in a queue of 32 and is applied at the handover, none lost; the LEDs and the LANE show it at
+    once;
+  - key lights: the playhead's step bright, steps that are on mid, beat guides dim;
+  - red only while a step that is on is held (KNOB 1–2's columns and the padlock);
+  - `core/` unchanged; `tests/test_steps.c` proves on the sequencer's events and the engine's audio that a lock
+    moves its step alone.
 - **03-03** The app plays:
   - the engine's instrument mode: sequencer → KIT → output, in chunks of 256, the same in every block size;
   - the pattern handover (RT-01): two patterns, the render takes a published one at a block start, no lock;
