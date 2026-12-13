@@ -66,8 +66,12 @@ $(B)/test_live: tests/test_live.c tests/t.h $(LIVE) app/npiq/live.h $(UI_OBJ) $(
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_live.c $(LIVE) $(UI_OBJ) $(CORE_OBJ) -o $@
 
 STEPS := app/npiq/steps.c
+KEYS := app/npiq/keys.c
 $(B)/test_steps: tests/test_steps.c tests/t.h $(STEPS) app/npiq/steps.h $(LIVE) app/npiq/live.h $(UI_OBJ) $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_steps.c $(STEPS) $(LIVE) $(UI_OBJ) $(CORE_OBJ) -o $@
+
+$(B)/test_keys: tests/test_keys.c tests/t.h $(KEYS) app/npiq/keys.h $(STEPS) app/npiq/steps.h $(LIVE) app/npiq/live.h $(UI_OBJ) $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_keys.c $(KEYS) $(STEPS) $(LIVE) $(UI_OBJ) $(CORE_OBJ) -o $@
 
 $(B)/core/%.o: core/%.c $(CORE_HDR)
 	@mkdir -p $(dir $@)
@@ -92,7 +96,7 @@ $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_engine $(B)/test_live $(B)/test_steps
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_engine $(B)/test_live $(B)/test_steps $(B)/test_keys
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
@@ -102,6 +106,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	$(B)/test_engine
 	$(B)/test_live
 	$(B)/test_steps
+	$(B)/test_keys
 	$(B)/seq_render --scenario beat --seconds 10 --audio $(B)/kit_beat.wav
 	@want=$$(cut -c1-64 $(KIT_GOLDEN)); got=$$(sha256sum $(B)/kit_beat.wav | cut -c1-64); \
 	 if [ "$$got" = "$$want" ]; then echo "kit golden ok ($(HCC)): $$got"; \
@@ -137,7 +142,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_engine $(B)/test_live $(B)/test_steps
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_engine $(B)/test_live $(B)/test_steps $(B)/test_keys
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_seq
@@ -145,6 +150,7 @@ sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_
 	$(B)/test_engine
 	$(B)/test_live
 	$(B)/test_steps
+	$(B)/test_keys
 
 # ---- top-level targets ------------------------------------------------------------------------------
 test:

@@ -29,7 +29,7 @@ enum steps_black { STEPS_B_OP1, STEPS_B_OP2, STEPS_B_OP3, STEPS_B_OP4, STEPS_B_O
 enum steps_mode { STEPS_MODE_KEYS, STEPS_MODE_STEPS };
 enum steps_type { STEPS_TYPE_MONO, STEPS_TYPE_RICO };
 enum steps_knob { STEPS_KNOB_LOCK, STEPS_KNOB_CHANCE };
-enum steps_op_kind { STEPS_OP_TOGGLE, STEPS_OP_LOCK_ADD, STEPS_OP_LOCK_CLEAR, STEPS_OP_CHANCE_ADD };
+enum steps_op_kind { STEPS_OP_TOGGLE, STEPS_OP_LOCK_ADD, STEPS_OP_LOCK_CLEAR, STEPS_OP_CHANCE_ADD, STEPS_OP_RECORD };
 
 #define STEPS_QUEUE     32u       /* edits waiting for the handover; a 33rd is refused (counted), never overwrites */
 #define STEPS_PAGE      16u
@@ -40,10 +40,15 @@ enum steps_op_kind { STEPS_OP_TOGGLE, STEPS_OP_LOCK_ADD, STEPS_OP_LOCK_CLEAR, ST
 typedef struct steps_op {
     uint8_t kind;          /* enum steps_op_kind */
     uint8_t track, step;
-    uint8_t inst;          /* the KIT's focus instrument when queued (toggle: its bit; lock: its DRAG counts) */
+    uint8_t inst;          /* the KIT's focus instrument when queued (toggle: its bit; lock: its DRAG counts); record:
+                            * the instrument played */
     uint8_t type;          /* enum steps_type (toggle) */
-    uint8_t pad;
+    uint8_t note;          /* record, TRACKS 1-3: the note played */
+    uint8_t len, div;      /* record: the TRACK's length and divisor when the note was taken (the stamp's) */
     int16_t value;         /* lock: detents (1 ms each); chance: detents (1 % each) */
+    int16_t pad;
+    int32_t dev;           /* record: where the note was heard, samples from the step's grid (+ late) */
+    int32_t half;          /* record: half a step in samples when it was taken */
 } steps_op;
 
 typedef struct steps_state {
@@ -59,6 +64,9 @@ typedef struct steps_state {
     uint8_t head, count;
     uint32_t refused;      /* edits refused: the queue was full */
     uint32_t full;         /* time locks refused by steps_apply: the TRACK had NPIQ_LOCKS_MAX (the app shows "full") */
+    uint32_t rec_refused;  /* recorded notes refused by steps_apply: the TRACK's length or divisor changed since the
+                            * note was taken, or its step is past the length */
+    uint32_t recorded;     /* recorded notes applied */
 } steps_state;
 
 /* boot: STEPS, page 0, kick, MONO, nothing held (decision D-boot) */
@@ -95,6 +103,21 @@ int steps_held_on(const steps_state *st, const npiq_pattern *p);
 
 /* is step s of TRACK t on, as the LEDs show it: the KIT: instrument inst's bit; else on */
 int steps_step_on(const npiq_pattern *p, uint32_t t, uint32_t s, uint32_t inst);
+
+/* real-time recording (plan 03-05): queue a recorded note for TRACK t: step pos, instrument inst (KIT) or note (TRACKS
+ * 1-3), heard dev samples from the step's grid, with the length, divisor and half step as played. 0: refused (the
+ * queue full, counted in refused). Applied by steps_apply:
+ *   - refused (rec_refused) if the TRACK's length or divisor is not len/div any more, or pos >= len;
+ *   - the step on: the KIT adds inst's bit and keeps the others and the flags; TRACKS 1-3 set the note (an overdub
+ *     replaces it); a step that was off starts clean (velocity 100, chance 100 %, no condition, MONO);
+ *   - its time lock: the lock10 in the reach (as LOCK_ADD's, with half) for which clamp(drag + samples(lock10),
+ *     +-half) is closest to dev (drag: the TRACK's + the instrument's DRAG, as the sequencer holds it); ties to the
+ *     smaller |lock10|; 0 removes the lock (an on-grid note just snaps). One lock a step: the last hit wins. A 17th
+ *     lock is refused (full); the step stays on.
+ * steps_record_lock10 is that lock, for tests. */
+int steps_record(steps_state *st, uint32_t t, uint32_t pos, uint32_t inst, uint32_t note, uint32_t len, uint32_t div,
+                 int32_t dev, int32_t half);
+int32_t steps_record_lock10(const npiq_pattern *p, uint32_t t, uint32_t inst, int32_t dev, int32_t half);
 
 /* apply the queued edits to w, in order, and empty the queue. Called between npiq_edit_begin and npiq_edit_publish.
  * Toggle (step < length only):

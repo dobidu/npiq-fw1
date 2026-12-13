@@ -1,0 +1,134 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* npiq FW-1 - KEYS mode and real-time recording (keys.h). */
+#include "keys.h"
+
+static const uint8_t kwhite[STEPS_PAGE] = STEPS_WHITE_KEYS;
+static const uint8_t kblack[STEPS_BLACK] = STEPS_BLACK_KEYS;
+
+void keys_init(keys_state *k)
+{
+    static const keys_state zero;
+    *k = zero;
+}
+
+int keys_rec(keys_state *k, int rec_down, uint32_t now_ms, uint32_t keys)
+{
+    int toggled = 0;
+    if (rec_down && !k->rec_down) {
+        k->rec_t0 = now_ms;
+        k->rec_used = keys != 0u;        /* a key already down: REC joins a chord, not a tap */
+    } else if (rec_down && (keys & ~k->keys)) {
+        k->rec_used = 1;                 /* a key pressed while REC is down: the LAYER */
+    } else if (!rec_down && k->rec_down) {
+        if (!k->rec_used && now_ms - k->rec_t0 < KEYS_REC_TAP_MS) {
+            k->armed ^= 1u;
+            toggled = 1;
+        }
+    }
+    k->rec_down = (uint8_t)(rec_down != 0);
+    return toggled;
+}
+
+static int white_of(uint32_t key)
+{
+    uint32_t i;
+    for (i = 0; i < STEPS_PAGE; i++)
+        if (kwhite[i] == key)
+            return (int)i;
+    return -1;
+}
+
+static int black_of(uint32_t key)
+{
+    uint32_t i;
+    for (i = 0; i < STEPS_BLACK; i++)
+        if (kblack[i] == key)
+            return (int)i;
+    return -1;
+}
+
+uint32_t keys_press(keys_state *k, uint32_t keys, int sel_held, uint8_t *focus, npiq_note *out, uint32_t max)
+{
+    uint32_t pressed = keys & ~k->keys, n = 0, key;
+    k->keys = keys;
+    if (k->rec_down)
+        return 0;
+    for (key = 0; key < 32u && pressed; key++, pressed >>= 1) {
+        int w, b;
+        npiq_note *o;
+        if (!(pressed & 1u))
+            continue;
+        b = black_of(key);
+        if (sel_held) {
+            if (b >= STEPS_B_OP1 && b <= STEPS_B_OP4)
+                *focus = (uint8_t)b;
+            continue;                    /* SEL's LAYER: no note */
+        }
+        if (n >= max)
+            break;
+        o = &out[n];
+        o->track = *focus;
+        o->vel = KEYS_VEL;
+        if (*focus == NPIQ_TRACK_KIT) {
+            w = white_of(key);
+            if (w < 0 || w >= (int)KEYS_KIT_KEYS)
+                continue;                /* nothing on the KIT */
+            o->inst = (uint8_t)w;
+            o->note = 60;
+        } else {
+            int32_t note = (int32_t)KEYS_NOTE_BASE + (int32_t)key + 12 * k->octave;
+            o->inst = 0;
+            o->note = (uint8_t)(note < 0 ? 0 : (note > 127 ? 127 : note));
+        }
+        o->id = k->next_id++;
+        k->pushed++;
+        n++;
+    }
+    return n;
+}
+
+void keys_sync(keys_state *k, uint32_t keys)
+{
+    k->keys = keys;
+}
+
+int keys_octave(keys_state *k, int d)
+{
+    int o = k->octave + d;
+    if (o < KEYS_OCT_MIN)
+        o = KEYS_OCT_MIN;
+    if (o > KEYS_OCT_MAX)
+        o = KEYS_OCT_MAX;
+    if (o == k->octave)
+        return 0;
+    k->octave = (int8_t)o;
+    return 1;
+}
+
+int keys_stamp(keys_state *k, steps_state *st, const npiq_note_stamp *s)
+{
+    k->stamps++;
+    if (!k->armed || !s->playing) {
+        k->not_recorded++;
+        return 0;
+    }
+    if (!steps_record(st, s->track, s->pos, s->inst, s->note, s->len, s->div, s->dev, s->half))
+        return 0;
+    k->recorded_ops++;
+    return 1;
+}
+
+void keys_leds(const keys_state *k, uint32_t held, uint32_t focus, uint32_t ph, uint32_t *bright, uint32_t *mid,
+               uint32_t *dim)
+{
+    uint32_t i, b = held, m = 0, d = 0;
+    (void)k;
+    if (ph != NPIQ_PLAYHEAD_NONE)
+        m = (1u << kwhite[ph % STEPS_PAGE]) & ~b;
+    if (focus == NPIQ_TRACK_KIT)
+        for (i = 0; i < KEYS_KIT_KEYS; i++)
+            d |= 1u << kwhite[i];
+    *bright = b;
+    *mid = m;
+    *dim = d & ~b & ~m;
+}

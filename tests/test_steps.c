@@ -479,7 +479,7 @@ static void test_preview_property(void)
         rec = 0;
         lens_from(&P);
         for (k = 0; k < ops; k++) {
-            uint32_t a = rnd(10);
+            uint32_t a = rnd(12);
             if (a < 4)
                 wtap((int)rnd(16));
             else if (a < 6) {
@@ -495,8 +495,13 @@ static void test_preview_property(void)
                 btap(rnd(2) ? STEPS_B_MONO : STEPS_B_RICO);
             else if (a < 9)
                 steps_inst(&S, (int)rnd(3) - 1);
-            else
+            else if (a < 10)
                 (void)steps_page(&S, rnd(2) ? 1 : -1, len[focus]);
+            else {                      /* 03-05: a recorded note, sometimes for a TRACK that changed since */
+                uint32_t t = rnd(4), h = npiq_seq_half_step(P.trk[t].div, BPM);
+                (void)steps_record(&S, t, rnd(len[t] + 2u), rnd(8), 40u + rnd(40), rnd(8) ? len[t] : len[t] + 1u,
+                                   P.trk[t].div, (int32_t)rnd(2u * h + 1u) - (int32_t)h, (int32_t)h);
+            }
         }
         steps_preview(&S, &P, &Q, BPM);
         R = P;
@@ -504,7 +509,7 @@ static void test_preview_property(void)
         if (memcmp(&Q, &R, sizeof Q))
             bad++;
     }
-    T_CHECK(bad == 0, "%d of 1000 random sequences: preview != apply", bad);
+    T_CHECK(bad == 0, "%d of 1000 random sequences (with RECORD): preview != apply", bad);
 }
 
 /* ------------------------------------------------------------- audio proof --- */

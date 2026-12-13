@@ -49,9 +49,29 @@ static int push(steps_state *st, uint32_t kind, uint32_t t, uint32_t s, int32_t 
     o->step = (uint8_t)s;
     o->inst = st->inst;
     o->type = st->type;
+    o->note = 0;
+    o->len = o->div = 0;
     o->pad = 0;
+    o->dev = o->half = 0;
     o->value = (int16_t)clamp32(value, -32767, 32767);
     st->count++;
+    return 1;
+}
+
+int steps_record(steps_state *st, uint32_t t, uint32_t pos, uint32_t inst, uint32_t note, uint32_t len, uint32_t div,
+                 int32_t dev, int32_t half)
+{
+    steps_op *o;
+    if (!push(st, STEPS_OP_RECORD, t, pos, 0))
+        return 0;
+    o = &st->q[(st->head + st->count - 1u) % STEPS_QUEUE];
+    o->inst = (uint8_t)(inst & 7u);
+    o->type = STEPS_TYPE_MONO;
+    o->note = (uint8_t)(note > 127u ? 127u : note);
+    o->len = (uint8_t)len;
+    o->div = (uint8_t)div;
+    o->dev = dev;
+    o->half = half;
     return 1;
 }
 
@@ -228,14 +248,38 @@ static int32_t ms10_reaching(int32_t samples)
     return c;
 }
 
-/* the lock's reach: DRAG (held within half a step, in samples as the sequencer holds it) + lock reaches half a step
- * exactly, and no further (core/seq dev_of clamps the sum: a lock past it would be dead travel) */
-static void lock_reach(const npiq_pattern *p, uint32_t t, uint32_t inst, uint32_t bpm100, int32_t *lo, int32_t *hi)
+/* the lock's reach for half a step of `half` samples: DRAG (held within half a step, in samples as the sequencer holds
+ * it) + lock reaches half a step exactly, and no further (core/seq dev_of clamps the sum: a lock past it would be dead
+ * travel). The one reach for LOCK_ADD and RECORD. */
+static int32_t reach_half(const npiq_pattern *p, uint32_t t, uint32_t inst, int32_t half, int32_t *lo, int32_t *hi)
 {
-    int32_t half = (int32_t)npiq_seq_half_step(p->trk[t].div, bpm100);
     int32_t drag = clamp32(npiq_seq_ms10_to_samples(drag_sum10(p, t, inst)), -half, half);
     *lo = ms10_reaching(-half - drag);
     *hi = ms10_reaching(half - drag);
+    return drag;
+}
+
+static void lock_reach(const npiq_pattern *p, uint32_t t, uint32_t inst, uint32_t bpm100, int32_t *lo, int32_t *hi)
+{
+    (void)reach_half(p, t, inst, (int32_t)npiq_seq_half_step(p->trk[t].div, bpm100), lo, hi);
+}
+
+/* the recorded lock: the reach's value whose sound (the sequencer's clamp of DRAG + lock) is nearest to dev */
+int32_t steps_record_lock10(const npiq_pattern *p, uint32_t t, uint32_t inst, int32_t dev, int32_t half)
+{
+    int32_t lo, hi, drag = reach_half(p, t & 3u, inst, half, &lo, &hi), c, best = 0, best_err = -1, k;
+    c = clamp32(live_ms10(dev - drag), lo, hi);
+    for (k = -3; k <= 3; k++) {          /* 0.1 ms = 4.4 samples: the nearest is within a step or two of c */
+        int32_t l = clamp32(c + k, lo, hi);
+        int32_t err = clamp32(drag + npiq_seq_ms10_to_samples(l), -half, half) - dev;
+        if (err < 0)
+            err = -err;
+        if (best_err < 0 || err < best_err || (err == best_err && (l < 0 ? -l : l) < (best < 0 ? -best : best))) {
+            best = l;
+            best_err = err;
+        }
+    }
+    return best;
 }
 
 int32_t steps_effective_lock10(const npiq_pattern *p, uint32_t t, uint32_t inst, uint32_t s, uint32_t bpm100)
@@ -290,7 +334,36 @@ static void toggle(const steps_op *o, npiq_pattern *w)
     }
 }
 
-/* one edit; returns 1 if a lock was refused (the TRACK's locks are full) */
+/* a recorded note (steps_record); 1 = its lock refused (full), 2 = the note refused (the TRACK changed) */
+static int record(const steps_op *o, npiq_pattern *w)
+{
+    npiq_track_cfg *c = &w->trk[o->track];
+    npiq_step *x = &c->step[o->step];
+    int kit = o->track == NPIQ_TRACK_KIT;
+    int32_t l;
+    if (c->length != o->len || c->div != o->div || o->step >= len_of(w, o->track) || o->half <= 0)
+        return 2;
+    if (!x->on) {                        /* a fresh step, as a toggle's */
+        x->kit = 0;
+        x->vel = STEPS_VEL;
+        x->prob = 100;
+        x->cond_a = x->cond_b = 0;
+        x->flags = 0;
+    }
+    x->on = 1;
+    if (kit)
+        x->kit = (uint8_t)(x->kit | (1u << (o->inst & 7u)));
+    else
+        x->note = o->note;               /* one note a step: an overdub replaces it */
+    l = steps_record_lock10(w, o->track, o->inst, o->dev, o->half);
+    if (l == 0)
+        npiq_pattern_lock_clear(w, o->track, o->step, NPIQ_LOCK_TIME);
+    else if (npiq_pattern_lock_set(w, o->track, o->step, NPIQ_LOCK_TIME, l) != 0)
+        return 1;                        /* a 17th: the step stays on, without a lock */
+    return 0;
+}
+
+/* one edit; returns 1 if a lock was refused (the TRACK's locks are full), 2 if a recorded note was refused */
 static int apply_one(const steps_op *o, npiq_pattern *w, uint32_t bpm100)
 {
     npiq_step *x;
@@ -313,6 +386,8 @@ static int apply_one(const steps_op *o, npiq_pattern *w, uint32_t bpm100)
             return 1;                    /* a 17th: nothing overwritten */
         break;
     }
+    case STEPS_OP_RECORD:
+        return record(o, w);
     case STEPS_OP_LOCK_CLEAR:
         npiq_pattern_lock_clear(w, o->track, o->step, NPIQ_LOCK_TIME);
         break;
@@ -330,7 +405,11 @@ uint32_t steps_apply(steps_state *st, npiq_pattern *w, uint32_t bpm100)
 {
     uint32_t n = st->count;
     while (st->count) {
-        st->full += (uint32_t)apply_one(&st->q[st->head], w, bpm100);
+        const steps_op *o = &st->q[st->head];
+        int r = apply_one(o, w, bpm100);
+        st->full += r == 1;
+        st->rec_refused += r == 2;
+        st->recorded += o->kind == STEPS_OP_RECORD && r != 2;
         st->head = (uint8_t)((st->head + 1u) % STEPS_QUEUE);
         st->count--;
     }
