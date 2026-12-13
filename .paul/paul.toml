@@ -15,13 +15,13 @@ status = "in_progress"
 phases = 8
 
 [phase]
-number = 2
-name = "Esqueleto host-first"
+number = 3
+name = "Relógio, sequenciador e KIT"
 status = "in_progress"
-plans_completed = 4
+plans_completed = 2
 
 [loop]
-position = "PLAN"
+position = "UNIFY"
 plan = "03-02"
 plan_path = "phases/03-relogio-sequenciador-e-kit/03-02-PLAN.md"
 
@@ -29,6 +29,6 @@ plan_path = "phases/03-relogio-sequenciador-e-kit/03-02-PLAN.md"
 groom = true
 
 [stats]
-total_plans = 4
+total_plans = 5
 total_phases = 8
-last_activity = "2026-12-13T00:10:00-03:00"
+last_activity = "2026-12-12T21:25:00-03:00"

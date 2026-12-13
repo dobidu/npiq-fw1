@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 3 of 8 (Relógio, sequenciador e KIT) — 1 of 4 plans (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-02 APPLY — tarefas 1–3 feitas; checkpoint de escuta (AC-6) aguardando Carlos
-Status: APPLY em andamento (KIT + RICOCHET, host); 02-05 [M0] espera o portão
-Last activity: 2026-12-12 — 03-02 tarefas 1–3, evidência, orçamento rebalanceado (Carlos)
+Phase: 3 of 8 (Relógio, sequenciador e KIT) — 2 of 4 plans (fase 2: 4/5, 02-05 [M0] pendente)
+Plan: 03-02 concluído (UNIFY); próximo 03-03
+Status: loop fechado; 03-03 a planejar; 02-05 [M0] espera o portão
+Last activity: 2026-12-12 — 03-02 UNIFY: SUMMARY, escuta aprovada por Carlos
 
 Progress:
 - Milestone: [█░░░░░░░░░] 12%
@@ -30,7 +30,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [03-02: tasks 1-3 done; human-verify checkpoint (make demo-kit) pending]
+  ✓        ✓        ✓     [Loop complete - 03-02; ready for 03-03 PLAN]
 ```
 
 ## Accumulated Context
@@ -63,13 +63,18 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12: Carlos aprovou corrigir HANDOFF (0.9.1: m-bootloader atual 360 MHz, 0xB36014 ok, instalação não atômica, não dispensa a Pico) e começar a fase 3 no host enquanto o M0 espera | Phase 3 | 03-01-PLAN.md
 - 2026-12-12: 03-01 concluído: passo do KIT = máscara de instrumentos (DRAG por instrumento no mesmo passo); troca de tempo mantém a fase exata; probabilidade varia por volta (semente fixa/viva só no JITTER); custo 35 ciclos/quadro (modelo, por bloco); RT-01 S3: entrega de edições da UI no limite de bloco em 03-03 | Phase 3 | 03-01-SUMMARY.md
 - 2026-12-13: Enterprise audit on 03-02-PLAN.md. Applied 3 must-have, 7 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 3 | Q7 (overflow Q8), ajustes sempre limitados (AC-2b), oráculo nos valores quantizados, limiares numéricos do KIT, golden do KIT protegido
+- 2026-12-12 (Carlos): orçamento de CPU rebalanceado em 03-02: KIT 880 → 2 460, sequenciador 120 → 220, reserva 490 (10 %), FM 320, CLOUD 260, WEAR 230, REVERB 140, ECHO 120, TAPE 100, MIX 60, LIMITER 60, PUMP 30; 6 ciclos livres. Contagem de vozes de FM/CLOUD segue essas linhas na fase 4; calibração no M0 pode devolver ciclos | Phase 3 | docs/BUDGETS.md
+- 2026-12-12: 03-02 concluído e aprovado de ouvido por Carlos: KIT de 8 instrumentos sintetizados, RICOCHET exato (0 amostra no áudio), golden do KIT 8f882216 (gcc = clang, todo tamanho de bloco); evento 16 B (sem memcpy no alvo); envelopes zerados abaixo de 1e-20 (RT-02); KIT 1 180 e seq 109 ciclos/quadro | Phase 3 | 03-02-SUMMARY.md
 - Backup por cabo: wrapper tools/recovery/backup_unit.py em volta do MvaveFM1Unbricker 331f848c (allowlist backup/extract); roteiro docs/RECOVERY.md
 - 2026-12-12: dump de fábrica c8d3d829 (V15, 0x980F/0xB36014) em dois discos internos, verificado; backup_windows.ps1 espera 20 s após o softkey (WinError 31 nas 2 primeiras tentativas) | Phase 1 | 01-02-SUMMARY.md
 - 2026-12-12: firmware de fábrica 8c1d13a5 ≠ pacote V15 público (0/143 setores; igual à unidade da issue #15) → volta preferida = full-restore --image <dump próprio> (ensaiado em mock: head inalterado, 152 setores, byte a byte); fallback restore --verify-v15 + repair-settings. Desvio D-01-02-1 (full-restore em mock, proibido pelo plano) | Phase 1 | rota confirmada por Carlos
 
 ### Deferred Issues
 - [leitura] Teste da Pico (01-03 AC-3; M0 #8/#9): pico_readonly.ps1 pronto, aguarda peças
-- Denormais/FTZ na FPU do pi32v2: não verificados (SPECIAL-FLOWS); FPU só simples confirmada pelo build; core/ usa piso 1e-6 (docs/CORE.md regra 5)
+- Denormais/FTZ na FPU do pi32v2: não verificados (SPECIAL-FLOWS); FPU só simples confirmada pelo build; core/ usa piso 1e-6 (docs/CORE.md regra 5); o KIT zera envelopes abaixo de 1e-20 e não depende mais de FTZ (03-02 RT-02)
+- RT-01 (S3): ajustes do KIT e do RICOCHET também entram na entrega no limite de bloco em 03-03
+- Aliasing do FM dos chimbais (~18,6 kHz em tune/color altos): aceito de ouvido; auditoria obrigatória nas fases 4/5
+- Custo de npiq_kit_trigger não estimado (make cost não segue tabela de salto tbh)
 - RT-02 (02-01): medido em 02-02 (~35 de 206 ciclos da sonda); rever só se uma TRACK repetir o padrão
 - Calibração do make cost com C0_TL_CKCNT e NPIQ_CYC_PLATFORM (400, chute) — 02-05 [M0]
 - CI (make test target) adiado pelo audit de 02-01 — rever depois de 02-04
@@ -87,9 +92,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-12
-Stopped at: Plan 03-02 created
-Next action: aprovação de Carlos, depois /paul:apply 03-02-PLAN.md. 02-05 [M0] espera Carlos abrir o M0
-Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-02-PLAN.md
+Stopped at: Plan 03-02 loop closed
+Next action: /paul:plan 03-03 (STAGE e TIME vivos no app, entrega RT-01). 02-05 e 03-04 [M0] esperam Carlos abrir o M0
+Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-02-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*
