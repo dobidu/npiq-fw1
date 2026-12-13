@@ -17,4 +17,8 @@ float npiq_out_gain(uint32_t master_q12);
  * Rounding: half away from zero, then clamped again in integer. */
 int32_t npiq_out_sample(float x, float gain);
 
+/* n samples, as npiq_out_sample each, into out; x is zeroed as it is read (the next chunk mixes into it). One call
+ * a chunk: no call a sample on the audio path (plan 03-03, make cost). */
+void npiq_out_block(float *x, int32_t *out, uint32_t n, float gain);
+
 #endif

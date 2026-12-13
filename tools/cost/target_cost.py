@@ -20,7 +20,7 @@
 # ELF: core/'s target objects linked together (make cost), so every call names its target.
 # The per-frame cost is the body of FUNC's loop (its one backward branch) plus, for every call in it, the
 # callee's whole cost, recursively. A callee's cost is the sum of all its instructions (every branch of
-# every if counted: an upper bound on any one path). An indirect call or jump, a call to a symbol not in the
+# every if counted: an upper bound on any one path); a callee without loops costs its costliest path (plan 03-03). An indirect call or jump, a call to a symbol not in the
 # disassembly, or a loop in a callee without --trips stops the run: nothing is guessed.
 #
 # The cycle table is a model, not a measurement: one cycle an instruction, stated penalties, no pipeline,
@@ -105,22 +105,39 @@ def classify(text):
 CLOSE = re.compile(r"^\s*\}\s*(<[A-Za-z_.$][\w.$]*(?:\+0x[0-9A-Fa-f]+)? : [0-9a-f]+ >)\s*$")
 
 
+class Funcs(dict):
+    """{function: [(addr, text), ...]}; .cond = {function: addresses inside a conditional block ('if (c) {')}."""
+
+    def __init__(self):
+        super().__init__()
+        self.cond = {}
+
+
 def parse(text):
     """{function: [(addr, text), ...]} from objdump -d output (lines without an address are skipped).
 
     In a conditional block the pi32v2 objdump prints the last instruction's target on the block's closing line
     ("call 1668" then "} <npiq_clock_set_bpm : 50884 >"): that target is joined back to the instruction."""
-    funcs, cur = {}, None
+    funcs, cur, depth = Funcs(), None, 0
     for line in text.splitlines():
         m = LABEL.match(line.strip()) if not INSN.match(line) else None
         if m:
             cur = m.group(1)
             funcs[cur] = []
+            funcs.cond[cur] = set()
+            depth = 0
             continue
         m = INSN.match(line)
         if m and cur is not None:
-            funcs[cur].append((int(m.group(1), 16), m.group(3)))
+            addr = int(m.group(1), 16)
+            funcs[cur].append((addr, m.group(3)))
+            if depth > 0:
+                funcs.cond[cur].add(addr)
+            if m.group(3).rstrip().endswith("{"):
+                depth += 1
             continue
+        if line.strip().startswith("}") and cur is not None:
+            depth = max(0, depth - 1)
         m = CLOSE.match(line)
         if m and cur is not None and funcs[cur] and not TARGET.search(funcs[cur][-1][1]):
             addr, t = funcs[cur][-1]
@@ -153,13 +170,100 @@ def insn_cost(text):
     return cls, COSTS[cls][0] * n
 
 
-def func_cost(funcs, name, trips, stack=(), rows=None, classes=None, mult=1):
-    """Whole-function cost (all instructions, plus callees), recursively."""
+def successors(funcs, name):
+    """{addr: [next addrs]} of a function's instructions, or None when its flow has a cycle (a real loop). A
+    conditional goto or return (an 'if (c) goto', or one inside an 'if (c) {' block) also falls through; a goto
+    out of the function (a tail call) ends the path."""
+    insns = funcs[name]
+    cond = getattr(funcs, "cond", {}).get(name, set())
+    addrs = [a for a, _ in insns]
+    index = {a: i for i, a in enumerate(addrs)}
+    succ = {}
+    for i, (a, t) in enumerate(insns):
+        nxt = [addrs[i + 1]] if i + 1 < len(insns) else []
+        tt = t.strip()
+        cls, _ = classify(t)
+        is_cond = a in cond or tt.startswith("if")
+        m = TARGET.search(tt)
+        if re.search(r"\bgoto\b", tt) and not tt.startswith("call"):
+            local = m and m.group(1) == name and int(m.group(2), 16) in index
+            tgt = [int(m.group(2), 16)] if local else []
+            succ[a] = tgt + (nxt if is_cond else [])
+        elif cls == "return":
+            succ[a] = nxt if is_cond else []
+        else:
+            succ[a] = nxt
+    # cycle check (iterative DFS, colours)
+    colour, stack = {}, [(addrs[0], 0)] if addrs else []
+    while stack:
+        a, k = stack.pop()
+        if k == 0:
+            if colour.get(a) == 1:
+                return None
+            if colour.get(a) == 2:
+                continue
+            colour[a] = 1
+        if k < len(succ[a]):
+            stack.append((a, k + 1))
+            b = succ[a][k]
+            if colour.get(b) == 1:
+                return None
+            if colour.get(b) is None:
+                stack.append((b, 0))
+        else:
+            colour[a] = 2
+    return succ
+
+
+def longest_path(funcs, name, callee_cost):
+    """Cycles of the costliest path through a loop-free function (callee_cost(addr) adds a call's callee), and the
+    addresses on it."""
+    succ = successors(funcs, name)
+    text = dict(funcs[name])
+    best, nxt = {}, {}
+    order, seen = [], set()
+
+    def visit(a0):                               # post-order without recursion
+        st = [(a0, iter(succ[a0]))]
+        seen.add(a0)
+        while st:
+            a, it = st[-1]
+            b = next(it, None)
+            if b is None:
+                st.pop()
+                order.append(a)
+            elif b not in seen:
+                seen.add(b)
+                st.append((b, iter(succ[b])))
+    visit(funcs[name][0][0])
+    for a in order:                              # post-order: successors first
+        c = insn_cost(text[a])[1] + callee_cost(a)
+        tail = max(((best[b], b) for b in succ[a]), default=(0, None))
+        best[a] = c + tail[0]
+        nxt[a] = tail[1]
+    path, a = [], funcs[name][0][0]
+    while a is not None:
+        path.append(a)
+        a = nxt[a]
+    return best[funcs[name][0][0]], path
+
+
+def func_cost(funcs, name, trips, stack=(), rows=None, classes=None, mult=1, fixed=None):
+    """Whole-function cost (all instructions, plus callees), recursively. fixed: {function: cycles a call}, for a
+    callee estimated on its own (its own --per-block run): it is not walked, and its cycles count as 'fixed'."""
+    if fixed and name in fixed:
+        if rows is not None:
+            rows.append((len(stack), name + " (fixed, own estimate)", 0, fixed[name], fixed[name]))
+        if classes is not None:
+            classes["fixed"] = classes.get("fixed", 0) + fixed[name] * mult
+        return fixed[name]
     if name not in funcs:
         raise CostError(f"call to {name}, which is not in the disassembly")
     if name in stack:
         raise CostError(f"recursion: {' -> '.join(stack + (name,))}")
     insns = funcs[name]
+    if name not in trips and insns and successors(funcs, name) is not None:
+        return path_cost(funcs, name, trips, stack, rows, classes, mult, fixed)
     loops = backward_branches(name, insns)
     if loops and name not in trips:
         raise CostError(f"{name} has a loop (backward branch at {loops[0][0]:#x}); give --trips {name}=N")
@@ -173,10 +277,37 @@ def func_cost(funcs, name, trips, stack=(), rows=None, classes=None, mult=1):
     callee = 0
     for a, kind, target, ta in transfers(name, insns):
         if target != name:          # a call, or a tail call (goto into another function)
-            callee += func_cost(funcs, target, trips, stack + (name,), rows, classes, mult * n)
+            callee += func_cost(funcs, target, trips, stack + (name,), rows, classes, mult * n, fixed)
     total = (own + callee) * (trips.get(name, 1))
     if rows is not None:
         rows.append((len(stack), name, len(insns), own, total))
+    return total
+
+
+def path_cost(funcs, name, trips, stack, rows, classes, mult, fixed):
+    """A loop-free function: its costliest path, with the callees called on it (each a whole cost)."""
+    calls = {a: target for a, kind, target, ta in transfers(name, funcs[name]) if target != name}
+    sub_cost = {}
+
+    def callee(a):
+        if a not in calls:
+            return 0
+        if a not in sub_cost:
+            sub_cost[a] = func_cost(funcs, calls[a], trips, stack + (name,), None, None, 1, fixed)
+        return sub_cost[a]
+
+    total, path = longest_path(funcs, name, callee)
+    text = dict(funcs[name])
+    own = 0
+    for a in path:
+        cls, c = insn_cost(text[a])
+        own += c
+        if classes is not None:
+            classes[cls] = classes.get(cls, 0) + c * mult
+        if a in calls:                            # once more, to fill rows and classes along the path
+            func_cost(funcs, calls[a], trips, stack + (name,), rows, classes, mult, fixed)
+    if rows is not None:
+        rows.append((len(stack), name + " (costliest path)", len(path), own, total))
     return total
 
 
@@ -214,8 +345,10 @@ def loops_of(func, insns):
     return sorted(ends.items())
 
 
-def per_block_cost(funcs, entry, loop_trips, trips):
-    """Whole cost of entry for one block, with stated loop bounds. Returns (cycles, rows, classes)."""
+def per_block_cost(funcs, entry, loop_trips, trips, fixed=None, call_bound=None):
+    """Whole cost of entry for one block, with stated loop bounds. Returns (cycles, rows, classes). fixed: as for
+    func_cost. call_bound: {function: N}, a flow fact per call site: each call of the function in entry runs at most
+    N times a block, whatever loops are around it (e.g. a call made only for the KIT's events)."""
     if entry not in funcs:
         raise CostError(f"{entry} is not in the disassembly")
     insns = funcs[entry]
@@ -244,11 +377,13 @@ def per_block_cost(funcs, entry, loop_trips, trips):
     for a, t in insns:
         cls, c = insn_cost(t)
         k = mult(a)
+        if a in calls and call_bound and calls[a] in call_bound:
+            k = min(k, call_bound[calls[a]])
         classes[cls] = classes.get(cls, 0) + c * k
         own += c * k
         if a in calls:
             sub = []
-            callee += func_cost(funcs, calls[a], trips, (entry,), sub, classes, k) * k
+            callee += func_cost(funcs, calls[a], trips, (entry,), sub, classes, k, fixed) * k
             rows.extend((d, f"{n} (x{k})", ni, o, tot * k if tot is not None else None) for d, n, ni, o, tot in reversed(sub))
     rows.insert(0, (0, f"{entry} (whole, loops bounded)", len(insns), own, own + callee))
     for (h, e), n in zip(loops, loop_trips):

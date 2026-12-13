@@ -79,33 +79,29 @@ NPIQ_INLINE void take_transport(npiq_engine *e)
 NPIQ_INLINE void instrument_chunk(npiq_engine *e, int32_t *lr, uint32_t m, float gain)
 {
     float *mix = e->mix;
-    uint32_t ne = 0, k, at = 0, i;
+    uint32_t ne = 0, k, at = 0;
 
     if (e->playing)
         ne = npiq_seq_block(&e->seq, m, e->ev, NPIQ_ENGINE_EV_MAX);
     for (k = 0; k < ne; k++) {
         const npiq_event *ev = &e->ev[k];
-        uint32_t to = ev->offset;
-        if (to > at) {
-            npiq_kit_render_add(&e->kit, &mix[2u * at], to - at);
-            at = to;
-        }
-        if (ev->track == NPIQ_TRACK_KIT) {
-            npiq_kit_trigger(&e->kit, ev->inst, ev->vel, ev->cents);
-            e->kit_dev = ev->dev;
-            e->inst_dev[ev->inst & (NPIQ_KIT_INSTR - 1u)] = ev->dev;
-            e->kit_hits = e->kit_hits + 1u;
-        }
         if (ev->bounce == 0u)
             e->playhead[ev->track] = ev->step;
+        if (ev->track != NPIQ_TRACK_KIT)
+            continue;                      /* no sound of its own yet: no cut in the KIT's render */
+        if (ev->offset > at) {             /* the KIT renders up to the hit, which then starts on its sample */
+            npiq_kit_render_add(&e->kit, &mix[2u * at], ev->offset - at);
+            at = ev->offset;
+        }
+        npiq_kit_trigger(&e->kit, ev->inst, ev->vel, ev->cents);
+        e->kit_dev = ev->dev;
+        e->inst_dev[ev->inst & (NPIQ_KIT_INSTR - 1u)] = ev->dev;
+        e->kit_hits = e->kit_hits + 1u;
     }
     if (m > at)
         npiq_kit_render_add(&e->kit, &mix[2u * at], m - at);
     e->events += ne;
-    for (i = 0; i < 2u * m; i++) {
-        lr[i] = npiq_out_sample(mix[i], gain);
-        mix[i] = 0.0f;
-    }
+    npiq_out_block(mix, lr, 2u * m, gain);
 }
 
 NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t master_q12)

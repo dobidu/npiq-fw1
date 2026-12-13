@@ -172,3 +172,58 @@ class PerBlock(unittest.TestCase):
         total, rows, classes = tc.per_block_cost(f, "blk", ["4", "@5"], {})
         want = 1 * 4 + 2 * 4 + (1 + 2 + 2) * 5 + 2 + (1 + 2) * 5
         self.assertEqual(total, want)
+
+    def test_fixed_callee(self):
+        f = funcs_of(BLOCK)
+        # leaf2 given 10 cycles a call, not walked: 10 x 12 calls in place of (1 + 2) x 12
+        total, rows, classes = tc.per_block_cost(f, "blk", [4, 3], {}, {"leaf2": 10})
+        want = 1 * 4 + 2 * 4 + (1 + 2 + 2) * 12 + 2 + 10 * 12
+        self.assertEqual(total, want)
+        self.assertEqual(classes["fixed"], 120)
+        self.assertEqual(sum(classes.values()), total)
+
+    def test_call_bound(self):
+        f = funcs_of(BLOCK)
+        # the call of leaf2 bounded at 5 a block: the call itself and leaf2 x5; the loops' other insns x12 / x4
+        total, rows, classes = tc.per_block_cost(f, "blk", [4, 3], {}, None, {"leaf2": 5})
+        want = 1 * 4 + 2 * 4 + (1 + 2) * 12 + 2 * 5 + 2 + (1 + 2) * 5
+        self.assertEqual(total, want)
+
+
+# A loop-free callee with two arms: a cheap one (1 insn) and a dear one (3 insns, one in an 'if (c) {' block); the
+# early return is shared, laid out before the arms and reached by a backward goto (not a loop).
+DIAMOND = """
+top:
+   50000:    80 ea 30 00       \tcall 96 <arms : 50040 >
+   50004:    80 00             \trts
+
+
+arms:
+   50040:    01 4b             \tif (r2 == 0) goto 8 <arms+0x8 : 50048 >
+   50042:    00 41             \tr0 = 1
+   50044:    08 80             \tgoto 10 <arms+0xE : 5004e >
+   50046:    80 00             \trts
+   50048:    00 41             \tr0 = 2
+   5004a:    00 41             \tr1 = 2
+   5004c:    96 e8 00 80       \tif (r6 != r0) {
+   50050:    00 41             \t\tr3 = r1 * r1
+                               \t}
+   50052:    ff ea bc fb       \tgoto -14 <arms+0x6 : 50046 >
+"""
+
+
+class Paths(unittest.TestCase):
+    def test_costliest_path(self):
+        f = funcs_of(DIAMOND)
+        self.assertIsNotNone(tc.successors(f, "arms"))      # the backward goto is no loop
+        self.assertEqual(f.cond["arms"], {0x50050})
+        # if-goto 2, r0 1, r1 1, if-block 2, r3 (mul) 1, goto 2, rts 2 = 11; the cheap arm: 2 + 1 + 2 + 2 = 7
+        total, rows, classes = tc.per_block_cost(f, "top", [], {})
+        self.assertEqual(total, 2 + 2 + 11)
+
+    def test_loop_still_needs_trips(self):
+        text = DIAMOND.replace("goto -14 <arms+0x6 : 50046 >", "goto -18 <arms+0x0 : 50040 >")
+        f = funcs_of(text)
+        self.assertIsNone(tc.successors(f, "arms"))
+        with self.assertRaises(tc.CostError):
+            tc.per_block_cost(f, "top", [], {})

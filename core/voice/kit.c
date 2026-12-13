@@ -139,10 +139,9 @@ NPIQ_HOT void npiq_kit_trigger(npiq_kit *k, uint32_t inst, uint32_t vel, int32_t
     v->env2 = 0.0f;
     v->penv = 1.0f;
 
-    switch (inst) {
-    case NPIQ_KIT_KICK:                       /* sine falling 4:1 to 50 Hz in 45 ms, an FM blip of 10 ms */
-    case NPIQ_KIT_LTOM:
-    case NPIQ_KIT_HTOM: {                     /* sine falling 1.7:1 to 92 / 148 Hz in 120 ms, a softer blip */
+    /* by kind, as an if chain: a switch here became a jump table (tbh) that make cost cannot follow (plan 03-03) */
+    if (inst == NPIQ_KIT_KICK || inst == NPIQ_KIT_LTOM || inst == NPIQ_KIT_HTOM) {
+        /* kick: sine falling 4:1 to 50 Hz in 45 ms, an FM blip of 10 ms; toms: 1.7:1 to 92 / 148 Hz in 120 ms */
         int kick = inst == NPIQ_KIT_KICK;
         float fe = (kick ? 50.0f : (inst == NPIQ_KIT_LTOM ? 92.0f : 148.0f)) * ratio * INV_FS;
         v->f0 = clampf(fe, 0.0f, F_MAX);
@@ -152,18 +151,14 @@ NPIQ_HOT void npiq_kit_trigger(npiq_kit *k, uint32_t inst, uint32_t vel, int32_t
         v->index = mix * (kick ? 0.5f : 0.3f);
         v->env2 = 1.0f;
         v->env2_k = npiq_decay60((kick ? 10.0f : 25.0f) * MS);
-        break;
-    }
-    case NPIQ_KIT_SNARE:                      /* two sines 185 + 330 Hz, noise band-passed at 3.2 kHz */
+    } else if (inst == NPIQ_KIT_SNARE) {      /* two sines 185 + 330 Hz, noise band-passed at 3.2 kHz */
         v->f0 = clampf(185.0f * ratio * INV_FS, 0.0f, F_MAX);
         v->f2 = clampf(330.0f * ratio * INV_FS, 0.0f, F_MAX);
         v->env2 = 1.0f;
         v->env2_k = npiq_decay60(decay * 0.5f);
         v->index = mix;                       /* noise share */
         svf_set(&v->svf, 3200.0f * ratio, 1.2f);
-        break;
-    case NPIQ_KIT_CHAT:                       /* 2-operator FM at 5.4 kHz x 1.4831, high-passed at 7 kHz */
-    case NPIQ_KIT_OHAT:
+    } else if (inst == NPIQ_KIT_CHAT || inst == NPIQ_KIT_OHAT) {   /* 2-op FM at 5.4 kHz x 1.4831, high-pass 7 kHz */
         if (inst == NPIQ_KIT_CHAT && k->v[NPIQ_KIT_OHAT].on) {
             npiq_kit_voice *o = &k->v[NPIQ_KIT_OHAT];   /* choke: the open hat fades out over 32 samples */
             o->on = 0;
@@ -177,18 +172,15 @@ NPIQ_HOT void npiq_kit_trigger(npiq_kit *k, uint32_t inst, uint32_t vel, int32_t
         v->f2 = clampf(5400.0f * 1.4831f * ratio * INV_FS, 0.0f, F_MAX);
         v->index = 0.4f + 0.6f * mix;
         svf_set(&v->svf, 7000.0f * ratio, 1.4142f);
-        break;
-    case NPIQ_KIT_CLAP:                       /* noise band-passed at 0.7..1.8 kHz: 3 bursts 10 ms apart, a tail */
+    } else if (inst == NPIQ_KIT_CLAP) {       /* noise band-passed at 0.7..1.8 kHz: 3 bursts 10 ms apart, a tail */
         svf_set(&v->svf, (700.0f + 1100.0f * mix) * ratio, 0.7f);
         v->bursts = 2;
         v->burst_n = 450;
         v->env_k = npiq_decay60(20.0f * MS);
         v->env2_k = npiq_decay60(decay);
-        break;
-    default:                                  /* click: a 2.8 kHz sine and noise, gone in a few ms */
+    } else {                                  /* click: a 2.8 kHz sine and noise, gone in a few ms */
         v->f0 = clampf(2800.0f * ratio * INV_FS, 0.0f, F_MAX);
         v->index = mix * 0.6f;
-        break;
     }
 }
 

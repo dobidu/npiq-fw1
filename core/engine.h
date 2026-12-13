@@ -22,6 +22,10 @@
 #define NPIQ_ENGINE_BOUNCES_PER_CHUNK ((NPIQ_ENGINE_CHUNK - 1u) / (NPIQ_RICO_MIN_GAP - 1u) + 1u)
 #define NPIQ_ENGINE_EV_MAX (NPIQ_ENGINE_STEPS_PER_CHUNK * (NPIQ_KIT_INSTR + NPIQ_TRACKS - 1u) + \
                             NPIQ_VOICES * NPIQ_ENGINE_BOUNCES_PER_CHUNK)                       /* 22 + 33 = 55 */
+/* of which on the KIT (each a trigger and at most one cut of the KIT's render; make cost's bound): its steps and the
+ * balls of its 8 voices */
+#define NPIQ_ENGINE_KIT_EV_MAX (NPIQ_ENGINE_STEPS_PER_CHUNK * NPIQ_KIT_INSTR + \
+                                NPIQ_KIT_INSTR * NPIQ_ENGINE_BOUNCES_PER_CHUNK)                /* 16 + 24 = 40 */
 
 /* the shortest step in samples >= a chunk: 48 ticks at NPIQ_BPM100_MAX (Fs x 60 x 100 / (bpm100 x 384) per tick) */
 typedef char npiq_engine_step_fits[(48ull * 24000000ull * 6000ull) / (544ull * NPIQ_BPM100_MAX * 384ull)

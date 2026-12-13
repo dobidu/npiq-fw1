@@ -596,15 +596,22 @@ static void test_worst_case(void)
     {   /* the most events any chunk carried: the same pattern on a bare sequencer, chunk by chunk */
         static npiq_seq ws;
         static npiq_event wev[256];
-        uint32_t most = 0, ne;
+        uint32_t most = 0, most_kit = 0, ne, i, nk;
         npiq_seq_init(&ws, &p, NPIQ_BPM100_MAX);
-        for (k = 0; k < frames; k += NPIQ_ENGINE_CHUNK)
+        for (k = 0; k < frames; k += NPIQ_ENGINE_CHUNK) {
             if ((ne = npiq_seq_block(&ws, NPIQ_ENGINE_CHUNK, wev, 256u)) > most)
                 most = ne;
+            for (i = 0, nk = 0; i < ne; i++)
+                nk += wev[i].track == NPIQ_TRACK_KIT;
+            if (nk > most_kit)
+                most_kit = nk;
+        }
         T_CHECK(most <= NPIQ_ENGINE_EV_MAX, "a chunk carried %u events > %u", most, NPIQ_ENGINE_EV_MAX);
+        T_CHECK(most_kit <= NPIQ_ENGINE_KIT_EV_MAX, "a chunk carried %u KIT events > %u", most_kit,
+                NPIQ_ENGINE_KIT_EV_MAX);
         printf("     worst case (300 BPM, 1/32, 8 instruments + RICOCHET on every step, 4 TRACKS): %u events in 10 s, "
-               "0 dropped; at most %u in a %u-frame chunk (bound %u)\n", (unsigned)E1.events, most, NPIQ_ENGINE_CHUNK,
-               NPIQ_ENGINE_EV_MAX);
+               "0 dropped; at most %u in a %u-frame chunk (bound %u), %u on the KIT (bound %u)\n", (unsigned)E1.events,
+               most, NPIQ_ENGINE_CHUNK, NPIQ_ENGINE_EV_MAX, most_kit, NPIQ_ENGINE_KIT_EV_MAX);
     }
     free(buf);
 }
