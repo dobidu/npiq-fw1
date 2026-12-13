@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* npiq FW-1 - the STAGE screen (HANDOFF 5.5.3, docs/UI.md).
+/* npiq FW-1 - the STAGE screen (HANDOFF 5.5.3) and the TIME screen's page 1 (5.5.4), docs/UI.md.
  *
- * Drawn from a view model, one band at a time: band 0 knobs, bands 1-4 the LANES (KIT, FM, CLOUD, TAPE),
- * band 5 status. The view model has no core/ dependency; phase 3 fills it from the sequencer. */
+ * Drawn from a view model, one band at a time: band 0 knobs, bands 1-4 the LANES, band 5 status. On the STAGE the
+ * four LANES are the four TRACKS (KIT, FM, CLOUD, TAPE); on TIME they are the focus TRACK opened (the KIT's
+ * instrument groups, or another TRACK's four 16-step pages), described by the band_* fields. The view model has no
+ * core/ dependency; app/npiq/live.c fills it from the sequencer's pattern. */
 #ifndef NPIQ_UI_STAGE_H
 #define NPIQ_UI_STAGE_H
 
@@ -12,6 +14,7 @@
 enum ui_track { UI_TRK_KIT, UI_TRK_FM, UI_TRK_CLOUD, UI_TRK_TAPE, UI_TRACKS };
 enum ui_lens { UI_LENS_10, UI_LENS_25, UI_LENS_50, UI_LENS_HALF_STEP };
 enum ui_clock { UI_CLOCK_INT, UI_CLOCK_USB, UI_CLOCK_TRS };
+enum ui_screen { UI_SCREEN_STAGE, UI_SCREEN_TIME };
 
 #define UI_NOTES_MAX   128   /* a KIT page: 16 steps x 8 instruments */
 #define UI_PAGE_STEPS  16
@@ -50,9 +53,16 @@ typedef struct ui_stage {
     uint16_t bpm;
     uint8_t play, rec, scene_b, clock, clock_locked, mute_mask, step_lock, tape_rec, batt_low;
     uint8_t held;             /* a step is held in STEPS: KNOB 1-2's column (label or value) red (HANDOFF 5.5.2) */
+    /* TIME (screen = UI_SCREEN_TIME); the STAGE ignores these, so a zeroed model draws the STAGE as before */
+    uint8_t screen;           /* enum ui_screen */
+    uint8_t band_focus;       /* the band (0..3) drawn as the focus LANE: LENS text, focus bar, wires */
+    uint8_t band_track[4];    /* enum ui_track: whose colour the band's dots use */
+    uint8_t band_label[4];    /* enum ui_str_id; UI_KNOB_BLANK: band_num is shown instead */
+    uint8_t band_num[4];      /* a step number label (1, 17, 33, 49) */
+    uint8_t band_steps[4];    /* columns inside the TRACK's length (0..16): the ruler stops there */
 } ui_stage;
 
-#define UI_KNOB_BLANK 0xFFu       /* a knob with no meaning now: its column is left empty */
+#define UI_KNOB_BLANK 0xFFu       /* a knob with no meaning now: its column is left empty; as edit_unit: no unit */
 
 /* Vertical offset of a DEVIATION in px for a LENS: round half away from zero, clamped to the reach. */
 int ui_lens_px(int dev10, int lens10);

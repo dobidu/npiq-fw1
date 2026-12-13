@@ -276,6 +276,26 @@ static void test_stage_text(void)
     T_CHECK(ui_text_width(UI_TEXT_BIG, "-999") <= UI_KNOB_COL_W - 1, "-999 is %d px", ui_text_width(UI_TEXT_BIG, "-999"));
 }
 
+/* plan 03-06: a knob value with no unit (rico's count): the unit row stays empty */
+static void test_blank_unit(void)
+{
+    static uint16_t px[UI_BAND_PX];
+    static ui_band b;
+    static ui_stage m;
+    text_stats s;
+    b.px = px;
+    T_CHECK(ui_fixture(3, &m) == 0, "editing fixture");
+    m.edit = 3;
+    m.edit_value = 4;
+    m.edit_unit = UI_KNOB_BLANK;
+    memset(&s, 0, sizeof s);
+    b.text_hook = on_text;
+    b.hook_ctx = &s;
+    ui_stage_band(&m, 0, &b);
+    T_CHECK(s.big_in_knobs == 1 && s.n == 4, "knob band: %d texts (want 3 labels + the value), %d big", s.n,
+            s.big_in_knobs);
+}
+
 int main(void)
 {
     T_RUN(test_clip);
@@ -284,5 +304,6 @@ int main(void)
     T_RUN(test_strings);
     T_RUN(test_lens);
     T_RUN(test_stage_text);
+    T_RUN(test_blank_unit);
     return T_EXIT();
 }

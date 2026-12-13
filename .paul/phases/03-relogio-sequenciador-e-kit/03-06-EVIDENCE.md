@@ -86,3 +86,65 @@ without source.
 - **D (numeric).** Integer only. `amp` ≤ 100 × half (< 2^17) × … as before; `(h >> 8) × 100` < 2^31.
 
 Findings: none. S1 0, S2 0, S3 0. Black boxes: none. **Verdict: approved.**
+
+## Task 2 — the TIME view in ui/ and live.c (AC-2, AC-3, AC-3b)
+
+### What changed
+
+| Where | Change |
+|---|---|
+| `ui/stage.h` | `enum ui_screen`; `ui_stage` gains `screen`, `band_focus`, `band_track[4]`, `band_label[4]`, `band_num[4]`, `band_steps[4]` (all zero on the STAGE: a zeroed model draws the STAGE as before) |
+| `ui/stage.c` | `lane_band` reads the band fields on TIME (label string or step number, colour source, focus band, ruler up to `band_steps`); knob band: `edit_unit = UI_KNOB_BLANK` draws no unit; `format_count` for the page numbers (no string literal: ui-rules) |
+| `ui/strings.h` | `hats`, `rest`, `rico` appended (ids of earlier strings unchanged) |
+| `app/npiq/live.{h,c}` | `fill_page` shared by the STAGE (`live_lane_page`) and TIME: halo per instrument from min(100, TRACK + instrument JITTER), state from step probability × instrument (TRACK) chance; `live_time`, `live_kit_group`, `LIVE_NO_PAGE` |
+| `host/ui_render.c` | scenes `time-kit`, `time-fm` from the demo pattern through `live_time` |
+| `tests/check_stage_png.py` | TIME scenes: no red, contrast ≥ 7:1, a label per band, the LENS text in the focus band only, pages past the length = ZERO-LINE only |
+| `tests/test_live.c` | `test_time_kit`, `test_time_pages`, `test_stage_truthful` |
+| `tests/test_ui.c` | `test_blank_unit` |
+| `docs/UI.md` | "TIME, page 1 (03-06)"; the two new scenes |
+
+### Deviation D2 — no dimmed label
+
+AC-3 asks for the label of a page wholly past the length to be dimmed. HANDOFF 5.5.2 says text is white `#FFFFFF`
+and never wears, `ui/palette.h` says text is never dimmed, and AC-14 (`check_stage_png.py`, `test_ui`) requires
+every text at ≥ 7:1 in the text colour. The label stays white; the cue is the band itself: the ruler stops at the
+TRACK's last step and a page past the length shows the ZERO-LINE only (checked from the pixels). `band_dimN` in
+app_expect (Task 3) still reports it. To confirm at the checkpoint.
+
+### References (AC-6)
+
+Per-file sha256 before and after `make golden-ui GOLDEN_UPDATE=1 REASON="03-06 TIME references (time-kit, time-fm
+added; STAGE scenes unchanged)"` (ui.sha256 31a57db91b9cfdcf → 8201b1f6d0e709f4, logged in tests/golden/README.md):
+
+| File | Before | After |
+|---|---|---|
+| basic.png | b22d14fde92b06db… | b22d14fde92b06db… (identical) |
+| drag20.png | 43d4e7da7c27cf65… | 43d4e7da7c27cf65… (identical) |
+| states.png | 098508dca0ef0807… | 098508dca0ef0807… (identical) |
+| editing.png | 7cfb6a03b9aaaaca… | 7cfb6a03b9aaaaca… (identical) |
+| rec.png | 32d9ca4c71d7740e… | 32d9ca4c71d7740e… (identical) |
+| time-kit.png | — | f26316257f6ea8b3… (new) |
+| time-fm.png | — | fc4a31083e62d4ba… (new) |
+
+`ref_demo.png` (the simulator's boot STAGE) and every 03-03..03-05 simulator script pass unchanged (`make test`).
+`git diff --stat tests/golden/`: ui.sha256 + 2 lines, README.md + 1 line, 2 new PNGs.
+
+### Checks
+
+`make test` rc 0 (gcc and clang: "ui golden ok: 7 scenes", "TIME: bands labelled, LENS in the focus band only,
+pages past the length show the ZERO-LINE only"), `make sanitize` rc 0, `make target`: `ui/stage.o` 2 219 → 2 379 B;
+`sizeof(npiq_engine)` 13 064 (unchanged by this task).
+
+### Mutations (ui/, live.c)
+
+| # | Mutation | Caught by |
+|---|---|---|
+| U1 | open hat mapped to "rest" (KIT group mapping) | `test_live` `test_time_kit` |
+| U2 | KIT focus band = the page, not the focus instrument's group | `test_time_kit`; ui golden (time-kit); `check_stage_png` (LENS in band 1, expected 2) |
+| U3 | ruler drawn past the length | ui golden (time-fm); `check_stage_png` (24 px off the ZERO-LINE in bands 3 and 4) |
+| U4 | dot state ignores the instrument / TRACK chance | `test_time_kit`, `test_time_pages`, `test_stage_truthful`; ui golden (2 scenes) |
+| U5 | halo ignores the instrument's JITTER | `test_time_kit`, `test_stage_truthful` |
+| U6 | STEPS' page ignored on TIME | `test_time_kit`, `test_time_pages` |
+| U7 | unit drawn for `UI_KNOB_BLANK` | `test_ui` `test_blank_unit` |
+
+U2 and U3 first failed to build (`-Werror` on the unused parameter / variable) and were rewritten to compile.

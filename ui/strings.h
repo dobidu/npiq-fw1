@@ -41,7 +41,10 @@
     X(LTOM,     "ltom")                    \
     X(HTOM,     "htom")                    \
     X(CLICK,    "click")                   \
-    X(OCT,      "oct")
+    X(OCT,      "oct")                     \
+    X(HATS,     "hats")                    \
+    X(REST,     "rest")                    \
+    X(RICO,     "rico")
 
 #define UI_STR_ENUM_(id, text) UI_S_##id,
 enum ui_str_id { UI_STRING_TABLE(UI_STR_ENUM_) UI_S_COUNT };

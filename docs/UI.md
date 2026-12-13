@@ -49,6 +49,29 @@ canvas budget `NPIQ_RAM_CANVAS` (23 040 B, docs/BUDGETS.md).
 - **Cursor** (03-03): a 1 px line in the LANE's colour at the left edge of the step last played (`ui_lane.cursor`:
   0 none, k + 1 column k), under the dots. The KIT draws several dots on one column, one per instrument.
 
+## TIME, page 1 (03-06)
+
+ENV opens TIME (HANDOFF 5.5.4) for the focus TRACK. The same six bands, the same LANE drawing; `ui_stage.screen`
+= `UI_SCREEN_TIME` and four `band_*` fields per LANE band say what each band holds (`app/npiq/live.c`, `live_time`):
+
+| Focus | Band 1 | Band 2 | Band 3 | Band 4 | Focus band |
+|---|---|---|---|---|---|
+| KIT | kick | snare | hats (closed + open) | rest (clap, low tom, high tom, click) | the focus instrument's group |
+| FM / CLOUD / TAPE | steps 1–16 | 17–32 | 33–48 | 49–64 | the playhead's page |
+
+- **KIT:** every band shows the same 16-step page (the playhead's, or STEPS' page in STEPS), with only its group's
+  dots; the cursor is in every band. Labels: `kick`, `snare`, `hats`, `rest`.
+- **FM / CLOUD / TAPE:** band k is page k, labelled with its first step (`1`, `17`, `33`, `49`, digits in the label
+  font). The cursor is only on the playhead's page. In STEPS the focus band is STEPS' page.
+- **The length:** the ruler stops at the TRACK's last step (`band_steps`); a page wholly past the length shows the
+  ZERO-LINE only. Its label stays white: text is never dimmed (HANDOFF 5.5.2), so the empty band is the cue.
+- **The focus band** is drawn as the STAGE's focus LANE (full colour, wires, the LENS text and the focus bar); the
+  others at 40 %.
+- **Dots** follow the STAGE's rule, which now also counts the instrument: the halo is min(100, TRACK + instrument
+  JITTER) % of half a step; the state is the chance the hit sounds, the step's probability × the instrument's (off
+  the KIT: the TRACK's) chance. At the defaults the STAGE is pixel-identical to 03-05 (its references unchanged).
+- **KNOB 4's value** (rico's bounce count) has no unit: `edit_unit = UI_KNOB_BLANK` leaves the unit row empty.
+
 ## Colours and contrast
 
 The colours are HANDOFF 5.5.2's, in `ui/palette.h`:
@@ -110,5 +133,11 @@ All on-screen text comes from `ui/strings.h`, an X-macro table. `make test` fail
 | states | AC-18 |
 | editing | a knob turning |
 | rec | the only scene with red |
+| time-kit | TIME on the KIT (03-06), from the demo beat: snare in focus at chance 70, hats with JITTER |
+| time-fm | TIME on FM: a 20-step pattern, page 2 in focus, pages 3–4 past the length |
+
+`time-kit` and `time-fm` are built from the demo pattern through `live_time`, like `--scene demo`.
+`tests/check_stage_png.py` checks them too: no red, text contrast, a label on every band, the LENS text in the
+focus band only, and nothing but the ZERO-LINE on the pages past the length.
 
 The PNG writer (`host/png.c`) writes only IHDR, IDAT and IEND, so its bytes depend on the pixels alone.

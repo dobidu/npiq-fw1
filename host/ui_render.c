@@ -4,7 +4,8 @@
  *   ui_render --scene NAME --out FILE.png [--scale N] [--text FILE.txt]
  *
  * --scene demo: not a fixture but the app's boot screen, built from the demo pattern through app/npiq/live.c (the
- * simulator's first screen is compared with it, pixel for pixel).
+ * simulator's first screen is compared with it, pixel for pixel). --scene time-kit / time-fm: the TIME screen
+ * (plan 03-06) from the demo pattern with a few instrument settings, through live_time.
  *
  * ui/ draws band by band into one 240 x 40 ui_band; only this host tool assembles the 240 x 240 picture.
  * --text writes one line per text draw: x y w h size box_x1 clipped missing fg bg (fg/bg as RGB565 hex). */
@@ -17,6 +18,7 @@
 #include "ui_fixtures.h"
 #include "../core/seq/demo.h"
 #include "../app/npiq/live.h"
+#include "../ui/strings.h"
 
 static void rec_text(void *ctx, const ui_text_rec *r)
 {
@@ -58,6 +60,32 @@ int main(int argc, char **argv)
         static npiq_pattern p;
         uint32_t bpm100 = npiq_pattern_demo_beat(&p);
         live_stage_init(&m, &p, bpm100);
+        k = 0;
+    } else if (!strcmp(scene, "time-kit") || !strcmp(scene, "time-fm")) {
+        /* TIME (plan 03-06) from the demo beat, playing on step 6: on the KIT the snare in focus with chance 70 %
+         * (half dots), the hats JITTER 40 % (halos); on FM a 20-step pattern (pages 3-4 past its length) with
+         * JITTER 30 and chance 40 % (hollow) */
+        static npiq_pattern p;
+        uint32_t bpm100 = npiq_pattern_demo_beat(&p), s;
+        live_stage_init(&m, &p, bpm100);
+        m.play = 1;
+        if (scene[5] == 'k') {
+            p.kit_drop[NPIQ_KIT_SNARE] = 30;
+            p.kit_jitter[NPIQ_KIT_CHAT] = 40;
+            p.kit_jitter[NPIQ_KIT_OHAT] = 40;
+            live_time(&p, NPIQ_TRACK_KIT, NPIQ_KIT_SNARE, 5, LIVE_NO_PAGE, bpm100, ui_lens_tenths(&m), &m);
+        } else {
+            p.trk[1].length = 20;
+            p.trk[1].jitter = 30;
+            p.trk[1].drop = 60;
+            for (s = 0; s < 20; s += 3)
+                p.trk[1].step[s].on = 1;
+            live_time(&p, 1, 0, 17, LIVE_NO_PAGE, bpm100, ui_lens_tenths(&m), &m);
+        }
+        m.knob_label[0] = UI_S_DRAG;
+        m.knob_label[1] = UI_S_JITTER;
+        m.knob_label[2] = UI_S_CHANCE;
+        m.knob_label[3] = UI_S_RICO;
         k = 0;
     } else if ((k = ui_fixture_find(scene)) < 0 || ui_fixture(k, &m) != 0) {
         fprintf(stderr, "ui_render: unknown scene %s\n", scene);

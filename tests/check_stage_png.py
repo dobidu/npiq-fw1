@@ -5,7 +5,7 @@
 #   python3 -I tests/check_stage_png.py DIR
 #
 # DIR holds SCENE.png and SCENE.txt (the text sidecar of host/ui_render --text) for basic, drag20, states,
-# editing and rec. The PNG is decoded here with zlib + struct, independently of the C writer. Colours are taken
+# editing and rec (the STAGE), time-kit and time-fm (TIME, plan 03-06). The PNG is decoded here with zlib + struct, independently of the C writer. Colours are taken
 # from HANDOFF 5.5.2 and expanded RGB888 -> RGB565 -> RGB888 the way the panel and the PNG show them. Positions
 # that are measured (ZERO-LINE row, dot centres) are found in the pixels, not taken from the renderer.
 import os
@@ -14,7 +14,9 @@ import sys
 import zlib
 
 W = H = 240
-SCENES = ("basic", "drag20", "states", "editing", "rec")
+STAGE_SCENES = ("basic", "drag20", "states", "editing", "rec")
+TIME_SCENES = ("time-kit", "time-fm")   # plan 03-06: the TIME screen, page 1
+SCENES = STAGE_SCENES + TIME_SCENES
 LANE_X0, STEP_W = 48, 12
 
 
@@ -171,6 +173,26 @@ def main():
         if not [r for r in txt["states"] if y0 <= r["y"] < y0 + 20 and r["x"] < LANE_X0]:
             fails.append(f"AC-18: LANE {t} has no label")
     print("AC-18: four point states, four grey masks; four LANES labelled at fixed rows")
+
+    # TIME (03-06 AC-2, AC-3): every band labelled at the left; the LENS text in exactly one band, the focus band
+    # (time-kit: the snare, band 2; time-fm: the playhead's page, band 2); in time-fm the bands past the length
+    # (3, 4) have no ruler tick and no data, only the ZERO-LINE
+    for s, focus in (("time-kit", 1), ("time-fm", 1)):
+        for t, y0 in enumerate((40, 80, 120, 160)):
+            if not [r for r in txt[s] if y0 <= r["y"] < y0 + 20 and r["x"] < LANE_X0]:
+                fails.append(f"TIME {s}: band {t + 1} has no label")
+        lens_bands = [t for t, y0 in enumerate((40, 80, 120, 160))
+                      if [r for r in txt[s] if y0 + 20 <= r["y"] < y0 + 40 and r["x"] < LANE_X0]]
+        if lens_bands != [focus]:
+            fails.append(f"TIME {s}: LENS text in bands {lens_bands}, expected [{focus}]")
+    for t in (2, 3):
+        y0 = 40 * (t + 1)
+        z = zero_row(img["time-fm"], y0)
+        lit = [(x, y) for y in range(y0, y0 + 40) for x in range(LANE_X0, W)
+               if img["time-fm"][y][x] != BLACK and y != z]
+        if lit:
+            fails.append(f"TIME time-fm: band {t + 1} (past the length) has {len(lit)} px off the ZERO-LINE")
+    print("TIME: bands labelled, LENS in the focus band only, pages past the length show the ZERO-LINE only")
 
     for f in fails:
         print("FAIL " + f)

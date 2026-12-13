@@ -73,7 +73,8 @@ static void knob_band(const ui_stage *m, ui_band *b)
             char v[5];
             format_value(m->edit_value, v);
             ui_text(b, x + 1, b->y0 + 2, UI_TEXT_BIG, v, c, UI_C_BLACK, x1);
-            ui_text(b, x + 1, b->y0 + 27, UI_TEXT_LABEL, ui_str((enum ui_str_id)m->edit_unit), c, UI_C_BLACK, x1);
+            if (m->edit_unit < UI_S_COUNT)   /* a count (rico) has no unit */
+                ui_text(b, x + 1, b->y0 + 27, UI_TEXT_LABEL, ui_str((enum ui_str_id)m->edit_unit), c, UI_C_BLACK, x1);
         } else if (m->knob_label[i] < UI_S_COUNT) {
             ui_text(b, x + 4, b->y0 + 14, UI_TEXT_LABEL, ui_str((enum ui_str_id)m->knob_label[i]), c, UI_C_BLACK, x1);
         }
@@ -82,26 +83,50 @@ static void knob_band(const ui_stage *m, ui_band *b)
 
 /* ---- bands 1-4: LANES --------------------------------------------------------------------------------- */
 
+/* 1..255 as decimal digits (a TIME page's first step) */
+static void format_count(unsigned v, char out[4])
+{
+    int n = 0;
+    if (v >= 100u)
+        out[n++] = (char)('0' + v / 100u);
+    if (v >= 10u)
+        out[n++] = (char)('0' + v / 10u % 10u);
+    out[n++] = (char)('0' + v % 10u);
+    out[n] = '\0';
+}
+
 static void lane_band(const ui_stage *m, int t, ui_band *b)
 {
     const ui_lane *l = &m->lane[t];
-    int focus = (m->focus == t);
-    uint16_t c = focus ? ui_track_colour[t] : ui_dim(ui_track_colour[t]);
+    int time = m->screen == UI_SCREEN_TIME;
+    int tr = time ? m->band_track[t] % UI_TRACKS : t;
+    int focus = time ? m->band_focus == t : m->focus == t;
+    uint16_t c = focus ? ui_track_colour[tr] : ui_dim(ui_track_colour[tr]);
     int zero = b->y0 + UI_LANE_ZERO;
     int lens10 = ui_lens_tenths(m);
     int step10 = m->step_ms10 ? m->step_ms10 : 1;
+    int ruler = time ? m->band_steps[t] : UI_PAGE_STEPS;
     int s, k;
 
-    ui_text(b, 4, b->y0 + 4, UI_TEXT_LABEL, ui_str((enum ui_str_id)ui_track_name[t]), UI_C_TEXT, UI_C_BLACK, UI_LANE_X0 - 5);
+    if (time && m->band_label[t] >= UI_S_COUNT) {
+        char num[4];
+        format_count(m->band_num[t], num);
+        ui_text(b, 4, b->y0 + 4, UI_TEXT_LABEL, num, UI_C_TEXT, UI_C_BLACK, UI_LANE_X0 - 5);
+    } else {
+        ui_text(b, 4, b->y0 + 4, UI_TEXT_LABEL,
+                ui_str((enum ui_str_id)(time ? m->band_label[t] : ui_track_name[t])), UI_C_TEXT, UI_C_BLACK,
+                UI_LANE_X0 - 5);
+    }
     if (focus) {
         ui_text(b, 4, b->y0 + 24, UI_TEXT_LABEL, ui_str((enum ui_str_id)ui_lens_name[m->lens & 3u]), UI_C_TEXT, UI_C_BLACK,
                 UI_LANE_X0 - 5);
         ui_fill(b, 0, b->y0 + 4, 2, 32, c);   /* focus bar, beside the label */
     }
 
-    /* GRID: ZERO-LINE and a ruler tick at each beat (steps 1, 5, 9, 13) */
+    /* GRID: ZERO-LINE and a ruler tick at each beat (steps 1, 5, 9, 13); on TIME the ruler stops at the TRACK's
+     * length (a page past it: the ZERO-LINE only) */
     ui_hline(b, UI_LANE_X0, UI_W - 1, zero, UI_C_GRID);
-    for (s = 0; s < UI_PAGE_STEPS; s += 4)
+    for (s = 0; s < UI_PAGE_STEPS && s < ruler; s += 4)
         ui_vline(b, UI_LANE_X0 + s * UI_STEP_W, zero - 3, zero + 3, UI_C_GRID);
 
     /* the step cursor: 1 px at the playhead column's left edge, the LANE's colour (never red, HANDOFF 5.5.2); under

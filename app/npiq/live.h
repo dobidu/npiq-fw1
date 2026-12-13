@@ -13,14 +13,32 @@ uint16_t live_step_ms10(const npiq_pattern *p, uint32_t t, uint32_t bpm100);
 
 /* TRACK t's LANE: the 16-step page that holds playhead ph (NPIQ_PLAYHEAD_NONE or past the length: page 0, no
  * cursor). Each step that is on gets a dot per instrument it plays (one off the KIT), at the DEVIATION the
- * sequencer applies without JITTER (npiq_seq_planned_dev); JITTER is a halo of its reach (JITTER % of half a step)
- * at lens10 (tenths of ms per UI_LANE_REACH px), at most 5 px; a RICOCHET step shows up to 4 bounces; probability
- * below 100 % (or a condition, or a fill step) gives a half dot, below 50 % a hollow one, 0 % a muted one. */
+ * sequencer applies without JITTER (npiq_seq_planned_dev); JITTER is a halo of its reach (min(100, TRACK +
+ * instrument JITTER) % of half a step, 03-06) at lens10 (tenths of ms per UI_LANE_REACH px), at most 5 px; a
+ * RICOCHET step shows up to 4 bounces. The dot's state is the chance it sounds: the step's probability x the
+ * instrument's (off the KIT: the TRACK's) chance; below 100 % (or a condition, or a fill step) a half dot, below
+ * 50 % a hollow one, 0 % a muted one. */
 void live_lane(const npiq_pattern *p, uint32_t t, uint32_t ph, uint32_t bpm100, int lens10, ui_lane *out);
 
 /* The same on a given 16-step page (STEPS mode: the page being edited); the cursor only if the playhead is on it. */
 void live_lane_page(const npiq_pattern *p, uint32_t t, uint32_t ph, uint32_t page, uint32_t bpm100, int lens10,
                     ui_lane *out);
+
+#define LIVE_NO_PAGE 0xFFFFFFFFu   /* live_time: not in STEPS (the bands follow the playhead) */
+
+/* The TIME screen, page 1 (plan 03-06, docs/UI.md), for focus TRACK t and (on the KIT) focus instrument inst:
+ * - KIT: band 1 kick, 2 snare, 3 hats (closed + open), 4 rest (clap, low tom, high tom, click), each the KIT's page
+ *   holding the playhead (STEPS' page when steps_page is given) with only its group's dots; the focus band is the
+ *   focus instrument's group; the cursor in every band.
+ * - FM / CLOUD / TAPE: band k = page k (steps 16k+1..16k+16), labelled with its first step; a page past the length
+ *   is empty and its ruler gone; the focus band is the playhead's page (STEPS' page when given), the cursor only on
+ *   the playhead's.
+ * Sets screen, the band_* fields, focus, step_ms10 and the four lanes; the knob and status fields are left alone. */
+void live_time(const npiq_pattern *p, uint32_t t, uint32_t inst, uint32_t ph, uint32_t steps_page, uint32_t bpm100,
+               int lens10, ui_stage *m);
+
+/* The KIT instrument's TIME band (0 kick, 1 snare, 2 hats, 3 rest) */
+uint32_t live_kit_group(uint32_t inst);
 
 /* The STAGE as the app boots: focus KIT, LENS +-25 ms, the knob labels, stopped, every LANE from p with no cursor
  * (host/ui_render --demo draws the same, for the simulator's boot screen to be compared with). */

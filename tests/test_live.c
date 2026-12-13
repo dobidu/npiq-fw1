@@ -8,6 +8,7 @@
 #include "../app/npiq/live.h"
 #include "../core/seq/demo.h"
 #include "../ui/draw.h"
+#include "../ui/strings.h"
 
 static npiq_pattern P;
 static uint32_t bpm;
@@ -152,11 +153,122 @@ static void test_dot_is_sound(void)
     printf("     %u hits: each at the DEVIATION its dot shows (DRAG held at half a step, time locks)\n", checked);
 }
 
+/* ---- plan 03-06: TIME page 1, and the STAGE with instrument JITTER and chance (AC-2, AC-3, AC-3b) ---- */
+
+static ui_stage M;
+
+static uint32_t inst_count(const ui_lane *l)
+{
+    return l->n;
+}
+
+static void test_time_kit(void)
+{
+    uint32_t k;
+    static const uint8_t want_label[4] = { UI_S_KICK, UI_S_SNARE, UI_S_HATS, UI_S_REST };
+    npiq_pattern_init(&P);
+    P.trk[0].length = 32;
+    for (k = 0; k < 32; k++) {
+        P.trk[0].step[k].on = 1;
+        P.trk[0].step[k].kit = 0xFFu;               /* all eight instruments on every step */
+    }
+    P.trk[0].jitter = 4;                            /* under the 5 px cap at +-25 ms: 4 % = 2 px, 8 % = 4 px */
+    P.kit_jitter[NPIQ_KIT_CHAT] = 4;
+    P.kit_drop[NPIQ_KIT_SNARE] = 40;                /* chance 60 */
+    P.kit_drop[NPIQ_KIT_CLAP] = 100;                /* chance 0 */
+    P.trk[0].step[3].prob = 50;
+    memset(&M, 0, sizeof M);
+    live_time(&P, 0, NPIQ_KIT_CHAT, 21, LIVE_NO_PAGE, 12000u, 250, &M);   /* playhead 21: page 1 */
+    T_CHECK(M.screen == UI_SCREEN_TIME && M.focus == 0u && M.band_focus == 2u, "screen %u focus %u band_focus %u",
+            M.screen, M.focus, M.band_focus);
+    for (k = 0; k < 4; k++) {
+        T_CHECK(M.band_label[k] == want_label[k] && M.band_track[k] == 0u && M.band_steps[k] == 16u,
+                "band %u: label %u track %u steps %u", k, M.band_label[k], M.band_track[k], M.band_steps[k]);
+        T_CHECK(M.lane[k].cursor == 6u, "band %u cursor %u (want 6: step 21 on page 1)", k, M.lane[k].cursor);
+    }
+    T_CHECK(inst_count(&M.lane[0]) == 16u && inst_count(&M.lane[1]) == 16u && inst_count(&M.lane[2]) == 32u
+            && inst_count(&M.lane[3]) == 64u, "groups: %u %u %u %u dots (want 16 16 32 64)", M.lane[0].n,
+            M.lane[1].n, M.lane[2].n, M.lane[3].n);
+    /* halos from TRACK + instrument JITTER: the closed hat's (8 %) wider than the open hat's (4 %) */
+    T_CHECK(M.lane[2].note[0].halo > M.lane[2].note[1].halo && M.lane[2].note[1].halo == M.lane[0].note[0].halo,
+            "halos chat %u ohat %u kick %u", M.lane[2].note[0].halo, M.lane[2].note[1].halo, M.lane[0].note[0].halo);
+    /* the dot state is the chance it sounds: snare 60 % half, step 3 at 50 % x 60 % = 30 % hollow, clap 0 % muted */
+    T_CHECK(dot_at(&M.lane[1], 0, 0)->state == UI_DOT_HALF, "snare 60 %%: state %u", dot_at(&M.lane[1], 0, 0)->state);
+    live_time(&P, 0, NPIQ_KIT_SNARE, 3, LIVE_NO_PAGE, 12000u, 250, &M);
+    T_CHECK(M.band_focus == 1u, "snare focus: band %u", M.band_focus);
+    T_CHECK(dot_at(&M.lane[1], 3, 0)->state == UI_DOT_HOLLOW, "50 %% x 60 %%: state %u",
+            dot_at(&M.lane[1], 3, 0)->state);
+    T_CHECK(dot_at(&M.lane[3], 0, 0)->state == UI_DOT_MUTE && dot_at(&M.lane[3], 0, 1)->state == UI_DOT_FULL,
+            "clap 0 %% muted, low tom full: %u %u", dot_at(&M.lane[3], 0, 0)->state, dot_at(&M.lane[3], 0, 1)->state);
+    /* in STEPS the bands show STEPS' page, not the playhead's; the cursor only where the playhead is */
+    live_time(&P, 0, NPIQ_KIT_KICK, 3, 1u, 12000u, 250, &M);
+    T_CHECK(M.lane[0].cursor == 0u && M.lane[0].n == 16u && M.band_focus == 0u, "STEPS page 1: cursor %u, %u dots",
+            M.lane[0].cursor, M.lane[0].n);
+    for (k = 0; k < NPIQ_KIT_INSTR; k++)
+        T_CHECK(live_kit_group(k) == (k == 0 ? 0u : (k == 1 ? 1u : (k < 4 ? 2u : 3u))), "group of %u", k);
+}
+
+static void test_time_pages(void)
+{
+    uint32_t k;
+    npiq_pattern_init(&P);
+    P.trk[1].length = 20;
+    for (k = 0; k < 20; k++)
+        P.trk[1].step[k].on = 1;
+    P.trk[1].drop = 25;                              /* chance 75: half dots */
+    memset(&M, 0, sizeof M);
+    live_time(&P, 1, 0, 17, LIVE_NO_PAGE, 12000u, 250, &M);
+    T_CHECK(M.band_focus == 1u && M.focus == 1u, "FM: band_focus %u", M.band_focus);
+    T_CHECK(M.band_num[0] == 1u && M.band_num[1] == 17u && M.band_num[2] == 33u && M.band_num[3] == 49u
+            && M.band_label[0] == UI_KNOB_BLANK, "numbers %u %u %u %u", M.band_num[0], M.band_num[1], M.band_num[2],
+            M.band_num[3]);
+    T_CHECK(M.band_steps[0] == 16u && M.band_steps[1] == 4u && M.band_steps[2] == 0u && M.band_steps[3] == 0u,
+            "steps %u %u %u %u", M.band_steps[0], M.band_steps[1], M.band_steps[2], M.band_steps[3]);
+    T_CHECK(M.lane[0].n == 16u && M.lane[1].n == 4u && M.lane[2].n == 0u && M.lane[3].n == 0u,
+            "dots %u %u %u %u", M.lane[0].n, M.lane[1].n, M.lane[2].n, M.lane[3].n);
+    T_CHECK(M.lane[1].cursor == 2u && M.lane[0].cursor == 0u && M.lane[2].cursor == 0u, "cursor only on page 1");
+    T_CHECK(M.lane[0].note[0].state == UI_DOT_HALF && M.band_track[3] == 1u, "TRACK chance 75: state %u",
+            M.lane[0].note[0].state);
+    live_time(&P, 1, 0, 0xFFu, LIVE_NO_PAGE, 12000u, 250, &M);   /* stopped: page 0 */
+    T_CHECK(M.band_focus == 0u, "stopped: band_focus %u", M.band_focus);
+    live_time(&P, 1, 0, 3, 3u, 12000u, 250, &M);     /* STEPS page 3, past the length: held to the last page */
+    T_CHECK(M.band_focus == 1u && M.lane[0].cursor == 4u, "STEPS page held: band_focus %u cursor %u", M.band_focus,
+            M.lane[0].cursor);
+}
+
+/* the STAGE at the defaults is what it was (the STAGE references prove the pixels); with an instrument's JITTER or
+ * chance the KIT LANE's halo and state follow TIME's rule */
+static void test_stage_truthful(void)
+{
+    static ui_lane A;
+    uint32_t k;
+    npiq_pattern_init(&P);
+    for (k = 0; k < 16; k++) {
+        P.trk[0].step[k].on = 1;
+        P.trk[0].step[k].kit = 0x03u;
+    }
+    live_lane(&P, 0, 0xFFu, 12000u, 250, &A);
+    T_CHECK(A.note[0].halo == 0u && A.note[0].state == UI_DOT_FULL && A.note[1].state == UI_DOT_FULL, "defaults");
+    P.kit_jitter[1] = 60;
+    P.kit_drop[1] = 70;                              /* snare chance 30: hollow */
+    live_lane(&P, 0, 0xFFu, 12000u, 250, &A);
+    T_CHECK(A.note[0].halo == 0u && A.note[1].halo > 0u, "halo kick %u snare %u", A.note[0].halo, A.note[1].halo);
+    T_CHECK(A.note[0].state == UI_DOT_FULL && A.note[1].state == UI_DOT_HOLLOW, "states %u %u", A.note[0].state,
+            A.note[1].state);
+    memset(&M, 0, sizeof M);
+    live_time(&P, 0, NPIQ_KIT_SNARE, 0xFFu, LIVE_NO_PAGE, 12000u, 250, &M);
+    T_CHECK(M.lane[1].note[0].halo == A.note[1].halo && M.lane[1].note[0].state == A.note[1].state,
+            "TIME and STAGE disagree on the snare");
+}
+
 int main(void)
 {
     T_RUN(test_demo_kit);
     T_RUN(test_demo_others);
     T_RUN(test_page_and_states);
     T_RUN(test_dot_is_sound);
+    T_RUN(test_time_kit);
+    T_RUN(test_time_pages);
+    T_RUN(test_stage_truthful);
     return T_EXIT();
 }
