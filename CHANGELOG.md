@@ -7,6 +7,19 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 3 — clock, sequencer and KIT
 
+- **03-06** The TIME screen, page 1 (host and simulator):
+  - ENV opens TIME for the focus TRACK, HOME brings the STAGE back as it was; ENV lit while TIME is open;
+  - on the KIT the four bands are kick, snare, hats and the rest (clap, toms, click); on FM, CLOUD and TAPE they are
+    the TRACK's four 16-step pages, a page past the length empty; the focus band is the focus instrument's group (the
+    playhead's page, or STEPS' page in STEPS);
+  - KNOB 1–4 on TIME: DRAG, JITTER, chance and RICOCHET count of the KIT's focus instrument, or of the TRACK;
+  - `core/`: per-instrument JITTER (added to the TRACK's, held at 100) and chance, and a chance per FM / CLOUD / TAPE
+    TRACK, rolled with their own hash after the step's chance and condition; a skipped hit throws and cuts no
+    RICOCHET ball; live notes skip it; per-instrument hit counters. Goldens unchanged;
+  - the STAGE draws the same rule: halo from TRACK + instrument JITTER, the dot's state from step × instrument chance;
+  - budget (Carlos): the sequencer's line 220 → 240 from the reserve (427 → 407, 8.3 %), after the merge's bounce
+    write was found bounded too low;
+  - new references `time-kit`, `time-fm`; `make demo-time`.
 - **03-05** KEYS and real-time recording (host and simulator):
   - KEYS plays the focus TRACK through a live-note queue in `core/` (16 notes, UI → render): the render takes it at
     the next block start, before the sequencer's events; a KIT note at offset 0, at most 8 a block and one per KIT

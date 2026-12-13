@@ -50,6 +50,14 @@ static struct {
     int jitter[UI_TRACKS];
     int length[UI_TRACKS];
     int div[UI_TRACKS];
+    /* TIME (plan 03-06): keyed by the instrument (TRACK) each was turned for, never by "the focus": a focus change while
+     * a publish is PENDING keeps every delta on its own instrument */
+    int idrag10[NPIQ_KIT_INSTR];         /* KIT instrument DRAG, tenths of ms */
+    int ijitter[NPIQ_KIT_INSTR];         /* KIT instrument JITTER, % */
+    int ichance[NPIQ_KIT_INSTR];         /* KIT instrument chance, % (stored as drop = 100 - chance) */
+    int irico[NPIQ_KIT_INSTR];           /* KIT instrument RICOCHET bounce count */
+    int tchance[UI_TRACKS];              /* FM / CLOUD / TAPE chance, % */
+    int trico[UI_TRACKS];                /* FM / CLOUD / TAPE RICOCHET bounce count */
     int any;
 } want;
 
@@ -82,6 +90,7 @@ static struct {
     int frames;
     uint32_t publishes;                  /* host checks */
     uint32_t deferred;                   /* handovers that found STEPS' edits waiting and the publish PENDING */
+    uint32_t want_waits;                 /* handovers that found knob deltas waiting and the publish PENDING (03-06) */
 } ui;
 
 static int clampi(int v, int lo, int hi)
@@ -112,20 +121,28 @@ static void lanes_all(void)
     ui.dirty |= 0x1Eu;
 }
 
-/* STEPS changed something the focus LANE or the lights show */
+/* STEPS changed something the focus LANE or the lights show (on TIME every band is the focus TRACK) */
 static void steps_changed(void)
 {
     shown_ok = 0;
-    ui.dirty |= (uint8_t)(1u << (ui.m.focus + 1u));
+    if (ui.m.screen == UI_SCREEN_TIME)
+        lanes_all();
+    else
+        ui.dirty |= (uint8_t)(1u << (ui.m.focus + 1u));
 }
 
 static void lane_build(int t)
 {
     const npiq_pattern *p = shown();
-    if (st.mode == STEPS_MODE_STEPS && t == ui.m.focus)   /* the page being edited */
+    if (ui.m.screen == UI_SCREEN_TIME) {   /* TIME: the four bands are the focus TRACK opened (live_time) */
+        uint32_t f = ui.m.focus;
+        live_time(p, f, st.inst, ui.seen_ph[f], st.mode == STEPS_MODE_STEPS ? st.page : LIVE_NO_PAGE, bpm100,
+                  ui_lens_tenths(&ui.m), &ui.m);
+    } else if (st.mode == STEPS_MODE_STEPS && t == ui.m.focus) {   /* the page being edited */
         live_lane_page(p, (uint32_t)t, ui.seen_ph[t], st.page, bpm100, ui_lens_tenths(&ui.m), &ui.m.lane[t]);
-    else
+    } else {
         live_lane(p, (uint32_t)t, ui.seen_ph[t], bpm100, ui_lens_tenths(&ui.m), &ui.m.lane[t]);
+    }
 }
 
 static void show_edit(int knob, int value, int unit)
@@ -155,6 +172,28 @@ static int cur_drag10(int t)
 static int cur_jitter(int t) { return clampi(view()->trk[t].jitter + want.jitter[t], 0, JITTER_MAX); }
 static int cur_length(int t) { return clampi(view()->trk[t].length + want.length[t], 1, LENGTH_MAX); }
 
+/* TIME's values once the pending deltas are in (plan 03-06). A KIT instrument's DRAG is held so the KIT TRACK's DRAG +
+ * its own stays within half a step (the sequencer's reach, as STEPS' lock reach) */
+static int chance_of(uint32_t drop) { return drop >= 100u ? 0 : 100 - (int)drop; }
+static int rico_count(int c) { return clampi(c, 1, (int)NPIQ_RICO_COUNT_MAX); }
+static void idrag_range(const npiq_pattern *p, int track_drag10, int *lo, int *hi)
+{
+    int r = drag_reach10(p, NPIQ_TRACK_KIT, clampi(p->trk[NPIQ_TRACK_KIT].div, 0, NPIQ_DIVS - 1));
+    *lo = -r - track_drag10;
+    *hi = r - track_drag10;
+}
+static int cur_idrag10(int i)
+{
+    int lo, hi;
+    idrag_range(view(), cur_drag10(NPIQ_TRACK_KIT), &lo, &hi);
+    return clampi(view()->kit_drag10[i] + want.idrag10[i], lo, hi);
+}
+static int cur_ijitter(int i) { return clampi(view()->kit_jitter[i] + want.ijitter[i], 0, JITTER_MAX); }
+static int cur_ichance(int i) { return clampi(chance_of(view()->kit_drop[i]) + want.ichance[i], 0, 100); }
+static int cur_irico(int i) { return rico_count(view()->kit_rico[i].count + want.irico[i]); }
+static int cur_tchance(int t) { return clampi(chance_of(view()->trk[t].drop) + want.tchance[t], 0, 100); }
+static int cur_trico(int t) { return rico_count(view()->trk[t].rico.count + want.trico[t]); }
+
 /* the handover, once a frame: bring a taken pattern up to date, then publish what the controls asked for */
 static void handover(void)
 {
@@ -167,6 +206,8 @@ static void handover(void)
     if ((w = npiq_edit_begin(&eng)) == 0) {
         if (st.count)
             ui.deferred++;               /* PENDING: STEPS' edits wait in their queue, none is lost */
+        if (want.any)
+            ui.want_waits++;             /* PENDING: the knob deltas wait in want, none is lost */
         return;
     }
     for (t = 0; t < UI_TRACKS; t++) {
@@ -177,6 +218,25 @@ static void handover(void)
         c->jitter = (uint8_t)clampi(c->jitter + want.jitter[t], 0, JITTER_MAX);
         c->length = (uint8_t)clampi(c->length + want.length[t], 1, LENGTH_MAX);
         want.drag10[t] = want.jitter[t] = want.length[t] = want.div[t] = 0;
+        if (want.tchance[t])
+            c->drop = (uint8_t)(100 - clampi(chance_of(c->drop) + want.tchance[t], 0, 100));
+        if (want.trico[t])
+            c->rico.count = (uint8_t)rico_count(c->rico.count + want.trico[t]);
+        want.tchance[t] = want.trico[t] = 0;
+    }
+    for (t = 0; t < (int)NPIQ_KIT_INSTR; t++) {   /* TIME's KIT instruments, after the KIT TRACK's DRAG */
+        if (want.idrag10[t]) {
+            int lo, hi;
+            idrag_range(w, w->trk[NPIQ_TRACK_KIT].drag10, &lo, &hi);
+            w->kit_drag10[t] = (int16_t)clampi(w->kit_drag10[t] + want.idrag10[t], lo, hi);
+        }
+        if (want.ijitter[t])
+            w->kit_jitter[t] = (uint8_t)clampi(w->kit_jitter[t] + want.ijitter[t], 0, JITTER_MAX);
+        if (want.ichance[t])
+            w->kit_drop[t] = (uint8_t)(100 - clampi(chance_of(w->kit_drop[t]) + want.ichance[t], 0, 100));
+        if (want.irico[t])
+            w->kit_rico[t].count = (uint8_t)rico_count(w->kit_rico[t].count + want.irico[t]);
+        want.idrag10[t] = want.ijitter[t] = want.ichance[t] = want.irico[t] = 0;
     }
     want.any = 0;
     if (st.count)
@@ -247,6 +307,52 @@ static int ms_of(int32_t tenths)
     return tenths >= 0 ? (int)((tenths + 5) / 10) : -(int)((-tenths + 5) / 10);
 }
 
+/* one knob turned e detents on TIME (plan 03-06): DRAG, JITTER, chance, RICOCHET count of the KIT's focus instrument
+ * i, or of TRACK f off the KIT; the delta waits for the handover like the STAGE's, keyed by its instrument (TRACK) */
+static void time_knob(int k, int f, int i, int e)
+{
+    const npiq_pattern *p = view();
+    if (f != NPIQ_TRACK_KIT && k < 2) {      /* FM / CLOUD / TAPE: the TRACK's own DRAG and JITTER, as on the STAGE */
+        knob(k, f, e);
+        return;
+    }
+    if (f == NPIQ_TRACK_KIT) {
+        if (k == 0) {
+            int lo, hi;
+            idrag_range(p, cur_drag10(NPIQ_TRACK_KIT), &lo, &hi);
+            want.idrag10[i] = clampi(cur_idrag10(i) + 10 * e, lo, hi) - p->kit_drag10[i];   /* 1 ms a detent */
+            show_edit(0, ms_of(cur_idrag10(i)), UI_S_MS);
+        } else if (k == 1) {
+            want.ijitter[i] = clampi(cur_ijitter(i) + e, 0, JITTER_MAX) - p->kit_jitter[i];
+            show_edit(1, cur_ijitter(i), UI_S_PCT);
+        } else if (k == 2) {
+            want.ichance[i] = clampi(cur_ichance(i) + e, 0, 100) - chance_of(p->kit_drop[i]);
+            show_edit(2, cur_ichance(i), UI_S_PCT);
+        } else {
+            want.irico[i] = rico_count(cur_irico(i) + e) - p->kit_rico[i].count;
+            show_edit(3, cur_irico(i), UI_KNOB_BLANK);
+        }
+    } else if (k == 2) {
+        want.tchance[f] = clampi(cur_tchance(f) + e, 0, 100) - chance_of(p->trk[f].drop);
+        show_edit(2, cur_tchance(f), UI_S_PCT);
+    } else {
+        want.trico[f] = rico_count(cur_trico(f) + e) - p->trk[f].rico.count;
+        show_edit(3, cur_trico(f), UI_KNOB_BLANK);
+    }
+    want.any = 1;
+}
+
+/* ENV opens TIME for the focus TRACK, HOME brings the STAGE back (plan 03-06). Every band is redrawn, two a frame */
+static void set_screen(int screen)
+{
+    if (ui.m.screen == (uint8_t)screen)
+        return;                          /* ENV again in TIME: page 2 (the RICOCHET figure) is plan 03-07 */
+    ui.m.screen = (uint8_t)screen;
+    ui.m.step_ms10 = live_step_ms10(view(), ui.m.focus, bpm100);
+    ui.m.edit = -1;
+    ui.dirty |= 0x3Fu;
+}
+
 static void set_focus(int f)
 {
     ui.m.focus = (uint8_t)f;
@@ -279,10 +385,11 @@ static void labels(void)
     int held = steps_held_on(&st, shown());
     uint8_t want_l[4];
     int i;
+    int time = ui.m.screen == UI_SCREEN_TIME;
     want_l[0] = (uint8_t)(full_until && plat_ms() < full_until ? UI_S_FULL : UI_S_DRAG);
     want_l[1] = (uint8_t)(held ? UI_S_CHANCE : UI_S_JITTER);
-    want_l[2] = (uint8_t)(held ? UI_KNOB_BLANK : UI_S_LENGTH);
-    want_l[3] = (uint8_t)(held ? UI_KNOB_BLANK : UI_S_DIV);
+    want_l[2] = (uint8_t)(held ? UI_KNOB_BLANK : time ? UI_S_CHANCE : UI_S_LENGTH);
+    want_l[3] = (uint8_t)(held ? UI_KNOB_BLANK : time ? UI_S_RICO : UI_S_DIV);
     if (full_until && plat_ms() >= full_until)
         full_until = 0;
     for (i = 0; i < 4; i++)
@@ -304,7 +411,7 @@ static void labels(void)
 static void lights(uint32_t btn)
 {
     uint32_t b = btn | (eng.playing ? 1u << B_PLAY : 0u) | (st.mode == STEPS_MODE_STEPS ? 1u << B_SEQ : 0u) |
-                 (ks.armed ? 1u << B_REC : 0u);
+                 (ks.armed ? 1u << B_REC : 0u) | (ui.m.screen == UI_SCREEN_TIME ? 1u << B_ENV : 0u);
     if (st.mode == STEPS_MODE_STEPS)
         steps_leds(&st, shown(), ui.m.focus, eng.playhead[ui.m.focus], &ui.led_bright, &ui.led_mid, &ui.led_dim);
     else
@@ -325,6 +432,11 @@ static void input(void)
     /* PLAY toggles the transport (one word; the render takes it at its next block start) */
     if (down >> B_PLAY & 1u)
         npiq_transport(&eng, !eng.play_req);
+    /* ENV: TIME; HOME: the STAGE (plan 03-06) */
+    if (down >> B_ENV & 1u)
+        set_screen(UI_SCREEN_TIME);
+    if (down >> B_HOME & 1u)
+        set_screen(UI_SCREEN_STAGE);
 
     /* SEQ toggles KEYS / STEPS. REC: a tap arms recording (keys.c), a hold is the LAYER (REC + a key in STEPS clears a
      * lock; in KEYS the keys play nothing while REC is down) */
@@ -387,7 +499,7 @@ static void input(void)
         if (sel) {                       /* SEL + ALGORITHM: the printed "sound", the KIT's focus instrument */
             steps_inst(&st, e);
             show_edit(0, st.inst + 1, UI_S_KICK + st.inst);
-            steps_changed();
+            steps_changed();             /* on TIME: the focus band moves to the instrument's group */
         } else {
             if (holding)
                 (void)steps_turn(&st, shown(), -1, e);
@@ -396,7 +508,8 @@ static void input(void)
     }
     holding = st.mode == STEPS_MODE_STEPS && st.held >= 0;
 
-    /* KNOB 1-4 on the STAGE: DRAG, JITTER, length, div of the focus TRACK; a held step that is on: lock, chance, -, - */
+    /* KNOB 1-4 on the STAGE: DRAG, JITTER, length, div of the focus TRACK; on TIME: DRAG, JITTER, chance, RICOCHET
+     * count of the KIT's focus instrument (or of the TRACK); a held step that is on: lock, chance, -, - */
     for (k = 0; k < 4; k++) {
         if ((e = plat_enc(EN_K1 + k)) == 0)
             continue;
@@ -406,7 +519,10 @@ static void input(void)
             if (steps_held_on(&st, shown()))
                 continue;                /* KNOB 3-4: nothing while a step is held */
         }
-        knob(k, ui.m.focus, e);
+        if (ui.m.screen == UI_SCREEN_TIME)
+            time_knob(k, ui.m.focus, st.inst, e);
+        else
+            knob(k, ui.m.focus, e);
     }
     if (ui.m.edit >= 0 && plat_ms() - ui.edit_at >= EDIT_HOLD_MS) {
         ui.m.edit = -1;                  /* back to the labels */
@@ -442,12 +558,30 @@ static void stamps(void)
         }
 }
 
+#ifdef PLAT_HOST
+/* host checks (plan 03-06): each instrument's hits and largest |DEVIATION| since a snapshot (expect hitsnap / devsnap) */
+static uint32_t hit_snap[NPIQ_KIT_INSTR];
+static int32_t dev_max[NPIQ_KIT_INSTR];
+static void observe(void)
+{
+    int i;
+    for (i = 0; i < (int)NPIQ_KIT_INSTR; i++) {
+        int32_t d = eng.inst_dev[i] < 0 ? -eng.inst_dev[i] : eng.inst_dev[i];
+        if (d > dev_max[i])
+            dev_max[i] = d;
+    }
+}
+#else
+#define observe() ((void)0)
+#endif
+
 void app_input_only(void)
 {
     input();
     stamps();
     handover();
     after_handover();
+    observe();
 }
 
 /* ----------------------------------------------------------------- screen --- */
@@ -504,7 +638,10 @@ static void follow_render(void)
         uint8_t ph = (uint8_t)eng.playhead[t];
         if (ph != ui.seen_ph[t]) {
             ui.seen_ph[t] = ph;
-            ui.dirty |= (uint8_t)(1u << (t + 1));
+            if (ui.m.screen != UI_SCREEN_TIME)
+                ui.dirty |= (uint8_t)(1u << (t + 1));
+            else if (t == ui.m.focus)
+                lanes_all();             /* TIME: every band shows the focus TRACK's playhead */
         }
     }
     if ((uint8_t)eng.playing != ui.seen_play) {
@@ -522,6 +659,7 @@ void app_frame(void)
     handover();
     after_handover();
     follow_render();
+    observe();
     if (ui.say_until && plat_ms() >= ui.say_until) {
         ui.say_until = 0;
         ui.say[0] = 0;
@@ -562,7 +700,12 @@ void app_file_changed(uint32_t obj)
  *   recorded (recorded notes applied), rec_refused (refused: the TRACK changed), lost (stamps core/ dropped),
  *   live_hits (core/'s live KIT hits), frames (app_frame calls); the last note recorded: rec_pos, rec_dev (samples),
  *   rec_kit (its step's KIT bits as shown), rec_lock (its step's time lock as shown), rec_want (the lock its stamp asks
- *   for, steps_record_lock10 on the pattern as shown), rec_err (|its instrument's last hit DEVIATION - rec_dev|) */
+ *   for, steps_record_lock10 on the pattern as shown), rec_err (|its instrument's last hit DEVIATION - rec_dev|)
+ *   TIME (plan 03-06): screen (0 STAGE, 1 TIME); the KIT's focus instrument as the knobs left it: idrag (ms), ijitter,
+ *   ichance (%), irico (bounce count); the focus TRACK's tchance (%), trico; band_focus (-1 on the STAGE), band_dim0..3
+ *   (1: a TIME band wholly past the length), kit_hits0..7 (core/'s inst_hits), want_waits (handovers that found knob
+ *   deltas waiting on a PENDING publish); "expect hitsnap 0" / "expect devsnap 0" take a snapshot (always 0), then
+ *   hitsince0..7 (hits since it) and devmax0..7 (the largest |DEVIATION| seen since it, samples, sampled every ms) */
 static int num_after(const char *what, const char *prefix, int *n)
 {
     size_t k = strlen(prefix);
@@ -615,6 +758,42 @@ int app_expect(const char *what, int *got)
         int32_t d = eng.inst_dev[rec_last.inst & 7u] - rec_last.dev;
         *got = (int)(d < 0 ? -d : d);
     }
+    else if (!strcmp(what, "screen"))
+        *got = ui.m.screen;
+    else if (!strcmp(what, "want_waits"))
+        *got = (int)ui.want_waits;
+    else if (!strcmp(what, "hitsnap")) {
+        int i;
+        for (i = 0; i < (int)NPIQ_KIT_INSTR; i++)
+            hit_snap[i] = eng.inst_hits[i];
+        *got = 0;
+    } else if (!strcmp(what, "devsnap")) {
+        int i;
+        for (i = 0; i < (int)NPIQ_KIT_INSTR; i++)
+            dev_max[i] = 0;
+        *got = 0;
+    } else if (!strncmp(what, "hitsince", 8) && what[8] >= '0' && what[8] <= '7' && !what[9])
+        *got = (int)(eng.inst_hits[what[8] - '0'] - hit_snap[what[8] - '0']);
+    else if (!strncmp(what, "devmax", 6) && what[6] >= '0' && what[6] <= '7' && !what[7])
+        *got = (int)dev_max[what[6] - '0'];
+    else if (!strcmp(what, "idrag"))
+        *got = ms_of(cur_idrag10(st.inst));
+    else if (!strcmp(what, "ijitter"))
+        *got = cur_ijitter(st.inst);
+    else if (!strcmp(what, "ichance"))
+        *got = cur_ichance(st.inst);
+    else if (!strcmp(what, "irico"))
+        *got = cur_irico(st.inst);
+    else if (!strcmp(what, "tchance"))
+        *got = cur_tchance(f);
+    else if (!strcmp(what, "trico"))
+        *got = cur_trico(f);
+    else if (!strcmp(what, "band_focus"))
+        *got = ui.m.screen == UI_SCREEN_TIME ? ui.m.band_focus : -1;
+    else if (!strncmp(what, "band_dim", 8) && what[8] >= '0' && what[8] <= '3' && !what[9])
+        *got = ui.m.screen == UI_SCREEN_TIME && ui.m.band_steps[what[8] - '0'] == 0u;
+    else if (!strncmp(what, "kit_hits", 8) && what[8] >= '0' && what[8] <= '7' && !what[9])
+        *got = (int)eng.inst_hits[what[8] - '0'];
     else if (!strcmp(what, "page"))
         *got = st.page;
     else if (!strcmp(what, "inst"))

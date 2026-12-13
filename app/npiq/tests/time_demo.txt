@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# make demo-time (plan 03-06 checkpoint, AC-7): the TIME screen, for listening and looking. Not a test: few
+# expectations. The beat plays; ENV opens TIME on the KIT; the snare is dragged late with chance 70 %, the hats rushed
+# and spread with JITTER; then FM's four pages (20 steps: the last two past the length). Writes play.wav, numbered
+# shots and leds.txt.
+master 4096
+wait 1000
+wav play.wav
+tap PLAY
+wait 2000
+shot 01-stage.png
+# ENV: TIME on the KIT (kick / snare / hats / rest), the kick in focus
+tap ENV
+wait 2000
+shot 02-time-kit.png
+leds
+# the snare: DRAG 15 -> 22 ms (inside the +-25 ms LENS), chance 70 %
+press SEL
+spin ALGO 1
+release SEL
+spin K1 7
+wait 300
+shot 03-snare-drag.png
+spin K3 -30
+wait 4000
+shot 04-snare-chance.png
+# the closed and open hats: rushed (DRAG -8 -> -20 ms) and spread (JITTER + 60 %)
+press SEL
+spin ALGO 1
+release SEL
+spin K1 -12
+spin K2 60
+press SEL
+spin ALGO 1
+release SEL
+spin K1 -12
+spin K2 60
+wait 4000
+shot 05-hats.png
+# the kick's RICOCHET: 12 bounces
+press SEL
+spin ALGO -3
+release SEL
+spin K4 4
+wait 4000
+shot 06-kick-rico.png
+# the STAGE with all of it
+tap HOME
+wait 2000
+shot 07-stage-after.png
+# FM (OP2 in STEPS), 20 steps; TIME shows its four pages, the playhead's in focus once in KEYS
+tapkey b1
+spin K3 15
+wait 300
+tap ENV
+tap SEQ
+expect keysmode 1
+wait 2000
+shot 08-time-fm.png
+spin K2 40
+spin K3 -40
+wait 2000
+shot 09-fm-jitter-chance.png
+tap HOME
+wait 500
+leds
+wavstop

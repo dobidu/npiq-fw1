@@ -103,6 +103,24 @@ DEVIATION and half step: `steps_state` 280 → 672 B; `keys_state` 32 B; the las
 a counter: about 0.45 KiB. On the stack, `input()` holds 16 notes (128 B). core/'s queues are in `npiq_engine`
 (docs/CORE.md).
 
+## TIME, page 1 (plan 03-06)
+
+ENV sets the view model's `screen` to TIME and marks every band dirty (two a frame, as always); HOME sets it back.
+On TIME, `lane_build` calls `live_time` (docs/UI.md) for the focus TRACK, the KIT's focus instrument (`st.inst`, SEL +
+ALGORITHM) and STEPS' page in STEPS; a change of the focus TRACK's playhead redraws all four bands (the other
+TRACKS' playheads redraw nothing). ENV is lit while TIME is open.
+
+KNOB 1–4 on TIME go to `time_knob`: on the KIT the focus instrument's DRAG, JITTER, chance and RICOCHET count, off
+the KIT the TRACK's DRAG and JITTER (the STAGE's `knob`) and its chance and count. Their pending deltas are kept per
+instrument (`want.idrag10[8]`, `ijitter[8]`, `ichance[8]`, `irico[8]`) and per TRACK (`tchance[4]`, `trico[4]`):
+a focus change while a publish is PENDING leaves each delta on the instrument it was turned for. The handover
+applies them after the TRACK settings (an instrument's DRAG is held against the KIT TRACK's new DRAG), before STEPS'
+queue. A chance is shown as chance and stored as `drop` = 100 − chance (docs/SEQ.md). SELECT stays the focus TRACK's
+DRAG; a held step keeps KNOB 1–2 as its lock and chance, as on the STAGE.
+
+**RAM added**: `want` + 160 B (six arrays of `int`), `ui_stage` + 18 B; host only: two arrays of 8 for the hit and
+DEVIATION snapshots.
+
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and
@@ -113,9 +131,10 @@ and goes in with the next one.
 ## Build and run
 
 ```sh
-make app-test      # host simulator: builds it, runs app/npiq/tests/{stage,audio,controls,steps,keys}.txt, checks the results
+make app-test      # host simulator: builds it, runs app/npiq/tests/{stage,audio,controls,steps,keys,time}.txt, checks the results
 make demo-steps    # the STEPS session for listening and looking (plan 03-04): build/app/steps/
 make demo-keys     # real-time recording for listening and looking (plan 03-05): build/app/keys/
+make demo-time     # the TIME screen for listening and looking (plan 03-06): build/app/time/
 make app-device    # the .fwsc in app/npiq/build/ (gitignored): NOT installed before M0
 app/npiq/build/host/npiq_host SCRIPT.txt OUTDIR    # any simulator script (platform/fm1-base/host/plat_host.c lists the commands)
 ```
@@ -150,3 +169,11 @@ not have. The stack depth will be measured on the device instead (02-05 [M0]).
 | `stamps`, `lost`, `recorded`, `rec_refused` | stamps read; stamps core/ dropped; recorded notes applied; refused (the TRACK changed) |
 | `rec_pos`, `rec_dev`, `rec_kit`, `rec_lock`, `rec_want`, `rec_err` | the last note recorded: its step; DEVIATION in samples; the step's KIT bits and time lock as shown; the lock its stamp asks for; \|its instrument's last hit DEVIATION − `rec_dev`\| |
 | `frames` | `app_frame` calls |
+| `screen` | 0 STAGE, 1 TIME (plan 03-06) |
+| `idrag`, `ijitter`, `ichance`, `irico` | the KIT's focus instrument as the knobs left it: DRAG (ms), JITTER %, chance %, RICOCHET count |
+| `tchance`, `trico` | the focus TRACK's chance % and RICOCHET count |
+| `band_focus`, `band_dim0`..`band_dim3` | TIME's focus band (−1 on the STAGE); 1 for a band wholly past the TRACK's length |
+| `kit_hits0`..`kit_hits7` | core/'s `inst_hits`: hits per KIT instrument (bounces included) |
+| `want_waits` | handovers that found knob deltas waiting on a PENDING publish |
+| `hitsnap`, `hitsince0`..`7` | `expect hitsnap 0` takes a snapshot of `inst_hits` (always 0); then the hits since it |
+| `devsnap`, `devmax0`..`7` | `expect devsnap 0` clears; then each instrument's largest \|DEVIATION\| seen since, samples, sampled every ms |

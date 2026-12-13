@@ -1,7 +1,7 @@
 # Controls
 
 The FM-1's panel as npiq FW-1 uses it (HANDOFF 5.5.5). Names are fm1-base's (`plat.h`: `B_*`, `EN_*`), as the
-simulator scripts use them. The **Now** column says what works in the current build (plan 03-04). Everything
+simulator scripts use them. The **Now** column says what works in the current build (plan 03-06). Everything
 else arrives with the phase named.
 
 ## Encoders
@@ -12,12 +12,14 @@ else arrives with the phase named.
 | PRESETS (bottom left) | **PITCH** DEVIATION of the focus TRACK (cents) | value kept (±50); no screen yet (phase 4) |
 | ALGORITHM (bottom right) | **SIGNAL** DEVIATION of the focus TRACK (WEAR %) | value kept (0–100); no screen yet (phase 5) |
 | SEL held + SELECT | choose the focus TRACK (the printed meaning) | yes |
-| SEL held + PRESETS / ALGORITHM | pattern / sound (the printed meaning) | PRESETS: phase 7. ALGORITHM: yes, the KIT's focus instrument for step entry (kick … click); KNOB 1's column shows its number and name |
+| SEL held + PRESETS / ALGORITHM | pattern / sound (the printed meaning) | PRESETS: phase 7. ALGORITHM: yes, the KIT's focus instrument for step entry and for TIME's knobs (kick … click); KNOB 1's column shows its number and name; on TIME the focus band follows its group |
 | MASTER | volume, after the limiter | yes: the platform passes it to the render |
 | KNOB 1–4 on the STAGE | DRAG, JITTER, length, div of the focus TRACK | yes: they edit the pattern the render plays (JITTER 0–100 %, length 1–64, div 1/32 1/16T 1/16 1/8T 1/8 1/4); big digits, back to the label 800 ms after the last turn |
+| KNOB 1–4 on TIME, focus KIT | DRAG, JITTER, chance, RICOCHET count of the KIT's focus instrument | yes (plan 03-06): DRAG 1 ms a detent, held so the KIT TRACK's DRAG + the instrument's stays within half a step; JITTER 0–100 %, added to the TRACK's (the sum held at 100); chance 0–100 %, rolled after the step's own chance and condition; count 1–16, shown with no unit. Each instrument keeps its own values |
+| KNOB 1–4 on TIME, focus FM / CLOUD / TAPE | DRAG, JITTER, chance, RICOCHET count of the TRACK | yes: DRAG and JITTER as on the STAGE; chance 0–100 % for every note of the TRACK; count 1–16 |
 | a white key held (STEPS) + SELECT or KNOB 1 | the step's **time lock**, 1 ms per detent | yes: that step alone moves (every instrument on it, on the KIT); DRAG + lock is held to ±half a step, so the knob stops where the sound stops; 0 removes the lock; a 17th lock on a TRACK is refused ("full" for 800 ms) |
 | a white key held (STEPS) + KNOB 2 | the step's **chance**, 1 % per detent, 0–100 | yes: the dot's fill follows (full, half, hollow) |
-| a white key held (STEPS) + KNOB 3–4 | nothing (blank labels) | yes |
+| a white key held (STEPS) + KNOB 3–4 | nothing (blank labels) | yes; the same on TIME (a held step keeps KNOB 1–2 as its lock and chance) |
 
 The encoders have no end stops, so there is no jump and no soft takeover. One detent is one unit (1 ms, 1 cent,
 1 %). Acceleration comes later (phase 7).
@@ -26,8 +28,9 @@ The encoders have no end stops, so there is no jump and no soft takeover. One de
 
 | Button | Meaning | Now |
 |---|---|---|
-| HOME | STAGE; hold for help | STAGE is the only screen (phase 7) |
-| ENV / LFO / FX / EDIT | TIME / PITCH / SIGNAL / SOUND of the focus TRACK | phases 3–6 |
+| HOME | STAGE; hold for help | yes (plan 03-06): back to the STAGE, as it was. Help: phase 7 |
+| ENV | TIME of the focus TRACK | yes (plan 03-06): page 1, lit while TIME is open; ENV again: nothing yet (page 2, the RICOCHET figure: plan 03-07) |
+| LFO / FX / EDIT | PITCH / SIGNAL / SOUND of the focus TRACK | phases 4–6 |
 | GLO | SETUP | phase 7 |
 | PLAY | start / stop the pattern | yes: from step 0; a stop lets the sounds ring out |
 | SEQ | toggles KEYS / STEPS | yes: lit in STEPS; the app boots in STEPS |
@@ -89,7 +92,7 @@ HANDOFF 5.5.5 has the full map.
 
 ## Checked by
 
-`app/npiq/tests/controls.txt`, `steps.txt` and `keys.txt`, run by `make test` (`make app-test`), with
-`tests/check_app_sim.py controls`, `steps` and `keys` checking the screenshots and the lights; the STEPS model alone
+`app/npiq/tests/controls.txt`, `steps.txt`, `keys.txt` and `time.txt`, run by `make test` (`make app-test`), with
+`tests/check_app_sim.py controls`, `steps`, `keys` and `time` checking the screenshots and the lights; the STEPS model alone
 in `tests/test_steps.c`, KEYS and recording in `tests/test_keys.c` (200 recorded notes replayed on the engine
 within 3 samples of where they were heard).

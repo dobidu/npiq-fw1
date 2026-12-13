@@ -243,6 +243,53 @@ def keys(d):
           "match")
 
 
+def time(d):
+    """TIME (plan 03-06): no red in any shot; the STAGE after an ENV / HOME round trip equal to the one before, pixel
+    for pixel; each TIME shot has a label in every band and the LENS text in the focus band only; FM's pages past its
+    length show the ZERO-LINE only; the STAGE after the instrument edits differs in the KIT LANE only; ENV lit in TIME"""
+    fails = []
+    WHITE = (255, 255, 255)
+    shots = ("t_stage0.png", "t_kit_stopped.png", "t_stage1.png", "t_kit_playing.png", "t_kit_edited.png",
+             "t_stage_after.png", "t_fm.png")
+    img = {n: csp.read_png(os.path.join(d, n)) for n in shots}
+    for n in shots:
+        if reds(img[n]):
+            fails.append(f"{n}: {reds(img[n])} red pixels")
+    if img["t_stage0.png"] != img["t_stage1.png"]:
+        diff = sum(1 for y in range(240) for x in range(240) if img["t_stage0.png"][y][x] != img["t_stage1.png"][y][x])
+        fails.append(f"t_stage1.png: the STAGE after ENV / HOME differs from before in {diff} pixels")
+
+    def white(im, y0, y1):
+        return sum(1 for y in range(y0, y1) for x in range(0, csp.LANE_X0 - 4) if im[y][x] == WHITE)
+    for n, focus in (("t_kit_stopped.png", 0), ("t_kit_playing.png", 0), ("t_kit_edited.png", 2), ("t_fm.png", 1)):
+        for b in range(4):
+            y0 = 40 * (b + 1)
+            if not white(img[n], y0 + 4, y0 + 16):
+                fails.append(f"{n}: band {b + 1} has no label")
+            lens = white(img[n], y0 + 24, y0 + 36) > 0
+            if lens != (b == focus):
+                fails.append(f"{n}: band {b + 1} LENS text {'present' if lens else 'missing'} (focus band {focus + 1})")
+    for b in (2, 3):
+        y0 = 40 * (b + 1)
+        z = csp.zero_row(img["t_fm.png"], y0)
+        lit = sum(1 for y in range(y0, y0 + 40) for x in range(csp.LANE_X0, 240)
+                  if img["t_fm.png"][y][x] != (0, 0, 0) and y != z)
+        if lit:
+            fails.append(f"t_fm.png: band {b + 1} (past the length) has {lit} px off the ZERO-LINE")
+    kit_band = lambda im: [row[csp.LANE_X0:] for row in im[40:80]]
+    if kit_band(img["t_stage_after.png"]) == kit_band(img["t_stage1.png"]):
+        fails.append("t_stage_after.png: the KIT LANE did not change after the snare's chance and the hat's JITTER")
+    got = [l.split("leds: ", 1)[1].strip() for l in open(os.path.join(d, "time.log")) if "leds: " in l]
+    if len(got) != 2 or not got[0].startswith("buttons ENV ") or "ENV" in got[1].split("|")[0]:
+        fails.append(f"time.log leds lines {got}: ENV lit in TIME, not after HOME")
+    for f in fails:
+        print("FAIL " + f)
+    if fails:
+        sys.exit(1)
+    print("time ok: no red; the STAGE equal after ENV / HOME; labels in every band, the LENS in the focus band; FM's "
+          "pages past the length empty; the STAGE's KIT LANE follows the instrument edits; ENV lit in TIME")
+
+
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "png":
         png(sys.argv[2], sys.argv[3])
@@ -254,8 +301,10 @@ def main():
         steps(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "keys":
         keys(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "time":
+        time(sys.argv[2])
     else:
-        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR")
+        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR | keys DIR | time DIR")
 
 
 if __name__ == "__main__":

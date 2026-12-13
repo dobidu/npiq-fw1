@@ -1,0 +1,153 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# TIME, page 1 (plan 03-06, docs/CONTROLS.md): ENV opens the focus TRACK over the four LANE bands, HOME brings the
+# STAGE back. On the KIT the bands are kick / snare / hats / rest and KNOB 1-4 edit the focus instrument's DRAG,
+# JITTER, chance and RICOCHET count; on FM / CLOUD / TAPE they are four 16-step pages and the knobs edit the TRACK.
+# tests/check_app_sim.py time checks the shots (labels, red, the STAGE before and after a TIME visit).
+wait 1500
+expect screen 0
+expect band_focus -1
+shot t_stage0.png
+# ENV: TIME on the KIT, focus instrument the kick (band 1); stopped; ENV lit
+tap ENV
+wait 100
+expect screen 1
+expect band_focus 0
+expect band_dim0 0
+expect bands_max 2
+expect dirty 0
+shot t_kit_stopped.png
+leds
+# ENV again: nothing (page 2 is plan 03-07); HOME: the STAGE as it was, pixel for pixel
+tap ENV
+wait 50
+expect screen 1
+tap HOME
+wait 100
+expect screen 0
+expect band_focus -1
+shot t_stage1.png
+# the KIT TRACK's JITTER to 0 on the STAGE, so the DEVIATIONS below are exact
+spin K2 -20
+wait 50
+expect jitter 0
+tap ENV
+tap PLAY
+wait 1000
+shot t_kit_playing.png
+# SEL + ALGORITHM: the snare in focus, band 2
+press SEL
+spin ALGO 1
+release SEL
+wait 100
+expect inst 1
+expect band_focus 1
+# KNOB 1: the snare's DRAG 15 -> 25 ms; its hits land 25 ms late (1 103 samples)
+spin K1 10
+expect idrag 25
+expect edit 0
+wait 2100
+expect kit_dev1 1103
+# KNOB 3: the snare's chance 100 -> 0: no snare hit over a loop, the kick goes on
+spin K3 -30
+expect ichance 70
+expect edit 2
+spin K3 -70
+expect ichance 0
+wait 50
+expect hitsnap 0
+wait 2100
+expect hitsince1 0
+expect hitsince0 >4
+# KNOB 4: the snare's RICOCHET count 8 -> 10, a count with no unit
+spin K4 2
+expect irico 10
+expect edit 3
+# the closed hat: JITTER 100 (live seed) spreads its DEVIATION over more than half its reach (2 668 samples)
+press SEL
+spin ALGO 1
+release SEL
+wait 100
+expect inst 2
+expect band_focus 2
+spin K2 100
+expect ijitter 100
+wait 50
+expect devsnap 0
+wait 2100
+expect devmax2 >1334
+shot t_kit_edited.png
+# a burst while the publish is PENDING, with a focus change inside it: each delta lands on its own instrument
+spin K1 1
+spin K1 1
+press SEL
+spin ALGO -1
+release SEL
+spin K1 1
+wait 50
+expect want_waits >0
+expect inst 1
+expect idrag 26
+press SEL
+spin ALGO 1
+release SEL
+wait 50
+expect inst 2
+expect idrag -6
+# HOME: the STAGE shows the snare muted (chance 0) and the hats' halo (JITTER 100)
+tap HOME
+wait 100
+expect screen 0
+shot t_stage_after.png
+# FM (OP2 in STEPS), 20 steps long (KNOB 3 on the STAGE), then TIME: four pages, the last two past the length
+tapkey b1
+wait 50
+expect focus 1
+spin K3 15
+wait 50
+expect length 20
+tap ENV
+wait 100
+expect screen 1
+expect band_dim0 0
+expect band_dim1 0
+expect band_dim2 1
+expect band_dim3 1
+expect band_focus 0
+# OCT+ in STEPS: STEPS' page 2 is the focus band
+tap OCT+
+wait 50
+expect page 1
+expect band_focus 1
+shot t_fm.png
+# KNOB 3-4 on FM: the TRACK's chance and RICOCHET count
+spin K3 -50
+expect tchance 50
+spin K4 1
+expect trico 9
+wait 1000
+# back to the KIT on TIME, the snare in focus: a held step keeps 03-04's knobs (KNOB 1 = its time lock)
+tapkey b0
+wait 50
+expect focus 0
+press SEL
+spin ALGO -1
+release SEL
+wait 50
+expect inst 1
+expect band_focus 1
+key w4 down
+wait 60
+expect heldon 1
+spin K1 5
+expect edit 0
+expect idrag 26
+key w4 up
+wait 50
+expect heldon 0
+expect lock4 >-32768
+expect step_on4 1
+expect bands_max 2
+tap HOME
+wait 100
+expect screen 0
+leds

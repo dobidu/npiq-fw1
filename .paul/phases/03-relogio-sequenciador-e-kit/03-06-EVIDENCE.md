@@ -148,3 +148,64 @@ pages past the length show the ZERO-LINE only"), `make sanitize` rc 0, `make tar
 | U7 | unit drawn for `UI_KNOB_BLANK` | `test_ui` `test_blank_unit` |
 
 U2 and U3 first failed to build (`-Werror` on the unused parameter / variable) and were rewritten to compile.
+
+## Task 3 — ENV / HOME and the TIME knobs in the app (AC-4, AC-5, AC-6)
+
+### What changed
+
+| Where | Change |
+|---|---|
+| `app/npiq/app.c` | ENV → TIME, HOME → STAGE (`set_screen`: every band dirty, two a frame; ENV again nothing); ENV lit in TIME; `lane_build` uses `live_time` on TIME; the focus TRACK's playhead redraws all four bands on TIME; `time_knob` (KIT: the focus instrument's DRAG, JITTER, chance, RICOCHET count; others: TRACK DRAG / JITTER as the STAGE's `knob`, chance, count); `want` keyed by instrument (`idrag10`, `ijitter`, `ichance`, `irico` [8]) and TRACK (`tchance`, `trico` [4]), applied at the handover after the TRACK settings, before STEPS' queue; knob labels drag / jitter / chance / rico on TIME (KNOB 3-4 blank while a step that is on is held); new app_expect keys; host-only snapshots (`hitsnap` / `hitsinceN`, `devsnap` / `devmaxN`) and `want_waits` |
+| `app/npiq/tests/time.txt` | the 03-06 simulator script (below) |
+| `app/npiq/tests/time_demo.txt`, `Makefile` `demo-time` | the checkpoint's session; `app-test` runs `time.txt` and `check_app_sim.py time` |
+| `tests/check_app_sim.py` | `time`: no red in any shot; the STAGE after ENV / HOME equal to before, pixel for pixel; a label in every TIME band and the LENS text in the focus band only (from white pixels); FM's pages past the length = ZERO-LINE only; the STAGE's KIT LANE changes after the instrument edits; ENV lit in TIME, not after HOME |
+| docs | CONTROLS.md (ENV, HOME, TIME knob rows, SEL + ALGORITHM on TIME, checked by), APP.md (TIME section, RAM, build, app_expect), CHANGELOG 03-06 |
+
+### time.txt (simulator, 12.1 s, every expectation ok)
+
+| Step | Expected and seen |
+|---|---|
+| boot, ENV | `screen` 1, `band_focus` 0 (kick), `band_dim0` 0, `bands_max` 2, `dirty` 0 after 100 ms; leds `buttons ENV SEQ` |
+| ENV again, HOME | `screen` stays 1; HOME: `screen` 0, `band_focus` −1; `t_stage1.png` = `t_stage0.png` (checker) |
+| SEL + ALGORITHM | `inst` 1, `band_focus` 1 |
+| KNOB 1 +10 | `idrag` 25, `edit` 0; a loop later `kit_dev1` **1103** samples (25 ms, the KIT TRACK's JITTER at 0) |
+| KNOB 3 −30, −70 | `ichance` 70 then 0 (`edit` 2); over the next loop `hitsince1` **0**, `hitsince0` 9 (> 4) |
+| KNOB 4 +2 | `irico` 10, `edit` 3 (no unit: `test_blank_unit`) |
+| closed hat, KNOB 2 +100 | `ijitter` 100; over a loop `devmax2` > 1 334 (half its 2 668-sample reach) |
+| burst + focus change | `want_waits` > 0 (a PENDING publish met); snare `idrag` 26, closed hat `idrag` −6: each delta on its own instrument |
+| HOME | the STAGE's KIT LANE changed (muted snare, hat halos; checker) |
+| FM, length 20, ENV | `band_dim0..3` = 0 0 1 1, `band_focus` 0; OCT+ → `page` 1, `band_focus` 1; KNOB 3 −50 → `tchance` 50; KNOB 4 +1 → `trico` 9 |
+| KIT, snare, hold w4 + KNOB 1 +5 | `heldon` 1, `edit` 0, `idrag` stays 26 (the knob went to the lock), `lock4` 50, `step_on4` 1 after release |
+| HOME | `screen` 0; leds without ENV |
+
+One bound changed while writing the script: `hitsince0 >10` → `>4`. The kick's 4 steps plus whatever bounces of its
+RICOCHET survive the next kick's cut made 9 over 2.1 s.
+
+### Earlier scripts (AC-6)
+
+stage, audio, controls, steps and keys pass unchanged (no expectation edited); `ref_demo.png` = the boot shot.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `make test` | rc 0: goldens d065e8d6, 8f882216 (gcc, clang, every block size); ui golden 7 scenes; simulator scripts stage audio controls steps keys time; `time ok` |
+| `make sanitize` | rc 0 |
+| `make target` | `sizeof(npiq_engine)` 13 064 B |
+| `make cost` | sequencer 230.3 of 240; render 3 058.9 of 3 063 (Task 1) |
+| `make app-device` | built, **not installed**: app RAM code 18 172 → 18 420 B, 30 functions, all with their RAM callees; image 109 372 → 111 792 B; SRAM free 376 504 B. Warnings: fm1-base's own `supply_t` (pre-existing), and the existing note that `fm1.toml` has no install/screenshot fields |
+| `make demo-time` | build/app/time/: play.wav, 01..09 shots, leds.txt (`buttons ENV SEQ PLAY …`, then `buttons PLAY …`) |
+
+The demo's first draft dragged the snare to 30 ms: past the ±25 ms LENS, its dots sat on the band's bottom edge,
+correct but hard to read. The demo now uses 22 ms.
+
+### Mutations (app)
+
+| # | Mutation | Caught by |
+|---|---|---|
+| A1 | the handover applies an instrument's DRAG delta to the focus instrument | time.txt (`idrag` 27 for 26, −7 for −6) |
+| A2 | HOME / ENV does not mark the bands dirty | time.txt (`band_dim0` 1: the bands never rebuilt) |
+| A3 | a delta dropped while the publish is PENDING | time.txt (`idrag` 25 for 26) |
+| A4 | KNOB 3 on the KIT edits the TRACK's chance, not the instrument's | time.txt (`ichance`, `hitsince1` 3 for 0) |
+
+Mutations in all: 19 caught (core M1b–M8, ui U1–U7, app A1–A4), one equivalent recorded (M1).
