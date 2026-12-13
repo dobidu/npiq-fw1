@@ -11,32 +11,34 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 3 — Relógio, sequenciador e KIT (03-01..03-05 concluídos no host; 03-06 tela TIME planejado; M0 segurado)
+**Current focus:** Fase 3 — Relógio, sequenciador e KIT (03-01..03-06 concluídos no host; 03-07 tela TIME página 2 a planejar; M0 segurado)
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 3 of 8 (Relógio, sequenciador e KIT) — Planning; 5 of 8 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-06 APPLY — Tasks 1–3 feitas, no checkpoint (make demo-time)
-Status: APPLY
-Last activity: 2026-12-13 — 03-06 Tasks 1–3 (core/, TIME em ui/ e live.c, ENV/HOME e knobs no app); checkpoint
+Phase: 3 of 8 (Relógio, sequenciador e KIT) — Planning; 6 of 8 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
+Plan: 03-06 concluído (UNIFY); próximo 03-07
+Status: Ready to plan
+Last activity: 2026-12-13 — 03-06 UNIFY (tela TIME página 1 aprovada)
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
 - Phase 2: [████████░░] 80% (02-05 [M0])
-- Phase 3: [██████░░░░] 62% (5 de 8)
+- Phase 3: [████████░░] 75% (6 de 8)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [APPLY em andamento]
+  ✓        ✓        ✓     [Loop fechado: 03-06]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-13 (Carlos): checkpoint de 03-06 aprovado (make demo-time); D-groups, D-pages, D-rico4, D-chance, D1 (chance guardada como drop = 100 − chance) e D2 (rótulo branco além do comprimento) confirmados | Phase 3 | 03-06-SUMMARY.md
+- 2026-12-13: 03-06 concluído: tela TIME página 1 (KIT em kick/snare/hats/rest, FM/CLOUD/TAPE em 4 páginas), JITTER e chance por instrumento no core/ (goldens idênticos), inst_hits[8]; 19 mutações pegas; sizeof 13 064; RAM code 18 420 B | Phase 3 | 03-06-SUMMARY.md
 - 2026-12-13 (Carlos): 03-06 acima das linhas (sequenciador 230,3 de 220; render 3 058,9 de 3 043; parte é correção do limite @12 da escrita do quique, que era @34): SEQ 220 → 240, reserva 427 → 407 (8,3 %; piso do teste 8,5 → 8,3 %); render 3 058,9 de 3 063 | Phase 3 | docs/BUDGETS.md, 03-06-EVIDENCE.md
 - Base aberta da cena; FM1 Open SDK descartado; GPL-3.0-only; C99 host-first; um núcleo (PROJECT.md › Key Decisions)
 - Nada é gravado no aparelho antes do M0; passos que tocam o aparelho marcados [M0]
@@ -92,7 +94,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - [leitura] Teste da Pico (01-03 AC-3; M0 #8/#9): pico_readonly.ps1 pronto, aguarda peças
 - Denormais/FTZ na FPU do pi32v2: não verificados (SPECIAL-FLOWS); FPU só simples confirmada pelo build; core/ usa piso 1e-6 (docs/CORE.md regra 5); o KIT zera envelopes abaixo de 1e-20 e não depende mais de FTZ (03-02 RT-02)
 - Aliasing do FM dos chimbais (~18,6 kHz em tune/color altos): aceito de ouvido; auditoria obrigatória nas fases 4/5
-- Margem de CPU zero: render de instrumento a 100 % das linhas × 2 (3 042,6 de 3 043 com notas ao vivo); a calibração no M0 (03-08) decide; choke contado 8 × 5 por bloco (~600 ciclos a mais) se precisar devolver
+- Margem de CPU zero: render de instrumento a 100 % das linhas × 2 (3 058,9 de 3 063 após 03-06; reserva 8,3 %); a calibração no M0 (03-08) decide; choke contado 8 × 5 por bloco (~600 ciclos a mais) se precisar devolver
 - RT-02 (02-01): medido em 02-02 (~35 de 206 ciclos da sonda); rever só se uma TRACK repetir o padrão
 - Calibração do make cost com C0_TL_CKCNT e NPIQ_CYC_PLATFORM (400, chute) — 02-05 [M0]
 - CI (make test target) adiado pelo audit de 02-01 — rever depois de 02-04
@@ -100,6 +102,12 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - Níveis mid/dim das teclas iguais no "leds" do simulador; níveis reais e brilho dos botões (glow 1) conferidos no aparelho — 03-08 [M0]
 - Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-08 [M0]
 - Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-08 [M0]
+
+### Skill Audit (Phase 3, 03-06)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer, /rt-safety-reviewer | ✓ | core/ mudou (Task 1); RT aprovado (S1 0, S2 0, S3 0), 03-06-EVIDENCE.md |
+| /dataviz | ○ | opcional; regras do AC-18 checadas em check_stage_png.py |
 
 ### Skill Audit (Phase 3, 03-05)
 | Expected | Invoked | Notes |
@@ -128,9 +136,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-13
-Stopped at: 03-06 checkpoint (human-verify): make demo-time
-Next action: Carlos aprova o checkpoint de 03-06 (D-groups, D-pages, D-rico4, D-chance, D1 drop, D2 rótulo branco), depois /paul:unify; 02-05 e 03-08 [M0] esperam Carlos abrir o M0
-Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-06-PLAN.md
+Stopped at: 03-06 loop fechado
+Next action: /paul:plan 03-07 (tela TIME página 2: figura do RICOCHET); 02-05 e 03-08 [M0] esperam Carlos abrir o M0
+Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-06-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*

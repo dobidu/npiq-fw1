@@ -43,7 +43,7 @@ Phases: 1 of 8 complete
 |-------|------|-------|--------|--------|-----------|
 | 1 | Reconhecimento e segurança | 3 | ✅ Complete (M0 held) | **M0** | 2026-12-12 |
 | 2 | Esqueleto host-first | 5 (est.) | In progress (4/5; 02-05 [M0]) | — | - |
-| 3 | Relógio, sequenciador e KIT | 8 (est.) | In progress (5/8; 03-08 [M0]) | **M1** | - |
+| 3 | Relógio, sequenciador e KIT | 8 (est.) | In progress (6/8; 03-08 [M0]) | **M1** | - |
 | 4 | FM, CLOUD e desvio de tom | TBD | Not started | — | - |
 | 5 | Desvio de sinal | TBD | Not started | — | - |
 | 6 | TAPE e glitch | TBD | Not started | — | - |
@@ -125,7 +125,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 03-03: o app toca: motor com sequenciador + KIT, entrega do padrão no limite de bloco (RT-01), PLAY, knobs do STAGE editando o padrão, LANES vivas — concluído 2026-12-13 (linhas de CPU: KIT 2 640, FM 230, CLOUD 170)
 - [x] 03-04: modo STEPS (entrada de passos = gravação por passo), LEDs das teclas, escolha de TRACK e tipo de passo, trava por passo (tempo e chance), vermelho só com passo segurado — concluído 2026-12-13 (core/ intocado)
 - [x] 03-05: modo KEYS (fila de notas ao vivo para o render, carimbo de posição); gravação em tempo real (fora da grade = passo mais próximo + trava de tempo) — concluído 2026-12-13 (replay ≤ 2 amostras)
-- [ ] 03-06: tela TIME (ENV) página 1: KIT em 4 bandas (kick/snare/hats/rest), FM/CLOUD/TAPE em 4 páginas; knobs DRAG, JITTER, chance, RICOCHET do instrumento em foco (JITTER e chance por instrumento no core/) — planejado
+- [x] 03-06: tela TIME (ENV) página 1: KIT em 4 bandas (kick/snare/hats/rest), FM/CLOUD/TAPE em 4 páginas; knobs DRAG, JITTER, chance, RICOCHET do instrumento em foco (JITTER e chance por instrumento no core/) — concluído 2026-12-13
 - [ ] 03-07: tela TIME página 2: figura do RICOCHET com régua (grav, bounce, count, decay)
 - [ ] 03-08 **[M0]**: no aparelho; batida de 4 trilhas para o M1 (sons das TRACKS 1–3 decididos neste plano; velocity e pressão)
 
@@ -203,4 +203,4 @@ FORM — automações lentas de minutos, SCENES encadeadas, modo generativo.
 
 ---
 *Roadmap created: 2026-12-12*
-*Last updated: 2026-12-13 (03-06 planejado; TIME dividido: 03-06 página 1, 03-07 página 2, 03-08 [M0])*
+*Last updated: 2026-12-13 (03-06 concluído; próximo 03-07 TIME página 2)*

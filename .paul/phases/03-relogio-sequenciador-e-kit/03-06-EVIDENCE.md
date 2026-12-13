@@ -209,3 +209,8 @@ correct but hard to read. The demo now uses 22 ms.
 | A4 | KNOB 3 on the KIT edits the TRACK's chance, not the instrument's | time.txt (`ichance`, `hitsince1` 3 for 0) |
 
 Mutations in all: 19 caught (core M1b–M8, ui U1–U7, app A1–A4), one equivalent recorded (M1).
+
+## Checkpoint (AC-7)
+
+2026-12-13: Carlos approved (`make demo-time`): D-groups, D-pages, D-rico4, D-chance, D1 (drop) and D2 (no dimmed
+label) confirmed.
