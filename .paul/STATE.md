@@ -11,27 +11,27 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 3 — Relógio, sequenciador e KIT (03-01..03-05 concluídos no host; próximo 03-06 tela TIME; M0 segurado)
+**Current focus:** Fase 3 — Relógio, sequenciador e KIT (03-01..03-05 concluídos no host; 03-06 tela TIME planejado; M0 segurado)
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 3 of 8 (Relógio, sequenciador e KIT) — In progress; 5 of 7 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-05 concluído (UNIFY)
-Status: Loop fechado; pronto para planejar 03-06
-Last activity: 2026-12-13 — UNIFY de 03-05 (SUMMARY)
+Phase: 3 of 8 (Relógio, sequenciador e KIT) — Planning; 5 of 8 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
+Plan: 03-06 created, awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-13 — Created .paul/phases/03-relogio-sequenciador-e-kit/03-06-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
 - Phase 2: [████████░░] 80% (02-05 [M0])
-- Phase 3: [███████░░░] 71% (5 de 7)
+- Phase 3: [██████░░░░] 62% (5 de 8)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop fechado: 03-05]
+  ✓        ○        ○     [Plan created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -75,6 +75,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-13: Enterprise audit on 03-03-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 3 | troca vs fila de antecipação definida, estados EDITABLE/PENDING/STALE, gatilho do KIT sem tbh (make cost), limite do buffer de eventos provado
 - 2026-12-13 (Carlos): orçamento de CPU para notas ao vivo (03-05): 8 por bloco (acorde junto, como tocado); KIT 2 640 → 2 703, reserva 490 → 427 (8,7 %; piso do teste 10 % → 8,5 %); make cost 3 042,6 de 3 043. Primeira proposta (+32) estava errada (×2 é na estimativa, não nas linhas), corrigida antes de aplicar | Phase 3 | docs/BUDGETS.md, 03-05-EVIDENCE.md
 - 2026-12-13: Enterprise audit on 03-05-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 3 | carimbo exato em toda divisão (samples_since), "primeira vez que o passo toca depois da edição", carimbo leva len/div/meio passo (recusa se mudou), latência e quantização pelo quadro escritas
+- 2026-12-13 (Carlos): 03-06 = tela TIME página 1; JITTER e chance por instrumento entram no core/ (padrões 0/100, goldens idênticos); página 2 (figura do RICOCHET) vira 03-07, aparelho vira 03-08 [M0]; FM/CLOUD/TAPE no TIME = 4 páginas de 16; knobs editam o instrumento em foco (SEL + ALGORITHM) | Phase 3 | 03-06-PLAN.md
 - 2026-12-13 (Carlos): checkpoint de 03-05 aprovado (make demo-keys); D-vel, D-share, D-keysled, D-oct, D-rec, D-tie confirmados; desvios D1–D6 (steps_op 20 B, 3 linhas de steps.txt, caso na grade só no teste unitário) | Phase 3 | 03-05-EVIDENCE.md
 - 2026-12-13: 03-05 APPLY: fila de notas ao vivo + carimbo no core/ (npiq_seq_where exato); keys.c; STEPS_OP_RECORD reaproveita a fila e o alcance de 03-04; replay ≤ 2 amostras (200 testes + simulador); 9 mutações pegas, 1 mutante equivalente substituído; latência ≤ 6,8 ms no simulador | Phase 3 | 03-05-SUMMARY.md
 - 2026-12-13 (Carlos): 03-05 dividido: 03-05 = KEYS + gravação em tempo real; 03-06 = tela TIME; 03-07 [M0] = aparelho. Teclas lidas no laço principal, render toca no início do bloco e carimba a posição (o que se ouve é o que se grava); velocity fixa 100 até o aparelho; KIT no KEYS = brancas 1–8 | Phase 3 | 03-05-PLAN.md
@@ -89,14 +90,14 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - [leitura] Teste da Pico (01-03 AC-3; M0 #8/#9): pico_readonly.ps1 pronto, aguarda peças
 - Denormais/FTZ na FPU do pi32v2: não verificados (SPECIAL-FLOWS); FPU só simples confirmada pelo build; core/ usa piso 1e-6 (docs/CORE.md regra 5); o KIT zera envelopes abaixo de 1e-20 e não depende mais de FTZ (03-02 RT-02)
 - Aliasing do FM dos chimbais (~18,6 kHz em tune/color altos): aceito de ouvido; auditoria obrigatória nas fases 4/5
-- Margem de CPU zero: render de instrumento a 100 % das linhas × 2 (3 042,6 de 3 043 com notas ao vivo); a calibração no M0 (03-07) decide; choke contado 8 × 5 por bloco (~600 ciclos a mais) se precisar devolver
+- Margem de CPU zero: render de instrumento a 100 % das linhas × 2 (3 042,6 de 3 043 com notas ao vivo); a calibração no M0 (03-08) decide; choke contado 8 × 5 por bloco (~600 ciclos a mais) se precisar devolver
 - RT-02 (02-01): medido em 02-02 (~35 de 206 ciclos da sonda); rever só se uma TRACK repetir o padrão
 - Calibração do make cost com C0_TL_CKCNT e NPIQ_CYC_PLATFORM (400, chute) — 02-05 [M0]
 - CI (make test target) adiado pelo audit de 02-01 — rever depois de 02-04
 - id_prefix definitivo antes do primeiro lançamento público
-- Níveis mid/dim das teclas iguais no "leds" do simulador; níveis reais e brilho dos botões (glow 1) conferidos no aparelho — 03-07 [M0]
-- Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-07 [M0]
-- Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-07 [M0]
+- Níveis mid/dim das teclas iguais no "leds" do simulador; níveis reais e brilho dos botões (glow 1) conferidos no aparelho — 03-08 [M0]
+- Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-08 [M0]
+- Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-08 [M0]
 
 ### Skill Audit (Phase 3, 03-05)
 | Expected | Invoked | Notes |
@@ -125,9 +126,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-13
-Stopped at: 03-05 UNIFY feito (SUMMARY)
-Next action: /paul:plan 03-06 (tela TIME); 02-05 e 03-07 [M0] esperam Carlos abrir o M0
-Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-05-SUMMARY.md
+Stopped at: Plan 03-06 created
+Next action: Review and approve plan (audit recommended), then /paul:apply .paul/phases/03-relogio-sequenciador-e-kit/03-06-PLAN.md; 02-05 e 03-08 [M0] esperam Carlos abrir o M0
+Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-06-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
