@@ -5,6 +5,21 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ## [Unreleased]
 
+### Phase 4 — FM, CLOUD and PITCH deviation (host, before M1)
+
+- **04-01** The pitch core (`core/pitch/`, no engine plays it yet):
+  - TUNING: 16 tables of 12 offsets in cents per pitch class plus a reference note:
+    - factory tables: 12-TET, 5-limit just, Pythagorean and quarter-comma meantone;
+    - four authorial slots, equal to 12-TET until defined;
+    - eight user slots, clamped to ±200 cents;
+  - a note maps to turns per sample within 0.006 cent of exact; the reference note keeps its 12-TET pitch;
+  - per-voice DRIFT (a seeded two-pole random walk, never past its depth), linear glide up to 10 s, and vibrato with
+    a delay and a 200 ms fade-in:
+    - one control tick every 32 samples, the same at any block size;
+    - 18.0 cycles/frame a voice (model);
+  - `make demo-pitch`: scales, chords, DRIFT, glide and vibrato through a test sine in `build/pitch/`, each scale
+    note checked within 1 cent; goldens unchanged.
+
 ### Phase 3 — clock, sequencer and KIT
 
 - **03-07** TIME page 2, the RICOCHET figure (host and simulator):

@@ -330,6 +330,31 @@ RAM (03-03, target): `sizeof(npiq_engine)` **12 392 B** of `NPIQ_RAM_ENGINE_MAX`
 (`tools/ramcode.py`): **17 304 B** in 26 functions (`.ram_text` 20 712 B with the platform's) of
 `NPIQ_RAM_RAMCODE` (24 576).
 
+### The pitch core, per voice (04-01, 2026-12-14)
+
+The FM and CLOUD voice counts are not set yet; they will come from measured cost per voice (Carlos, 2026-12-13).
+This is one of the inputs. No line was moved.
+
+`npiq_pmod_run_inc` (DRIFT, glide and vibrato all on) for one 256-frame block:
+- loops: the tick loop @9 (256 / 32, plus one if the block starts mid-tick) and the samples @256
+  (`PITCH_LOOP_TRIPS`);
+- cost: 4 611 cycles = **18.0 cycles/frame, 36.0 at ×2**, which is 16 % of `NPIQ_CYC_FM`.
+`make cost` prints it after the render.
+
+A pitched voice pays this on top of its oscillators. At ×2 it is already 16 % of FM's 230, so the FM plan must
+choose between three options:
+- set the modulation once per voice;
+- share DRIFT across a voice's operators (one `npiq_pmod` a voice, not one per operator);
+- ask for cycles.
+
+RAM:
+- `npiq_pmod` is 100 B a voice (host and target);
+- the user tunings (`npiq_tuning_bank`) take 192 B;
+- the factory tunings take 192 B of rodata.
+
+`npiq_pmod_set` costs about 250 cycles (divides and a square root). It runs when settings change, not every block,
+and the engine plan counts it if the render calls it.
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

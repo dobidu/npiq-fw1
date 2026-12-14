@@ -7,6 +7,7 @@
 #   make cost       static cycle estimate of the render path per frame (tools/cost/target_cost.py)
 #   make golden     regenerate tests/golden/ (refuses to overwrite without GOLDEN_UPDATE=1 REASON="...")
 #   make golden-ui  regenerate tests/golden/ui/ (same protection)
+#   make demo-pitch the pitch core heard through a sine probe (build/pitch/, plan 04-01)
 #   make app-test   the npiq app (app/npiq) in fm1-base's host simulator: audio, STAGE and controls (part of make test)
 #   make app-device the npiq firmware package for the FM-1 (build only: installing waits for M0, docs/M0-CHECKLIST.md)
 #   make font       regenerate ui/font_npiq.h from ui/font/*.txt
@@ -43,7 +44,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit demo-kit demo-app demo-steps demo-keys demo-time demo-rico font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one
+.PHONY: all test sanitize target cost golden golden-ui golden-kit demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one
 
 all: test
 
@@ -91,6 +92,9 @@ $(B)/test_kit: tests/test_kit.c tests/t.h $(CORE_OBJ)
 $(B)/test_pitch: tests/test_pitch.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_pitch.c $(CORE_OBJ) -lm -o $@
 
+$(B)/pitch_demo: host/pitch_demo.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/pitch_demo.c $(HOST_SRC) $(CORE_OBJ) -o $@
+
 $(B)/test_engine: tests/test_engine.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_engine.c $(CORE_OBJ) -o $@
 
@@ -100,7 +104,7 @@ $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_engine $(B)/test_live $(B)/test_steps $(B)/test_keys
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/pitch_demo $(B)/test_engine $(B)/test_live $(B)/test_steps $(B)/test_keys
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
@@ -108,6 +112,9 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	$(B)/test_seq
 	$(B)/test_kit
 	$(B)/test_pitch
+	@mkdir -p $(B)/pitch
+	$(B)/pitch_demo $(B)/pitch --short
+	$(PYTHON) tests/check_pitch_wav.py $(B)/pitch
 	$(B)/test_engine
 	$(B)/test_live
 	$(B)/test_steps
@@ -321,6 +328,14 @@ demo-time: app-host
 	@ls build/app/time
 
 # TIME page 2, the RICOCHET figure, for listening and looking (plan 03-07 checkpoint): play.wav, numbered shots, leds.txt
+# plan 04-01: the pitch core through a sine probe: scales in factory tables 0-3, DRIFT, glide, vibrato (build/pitch/)
+demo-pitch:
+	$(MAKE) --no-print-directory build/gcc/pitch_demo HCC=gcc
+	@mkdir -p build/pitch
+	build/gcc/pitch_demo build/pitch
+	$(PYTHON) tests/check_pitch_wav.py build/pitch
+	@ls build/pitch
+
 demo-rico: app-host
 	@rm -rf build/app/rico && mkdir -p build/app/rico
 	$(APP_SIM) $(APP_DIR)/tests/time2_demo.txt build/app/rico > build/app/rico/run.log 2>&1 || { cat build/app/rico/run.log; exit 1; }

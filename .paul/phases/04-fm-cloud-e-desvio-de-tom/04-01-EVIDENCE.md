@@ -23,7 +23,7 @@
 | AC-7 blocks | cents and inc paths bit-identical at blocks 1, 7, 64, 128, 256, 1 000 and random; inc path worst **0.0057 cent** from `npiq_pitch_inc` per sample (vibrato 100 ct at 12 Hz, 10 ms glides); n = 0 leaves the state untouched; settings clamps |
 
 **Cost** (`make cost`, model): `npiq_pmod_run_inc`, one voice, one 256-frame block, all modulation on: 4 575
-cycles = **17.9 cycles/frame, 35.7 at ×2, 16 % of NPIQ_CYC_FM**. The loops are restructured as an outer loop per
+cycles = **17.9 cycles/frame, 35.7 at ×2, 16 % of NPIQ_CYC_FM** (after the RT-01 floor: 4 611 = 18.0, 36.0 at ×2). The loops are restructured as an outer loop per
 tick (@9) and an inner loop per sample (@256), so the tick counts 9 times and not 256. No line moved. The render is
 unchanged at 3 060.5 of 3 063.
 
@@ -99,3 +99,24 @@ Count: S1 0, S2 0, S3 3 (1 fixed, 2 contracts). Black boxes: none. **Verdict: ap
 | C11 | inc ratio twice too steep | AC-7 (170 cents) |
 | C12 | legato note does not hold the ramp | AC-5 retarget monotone |
 | C13 | lower clamp removed | RT-01 test (extreme cents) |
+
+## Task 3: demo and docs
+
+- `host/pitch_demo.c` plays a test sine probe through `npiq_pmod_run_inc` into `build/pitch/`:
+  - `scale_0..3.wav`: C-major up and down, then C-E-G and A-C-E, in tables 0-3;
+  - `drift.wav`: D 10/30/60 at 0.3 Hz;
+  - `glide.wav`: A2-A3-A2, 2 s;
+  - `vibrato.wav`: 25 cents, 5.5 Hz, 600 ms delay, four notes;
+  - `expect.json`.
+- `tests/check_pitch_wav.py` measures pitch from rising zero crossings with linear interpolation, in pure Python.
+  - **D5:** zero crossings instead of the planned FFT peak. One sine at a time makes a period exact to a fraction
+    of a sample, which is more precise than parabolic FFT interpolation, and needs no numpy.
+  - Results, `make demo-pitch`: 66 segments; scale and glide notes worst **0.005 cent** (limits 1 and 2 cents);
+    DRIFT per period worst 60.003 cents in the D = 60 segment (limit D + 2).
+  - `make test` runs the scales only (`--short`, 60 segments) on gcc and clang.
+- Docs: PITCH.md (new), CORE.md "Pitch", BUDGETS.md "The pitch core, per voice", CHANGELOG 04-01.
+- Final runs:
+  - `make test`, `make sanitize`, `make target`, `make cost` and `make app-device` all rc 0;
+  - core d065e8d6, KIT 8f882216 and UI 9 scenes unchanged;
+  - render 3 060.5 / 3 063, SEQ 226.0 / 240;
+  - app package built, not installed.

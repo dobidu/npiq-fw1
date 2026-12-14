@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-01 created + audited, awaiting approval
-Status: PLAN created, ready for AUDIT/APPLY
-Last activity: 2026-12-13 — Enterprise audit on 04-01-PLAN.md
+Plan: 04-01 APPLY feito (Tasks 1–3), checkpoint AC-9 pendente
+Status: APPLY
+Last activity: 2026-12-14 — 04-01 Task 3 (demo-pitch, docs); checkpoint de Carlos
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -32,12 +32,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan created, awaiting approval]
+  ✓        ◐        ○     [APPLY: checkpoint AC-9 pendente]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-14: 04-01 APPLY (Tasks 1–3): core/pitch/ (TUNING 16 tabelas, nota → frequência em 0,006 cent; pmod: DRIFT dois polos 0,63 % acima de 4R, glide, vibrato; tick de 32 amostras, independente de bloco); custo 18,0 ciclos/quadro por voz (36,0 a ×2 = 16 % da linha FM), npiq_pmod 100 B; RT aprovado com S3 (piso de inc aplicado); 13 mutações pegas; desvios D1–D5 para Carlos | Phase 4 | 04-01-EVIDENCE.md
 - 2026-12-13: Enterprise audit on 04-01-PLAN.md. Applied 3 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | DRIFT com dois polos (um polo deixa 15,6 % acima de 4R), correlação testada a 1 Hz, nota sem rampa no início, npiq_pmod_run_inc (exp2 por tick), contrato de escrita do banco, âncoras das tabelas
 - 2026-12-13 (Carlos): fase 4 começa no host antes do M1 (risco aceito: se o aparelho não sustentar o M1, o trabalho pode ser refeito); 04-01 = núcleo de PITCH (TUNING, nota → frequência, DRIFT, glide, vibrato), sem motor; FM = motor próprio de 4 operadores em C99 (HANDOFF §12 #3; msfa é C++ e caro); contagem de vozes de FM/CLOUD sai do custo medido por voz, linhas só mudam com números e aprovação | Phase 4 | 04-01-PLAN.md
 - 2026-12-13 (Carlos): checkpoint de 03-07 aprovado (make demo-rico); D-grav (grav sem unidade), D-fixture, D-hold, D-measure e rise em duas linhas confirmados | Phase 3 | 03-07-SUMMARY.md
@@ -110,6 +111,12 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-08 [M0]
 - Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-08 [M0]
 
+### Skill Audit (Phase 4, 04-01)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer, /rt-safety-reviewer | ✓ | core/pitch novo: ambos carregados; RT aprovado com S3 (04-01-EVIDENCE.md) |
+| /aliasing-auditor | – | exigido no fechamento da fase 4; nada aqui gera forma de onda (o seno é ferramenta de teste) |
+
 ### Skill Audit (Phase 3, 03-06)
 | Expected | Invoked | Notes |
 |----------|---------|-------|
@@ -147,9 +154,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 ## Session Continuity
 
-Last session: 2026-12-13
-Stopped at: Plan 04-01 created
-Next action: /paul:apply .paul/phases/04-fm-cloud-e-desvio-de-tom/04-01-PLAN.md
+Last session: 2026-12-14
+Stopped at: 04-01 checkpoint (Task 4, AC-9): make demo-pitch
+Next action: Carlos ouve build/pitch/ (make demo-pitch), confirma faixas, regra da nota de referência, tabelas autorais = 12-TET e os desvios D1–D5 (04-01-EVIDENCE.md); depois /paul:unify
 Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-01-PLAN.md
 
 ---

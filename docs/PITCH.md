@@ -126,7 +126,7 @@ k = 1 − e^(−w),  w = 2π R × 32 / Fs ≤ 0.0456        (series to w³; erro
 
 | What | Value | Where |
 |------|-------|-------|
-| one voice's `npiq_pmod_run_inc`, a 256-frame block, DRIFT + glide + vibrato on | 17.9 cycles/frame (35.7 at × 2) | `make cost` (model), 16 % of the FM line |
+| one voice's `npiq_pmod_run_inc`, a 256-frame block, DRIFT + glide + vibrato on | 18.0 cycles/frame (36.0 at × 2) | `make cost` (model), 16 % of the FM line |
 | `npiq_pmod` | 100 B a voice | host and target |
 | user tunings (`npiq_tuning_bank`) | 192 B | RAM |
 | factory tunings | 192 B | rodata |
