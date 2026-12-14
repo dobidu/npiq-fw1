@@ -314,3 +314,8 @@ Each was run with `make app-test`; the harness touches the restored file.
 | A7 | bounce 2 % a detent | time2.txt (`ibounce` 65 for 60) |
 
 Mutations in all: core C1–C8, ui/live U1–U9, app A1–A7. That is 24, all caught (AC-7: at least 8).
+
+## Checkpoint (AC-8)
+
+2026-12-13: Carlos approved (`make demo-rico`). Confirmed: D-grav (grav shown as a plain number, the ruler
+carries the ms), D-fixture, D-hold, D-measure, and the two-line rise (`+120` over `ct`).

@@ -11,32 +11,33 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 3 — Relógio, sequenciador e KIT (03-01..03-06 concluídos no host; 03-07 tela TIME página 2: APPLY feito, aguardando checkpoint de Carlos; M0 segurado)
+**Current focus:** Fase 3 — Relógio, sequenciador e KIT (03-01..03-07 concluídos no host; 03-08 [M0] espera o M0)
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 3 of 8 (Relógio, sequenciador e KIT) — Planning; 6 of 8 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-07 APPLY feito (Tasks 1–3), checkpoint AC-8 pendente
-Status: APPLY
-Last activity: 2026-12-13 — 03-07 Task 3 (app: páginas do ENV, knobs da página 2, marcador); make demo-rico pronto
+Phase: 3 of 8 (Relógio, sequenciador e KIT) — 7 of 8 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
+Plan: 03-07 complete
+Status: Ready for next PLAN (03-08 [M0] bloqueado até o M0)
+Last activity: 2026-12-13 — 03-07 UNIFY (checkpoint aprovado por Carlos)
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
 - Phase 2: [████████░░] 80% (02-05 [M0])
-- Phase 3: [████████░░] 75% (6 de 8)
+- Phase 3: [█████████░] 88% (7 de 8)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [APPLY: checkpoint AC-8 pendente]
+  ✓        ✓        ✓     [Loop complete - ready for next PLAN]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-13 (Carlos): checkpoint de 03-07 aprovado (make demo-rico); D-grav (grav sem unidade), D-fixture, D-hold, D-measure e rise em duas linhas confirmados | Phase 3 | 03-07-SUMMARY.md
 - 2026-12-13: 03-07 APPLY (Tasks 1–3): npiq_rico_gaps / npiq_rico_keep16 compartilhados (SEQ 226,0 de 240, layout de 03-06 mantido); rico_k no engine; figura em ui/ (live_rico, 9 cenas na golden); app com páginas do ENV, knobs grav/bounce/count/decay, marcador; 24 mutações pegas; desvios D-fixture, D-hold, D-measure para Carlos | Phase 3 | 03-07-EVIDENCE.md
 - 2026-12-13: Enterprise audit on 03-07-PLAN.md. Applied 3 must-have, 4 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 3 | régua até 5 s (bola de 22,3 s), SEQ_LOOP_TRIPS refeito após mover o laço, rico_k nas notas ao vivo e NONE no início, LENS na banda 3, marcador por quadro
 - 2026-12-13 (Carlos): 03-07 = TIME página 2: figura nas bandas 1–2 (bola sobre régua em ms), banda 3 = LANE do foco da página 1, banda 4 = barras de velocity por quique; ENV alterna página 1 ↔ 2, HOME volta ao STAGE; rise e dir só desenhados (rise no PITCH, fase 4; dir na fase 7); marcador no quique que soou (só bandas 1–2) | Phase 3 | 03-07-PLAN.md
@@ -144,9 +145,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-13
-Stopped at: 03-07 checkpoint (Task 4, AC-8): make demo-rico
-Next action: Carlos ouve e olha build/app/rico/ (make demo-rico), confirma D-grav e os desvios D-fixture / D-hold / D-measure (03-07-EVIDENCE.md); depois /paul:unify; 02-05 e 03-08 [M0] esperam Carlos abrir o M0
-Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-07-PLAN.md
+Stopped at: 03-07 UNIFY concluído
+Next action: fase 3 no host terminada; 03-08 e 02-05 [M0] esperam Carlos abrir o M0. Sem M0: Carlos escolhe adiantar trabalho de host da fase 4 (/paul:plan) ou abrir o M0
+Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-07-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*
