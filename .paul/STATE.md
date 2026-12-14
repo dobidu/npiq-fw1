@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-01 created, awaiting approval
+Plan: 04-01 created + audited, awaiting approval
 Status: PLAN created, ready for AUDIT/APPLY
-Last activity: 2026-12-13 — Created .paul/phases/04-fm-cloud-e-desvio-de-tom/04-01-PLAN.md
+Last activity: 2026-12-13 — Enterprise audit on 04-01-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -38,6 +38,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-13: Enterprise audit on 04-01-PLAN.md. Applied 3 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | DRIFT com dois polos (um polo deixa 15,6 % acima de 4R), correlação testada a 1 Hz, nota sem rampa no início, npiq_pmod_run_inc (exp2 por tick), contrato de escrita do banco, âncoras das tabelas
 - 2026-12-13 (Carlos): fase 4 começa no host antes do M1 (risco aceito: se o aparelho não sustentar o M1, o trabalho pode ser refeito); 04-01 = núcleo de PITCH (TUNING, nota → frequência, DRIFT, glide, vibrato), sem motor; FM = motor próprio de 4 operadores em C99 (HANDOFF §12 #3; msfa é C++ e caro); contagem de vozes de FM/CLOUD sai do custo medido por voz, linhas só mudam com números e aprovação | Phase 4 | 04-01-PLAN.md
 - 2026-12-13 (Carlos): checkpoint de 03-07 aprovado (make demo-rico); D-grav (grav sem unidade), D-fixture, D-hold, D-measure e rise em duas linhas confirmados | Phase 3 | 03-07-SUMMARY.md
 - 2026-12-13: 03-07 APPLY (Tasks 1–3): npiq_rico_gaps / npiq_rico_keep16 compartilhados (SEQ 226,0 de 240, layout de 03-06 mantido); rico_k no engine; figura em ui/ (live_rico, 9 cenas na golden); app com páginas do ENV, knobs grav/bounce/count/decay, marcador; 24 mutações pegas; desvios D-fixture, D-hold, D-measure para Carlos | Phase 3 | 03-07-EVIDENCE.md
@@ -148,7 +149,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 Last session: 2026-12-13
 Stopped at: Plan 04-01 created
-Next action: /paul:audit (enterprise audit ligado) e depois /paul:apply .paul/phases/04-fm-cloud-e-desvio-de-tom/04-01-PLAN.md
+Next action: /paul:apply .paul/phases/04-fm-cloud-e-desvio-de-tom/04-01-PLAN.md
 Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-01-PLAN.md
 
 ---
