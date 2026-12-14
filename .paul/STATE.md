@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-02 APPLY em andamento (Task 1 feita)
+Plan: 04-02 APPLY em andamento (Tasks 1–3 feitas; checkpoint Task 4 aguardando Carlos)
 Status: APPLY
-Last activity: 2026-12-14 — 04-02 Task 1 (voz FM, test_fm)
+Last activity: 2026-12-14 — 04-02 Tasks 2–3 (custo, aliasing, RT, mutações, demo, docs)
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -32,12 +32,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [04-02: APPLY, Task 1 feita]
+  ✓        ◐        ○     [04-02: APPLY, checkpoint Task 4]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-14: 04-02 Tasks 2–3: seno por tabela (mais preciso e mais barato, D4); passo de fase por tick (D5); band cap opcional por patch (Carson no grafo, +184 ciclos/nota, SAR ≥ 73 dB exceto op 4 portadora com fb 7); RT aprovado com 2 S3 (set_patch só no contexto do render, limitado por bloco); 14/14 mutações; 1 voz = 150,0 ciclos/frame (×2 300,1): nenhuma contagem cabe em 230 | Phase 4 | 04-02-EVIDENCE.md
 - 2026-12-14: 04-02 Task 1: voz FM (8 algoritmos, envelopes no tick, início exato na amostra, independente de bloco, gcc = clang); feedback máx. medido 0,3 volta (D1: 0,5 volta é ruído); estado de envelope por fórmula (D2); API por vetor de eventos (D3); npiq_fm 2 896 B, fm.o .text 9,7 KB (RAM code em 04-03 não cabe como está) | Phase 4 | 04-02-EVIDENCE.md
 - 2026-12-14: Enterprise audit on 04-02-PLAN.md. Applied 4 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | início da nota exato na amostra (envelope no tick do pmod), contrato de eventos (NPIQ_FM_EV_MAX, ordem, entradas inválidas contadas), tolerâncias derivadas (AC-1, AC-4), custo no pior caminho, sizeof(npiq_fm) ≤ 4 096 B, curva de velocity
 - 2026-12-14 (Carlos): 04-02 = voz FM + custo (motor/sequenciador/app em 04-03); 8 algoritmos de 4 operadores com feedback no op 4; barato por desenho (envelopes no tick de 32, um pmod por voz, seno polinomial vs tabela medidos); poly + mono-legato; contagem de vozes decidida no checkpoint com o custo medido | Phase 4 | 04-02-PLAN.md
@@ -159,8 +160,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-14
-Stopped at: 04-02 Task 1 committed
-Next action: 04-02 Task 2 (pool, custo, seno, aliasing, RT)
+Stopped at: 04-02 Task 3 committed (fac9b5f); checkpoint Task 4 apresentado
+Next action: decisão de Carlos no checkpoint 04-02 (contagem de vozes FM, linha de orçamento, bandlimit padrão)
 Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-02-PLAN.md
 
 ---
