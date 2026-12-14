@@ -44,7 +44,7 @@ Phases: 1 of 8 complete
 | 1 | Reconhecimento e segurança | 3 | ✅ Complete (M0 held) | **M0** | 2026-12-12 |
 | 2 | Esqueleto host-first | 5 (est.) | In progress (4/5; 02-05 [M0]) | — | - |
 | 3 | Relógio, sequenciador e KIT | 8 (est.) | In progress (7/8; 03-08 [M0]) | **M1** | - |
-| 4 | FM, CLOUD e desvio de tom | TBD | Planning (04-01, antes do M1) | — | - |
+| 4 | FM, CLOUD e desvio de tom | TBD | In progress (04-01 feito, antes do M1) | — | - |
 | 5 | Desvio de sinal | TBD | Not started | — | - |
 | 6 | TAPE e glitch | TBD | Not started | — | - |
 | 7 | Persistência, MIDI e acabamento | TBD | Not started | — | - |
@@ -142,7 +142,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - **[M0]** Custo de CPU e escuta no aparelho
 
 **Plans:**
-- [ ] 04-01: núcleo de PITCH: TUNING (8 de fábrica, 4 autorais como 12-TET até Carlos definir, 8 de usuário), nota → frequência, DRIFT, glide, vibrato; demo com seno de teste — APPLY feito, aguardando checkpoint
+- [x] 04-01: núcleo de PITCH: TUNING (8 de fábrica, 4 autorais como 12-TET até Carlos definir, 8 de usuário), nota → frequência, DRIFT, glide, vibrato; demo com seno de teste — concluído 2026-12-14 (18,0 ciclos/quadro e 100 B por voz)
 - (a seguir, a confirmar) FM 4-op; CLOUD com unísono; telas PITCH e SOUND; MTS SysEx; auditoria de aliasing; **[M0]** custo e escuta no aparelho
 
 ### Phase 5: Desvio de sinal (HANDOFF 04)
@@ -205,4 +205,4 @@ FORM — automações lentas de minutos, SCENES encadeadas, modo generativo.
 
 ---
 *Roadmap created: 2026-12-12*
-*Last updated: 2026-12-13 (04-01 planejado)*
+*Last updated: 2026-12-14 (04-01 concluído)*

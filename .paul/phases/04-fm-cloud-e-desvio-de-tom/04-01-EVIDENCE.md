@@ -120,3 +120,9 @@ Count: S1 0, S2 0, S3 3 (1 fixed, 2 contracts). Black boxes: none. **Verdict: ap
   - core d065e8d6, KIT 8f882216 and UI 9 scenes unchanged;
   - render 3 060.5 / 3 063, SEQ 226.0 / 240;
   - app package built, not installed.
+
+## Checkpoint (AC-9)
+
+2026-12-14: Carlos approved (`make demo-pitch`). Confirmed: the ranges (DRIFT 0–100 cents, glide up to 10 s,
+vibrato 0–100 cents with up to 5 s of delay), the reference-note rule, the four authorial tables as 12-TET until he
+defines them, and deviations D1–D5.

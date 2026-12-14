@@ -17,27 +17,28 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-01 APPLY feito (Tasks 1–3), checkpoint AC-9 pendente
-Status: APPLY
-Last activity: 2026-12-14 — 04-01 Task 3 (demo-pitch, docs); checkpoint de Carlos
+Plan: 04-01 concluído (loop fechado); próximo plano de host da fase 4 a planejar
+Status: IDLE
+Last activity: 2026-12-14 — 04-01 UNIFY (checkpoint aprovado por Carlos)
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
 - Phase 2: [████████░░] 80% (02-05 [M0])
 - Phase 3: [█████████░] 88% (7 de 8)
-- Phase 4: [░░░░░░░░░░] 0%
+- Phase 4: [█░░░░░░░░░] 1 plano feito (04-01); total de planos a definir
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [APPLY: checkpoint AC-9 pendente]
+  ✓        ✓        ✓     [04-01 fechado]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-14 (Carlos): checkpoint de 04-01 aprovado (make demo-pitch); faixas (DRIFT 0–100 cents, glide até 10 s, vibrato 0–100 cents com atraso até 5 s), regra da nota de referência, tabelas autorais = 12-TET até Carlos definir e desvios D1–D5 confirmados | Phase 4 | 04-01-SUMMARY.md
 - 2026-12-14: 04-01 APPLY (Tasks 1–3): core/pitch/ (TUNING 16 tabelas, nota → frequência em 0,006 cent; pmod: DRIFT dois polos 0,63 % acima de 4R, glide, vibrato; tick de 32 amostras, independente de bloco); custo 18,0 ciclos/quadro por voz (36,0 a ×2 = 16 % da linha FM), npiq_pmod 100 B; RT aprovado com S3 (piso de inc aplicado); 13 mutações pegas; desvios D1–D5 para Carlos | Phase 4 | 04-01-EVIDENCE.md
 - 2026-12-13: Enterprise audit on 04-01-PLAN.md. Applied 3 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | DRIFT com dois polos (um polo deixa 15,6 % acima de 4R), correlação testada a 1 Hz, nota sem rampa no início, npiq_pmod_run_inc (exp2 por tick), contrato de escrita do banco, âncoras das tabelas
 - 2026-12-13 (Carlos): fase 4 começa no host antes do M1 (risco aceito: se o aparelho não sustentar o M1, o trabalho pode ser refeito); 04-01 = núcleo de PITCH (TUNING, nota → frequência, DRIFT, glide, vibrato), sem motor; FM = motor próprio de 4 operadores em C99 (HANDOFF §12 #3; msfa é C++ e caro); contagem de vozes de FM/CLOUD sai do custo medido por voz, linhas só mudam com números e aprovação | Phase 4 | 04-01-PLAN.md
@@ -155,9 +156,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-14
-Stopped at: 04-01 checkpoint (Task 4, AC-9): make demo-pitch
-Next action: Carlos ouve build/pitch/ (make demo-pitch), confirma faixas, regra da nota de referência, tabelas autorais = 12-TET e os desvios D1–D5 (04-01-EVIDENCE.md); depois /paul:unify
-Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-01-PLAN.md
+Stopped at: 04-01 fechado (SUMMARY escrito)
+Next action: /paul:plan para o próximo plano de host da fase 4 (FM 4-op com um pmod por voz, custo medido por voz); 03-08 e 02-05 [M0] esperam o M0
+Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-01-SUMMARY.md
 
 ---
 *STATE.md — Updated after every significant action*
