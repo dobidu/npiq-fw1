@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-01 concluído (loop fechado); próximo plano de host da fase 4 a planejar
-Status: IDLE
-Last activity: 2026-12-14 — 04-01 UNIFY (checkpoint aprovado por Carlos)
+Plan: 04-02 created, awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-14 — Created .paul/phases/04-fm-cloud-e-desvio-de-tom/04-02-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -32,12 +32,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [04-01 fechado]
+  ✓        ○        ○     [04-02: plano criado, aguardando aprovação]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-14 (Carlos): 04-02 = voz FM + custo (motor/sequenciador/app em 04-03); 8 algoritmos de 4 operadores com feedback no op 4; barato por desenho (envelopes no tick de 32, um pmod por voz, seno polinomial vs tabela medidos); poly + mono-legato; contagem de vozes decidida no checkpoint com o custo medido | Phase 4 | 04-02-PLAN.md
 - 2026-12-14 (Carlos): checkpoint de 04-01 aprovado (make demo-pitch); faixas (DRIFT 0–100 cents, glide até 10 s, vibrato 0–100 cents com atraso até 5 s), regra da nota de referência, tabelas autorais = 12-TET até Carlos definir e desvios D1–D5 confirmados | Phase 4 | 04-01-SUMMARY.md
 - 2026-12-14: 04-01 APPLY (Tasks 1–3): core/pitch/ (TUNING 16 tabelas, nota → frequência em 0,006 cent; pmod: DRIFT dois polos 0,63 % acima de 4R, glide, vibrato; tick de 32 amostras, independente de bloco); custo 18,0 ciclos/quadro por voz (36,0 a ×2 = 16 % da linha FM), npiq_pmod 100 B; RT aprovado com S3 (piso de inc aplicado); 13 mutações pegas; desvios D1–D5 para Carlos | Phase 4 | 04-01-EVIDENCE.md
 - 2026-12-13: Enterprise audit on 04-01-PLAN.md. Applied 3 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | DRIFT com dois polos (um polo deixa 15,6 % acima de 4R), correlação testada a 1 Hz, nota sem rampa no início, npiq_pmod_run_inc (exp2 por tick), contrato de escrita do banco, âncoras das tabelas
@@ -156,9 +157,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-14
-Stopped at: 04-01 fechado (SUMMARY escrito)
-Next action: /paul:plan para o próximo plano de host da fase 4 (FM 4-op com um pmod por voz, custo medido por voz); 03-08 e 02-05 [M0] esperam o M0
-Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-01-SUMMARY.md
+Stopped at: Plan 04-02 created
+Next action: Review and approve plan (audit recommended), then /paul:apply .paul/phases/04-fm-cloud-e-desvio-de-tom/04-02-PLAN.md
+Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-02-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*

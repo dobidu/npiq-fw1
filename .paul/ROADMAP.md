@@ -143,7 +143,8 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 
 **Plans:**
 - [x] 04-01: núcleo de PITCH: TUNING (8 de fábrica, 4 autorais como 12-TET até Carlos definir, 8 de usuário), nota → frequência, DRIFT, glide, vibrato; demo com seno de teste — concluído 2026-12-14 (18,0 ciclos/quadro e 100 B por voz)
-- (a seguir, a confirmar) FM 4-op; CLOUD com unísono; telas PITCH e SOUND; MTS SysEx; auditoria de aliasing; **[M0]** custo e escuta no aparelho
+- [ ] 04-02: voz FM de 4 operadores (8 algoritmos, feedback, envelopes no tick, poly + mono-legato), custo por voz, auditoria de aliasing; contagem de vozes no checkpoint
+- (a seguir, a confirmar) FM no motor, sequenciador e app (04-03); CLOUD com unísono; telas PITCH e SOUND; MTS SysEx; auditoria de aliasing; **[M0]** custo e escuta no aparelho
 
 ### Phase 5: Desvio de sinal (HANDOFF 04)
 
