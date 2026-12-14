@@ -209,3 +209,108 @@ function); they were rewritten so the tests, not the build, decide.
 The harness restored each file with its old mtime, so the last mutated object stayed in `build/`. The mutation runs
 are valid: each edit is newer and forces a rebuild. The tree was rebuilt after touching the sources (rc 0 above), and
 the harness now touches on restore.
+
+## Task 3 — ENV pages, page-2 knobs and the marker in the app (AC-4, AC-5, AC-6, AC-7)
+
+### What changed
+
+| Where | Change |
+|---|---|
+| `app/npiq/app.c` | **ENV in TIME turns the page.** `ui.tpage` 1 ↔ 2, every band dirty. HOME returns to the STAGE and resets the page, so the next ENV opens page 1. `lane_build` calls `live_rico` on page 2. |
+| | **Knobs.** `rico_knob`: grav, bounce, count (page 1's `irico` / `trico`) and decay of the focus voice. Deltas are kept per voice in `want.igrav/ibounce/idecay[8]` and `tgrav/tbounce/tdecay[4]`; the handover applies them (`rico_take`) in `npiq_pattern_rico_set`'s ranges. Labels are grav / bounce / count / decay; a held step keeps page 1's. |
+| | **Marker.** `follow_render` reads the focus voice's `rico_k` once a frame, on page 2 only; playing and not NONE, that ball is filled. A change dirties bands 1–2 only. On page 2 a playhead change redraws band 3 only. |
+| | **Host only.** `gm` (the one-sample-a-call measure), `render_hold`, `fixture_voice`, `mark_moves`, and the `app_expect` keys below. |
+| `app/npiq/tests/time2.txt` | the script (below) |
+| `app/npiq/tests/time2_demo.txt`, `Makefile` | `make demo-rico` → `build/app/rico/`; `app-test` runs `time2` and `check_app_sim.py time2` |
+| `app/npiq/tests/time.txt` | one comment: "ENV again: nothing (page 2 is plan 03-07)" now says page 2. Expectations unchanged and passing |
+| `tests/check_app_sim.py` | `time2` (below) |
+| docs | CONTROLS (ENV pages, page-2 knobs, the held step on both pages), APP (page 2, marker, RAM, host-only fixtures, `app_expect` keys), CHANGELOG 03-07, ROADMAP |
+
+### time2.txt (every expectation passes)
+
+- **Navigation.** STAGE → ENV page 1 → ENV page 2 → ENV page 1 → HOME → ENV opens page 1 → ENV page 2. Shots before
+  and after are pixel-equal (`check_app_sim`).
+- **Page 2 on the kick** (the demo's ball):
+  - stopped: `rico_mark` −1, `bands_max` 2, `dirty` 0;
+  - `fig_n` 4, `fig_gap1` 500 (50.0 ms), `fig_gap1s` 2206. The expected numbers were computed apart from the code,
+    from docs/SEQ.md's integer rule.
+- **Knobs:**
+  - grav 40 → 50, bounce 55 → 60, count 4 → 6, decay 30 → 20, each shown (`edit` 0..3), back to the labels after
+    800 ms;
+  - ranges: grav 1..100, bounce 1..95, decay 0..100, count 1..16.
+- **The click alone with one RICOCHET step** (b10, w2):
+  - count 8 → 3;
+  - playing, the snapshot window opens and closes 1 000 ms into a loop: `hitsince7` 8 over two loops (4 a loop);
+  - `rico_mark` > 0 while playing.
+- **grav 10 → 20:** `fig_gap1` 1000, `fig_gap1s` 4412; armed, `bounce_gap1` 4412 and `gap_err` 0 (to the sample).
+- **The marker is page 2's:**
+  - on page 1, playing, 2 s: `marksince` 0;
+  - back on page 2: `marksince` > 1.
+- **Burst while PENDING with a focus change.** The render is held (`render_hold`), so the first detent's publish
+  stays PENDING across the change. Result: `want_waits` > 0; the high tom (inst 6) `igrav` 11, still 11
+  after the render goes on; the click `igrav` 22; `fig_gap1` 909.
+- **Stopped:** `rico_mark` −1.
+- **FM:**
+  - `rico_fixture` makes its ball inverted with rise +120: `fig_n` 8, `fig_gap1` 57 (the smallest gap first);
+  - `tgrav` 15 → 10, `tdecay` 20;
+  - step 1 converted to RICOCHET, grav 100, playing: `marksince` > 1 (FM's own voice).
+- **Held step on page 2** (the snare's step 5): `heldon` 1; KNOB 1 = its lock (`edit` 0, `igrav` unchanged); KNOB 3
+  does nothing (`irico` 8); released: `lock4` set.
+- **The sound (AC-5):**
+  - kick, snare and closed hat at chance 0 (page 1's KNOB 3); the click alone, recorded to `t2_click.wav`;
+  - `check_app_sim` finds the onsets with `check_onsets.py`'s detector (samples over max / 8, a new onset after
+    20 ms under it): two balls, first gaps 90.92 and 90.92 ms;
+  - the figure: 90.9 ms (4 011 samples = 90.917 ms). Within 1 ms.
+
+`check_app_sim.py time2` also checks:
+
+- no red but in the held shot, and there only in KNOB 1–2 and the padlock;
+- the four knob labels and the voice's figure (≥ 100 px of its colour) on every page-2 shot;
+- a filled ball only in the playing shot;
+- `inv` only on FM;
+- ENV lit on page 2 and not after HOME.
+
+### Deviations (for Carlos at the checkpoint)
+
+- **D-fixture.** No control sets a ball's direction or rise before phases 4 / 7 (Carlos, 03-07), yet the plan's
+  time2.txt and demo need an inverted ball with rise. Host-only `expect rico_fixture 0` makes the focus voice
+  inverted with rise +120 ct at the next handover, the way `hitsnap` is a side effect. It is not a control, and it
+  does not exist on the device (`#ifdef PLAT_HOST`).
+- **D-hold.** The PENDING window is at most one audio block (5.8 ms), so the plan's burst with a focus change was
+  timing luck: mutation A1 survived it. Host-only `expect render_hold 0` / `render_go 0` hold the render (silence,
+  no block start) so the publish surely stays PENDING across the change.
+- **D-measure.** `bounce_gap1` is measured by rendering one sample a call while armed. The output does not depend
+  on the split, which the goldens prove for block size 1. The measure is exact to the sample, rather than read
+  from a block's events.
+- **Additions.** Keys `fig_gap1s` and `gap_err` (the plan compares samples with samples), `marksnap` / `marksince`
+  (AC-6's "on page 1 the bounces redraw nothing"). On page 2 a playhead change redraws band 3 only: bands 1, 2
+  and 4 do not depend on it.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `make test` | rc 0; goldens d065e8d6 / 8f882216 (gcc, clang); ui golden 9 scenes; simulator scripts stage, audio, controls, steps, keys, time, time2 ok; `check_app_sim` png, audio, controls, steps, keys, time, time2 ok; budget doc 35 rows |
+| `make sanitize` | rc 0 |
+| `make target` | `sizeof(npiq_engine)` 13 076 (Task 1); `ui/stage.o` 4 209 B |
+| `make cost` | within the lines: sequencer 226.0 of 240 (Task 1); render 3 060.5 of 3 063 |
+| `make app-device` | built, **not installed**: app RAM code 18 420 → 18 452 B, 30 functions, all with their RAM callees; image 111 792 → 115 544 B; SRAM 98 868 B of 475 136, free 376 504 → 376 268 B; no inlined 64-bit multiply, no soft doubles; register access clean. Warnings: only fm1-base's own (pre-existing) |
+| `make demo-rico` | `build/app/rico/`: play.wav, 10 shots, leds.txt |
+
+RAM: `want` +144 B, `ui_stage` 3 124 → 3 198 B, `ui` ~8 B; host-only extras.
+
+### Mutations (app)
+
+Each was run with `make app-test`; the harness touches the restored file.
+
+| # | Mutation | Caught by |
+|---|---|---|
+| A1 | the handover applies a voice's grav to the focus instrument | time2.txt burst (`igrav` 12 for 11). Survived until D-hold |
+| A2 | ENV does not turn back to page 1 | time2.txt (`tpage` 2 for 1) |
+| A3 | the marker read on page 1 too | time2.txt (`marksince` 4 for 0) |
+| A4 | stopped keeps the marker | time2.txt (`rico_mark` 3 for −1) |
+| A5 | HOME keeps page 2 | time2.txt (`band_focus` 2 for 1: page 2 opened after HOME) |
+| A6 | the marker reads the next TRACK's voice | time2.txt FM (`marksince` 0). Survived until FM got a playing RICOCHET step |
+| A7 | bounce 2 % a detent | time2.txt (`ibounce` 65 for 60) |
+
+Mutations in all: core C1–C8, ui/live U1–U9, app A1–A7. That is 24, all caught (AC-7: at least 8).

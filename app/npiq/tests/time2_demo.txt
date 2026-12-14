@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# make demo-rico (plan 03-07 checkpoint, AC-8): TIME page 2, for listening and looking. Not a test: few expectations.
+# The beat plays; ENV ENV opens page 2 on the kick (its RICOCHET step 0: the demo's quick four bounces); KNOB 1-4
+# reshape the ball (grav, bounce, count, decay), a few loops each; then the snare gets a RICOCHET step (step 11),
+# inverted with rise +120 ct (a host fixture: no control edits them before phases 4 / 7). Writes play.wav, numbered
+# shots and leds.txt. A loop is 1.94 s.
+master 4096
+wait 1000
+wav play.wav
+tap PLAY
+wait 2000
+# ENV ENV: page 2 on the kick
+tap ENV
+wait 100
+tap ENV
+wait 4000
+shot 01-kick-demo.png
+leds
+# grav 40 -> 10: the first gap 50 -> 200 ms, a slow, high ball (the next kick, 484 ms on, cuts it)
+spin K1 -30
+wait 4000
+shot 02-kick-grav10.png
+# bounce 55 -> 80 %: the gaps shrink slower, more bounces fit before the cut
+spin K2 25
+wait 4000
+shot 03-kick-bounce80.png
+# count 4 -> 12
+spin K3 8
+wait 4000
+shot 04-kick-count12.png
+# decay 30 -> 5 %: the bounces stay loud
+spin K4 -25
+wait 4000
+shot 05-kick-decay5.png
+# decay 5 -> 60 %: they fade fast
+spin K4 55
+wait 4000
+shot 06-kick-decay60.png
+# the snare (SEL + ALGORITHM) on step 11 as a RICOCHET step (STEPS: b10, then w10), its ball inverted with rise
+press SEL
+spin ALGO 1
+release SEL
+tapkey b10
+tapkey w10
+expect rico_fixture 0
+wait 4000
+shot 07-snare-inverted.png
+# the snare's grav 10 -> 25 and count 8 -> 5: a short rising roll into the next beat
+spin K1 15
+spin K3 -3
+wait 6000
+shot 08-snare-roll.png
+leds
+# page 1 and back to the STAGE
+tap ENV
+wait 2000
+shot 09-page1.png
+tap HOME
+wait 2000
+shot 10-stage.png

@@ -7,6 +7,23 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 3 — clock, sequencer and KIT
 
+- **03-07** TIME page 2, the RICOCHET figure (host and simulator):
+  - ENV in TIME turns the page, 1 ↔ 2; HOME returns to the STAGE and the next ENV opens page 1;
+  - page 2 draws the focus voice's ball, computed by the sequencer's own rule:
+    - bands 1–2 hold the figure: landings at their time on a ruler in ms (ticks every 10 ms … 5 s, at most 10;
+      the total at the right), arcs as high as (gap / largest gap)², radius-2 balls;
+    - the ball that last sounded is filled (the marker, read once a frame);
+    - `inv` and the rise are shown at the left;
+    - band 3 is page 1's focus LANE;
+    - band 4 has a bar per sound for the velocity left;
+  - KNOB 1–4 on page 2: grav, bounce, count and decay of the KIT's focus instrument, or of the TRACK, kept per voice
+    while a publish is pending. The first bounce plays exactly where the figure puts it (to the sample, in the
+    simulator);
+  - `core/`:
+    - the gap rule has one copy, shared by the sequencer and the UI (`npiq_rico_gaps`, `npiq_rico_keep16`);
+    - the engine reports each voice's last bounce (`rico_k`);
+    - goldens unchanged; sequencer cost 226.0 of 240;
+  - new references `time2-kit`, `time2-fm`; `make demo-rico`.
 - **03-06** The TIME screen, page 1 (host and simulator):
   - ENV opens TIME for the focus TRACK, HOME brings the STAGE back as it was; ENV lit while TIME is open;
   - on the KIT the four bands are kick, snare, hats and the rest (clap, toms, click); on FM, CLOUD and TAPE they are

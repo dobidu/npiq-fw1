@@ -37,8 +37,49 @@ static npiq_engine eng;
 static npiq_pattern boot_pat;            /* the demo beat the app starts with */
 static uint32_t bpm100;
 
+#ifdef PLAT_HOST
+/* host checks (plan 03-07, expect gaparm / bounce_gap1): the first bounce gap of KIT instrument inst as played, to the
+ * sample. Armed, the render goes one sample a call (the output does not depend on the split: the goldens prove every
+ * block size, 1 included) and notes the sample where the instrument's hit count steps with rico_k 0 (its hit), then 1
+ * (its first bounce). The device never arms it */
+static struct {
+    int armed, inst, have0;
+    uint32_t at, s0;
+    int32_t gap;
+} gm = { 0, 0, 0, 0u, 0u, -1 };
+/* host checks (expect render_hold): held, the render takes nothing (silence, no block start), so a publish stays
+ * PENDING for as long as a script needs it to */
+static int render_hold;
+#endif
+
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
+#ifdef PLAT_HOST
+    if (render_hold) {
+        uint32_t i;
+        for (i = 0; i < 2u * n; i++)
+            lr[i] = 0;
+        return;
+    }
+    if (gm.armed) {
+        uint32_t i;
+        for (i = 0; i < n; i++, gm.at++) {
+            uint32_t h = eng.inst_hits[gm.inst];
+            npiq_render(&eng, lr + 2u * i, 1u, master_q12);
+            if (eng.inst_hits[gm.inst] == h)
+                continue;
+            if (eng.rico_k[gm.inst] == 0u) {
+                gm.s0 = gm.at;
+                gm.have0 = 1;
+            } else if (eng.rico_k[gm.inst] == 1u && gm.have0) {
+                gm.gap = (int32_t)(gm.at - gm.s0);
+                gm.armed = 0;
+            }
+        }
+        return;
+    }
+    gm.at += n;
+#endif
     PLAT_FAR(npiq_render)(&eng, lr, n, master_q12);
 }
 
@@ -58,6 +99,10 @@ static struct {
     int irico[NPIQ_KIT_INSTR];           /* KIT instrument RICOCHET bounce count */
     int tchance[UI_TRACKS];              /* FM / CLOUD / TAPE chance, % */
     int trico[UI_TRACKS];                /* FM / CLOUD / TAPE RICOCHET bounce count */
+    /* TIME page 2 (plan 03-07): the RICOCHET ball's grav, bounce (%) and decay (%), keyed the same way; the count is
+     * irico / trico, shared with page 1 */
+    int igrav[NPIQ_KIT_INSTR], ibounce[NPIQ_KIT_INSTR], idecay[NPIQ_KIT_INSTR];
+    int tgrav[UI_TRACKS], tbounce[UI_TRACKS], tdecay[UI_TRACKS];
     int any;
 } want;
 
@@ -91,6 +136,9 @@ static struct {
     uint32_t publishes;                  /* host checks */
     uint32_t deferred;                   /* handovers that found STEPS' edits waiting and the publish PENDING */
     uint32_t want_waits;                 /* handovers that found knob deltas waiting and the publish PENDING (03-06) */
+    uint8_t tpage;                       /* TIME's page: 1 the LANES, 2 the RICOCHET figure (plan 03-07) */
+    int8_t mark;                         /* page 2: the focus voice's last bounce, read once a frame; -1 none */
+    uint32_t mark_moves;                 /* the marker's redraws (host checks: expect marksince) */
 } ui;
 
 static int clampi(int v, int lo, int hi)
@@ -135,9 +183,11 @@ static void lane_build(int t)
 {
     const npiq_pattern *p = shown();
     if (ui.m.screen == UI_SCREEN_TIME) {   /* TIME: the four bands are the focus TRACK opened (live_time) */
-        uint32_t f = ui.m.focus;
-        live_time(p, f, st.inst, ui.seen_ph[f], st.mode == STEPS_MODE_STEPS ? st.page : LIVE_NO_PAGE, bpm100,
-                  ui_lens_tenths(&ui.m), &ui.m);
+        uint32_t f = ui.m.focus, sp = st.mode == STEPS_MODE_STEPS ? st.page : LIVE_NO_PAGE;
+        if (ui.tpage == 2u)              /* page 2: the focus voice's ball, its LANE, its velocity (live_rico) */
+            live_rico(p, f, st.inst, ui.seen_ph[f], sp, bpm100, ui_lens_tenths(&ui.m), ui.mark, &ui.m);
+        else
+            live_time(p, f, st.inst, ui.seen_ph[f], sp, bpm100, ui_lens_tenths(&ui.m), &ui.m);
     } else if (st.mode == STEPS_MODE_STEPS && t == ui.m.focus) {   /* the page being edited */
         live_lane_page(p, (uint32_t)t, ui.seen_ph[t], st.page, bpm100, ui_lens_tenths(&ui.m), &ui.m.lane[t]);
     } else {
@@ -194,6 +244,35 @@ static int cur_irico(int i) { return rico_count(view()->kit_rico[i].count + want
 static int cur_tchance(int t) { return clampi(chance_of(view()->trk[t].drop) + want.tchance[t], 0, 100); }
 static int cur_trico(int t) { return rico_count(view()->trk[t].rico.count + want.trico[t]); }
 
+/* TIME page 2 (plan 03-07): the focus voice's ball once the pending deltas are in, in npiq_pattern_rico_set's ranges */
+static int rico_grav(int v) { return clampi(v, (int)NPIQ_RICO_GRAV_MIN, (int)NPIQ_RICO_GRAV_MAX); }
+static int rico_bounce(int v) { return clampi(v, (int)NPIQ_RICO_BOUNCE_MIN, (int)NPIQ_RICO_BOUNCE_MAX); }
+static int rico_decay(int v) { return clampi(v, 0, (int)NPIQ_RICO_DECAY_MAX); }
+static int cur_igrav(int i) { return rico_grav(view()->kit_rico[i].grav + want.igrav[i]); }
+static int cur_ibounce(int i) { return rico_bounce(view()->kit_rico[i].bounce + want.ibounce[i]); }
+static int cur_idecay(int i) { return rico_decay(view()->kit_rico[i].decay + want.idecay[i]); }
+static int cur_tgrav(int t) { return rico_grav(view()->trk[t].rico.grav + want.tgrav[t]); }
+static int cur_tbounce(int t) { return rico_bounce(view()->trk[t].rico.bounce + want.tbounce[t]); }
+static int cur_tdecay(int t) { return rico_decay(view()->trk[t].rico.decay + want.tdecay[t]); }
+
+/* apply one voice's pending ball deltas to r (the handover) */
+static void rico_take(npiq_rico *r, int *grav, int *bounce, int *decay)
+{
+    if (*grav)
+        r->grav = (uint8_t)rico_grav(r->grav + *grav);
+    if (*bounce)
+        r->bounce = (uint8_t)rico_bounce(r->bounce + *bounce);
+    if (*decay)
+        r->decay = (uint8_t)rico_decay(r->decay + *decay);
+    *grav = *bounce = *decay = 0;
+}
+
+#ifdef PLAT_HOST
+/* host fixture (expect rico_fixture): the focus voice made inverted with rise +120 ct at the next handover. No control
+ * edits rise (PITCH, phase 4) or dir (phase 7) yet; the checks and the demo need such a ball. Not on the device */
+static int fixture_voice = -1;
+#endif
+
 /* the handover, once a frame: bring a taken pattern up to date, then publish what the controls asked for */
 static void handover(void)
 {
@@ -223,6 +302,7 @@ static void handover(void)
         if (want.trico[t])
             c->rico.count = (uint8_t)rico_count(c->rico.count + want.trico[t]);
         want.tchance[t] = want.trico[t] = 0;
+        rico_take(&c->rico, &want.tgrav[t], &want.tbounce[t], &want.tdecay[t]);
     }
     for (t = 0; t < (int)NPIQ_KIT_INSTR; t++) {   /* TIME's KIT instruments, after the KIT TRACK's DRAG */
         if (want.idrag10[t]) {
@@ -237,7 +317,17 @@ static void handover(void)
         if (want.irico[t])
             w->kit_rico[t].count = (uint8_t)rico_count(w->kit_rico[t].count + want.irico[t]);
         want.idrag10[t] = want.ijitter[t] = want.ichance[t] = want.irico[t] = 0;
+        rico_take(&w->kit_rico[t], &want.igrav[t], &want.ibounce[t], &want.idecay[t]);
     }
+#ifdef PLAT_HOST
+    if (fixture_voice >= 0) {
+        npiq_rico *rr = fixture_voice < (int)NPIQ_KIT_INSTR ? &w->kit_rico[fixture_voice]
+                                                           : &w->trk[fixture_voice - (int)NPIQ_KIT_INSTR + 1].rico;
+        rr->dir = NPIQ_RICO_INVERTED;
+        rr->rise = 120;
+        fixture_voice = -1;
+    }
+#endif
     want.any = 0;
     if (st.count)
         (void)steps_apply(&st, w, bpm100);   /* after the TRACK settings: a toggle sees the new length */
@@ -309,9 +399,40 @@ static int ms_of(int32_t tenths)
 
 /* one knob turned e detents on TIME (plan 03-06): DRAG, JITTER, chance, RICOCHET count of the KIT's focus instrument
  * i, or of TRACK f off the KIT; the delta waits for the handover like the STAGE's, keyed by its instrument (TRACK) */
+/* one knob turned e detents on TIME page 2 (plan 03-07): grav (1 a detent, no unit), bounce (1 %), count (shared with
+ * page 1's KNOB 4), decay (1 %) of the focus voice's ball; keyed by its instrument (TRACK) like page 1's */
+static void rico_knob(int k, int f, int i, int e)
+{
+    const npiq_pattern *p = view();
+    int kit = f == NPIQ_TRACK_KIT;
+    const npiq_rico *r = kit ? &p->kit_rico[i] : &p->trk[f].rico;
+    if (k == 0) {
+        int *w = kit ? &want.igrav[i] : &want.tgrav[f];
+        *w = rico_grav(r->grav + *w + e) - r->grav;
+        show_edit(0, kit ? cur_igrav(i) : cur_tgrav(f), UI_KNOB_BLANK);
+    } else if (k == 1) {
+        int *w = kit ? &want.ibounce[i] : &want.tbounce[f];
+        *w = rico_bounce(r->bounce + *w + e) - r->bounce;
+        show_edit(1, kit ? cur_ibounce(i) : cur_tbounce(f), UI_S_PCT);
+    } else if (k == 2) {
+        int *w = kit ? &want.irico[i] : &want.trico[f];
+        *w = rico_count(r->count + *w + e) - r->count;
+        show_edit(2, kit ? cur_irico(i) : cur_trico(f), UI_KNOB_BLANK);
+    } else {
+        int *w = kit ? &want.idecay[i] : &want.tdecay[f];
+        *w = rico_decay(r->decay + *w + e) - r->decay;
+        show_edit(3, kit ? cur_idecay(i) : cur_tdecay(f), UI_S_PCT);
+    }
+    want.any = 1;
+}
+
 static void time_knob(int k, int f, int i, int e)
 {
     const npiq_pattern *p = view();
+    if (ui.tpage == 2u) {
+        rico_knob(k, f, i, e);
+        return;
+    }
     if (f != NPIQ_TRACK_KIT && k < 2) {      /* FM / CLOUD / TAPE: the TRACK's own DRAG and JITTER, as on the STAGE */
         knob(k, f, e);
         return;
@@ -342,11 +463,21 @@ static void time_knob(int k, int f, int i, int e)
     want.any = 1;
 }
 
-/* ENV opens TIME for the focus TRACK, HOME brings the STAGE back (plan 03-06). Every band is redrawn, two a frame */
+/* ENV opens TIME for the focus TRACK on page 1, HOME brings the STAGE back (plan 03-06); ENV in TIME turns the page,
+ * 1 <-> 2 (plan 03-07). Every band is redrawn, two a frame */
 static void set_screen(int screen)
 {
-    if (ui.m.screen == (uint8_t)screen)
-        return;                          /* ENV again in TIME: page 2 (the RICOCHET figure) is plan 03-07 */
+    if (ui.m.screen == (uint8_t)screen) {
+        if (screen == UI_SCREEN_TIME) {  /* ENV again: the other page */
+            ui.tpage = (uint8_t)(ui.tpage == 2u ? 1u : 2u);
+            ui.mark = -1;                /* read again at this frame (follow_render) */
+            ui.m.edit = -1;
+            ui.dirty |= 0x3Fu;
+        }
+        return;
+    }
+    ui.tpage = 1;                        /* TIME opens on page 1; the STAGE forgets the page */
+    ui.mark = -1;
     ui.m.screen = (uint8_t)screen;
     ui.m.step_ms10 = live_step_ms10(view(), ui.m.focus, bpm100);
     ui.m.edit = -1;
@@ -390,6 +521,12 @@ static void labels(void)
     want_l[1] = (uint8_t)(held ? UI_S_CHANCE : UI_S_JITTER);
     want_l[2] = (uint8_t)(held ? UI_KNOB_BLANK : time ? UI_S_CHANCE : UI_S_LENGTH);
     want_l[3] = (uint8_t)(held ? UI_KNOB_BLANK : time ? UI_S_RICO : UI_S_DIV);
+    if (time && ui.tpage == 2u && !held) {   /* page 2: the ball (plan 03-07) */
+        want_l[0] = UI_S_GRAV;
+        want_l[1] = UI_S_BOUNCE;
+        want_l[2] = UI_S_BCOUNT;
+        want_l[3] = UI_S_DECAY;
+    }
     if (full_until && plat_ms() >= full_until)
         full_until = 0;
     for (i = 0; i < 4; i++)
@@ -641,7 +778,19 @@ static void follow_render(void)
             if (ui.m.screen != UI_SCREEN_TIME)
                 ui.dirty |= (uint8_t)(1u << (t + 1));
             else if (t == ui.m.focus)
-                lanes_all();             /* TIME: every band shows the focus TRACK's playhead */
+                ui.dirty |= ui.tpage == 2u ? 1u << 3 : 0x1Eu;   /* TIME: the focus TRACK's playhead; page 2: band 3 */
+        }
+    }
+    if (ui.m.screen == UI_SCREEN_TIME && ui.tpage == 2u) {
+        /* the marker (plan 03-07 AC-6): the focus voice's last bounce, one read a frame; stopped or none: no ball
+         * filled. Only the figure's bands are redrawn */
+        uint32_t v = ui.m.focus == NPIQ_TRACK_KIT ? st.inst & 7u : NPIQ_KIT_INSTR + ((ui.m.focus - 1u) & 3u);
+        uint8_t k = eng.rico_k[v];
+        int8_t mark = (int8_t)(eng.playing && k != NPIQ_RICO_K_NONE ? (int)k : -1);
+        if (mark != ui.mark) {
+            ui.mark = mark;
+            ui.dirty |= 0x06u;
+            ui.mark_moves++;
         }
     }
     if ((uint8_t)eng.playing != ui.seen_play) {
@@ -705,7 +854,28 @@ void app_file_changed(uint32_t obj)
  *   ichance (%), irico (bounce count); the focus TRACK's tchance (%), trico; band_focus (-1 on the STAGE), band_dim0..3
  *   (1: a TIME band wholly past the length), kit_hits0..7 (core/'s inst_hits), want_waits (handovers that found knob
  *   deltas waiting on a PENDING publish); "expect hitsnap 0" / "expect devsnap 0" take a snapshot (always 0), then
- *   hitsince0..7 (hits since it) and devmax0..7 (the largest |DEVIATION| seen since it, samples, sampled every ms) */
+ *   hitsince0..7 (hits since it) and devmax0..7 (the largest |DEVIATION| seen since it, samples, sampled every ms)
+ *   TIME page 2 (plan 03-07): tpage (0 on the STAGE, else TIME's page); the KIT's focus instrument's igrav, ibounce
+ *   (%), idecay (%) and the focus TRACK's tgrav, tbounce, tdecay as the knobs left them; rico_mark (the filled ball:
+ *   -1 none, 0 the hit, k bounce k); the focus voice's ball as the figure draws it (npiq_rico_gaps on the pattern as
+ *   shown): fig_n (bounces), fig_gap1 (the first gap, tenths of ms), fig_gap1s (samples, as the sequencer rounds it);
+ *   "expect gaparm 0" arms the measure of the KIT focus instrument's next first bounce gap as played (app_render),
+ *   then bounce_gap1 (samples; -1 not yet) and gap_err (|bounce_gap1 - fig_gap1s|; -1 not yet); "expect marksnap 0"
+ *   takes a snapshot of the marker's redraws, marksince counts them since; "expect render_hold 0" stops the render
+ *   taking anything (silence: a publish stays PENDING), "expect render_go 0" lets it go on; "expect
+ *   rico_fixture 0" makes the focus voice inverted with rise +120 ct at the next handover (a host fixture: no
+ *   control edits rise or dir before phases 4 / 7) */
+/* the focus voice's ball on the pattern as shown, and its first gap in samples (bounce 1 at the hit + this) */
+static uint32_t fig_gaps(uint32_t g[NPIQ_RICO_COUNT_MAX], int32_t *gap1)
+{
+    const npiq_pattern *p = shown();
+    int f = ui.m.focus;
+    uint32_t n = npiq_rico_gaps(f == NPIQ_TRACK_KIT ? &p->kit_rico[st.inst & 7u] : &p->trk[f].rico, g);
+    *gap1 = n ? (int32_t)((g[0] + 64u) >> 7) : -1;
+    return n;
+}
+static uint32_t mark_snap;
+
 static int num_after(const char *what, const char *prefix, int *n)
 {
     size_t k = strlen(prefix);
@@ -784,7 +954,53 @@ int app_expect(const char *what, int *got)
         *got = cur_ichance(st.inst);
     else if (!strcmp(what, "irico"))
         *got = cur_irico(st.inst);
-    else if (!strcmp(what, "tchance"))
+    else if (!strcmp(what, "tpage"))
+        *got = ui.m.screen == UI_SCREEN_TIME ? ui.tpage : 0;
+    else if (!strcmp(what, "igrav"))
+        *got = cur_igrav(st.inst);
+    else if (!strcmp(what, "ibounce"))
+        *got = cur_ibounce(st.inst);
+    else if (!strcmp(what, "idecay"))
+        *got = cur_idecay(st.inst);
+    else if (!strcmp(what, "tgrav"))
+        *got = cur_tgrav(f);
+    else if (!strcmp(what, "tbounce"))
+        *got = cur_tbounce(f);
+    else if (!strcmp(what, "tdecay"))
+        *got = cur_tdecay(f);
+    else if (!strcmp(what, "rico_mark"))
+        *got = ui.m.screen == UI_SCREEN_TIME && ui.tpage == 2u ? ui.mark : -1;
+    else if (!strcmp(what, "fig_n") || !strcmp(what, "fig_gap1") || !strcmp(what, "fig_gap1s")) {
+        uint32_t g[NPIQ_RICO_COUNT_MAX];
+        int32_t g1;
+        uint32_t nn = fig_gaps(g, &g1);
+        *got = what[4] == 'n' ? (int)nn : !strcmp(what, "fig_gap1") ? (g1 < 0 ? -1 : (int)live_ms10(g1)) : (int)g1;
+    } else if (!strcmp(what, "gaparm")) {
+        gm.inst = st.inst & 7;
+        gm.have0 = 0;
+        gm.gap = -1;
+        gm.armed = 1;
+        *got = 0;
+    } else if (!strcmp(what, "render_hold") || !strcmp(what, "render_go")) {
+        render_hold = what[7] == 'h';
+        *got = 0;
+    } else if (!strcmp(what, "marksnap")) {
+        mark_snap = ui.mark_moves;
+        *got = 0;
+    } else if (!strcmp(what, "marksince"))
+        *got = (int)(ui.mark_moves - mark_snap);
+    else if (!strcmp(what, "bounce_gap1"))
+        *got = (int)gm.gap;
+    else if (!strcmp(what, "gap_err")) {
+        uint32_t g[NPIQ_RICO_COUNT_MAX];
+        int32_t g1;
+        (void)fig_gaps(g, &g1);
+        *got = gm.gap < 0 || g1 < 0 ? -1 : (int)(gm.gap > g1 ? gm.gap - g1 : g1 - gm.gap);
+    } else if (!strcmp(what, "rico_fixture")) {
+        fixture_voice = f == NPIQ_TRACK_KIT ? (int)(st.inst & 7u) : (int)NPIQ_KIT_INSTR + f - 1;
+        want.any = 1;
+        *got = 0;
+    } else if (!strcmp(what, "tchance"))
         *got = cur_tchance(f);
     else if (!strcmp(what, "trico"))
         *got = cur_trico(f);

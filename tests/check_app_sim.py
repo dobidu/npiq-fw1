@@ -290,6 +290,88 @@ def time(d):
           "pages past the length empty; the STAGE's KIT LANE follows the instrument edits; ENV lit in TIME")
 
 
+def time2(d):
+    """TIME page 2 (plan 03-07): no red but in the held shot (KNOB 1-2's labels and the padlock only); page 1 equal
+    after a page 2 visit and the STAGE equal after ENV / HOME, pixel for pixel; every page-2 shot labels the four knobs
+    and draws the voice's figure in bands 1-2 in its colour; the filled ball (the marker) while playing, none stopped;
+    "inv" at the left of FM's figure only; ENV lit in TIME, not after HOME"""
+    fails = []
+    WHITE, KITC, FMC = (255, 255, 255), csp.c565(0xFF7A00), csp.c565(0x00E5FF)
+    shots = ("t2_stage0.png", "t2_page1a.png", "t2_kit.png", "t2_page1b.png", "t2_stage1.png", "t2_mark.png",
+             "t2_stopped.png", "t2_fm.png", "t2_held.png")
+    # every pixel back to RGB565: the simulator expands x * 255 / 31, check_stage_png's colours by bit replication
+    img = {n: [[to565(c) for c in row] for row in csp.read_png(os.path.join(d, n))] for n in shots}
+    WHITE, KITC, FMC, RED = (to565(WHITE), to565(KITC), to565(FMC), to565(csp.RED))
+    for n in shots:
+        red = [(x, y) for y in range(240) for x in range(240) if img[n][y][x] == RED]
+        if n != "t2_held.png" and red:
+            fails.append(f"{n}: {len(red)} red pixels")
+        if n == "t2_held.png":
+            if not red:
+                fails.append("t2_held.png: no red (KNOB 1-2 of a held step)")
+            stray = [(x, y) for x, y in red if not (y < 40 and x < 120) and not y >= 200]
+            if stray:
+                fails.append(f"t2_held.png: red outside KNOB 1-2 and the status band: {stray[:4]}")
+    for a, b in (("t2_page1a.png", "t2_page1b.png"), ("t2_stage0.png", "t2_stage1.png")):
+        if img[a] != img[b]:
+            diff = sum(1 for y in range(240) for x in range(240) if img[a][y][x] != img[b][y][x])
+            fails.append(f"{b}: differs from {a} in {diff} pixels")
+
+    def filled(im, colour):
+        # the marker: a ball filled solid, centred on the balls' row (UI_FIG_BASE - UI_FIG_BALL - 1 = 99)
+        return sum(1 for x in range(csp.LANE_X0 - 1, 239)
+                   if all(im[y][xx] == colour for y in range(98, 101) for xx in range(x - 1, x + 2)))
+    for n, colour, mark in (("t2_kit.png", KITC, 0), ("t2_mark.png", KITC, 1), ("t2_stopped.png", KITC, 0),
+                            ("t2_fm.png", FMC, 0)):
+        im = img[n]
+        for k in range(4):
+            if not any(im[y][x] == WHITE for y in range(10, 30) for x in range(60 * k, 60 * k + 56)):
+                fails.append(f"{n}: KNOB {k + 1} has no label")
+        lit = sum(1 for y in range(40, 100) for x in range(csp.LANE_X0, 240) if im[y][x] == colour)
+        if lit < 100:
+            fails.append(f"{n}: the figure has {lit} px of the voice's colour")
+        f = filled(im, colour)
+        if (f > 0) != bool(mark):
+            fails.append(f"{n}: {f} filled-ball columns, expected {'some' if mark else 'none'}")
+        inv = any(im[y][x] == WHITE for y in range(60, 72) for x in range(4, csp.LANE_X0 - 4))
+        if inv != (n == "t2_fm.png"):
+            fails.append(f"{n}: inv text {'present' if inv else 'missing'}")
+    log = open(os.path.join(d, "time2.log")).read().splitlines()
+    got = [l.split("leds: ", 1)[1].strip() for l in log if "leds: " in l]
+    if len(got) != 2 or not got[0].startswith("buttons ENV ") or "ENV" in got[1].split("|")[0]:
+        fails.append(f"time2.log leds lines {got}: ENV lit on page 2, not after HOME")
+
+    # AC-5 in the sound: the click alone; onsets by check_onsets.py's detector (samples over a threshold), a new onset
+    # after 20 ms under it; each ball's first gap (hit to first bounce) against the figure's last fig_gap1, within 1 ms
+    spec = importlib.util.spec_from_file_location("check_onsets", os.path.join(HERE, "check_onsets.py"))
+    con = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(con)
+    fig = [int(l.split("==")[1].split(",")[0]) for l in log if "ok fig_gap1 ==" in l]
+    nch, bits, smp = read_wav(os.path.join(d, "t2_click.wav"))
+    mono = [max(abs(v) for v in smp[i:i + nch]) for i in range(0, len(smp) - nch + 1, nch)]
+    over = con.onsets(mono, max(mono) // 8) if mono and max(mono) > 0 else []
+    ons = [x for k, x in enumerate(over) if k == 0 or x - over[k - 1] > 882]
+    fs = 24_000_000 / 544
+    firsts = [(ons[k + 1] - ons[k]) * 1000 / fs for k in range(len(ons) - 1)
+              if (k == 0 or ons[k] - ons[k - 1] > 0.5 * fs) and ons[k + 1] - ons[k] < 0.15 * fs]
+    if not fig or len(firsts) < 2:
+        fails.append(f"t2_click.wav: {len(ons)} onsets, {len(firsts)} balls found, figure gap {fig[-1:]}")
+    else:
+        want = fig[-1] / 10
+        bad = [g for g in firsts if abs(g - want) > 1.0]
+        if bad:
+            fails.append(f"t2_click.wav: first gaps {[round(g, 2) for g in firsts]} ms, the figure {want} ms")
+        print(f"time2: {len(firsts)} balls in t2_click.wav, first gaps {[round(g, 2) for g in firsts]} ms; the figure "
+              f"{want} ms")
+    for f in fails:
+        print("FAIL " + f)
+    if fails:
+        sys.exit(1)
+    print("time2 ok: red only in the held shot's KNOB 1-2 and padlock; page 1 and the STAGE equal after the round "
+          "trips; knob labels and the voice's figure on page 2; the marker filled only while playing; inv on FM; "
+          "ENV lit in TIME")
+
+
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "png":
         png(sys.argv[2], sys.argv[3])
@@ -303,8 +385,10 @@ def main():
         keys(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "time":
         time(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "time2":
+        time2(sys.argv[2])
     else:
-        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR | keys DIR | time DIR")
+        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR | keys DIR | time DIR | time2 DIR")
 
 
 if __name__ == "__main__":

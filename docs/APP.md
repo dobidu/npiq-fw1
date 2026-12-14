@@ -121,6 +121,33 @@ DRAG; a held step keeps KNOB 1–2 as its lock and chance, as on the STAGE.
 **RAM added**: `want` + 160 B (six arrays of `int`), `ui_stage` + 18 B; host only: two arrays of 8 for the hit and
 DEVIATION snapshots.
 
+## TIME, page 2 (plan 03-07)
+
+ENV in TIME turns the page (`ui.tpage` 1 ↔ 2, every band dirty); HOME returns to the STAGE and forgets the page, so
+the next ENV opens page 1. On page 2 `lane_build` calls `live_rico` (docs/UI.md): the figure of the focus voice's
+ball (bands 1–2), page 1's focus band (band 3), the velocity bars (band 4). A change of the focus TRACK's playhead
+redraws band 3 only.
+
+KNOB 1–4 on page 2 go to `rico_knob`: grav, bounce, count and decay of the KIT's focus instrument, or of the TRACK.
+Their pending deltas are kept per voice like page 1's (`want.igrav[8]`, `ibounce[8]`, `idecay[8]`, `tgrav[4]`,
+`tbounce[4]`, `tdecay[4]`; the count is page 1's `irico` / `trico`) and the handover applies them in
+`npiq_pattern_rico_set`'s ranges. Labels: grav, bounce, count, decay; a held step keeps KNOB 1–2 as its lock and
+chance and blanks KNOB 3–4.
+
+**The marker.** Each frame on page 2, `follow_render` reads the focus voice's `rico_k` once (core/'s last bounce:
+0 the hit, k bounce k). Playing and not `NPIQ_RICO_K_NONE`, that ball is filled; stopped, none. A change marks bands
+1–2 dirty only. Bounces closer than a frame (15.9 ms in the simulator) may be skipped; one ball's are never shown out
+of order (one read a frame, and `rico_k` only moves forward within a ball). On page 1 and the STAGE nothing reads it.
+
+**RAM added**: `want` + 144 B (six arrays of `int`), `ui_stage` 3 124 → 3 198 B (`page` and the 72 B `ui_rico`), `ui` about 8 B. Host only:
+the bounce-gap measure (`gm`), the fixture voice and a counter.
+
+**Host only.** `expect gaparm 0` makes `app_render` render one sample a call until the KIT focus instrument's next
+hit and first bounce have sounded. This is exact, because the output does not depend on how a render is split: the
+goldens check block size 1. `expect rico_fixture 0` makes the focus voice inverted with rise +120 ct at the next
+handover. No control edits rise (PITCH, phase 4) or the direction (phase 7) yet, and `time2.txt` and
+`make demo-rico` need such a ball. Neither exists on the device.
+
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and
@@ -131,10 +158,11 @@ and goes in with the next one.
 ## Build and run
 
 ```sh
-make app-test      # host simulator: builds it, runs app/npiq/tests/{stage,audio,controls,steps,keys,time}.txt, checks the results
+make app-test      # host simulator: builds it, runs app/npiq/tests/{stage,audio,controls,steps,keys,time,time2}.txt, checks the results
 make demo-steps    # the STEPS session for listening and looking (plan 03-04): build/app/steps/
 make demo-keys     # real-time recording for listening and looking (plan 03-05): build/app/keys/
 make demo-time     # the TIME screen for listening and looking (plan 03-06): build/app/time/
+make demo-rico     # TIME page 2, the RICOCHET figure, for listening and looking (plan 03-07): build/app/rico/
 make app-device    # the .fwsc in app/npiq/build/ (gitignored): NOT installed before M0
 app/npiq/build/host/npiq_host SCRIPT.txt OUTDIR    # any simulator script (platform/fm1-base/host/plat_host.c lists the commands)
 ```
@@ -177,3 +205,11 @@ not have. The stack depth will be measured on the device instead (02-05 [M0]).
 | `want_waits` | handovers that found knob deltas waiting on a PENDING publish |
 | `hitsnap`, `hitsince0`..`7` | `expect hitsnap 0` takes a snapshot of `inst_hits` (always 0); then the hits since it |
 | `devsnap`, `devmax0`..`7` | `expect devsnap 0` clears; then each instrument's largest \|DEVIATION\| seen since, samples, sampled every ms |
+| `tpage` | 0 on the STAGE, else TIME's page, 1 or 2 (plan 03-07) |
+| `igrav`, `ibounce`, `idecay` | the KIT's focus instrument's ball as the knobs left it: grav, bounce %, decay % |
+| `tgrav`, `tbounce`, `tdecay` | the focus TRACK's |
+| `rico_mark` | page 2's filled ball: −1 none, 0 the hit, k bounce k (−1 off page 2) |
+| `fig_n`, `fig_gap1`, `fig_gap1s` | the focus voice's ball by `npiq_rico_gaps` on the pattern as shown: bounces; first gap in tenths of ms; in samples, as the sequencer rounds it |
+| `gaparm`, `bounce_gap1`, `gap_err` | `expect gaparm 0` arms the measure; then the KIT focus instrument's first bounce gap as played, samples (−1 not yet); \|`bounce_gap1` − `fig_gap1s`\| |
+| `marksnap`, `marksince` | `expect marksnap 0` takes a snapshot; then the marker's redraws since |
+| `rico_fixture` | `expect rico_fixture 0`: the focus voice inverted, rise +120 ct, at the next handover (host fixture) |

@@ -42,7 +42,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit demo-kit demo-app demo-steps demo-keys demo-time font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one
+.PHONY: all test sanitize target cost golden golden-ui golden-kit demo-kit demo-app demo-steps demo-keys demo-time demo-rico font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one
 
 all: test
 
@@ -306,6 +306,13 @@ demo-time: app-host
 	@grep 'leds:' build/app/time/run.log > build/app/time/leds.txt
 	@ls build/app/time
 
+# TIME page 2, the RICOCHET figure, for listening and looking (plan 03-07 checkpoint): play.wav, numbered shots, leds.txt
+demo-rico: app-host
+	@rm -rf build/app/rico && mkdir -p build/app/rico
+	$(APP_SIM) $(APP_DIR)/tests/time2_demo.txt build/app/rico > build/app/rico/run.log 2>&1 || { cat build/app/rico/run.log; exit 1; }
+	@grep 'leds:' build/app/rico/run.log > build/app/rico/leds.txt
+	@ls build/app/rico
+
 # ---- the app on fm1-base (docs/APP.md) ------------------------------------------------------------------
 FM1B_BUILD := python3 platform/fm1-base/tools/build.py
 APP_DIR    := app/npiq
@@ -322,14 +329,15 @@ app-test:
 	$(MAKE) --no-print-directory build/gcc/npiq_render build/gcc/ui_render HCC=gcc
 	build/gcc/npiq_render --instrument --seconds 12 --out build/app/core.wav
 	build/gcc/ui_render --scene demo --out build/app/ref_demo.png
-	@for s in stage audio controls steps keys time; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
-	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time"
+	@for s in stage audio controls steps keys time time2; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
+	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2"
 	$(PYTHON) tests/check_app_sim.py png build/app/stage.png build/app/ref_demo.png
 	$(PYTHON) tests/check_app_sim.py audio build/app/audio.wav build/app/core.wav
 	$(PYTHON) tests/check_app_sim.py controls build/app
 	$(PYTHON) tests/check_app_sim.py steps build/app
 	$(PYTHON) tests/check_app_sim.py keys build/app
 	$(PYTHON) tests/check_app_sim.py time build/app
+	$(PYTHON) tests/check_app_sim.py time2 build/app
 	$(PYTHON) tools/cost/check_store_map.py --app-h $(APP_DIR)/app.h docs/FLASH-MAP.md
 
 app-device:

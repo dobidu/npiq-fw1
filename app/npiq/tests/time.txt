@@ -17,7 +17,7 @@ expect bands_max 2
 expect dirty 0
 shot t_kit_stopped.png
 leds
-# ENV again: nothing (page 2 is plan 03-07); HOME: the STAGE as it was, pixel for pixel
+# ENV again: page 2 (plan 03-07: time2.txt checks it); HOME: the STAGE as it was, pixel for pixel
 tap ENV
 wait 50
 expect screen 1

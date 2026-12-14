@@ -1,0 +1,267 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# TIME, page 2 (plan 03-07, docs/CONTROLS.md): ENV in TIME turns the page, 1 <-> 2; page 2 draws the focus voice's
+# RICOCHET as the ball it throws, KNOB 1-4 edit its grav, bounce, count and decay, and the filled ball follows the
+# bounce that last sounded. The expected numbers come from docs/SEQ.md's integer rule, computed apart from the code.
+# tests/check_app_sim.py time2 checks the shots (red, the page and the STAGE equal after the round trips, the figure).
+wait 1500
+expect screen 0
+expect tpage 0
+shot t2_stage0.png
+# ENV: page 1, as 03-06
+tap ENV
+wait 100
+expect tpage 1
+expect band_focus 0
+shot t2_page1a.png
+# ENV again: page 2, the kick's ball (the demo's: grav 40, bounce 55, count 4, decay 30); stopped: no ball filled
+tap ENV
+wait 100
+expect screen 1
+expect tpage 2
+expect band_focus 2
+expect bands_max 2
+expect dirty 0
+expect rico_mark -1
+expect fig_n 4
+expect fig_gap1 500
+expect fig_gap1s 2206
+shot t2_kit.png
+leds
+# ENV: page 1 again, pixel for pixel; HOME: the STAGE as it was; the next ENV opens page 1
+tap ENV
+wait 100
+expect tpage 1
+expect band_focus 0
+shot t2_page1b.png
+tap HOME
+wait 100
+expect tpage 0
+expect band_focus -1
+shot t2_stage1.png
+tap ENV
+wait 100
+expect tpage 1
+tap ENV
+wait 100
+expect tpage 2
+# KNOB 1-4 on the kick: grav 40 -> 50 (no unit), bounce 55 -> 60 %, count 4 -> 6 (page 1's KNOB 4), decay 30 -> 20 %
+spin K1 10
+expect igrav 50
+expect edit 0
+spin K2 5
+expect ibounce 60
+expect edit 1
+spin K3 2
+expect irico 6
+expect edit 2
+spin K4 -10
+expect idecay 20
+expect edit 3
+wait 900
+expect edit -1
+expect fig_n 6
+# the ranges: grav 1..100, bounce 1..95, decay 0..100, count 1..16
+spin K1 100
+expect igrav 100
+spin K1 -200
+expect igrav 1
+spin K1 39
+expect igrav 40
+spin K2 100
+expect ibounce 95
+spin K2 -35
+expect ibounce 60
+spin K4 -50
+expect idecay 0
+spin K4 120
+expect idecay 100
+spin K4 -80
+expect idecay 20
+spin K3 20
+expect irico 16
+spin K3 -10
+expect irico 6
+wait 100
+expect fig_gap1 500
+# the click (SEL + ALGORITHM), one RICOCHET step (STEPS: RICOCHET on b10, step 3 on w2) and no other hit
+press SEL
+spin ALGO 7
+release SEL
+wait 100
+expect inst 7
+expect band_focus 2
+tapkey b10
+expect etype 1
+tapkey w2
+wait 50
+expect step_on2 1
+expect rico2 1
+# count 8 -> 3: the hit and three bounces, 4 hits a loop (16 steps at 124 BPM: 1 935.5 ms)
+spin K3 -5
+expect irico 3
+wait 100
+expect fig_n 3
+expect fig_gap1 2000
+tap PLAY
+# the window opens and closes 1 000 ms into a loop, far from the click (242 ms) and its bounces (442, 562, 634 ms):
+# a frame's slack (about 16 ms) never moves a hit in or out
+wait 2935
+expect hitsnap 0
+wait 3871
+expect hitsince7 8
+# the marker: after the click's ball, its last bounce (3) stays filled until the next hit
+expect rico_mark >0
+shot t2_mark.png
+# grav 10 -> 20: the first gap 200 -> 100 ms, as the figure says and as it plays, to the sample
+spin K1 10
+expect igrav 20
+wait 100
+expect fig_gap1 1000
+expect fig_gap1s 4412
+expect gaparm 0
+wait 2100
+expect bounce_gap1 4412
+expect gap_err 0
+# the marker is page 2's: on page 1 the bounces redraw nothing; back on page 2 it moves with every ball
+tap ENV
+wait 100
+expect tpage 1
+expect marksnap 0
+wait 2000
+expect marksince 0
+tap ENV
+wait 100
+expect tpage 2
+expect marksnap 0
+wait 2000
+expect marksince >1
+# a burst while the publish is PENDING, with a focus change inside it: each delta lands on its own instrument. The
+# render is held (host check) so the publish of the first detent surely stays PENDING across the change
+expect render_hold 0
+spin K1 1
+wait 20
+spin K1 1
+press SEL
+spin ALGO -1
+release SEL
+spin K1 1
+wait 50
+expect want_waits >0
+expect inst 6
+expect igrav 11
+expect render_go 0
+wait 50
+expect igrav 11
+press SEL
+spin ALGO 1
+release SEL
+wait 50
+expect inst 7
+expect igrav 22
+expect fig_gap1 909
+# stopped: no ball filled
+tap PLAY
+wait 100
+expect play 0
+expect rico_mark -1
+shot t2_stopped.png
+# FM (OP2): its ball made inverted with rise +120 ct (a host fixture: no control edits them yet); KNOB 1 is its grav
+tapkey b1
+wait 50
+expect focus 1
+expect tpage 2
+expect rico_fixture 0
+wait 100
+expect fig_n 8
+expect fig_gap1 57
+spin K1 5
+expect tgrav 15
+spin K1 -5
+expect tgrav 10
+spin K4 5
+expect tdecay 20
+wait 900
+shot t2_fm.png
+# FM's step 1 made a RICOCHET step (a tap with the RICOCHET type converts a MONO step, which stays on) and grav 100:
+# its five bounces land within 46 ms, before the next step; playing, FM's marker moves with them (FM's own voice,
+# not another TRACK's)
+expect rico0 0
+tapkey w0
+wait 50
+expect step_on0 1
+expect rico0 1
+spin K1 90
+expect tgrav 100
+tap PLAY
+wait 1000
+expect marksnap 0
+wait 2000
+expect marksince >1
+tap PLAY
+wait 100
+# back to the KIT, the snare in focus: a held step keeps 03-04's knobs (KNOB 1 = its time lock), KNOB 3-4 blank
+tapkey b0
+wait 50
+expect focus 0
+press SEL
+spin ALGO -6
+release SEL
+wait 50
+expect inst 1
+expect igrav 10
+key w4 down
+wait 60
+expect heldon 1
+wait 100
+shot t2_held.png
+spin K1 5
+expect edit 0
+expect igrav 10
+spin K3 3
+expect irico 8
+key w4 up
+wait 50
+expect heldon 0
+expect lock4 >-32768
+expect bands_max 2
+tap HOME
+wait 100
+expect screen 0
+expect tpage 0
+leds
+# the first bounce in the sound (AC-5): the click alone (kick, snare and closed hat at chance 0, page 1's KNOB 3);
+# tests/check_app_sim.py time2 finds the onsets in t2_click.wav with check_onsets.py's detector and compares the first
+# gap of each ball with the figure's (fig_gap1 below), within 1 ms
+tap ENV
+wait 100
+expect tpage 1
+press SEL
+spin ALGO -1
+release SEL
+expect inst 0
+spin K3 -100
+expect ichance 0
+press SEL
+spin ALGO 1
+release SEL
+spin K3 -100
+expect ichance 0
+press SEL
+spin ALGO 1
+release SEL
+expect inst 2
+spin K3 -100
+expect ichance 0
+press SEL
+spin ALGO 5
+release SEL
+expect inst 7
+wait 100
+expect fig_gap1 909
+expect fig_gap1s 4011
+wav t2_click.wav
+tap PLAY
+wait 4100
+tap PLAY
+wait 300
+wavstop

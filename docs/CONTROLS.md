@@ -17,9 +17,10 @@ else arrives with the phase named.
 | KNOB 1–4 on the STAGE | DRAG, JITTER, length, div of the focus TRACK | yes: they edit the pattern the render plays (JITTER 0–100 %, length 1–64, div 1/32 1/16T 1/16 1/8T 1/8 1/4); big digits, back to the label 800 ms after the last turn |
 | KNOB 1–4 on TIME, focus KIT | DRAG, JITTER, chance, RICOCHET count of the KIT's focus instrument | yes (plan 03-06): DRAG 1 ms a detent, held so the KIT TRACK's DRAG + the instrument's stays within half a step; JITTER 0–100 %, added to the TRACK's (the sum held at 100); chance 0–100 %, rolled after the step's own chance and condition; count 1–16, shown with no unit. Each instrument keeps its own values |
 | KNOB 1–4 on TIME, focus FM / CLOUD / TAPE | DRAG, JITTER, chance, RICOCHET count of the TRACK | yes: DRAG and JITTER as on the STAGE; chance 0–100 % for every note of the TRACK; count 1–16 |
+| KNOB 1–4 on TIME page 2 | grav, bounce, count, decay of the focus voice's RICOCHET ball (the KIT's focus instrument, or the TRACK) | yes (plan 03-07): grav 1–100, 1 a detent, shown with no unit (the ruler carries the ms: the first gap is 2 000 / grav ms); bounce 1–95 %; count 1–16, the same value as page 1's KNOB 4; decay 0–100 %. The figure follows at once; each voice keeps its own values. rise and inverted are shown, not edited (PITCH, phase 4; phase 7) |
 | a white key held (STEPS) + SELECT or KNOB 1 | the step's **time lock**, 1 ms per detent | yes: that step alone moves (every instrument on it, on the KIT); DRAG + lock is held to ±half a step, so the knob stops where the sound stops; 0 removes the lock; a 17th lock on a TRACK is refused ("full" for 800 ms) |
 | a white key held (STEPS) + KNOB 2 | the step's **chance**, 1 % per detent, 0–100 | yes: the dot's fill follows (full, half, hollow) |
-| a white key held (STEPS) + KNOB 3–4 | nothing (blank labels) | yes; the same on TIME (a held step keeps KNOB 1–2 as its lock and chance) |
+| a white key held (STEPS) + KNOB 3–4 | nothing (blank labels) | yes; the same on TIME, both pages (a held step keeps KNOB 1–2 as its lock and chance) |
 
 The encoders have no end stops, so there is no jump and no soft takeover. One detent is one unit (1 ms, 1 cent,
 1 %). Acceleration comes later (phase 7).
@@ -29,7 +30,7 @@ The encoders have no end stops, so there is no jump and no soft takeover. One de
 | Button | Meaning | Now |
 |---|---|---|
 | HOME | STAGE; hold for help | yes (plan 03-06): back to the STAGE, as it was. Help: phase 7 |
-| ENV | TIME of the focus TRACK | yes (plan 03-06): page 1, lit while TIME is open; ENV again: nothing yet (page 2, the RICOCHET figure: plan 03-07) |
+| ENV | TIME of the focus TRACK | yes: opens page 1 (plan 03-06); ENV again turns the page, 1 ↔ 2: page 2 is the RICOCHET figure (plan 03-07). Lit while TIME is open; HOME, then ENV, opens page 1 again |
 | LFO / FX / EDIT | PITCH / SIGNAL / SOUND of the focus TRACK | phases 4–6 |
 | GLO | SETUP | phase 7 |
 | PLAY | start / stop the pattern | yes: from step 0; a stop lets the sounds ring out |
@@ -92,7 +93,7 @@ HANDOFF 5.5.5 has the full map.
 
 ## Checked by
 
-`app/npiq/tests/controls.txt`, `steps.txt`, `keys.txt` and `time.txt`, run by `make test` (`make app-test`), with
-`tests/check_app_sim.py controls`, `steps`, `keys` and `time` checking the screenshots and the lights; the STEPS model alone
+`app/npiq/tests/controls.txt`, `steps.txt`, `keys.txt`, `time.txt` and `time2.txt`, run by `make test` (`make app-test`), with
+`tests/check_app_sim.py controls`, `steps`, `keys`, `time` and `time2` checking the screenshots and the lights; the STEPS model alone
 in `tests/test_steps.c`, KEYS and recording in `tests/test_keys.c` (200 recorded notes replayed on the engine
 within 3 samples of where they were heard).
