@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 3 of 8 (Relógio, sequenciador e KIT) — Planning; 6 of 8 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-07 created, awaiting approval
+Plan: 03-07 created + audited, awaiting approval
 Status: PLAN created, ready for APPLY
-Last activity: 2026-12-13 — Created .paul/phases/03-relogio-sequenciador-e-kit/03-07-PLAN.md
+Last activity: 2026-12-13 — Enterprise audit of 03-07-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -37,6 +37,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-13: Enterprise audit on 03-07-PLAN.md. Applied 3 must-have, 4 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 3 | régua até 5 s (bola de 22,3 s), SEQ_LOOP_TRIPS refeito após mover o laço, rico_k nas notas ao vivo e NONE no início, LENS na banda 3, marcador por quadro
 - 2026-12-13 (Carlos): 03-07 = TIME página 2: figura nas bandas 1–2 (bola sobre régua em ms), banda 3 = LANE do foco da página 1, banda 4 = barras de velocity por quique; ENV alterna página 1 ↔ 2, HOME volta ao STAGE; rise e dir só desenhados (rise no PITCH, fase 4; dir na fase 7); marcador no quique que soou (só bandas 1–2) | Phase 3 | 03-07-PLAN.md
 - 2026-12-13 (Carlos): checkpoint de 03-06 aprovado (make demo-time); D-groups, D-pages, D-rico4, D-chance, D1 (chance guardada como drop = 100 − chance) e D2 (rótulo branco além do comprimento) confirmados | Phase 3 | 03-06-SUMMARY.md
 - 2026-12-13: 03-06 concluído: tela TIME página 1 (KIT em kick/snare/hats/rest, FM/CLOUD/TAPE em 4 páginas), JITTER e chance por instrumento no core/ (goldens idênticos), inst_hits[8]; 19 mutações pegas; sizeof 13 064; RAM code 18 420 B | Phase 3 | 03-06-SUMMARY.md
