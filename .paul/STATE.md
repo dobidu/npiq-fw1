@@ -11,15 +11,15 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 3 — Relógio, sequenciador e KIT (03-01..03-06 concluídos no host; 03-07 tela TIME página 2 a planejar; M0 segurado)
+**Current focus:** Fase 3 — Relógio, sequenciador e KIT (03-01..03-06 concluídos no host; 03-07 tela TIME página 2 planejado; M0 segurado)
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
 Phase: 3 of 8 (Relógio, sequenciador e KIT) — Planning; 6 of 8 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-06 concluído (UNIFY); próximo 03-07
-Status: Ready to plan
-Last activity: 2026-12-13 — 03-06 UNIFY (tela TIME página 1 aprovada)
+Plan: 03-07 created, awaiting approval
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-13 — Created .paul/phases/03-relogio-sequenciador-e-kit/03-07-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -31,12 +31,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop fechado: 03-06]
+  ✓        ○        ○     [Plan created, awaiting approval]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-13 (Carlos): 03-07 = TIME página 2: figura nas bandas 1–2 (bola sobre régua em ms), banda 3 = LANE do foco da página 1, banda 4 = barras de velocity por quique; ENV alterna página 1 ↔ 2, HOME volta ao STAGE; rise e dir só desenhados (rise no PITCH, fase 4; dir na fase 7); marcador no quique que soou (só bandas 1–2) | Phase 3 | 03-07-PLAN.md
 - 2026-12-13 (Carlos): checkpoint de 03-06 aprovado (make demo-time); D-groups, D-pages, D-rico4, D-chance, D1 (chance guardada como drop = 100 − chance) e D2 (rótulo branco além do comprimento) confirmados | Phase 3 | 03-06-SUMMARY.md
 - 2026-12-13: 03-06 concluído: tela TIME página 1 (KIT em kick/snare/hats/rest, FM/CLOUD/TAPE em 4 páginas), JITTER e chance por instrumento no core/ (goldens idênticos), inst_hits[8]; 19 mutações pegas; sizeof 13 064; RAM code 18 420 B | Phase 3 | 03-06-SUMMARY.md
 - 2026-12-13 (Carlos): 03-06 acima das linhas (sequenciador 230,3 de 220; render 3 058,9 de 3 043; parte é correção do limite @12 da escrita do quique, que era @34): SEQ 220 → 240, reserva 427 → 407 (8,3 %; piso do teste 8,5 → 8,3 %); render 3 058,9 de 3 063 | Phase 3 | docs/BUDGETS.md, 03-06-EVIDENCE.md
@@ -136,9 +137,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-13
-Stopped at: 03-06 loop fechado
-Next action: /paul:plan 03-07 (tela TIME página 2: figura do RICOCHET); 02-05 e 03-08 [M0] esperam Carlos abrir o M0
-Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-06-SUMMARY.md
+Stopped at: Plan 03-07 created
+Next action: Review and approve plan (audit recommended), then /paul:apply .paul/phases/03-relogio-sequenciador-e-kit/03-07-PLAN.md; 02-05 e 03-08 [M0] esperam Carlos abrir o M0
+Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-07-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*
