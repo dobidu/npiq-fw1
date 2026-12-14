@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-02 created, awaiting approval
+Plan: 04-02 created + audited, awaiting approval
 Status: PLAN created, ready for APPLY
-Last activity: 2026-12-14 — Created .paul/phases/04-fm-cloud-e-desvio-de-tom/04-02-PLAN.md
+Last activity: 2026-12-14 — Audit de 04-02-PLAN.md (04-02-AUDIT.md)
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -38,6 +38,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-14: Enterprise audit on 04-02-PLAN.md. Applied 4 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | início da nota exato na amostra (envelope no tick do pmod), contrato de eventos (NPIQ_FM_EV_MAX, ordem, entradas inválidas contadas), tolerâncias derivadas (AC-1, AC-4), custo no pior caminho, sizeof(npiq_fm) ≤ 4 096 B, curva de velocity
 - 2026-12-14 (Carlos): 04-02 = voz FM + custo (motor/sequenciador/app em 04-03); 8 algoritmos de 4 operadores com feedback no op 4; barato por desenho (envelopes no tick de 32, um pmod por voz, seno polinomial vs tabela medidos); poly + mono-legato; contagem de vozes decidida no checkpoint com o custo medido | Phase 4 | 04-02-PLAN.md
 - 2026-12-14 (Carlos): checkpoint de 04-01 aprovado (make demo-pitch); faixas (DRIFT 0–100 cents, glide até 10 s, vibrato 0–100 cents com atraso até 5 s), regra da nota de referência, tabelas autorais = 12-TET até Carlos definir e desvios D1–D5 confirmados | Phase 4 | 04-01-SUMMARY.md
 - 2026-12-14: 04-01 APPLY (Tasks 1–3): core/pitch/ (TUNING 16 tabelas, nota → frequência em 0,006 cent; pmod: DRIFT dois polos 0,63 % acima de 4R, glide, vibrato; tick de 32 amostras, independente de bloco); custo 18,0 ciclos/quadro por voz (36,0 a ×2 = 16 % da linha FM), npiq_pmod 100 B; RT aprovado com S3 (piso de inc aplicado); 13 mutações pegas; desvios D1–D5 para Carlos | Phase 4 | 04-01-EVIDENCE.md
