@@ -765,6 +765,52 @@ static void test_inst_hits_chance(void)
     T_CHECK(E2.live_hits == live0 + 1u, "live snare with chance 0: %u live hits", E2.live_hits - live0);
 }
 
+/* rico_k (plan 03-07): NONE at init and at each start; each voice's last sound (0 its hit, k bounce k); a live KIT
+ * note sets 0 (it cuts the ball) */
+static void test_rico_k(void)
+{
+    uint32_t v, none = 0, seen_bounce = 0, f;
+    npiq_pattern_init(&LP);
+    LP.trk[0].step[0].on = 1;
+    LP.trk[0].step[0].kit = 1;
+    LP.trk[0].step[0].vel = 100;
+    LP.trk[0].step[0].flags = NPIQ_STEP_RICOCHET;
+    npiq_init_instrument(&E3, KIT_SEED, 12000u, &LP);
+    for (v = 0; v < NPIQ_VOICES; v++)
+        none += E3.rico_k[v] == NPIQ_RICO_K_NONE;
+    T_CHECK(none == NPIQ_VOICES, "rico_k NONE at init: %u of %u", none, NPIQ_VOICES);
+    npiq_transport(&E3, 1u);
+    render(&E3, CB, 256u, 256);
+    T_CHECK(E3.rico_k[0] == 0u, "after the hit: rico_k %u", E3.rico_k[0]);
+    for (f = 0; f < 120u; f++) {                    /* default ball: grav 10, bounce 60, 8 bounces within 0.5 s */
+        uint32_t before = E3.rico_k[0];
+        render(&E3, CB, 256u, 256);
+        if (E3.rico_k[0] != before) {
+            if (E3.rico_k[0] != before + 1u)
+                seen_bounce = 99u;
+            else if (seen_bounce != 99u)
+                seen_bounce = E3.rico_k[0];
+        }
+    }
+    T_CHECK(seen_bounce == 8u, "rico_k stepped 1..8 in order: last %u", seen_bounce);
+    T_CHECK(E3.rico_k[1] == NPIQ_RICO_K_NONE && E3.rico_k[NPIQ_KIT_INSTR] == NPIQ_RICO_K_NONE, "other voices untouched");
+    /* a live kick mid-ball: 0 */
+    render(&E3, CB, 88236u - 121u * 256u + 15000u, 256);  /* the next bar's ball, after its 2nd bounce (14 117) */
+    T_CHECK(E3.rico_k[0] == 2u, "mid-ball: rico_k %u", E3.rico_k[0]);
+    T_CHECK(push(&E3, NPIQ_TRACK_KIT, 0u, 7u) == 0, "push");
+    render(&E3, CB, 64u, 64);
+    T_CHECK(E3.rico_k[0] == 0u, "a live kick sets rico_k 0: %u", E3.rico_k[0]);
+    /* stop, start: NONE until the voice sounds again */
+    npiq_transport(&E3, 0u);
+    render(&E3, CB, 256u, 256);
+    T_CHECK(E3.rico_k[0] == 0u, "stopped: unchanged (%u)", E3.rico_k[0]);
+    E3.rico_k[3] = 5u;                              /* a stale bounce from the last run on a voice with no step */
+    npiq_transport(&E3, 1u);
+    render(&E3, CB, 1u, 1);
+    T_CHECK(E3.rico_k[3] == NPIQ_RICO_K_NONE, "start clears a stale bounce: %u", E3.rico_k[3]);
+    T_CHECK(E3.rico_k[0] == 0u, "start: the kick's hit at sample 0 (%u)", E3.rico_k[0]);
+}
+
 /* the sample of step k's grid at a tempo from the start (no DRAG): tick k x tps */
 static uint32_t grid_sample(uint32_t k, uint32_t tps, uint32_t bpm100)
 {
@@ -926,6 +972,7 @@ int main(void)
     T_RUN(test_size);
     T_RUN(test_live_equals_step);
     T_RUN(test_inst_hits_chance);
+    T_RUN(test_rico_k);
     T_RUN(test_live_none);
     T_RUN(test_live_order);
     T_RUN(test_live_transport_panic_ball);

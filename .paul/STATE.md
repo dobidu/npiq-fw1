@@ -17,8 +17,8 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 3 of 8 (Relógio, sequenciador e KIT) — Planning; 6 of 8 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-07 created + audited, awaiting approval
-Status: PLAN created, ready for APPLY
+Plan: 03-07 APPLY em andamento
+Status: APPLY
 Last activity: 2026-12-13 — Enterprise audit of 03-07-PLAN.md
 
 Progress:
@@ -31,7 +31,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [Plan created, awaiting approval]
+  ✓        ◐        ○     [APPLY em andamento]
 ```
 
 ## Accumulated Context

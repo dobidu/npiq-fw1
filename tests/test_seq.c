@@ -634,6 +634,101 @@ static void test_rico_rest_decay_rise(void)
     T_CHECK(R0[0].e.bounce == 0 && R0[0].e.cents == 0 && R0[0].e.vel == 127, "the hit is untouched");
 }
 
+/* npiq_rico_gaps is the ball (plan 03-07, AC-1): for 2 000 random settings, one RICOCHET hit alone (64 quarter
+ * steps at 40 BPM: 96 s before the step comes back, longer than any ball) sounds bounce k at
+ * t0 + ((g0 + ... + g(k-1) + 64) >> 7) exactly, with the keep16 velocities, and no more bounces than n */
+static void test_rico_gaps(void)
+{
+    static const uint32_t blocks[] = { 64u, 256u, 1000u };
+    uint32_t c, bad_n = 0, bad_t = 0, bad_v = 0, longest = 0, rs = 12345u, n_rest = 0, n_inv = 0;
+    for (c = 0; c < 2000u; c++) {
+        npiq_rico r;
+        uint32_t gap[NPIQ_RICO_COUNT_MAX], n, ne, k, cum = 0, vel8, frames, vel;
+        rs = rs * 1664525u + 1013904223u; r.grav = (uint8_t)(1u + (rs >> 8) % 100u);
+        if (c % 4u == 0u) r.grav = (uint8_t)(1u + (rs >> 20) % 5u);       /* long balls often */
+        rs = rs * 1664525u + 1013904223u; r.bounce = (uint8_t)(1u + (rs >> 8) % 95u);
+        rs = rs * 1664525u + 1013904223u; r.count = (uint8_t)(1u + (rs >> 8) % 16u);
+        rs = rs * 1664525u + 1013904223u; r.decay = (uint8_t)((rs >> 8) % 101u);
+        rs = rs * 1664525u + 1013904223u; r.dir = (uint8_t)((rs >> 12) & 1u);
+        r.rise = 0; r.pad = 0;
+        if (c == 0u) { r.grav = 1; r.bounce = 95; r.count = 16; r.dir = 0; }   /* the longest ball */
+        if (c == 1u) { r.grav = 100; r.bounce = 1; r.count = 16; }             /* one 20 ms gap, then rest */
+        vel = 1u + c % 127u;
+        n = npiq_rico_gaps(&r, gap);
+        for (k = 0; k < n; k++)
+            cum += gap[k];
+        n_rest += n < r.count;
+        n_inv += r.dir == NPIQ_RICO_INVERTED;
+        if (((cum + 64u) >> 7) > longest)
+            longest = (cum + 64u) >> 7;
+        seq_init(4000u);
+        P.trk[0].length = 64;
+        P.trk[0].div = NPIQ_DIV_4;
+        P.trk[0].step[0].on = 1;
+        P.trk[0].step[0].kit = 1;
+        P.trk[0].step[0].vel = (uint8_t)vel;
+        P.trk[0].step[0].flags = NPIQ_STEP_RICOCHET;
+        (void)npiq_pattern_rico_set(&P, 0, 0, &r);
+        frames = ((cum + 64u) >> 7) + 1000u;
+        ne = run(&S, frames, blocks[c % 3u], R0);
+        if (ne != n + 1u) {
+            bad_n++;
+            continue;
+        }
+        vel8 = vel << 8;
+        for (k = 1, cum = 0; k <= n; k++) {
+            uint32_t v;
+            cum += gap[k - 1u];
+            vel8 = (vel8 * npiq_rico_keep16(r.decay)) >> 16;
+            v = (vel8 + 128u) >> 8;
+            if (R0[k].at != R0[0].at + ((cum + 64u) >> 7) || R0[k].e.bounce != k)
+                bad_t++;
+            if (R0[k].e.vel != (v < 1u ? 1u : v))
+                bad_v++;
+        }
+    }
+    T_CHECK(bad_n == 0 && bad_t == 0 && bad_v == 0, "rico_gaps vs the ball: %u counts, %u onsets, %u velocities wrong",
+            bad_n, bad_t, bad_v);
+    T_CHECK(longest > 44118u * 22u && longest < 44118u * 23u, "longest ball %u samples (about 22.3 s)", longest);
+    T_CHECK(n_rest > 100u && n_inv > 500u, "coverage: %u rested early, %u inverted", n_rest, n_inv);
+    {   /* the rule itself, from docs/SEQ.md and not from the shared helper: every grav x bounce x count x dir;
+         * a gap under 88 x 128 (2 ms) ends the ball. Some gaps sit right at the boundary. */
+        uint32_t gr, bo, co, di, wrong = 0, edge = 0;
+        for (gr = 1; gr <= 100u; gr++)
+            for (bo = 1; bo <= 95u; bo++)
+                for (co = 1; co <= 16u; co++)
+                    for (di = 0; di < 2u; di++) {
+                        npiq_rico r;
+                        uint32_t got[NPIQ_RICO_COUNT_MAX], want[NPIQ_RICO_COUNT_MAX], n, m = 0, k;
+                        uint32_t g = (2u * 192000000u + 17u * gr) / (34u * gr), rq = (256u * bo + 50u) / 100u;
+                        r.grav = (uint8_t)gr; r.bounce = (uint8_t)bo; r.count = (uint8_t)co; r.decay = 0;
+                        r.rise = 0; r.dir = (uint8_t)di; r.pad = 0;
+                        while (m < co && g >= 88u * 128u) {
+                            if (g < 89u * 128u)
+                                edge++;
+                            want[m++] = g;
+                            g = (uint32_t)(((uint64_t)g * rq) >> 8);
+                        }
+                        n = npiq_rico_gaps(&r, got);
+                        if (n != m)
+                            wrong++;
+                        else
+                            for (k = 0; k < n; k++)
+                                if (got[k] != want[di ? n - 1u - k : k])
+                                    wrong++;
+                    }
+        T_CHECK(wrong == 0 && edge > 0, "rico_gaps vs the documented rule: %u wrong (%u gaps in the 2 ms edge)", wrong, edge);
+    }
+    {
+        npiq_rico r = { 100, 1, 16, 0, 0, NPIQ_RICO_NORMAL, 0 }, bad = { 0, 255, 255, 255, 0, 9, 0 };
+        uint32_t g[NPIQ_RICO_COUNT_MAX];
+        T_CHECK(npiq_rico_gaps(&r, g) == 1u && g[0] == npiq_rico_first_gap_q7(100), "grav 100 bounce 1: one gap");
+        T_CHECK(npiq_rico_gaps(&bad, g) == 16u && g[0] == npiq_rico_first_gap_q7(1), "raw settings clamped");
+        T_CHECK(npiq_rico_keep16(0) == 65536u && npiq_rico_keep16(100) == 0u && npiq_rico_keep16(255) == 0u
+                && npiq_rico_keep16(15) == 55706u, "keep16");
+    }
+}
+
 /* one ball per voice: a later hit cuts the earlier ball's bounces at or after it, by time, whatever the block size;
  * the snare's ball on the same step is not touched */
 static void test_rico_cut(void)
@@ -1167,5 +1262,6 @@ int main(void)
     T_RUN(test_inst_jitter);
     T_RUN(test_inst_chance);
     T_RUN(test_inst_chance_rico);
+    T_RUN(test_rico_gaps);
     return T_EXIT();
 }

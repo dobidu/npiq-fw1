@@ -41,6 +41,8 @@ void npiq_init_instrument(npiq_engine *e, uint32_t seed, uint32_t bpm100, const 
     npiq_kit_use(&e->kit, e->pat[0].kit);
     for (t = 0; t < NPIQ_TRACKS; t++)
         e->playhead[t] = NPIQ_PLAYHEAD_NONE;
+    for (t = 0; t < NPIQ_VOICES; t++)
+        e->rico_k[t] = NPIQ_RICO_K_NONE;
 }
 
 /* ---- the render's side ---- */
@@ -68,6 +70,8 @@ NPIQ_INLINE void take_transport(npiq_engine *e)
     if (want) {
         npiq_seq_restart(&e->seq);
         npiq_kit_reseed(&e->kit, e->seed);
+        for (t = 0; t < NPIQ_VOICES; t++)
+            e->rico_k[t] = NPIQ_RICO_K_NONE;
     } else {
         npiq_seq_stop(&e->seq);
         for (t = 0; t < NPIQ_TRACKS; t++)
@@ -118,6 +122,7 @@ NPIQ_INLINE void take_notes(npiq_engine *e)
             ev->dev = 0;
             e->nlive++;
             npiq_seq_cut_ball(&e->seq, inst);
+            e->rico_k[inst] = 0;           /* the voice's last sound is this hit (its ball is cut) */
         }
         if (sh - e->stamp_tail >= NPIQ_NOTE_QUEUE) {
             e->stamp_lost = e->stamp_lost + 1u;
@@ -168,6 +173,8 @@ NPIQ_INLINE void instrument_chunk(npiq_engine *e, int32_t *lr, uint32_t m, float
         const npiq_event *ev = &e->ev[k];
         if (ev->bounce == 0u)
             e->playhead[ev->track] = ev->step;
+        e->rico_k[ev->track == NPIQ_TRACK_KIT ? (ev->inst & (NPIQ_KIT_INSTR - 1u)) : NPIQ_KIT_INSTR + ((ev->track - 1u) & 3u)]
+            = ev->bounce;
         if (ev->track == NPIQ_TRACK_KIT) {
             e->kit_dev = ev->dev;
             e->inst_dev[ev->inst & (NPIQ_KIT_INSTR - 1u)] = ev->dev;

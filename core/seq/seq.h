@@ -85,6 +85,13 @@ uint32_t npiq_rico_first_gap_q7(uint32_t grav);
 uint32_t npiq_rico_r_q8(uint32_t bounce);
 #define NPIQ_RICO_MIN_GAP 88u     /* 2 ms in samples (88.2): a shorter gap means the ball is at rest */
 
+/* The gaps a ball thrown with r plays (r clamped first), Q7 samples in playing order: the sequencer's own rule
+ * (plan 03-07), for the UI's RICOCHET figure and tests. Returns how many (0..NPIQ_RICO_COUNT_MAX). Bounce k sounds at
+ * t0 + ((g[0] + ... + g[k-1] + 64) >> 7). */
+uint32_t npiq_rico_gaps(const npiq_rico *r, uint32_t gap_q7[NPIQ_RICO_COUNT_MAX]);
+/* The share of the velocity each bounce keeps, Q16 (vel8 = vel8 x keep16 >> 16 per bounce). */
+uint32_t npiq_rico_keep16(uint32_t decay);
+
 /* Run n samples (any n): the events that fall inside them, in time order (ties: TRACK order, then the order they
  * were scheduled in), into out (at most
  * max; more are counted in dropped). Returns how many. */

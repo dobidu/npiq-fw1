@@ -192,6 +192,10 @@ ball is marked inside the queue with `bounce = NPIQ_BOUNCE_THROW` and emitted wi
 | tempo and wrap | the bounces don't follow the tempo (a body falls in seconds, not beats); counter wrap gives the same events |
 | safe settings | every out-of-range setting is clamped; extremes never overflow (static asserts) |
 | block independence | "beat" and "rico" give the same events in every block size |
+| the figure is the ball (03-07) | `npiq_rico_gaps` is the gap rule `ball_hit` runs (shared inline helpers, one copy): for 2 000 random settings one RICOCHET hit sounds bounce k at t0 + ((g0 + … + g(k−1) + 64) >> 7) exactly, with the `npiq_rico_keep16` velocities, up to the longest ball (22.3 s); and every grav × bounce × count × dir equals an oracle written from this page (2 452 gaps at the 2 ms edge) |
+
+`npiq_rico_gaps(r, gap)` and `npiq_rico_keep16(decay)` (03-07) give the UI the same numbers the render plays, for
+TIME's RICOCHET figure: they clamp first, as the render does.
 
 ## Proofs
 

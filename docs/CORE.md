@@ -56,7 +56,9 @@ static assert), so 2 × (8 KIT instruments + 3 other TRACKS) + 11 voices × 3 bo
 
 **Words the UI reads** (each written by the render only, one aligned word): `ack`, `live`, `playing`,
 `playhead[4]`, `events`, `kit_hits`, `inst_hits[8]` (03-06: the same per instrument), `kit_dev`, `inst_dev[8]` (the sequencer's events only), `live_hits`,
-`note_tail`, `stamp_head`, `stamp_lost`.
+`note_tail`, `stamp_head`, `stamp_lost`, and `rico_k[11]` (03-07: one byte a voice, the last sound's bounce number,
+0 for its hit, `NPIQ_RICO_K_NONE` since init or the transport's start; a live KIT note sets 0, since it cuts the
+ball). The array has a 12th byte in what was padding, so the masked index can never write outside it.
 
 ## Live notes (plan 03-05)
 

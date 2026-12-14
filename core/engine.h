@@ -16,6 +16,8 @@
 #define NPIQ_NOTE_PER_CALL 8u
 typedef char npiq_note_queue_pow2[(NPIQ_NOTE_QUEUE & (NPIQ_NOTE_QUEUE - 1u)) == 0u ? 1 : -1];
 
+#define NPIQ_RICO_K_NONE 0xFFu   /* rico_k: nothing sounded on the voice since the transport started */
+
 typedef struct npiq_note {
     uint8_t track, inst, note, vel;   /* inst: KIT instrument 0..7 (0 on the other TRACKS); vel 1..127 */
     uint32_t id;                      /* the UI's own, given back in the stamp */
@@ -86,6 +88,10 @@ typedef struct npiq_engine {
     volatile uint32_t inst_hits[NPIQ_KIT_INSTR];   /* the same, per instrument (plan 03-06) */
     volatile int32_t kit_dev;      /* the last KIT hit's DEVIATION, samples (+ late) */
     volatile int32_t inst_dev[NPIQ_KIT_INSTR];   /* each KIT instrument's last DEVIATION, samples */
+    volatile uint8_t rico_k[NPIQ_VOICES + 1u];  /* each voice's last sound: 0 its hit, k its RICOCHET bounce k;
+                                              NPIQ_RICO_K_NONE since init or the transport's start (plan 03-07). The
+                                              extra byte (in what was padding) takes the masked index's one value
+                                              past the voices, so a corrupt track can never write outside */
     /* the UI's own */
     uint32_t edit_pending;         /* published, and not yet brought up to date by npiq_edit_sync */
     uint32_t note_full;            /* pushes refused: the queue was full */

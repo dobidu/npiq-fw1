@@ -245,6 +245,19 @@ sequencer (2026-12-13). The render's lines become 3 063: 3 058.9 + 0.8 fits.
 
 Divides: 2 224 cycles (the first gap and restitution once per hit; none per bounce).
 
+**The gap rule shared (03-07).** `ball_hit`'s gap loop moved into two inline helpers that `npiq_rico_gaps` (the
+UI's figure) also calls. The optimiser's merge layout is sensitive to how they are written: a helper taking the
+settings by pointer, or `rico_keep16` clamping again, moved `ball_hit` out of the `@12` loop into the `@34` one, a
+model at 257–260 a frame, × 2 (an overcount: only a step's hit calls `ball_hit`). Written with values, the decay
+clamped once, the layout is the 03-06 one: the same twelve loops, the same nesting (`@12` 381 instructions ⊃ `@45`
+121 ⊃ `@495` 13), so `SEQ_LOOP_TRIPS` keeps its meaning unchanged. The gap loop is 3 instructions shorter:
+
+| | Cycles (model) |
+|---|---|
+| **Per block** | **28 932 = 113.0 a frame; × 2 = 226.0 = 94 % of `NPIQ_CYC_SEQ` (240)** |
+
+The engine's `rico_k` (one byte store an event, 11 at a start) brings the render to 3 060.5 of 3 063.
+
 ### Result for the KIT (03-02, 2026-12-12)
 
 `npiq_kit_render_add` runs once per block, so `make cost` estimates it with `--per-block --block 256`. The worst

@@ -95,6 +95,52 @@ NPIQ_INLINE npiq_rico rico_clamped(npiq_rico r)
     return r;
 }
 
+/* The ball's gaps (docs/SEQ.md "RICOCHET"), Q7 samples, from settings already clamped: the first gap, then each one
+ * r times the previous, at most count of them, ending early when a gap falls under 2 ms (the ball at rest), returning
+ * n; then the playing order (inverted reverses them). The one copy of the rule: the render's ball_hit (inlined) and
+ * the UI's figure (npiq_rico_gaps) both call these two, so the figure is what plays. Two pieces so ball_hit keeps its
+ * early return between them (the optimiser's merge layout, which make cost's loop bounds follow, stays as it was). */
+NPIQ_INLINE uint32_t rico_gaps_fill(uint32_t grav, uint32_t bounce, uint32_t count, uint32_t *gap)
+{
+    uint32_t g = rico_first_gap_q7(grav), rq = rico_r_q8(bounce), n;
+    for (n = 0; n < count && g >= (NPIQ_RICO_MIN_GAP << 7); n++) {   /* the ball comes to rest early */
+        gap[n] = g;
+        g = (g * rq) >> 8;
+    }
+    return n;
+}
+
+NPIQ_INLINE void rico_gaps_order(uint32_t dir, uint32_t *gap, uint32_t n)
+{
+    uint32_t g, i;
+    if (dir == NPIQ_RICO_INVERTED)
+        for (i = 0; i < n / 2u; i++) {
+            g = gap[i];
+            gap[i] = gap[n - 1u - i];
+            gap[n - 1u - i] = g;
+        }
+}
+
+/* the share of the velocity a bounce keeps, Q16: round((100 - decay) % x 65536), decay already clamped. (Clamping
+ * here again changes how the optimiser lays out the merge in npiq_seq_block: make cost's loop map, 03-07.) */
+NPIQ_INLINE uint32_t rico_keep16(uint32_t decay)
+{
+    return ((100u - decay) * 65536u + 50u) / 100u;
+}
+
+uint32_t npiq_rico_gaps(const npiq_rico *r, uint32_t gap_q7[NPIQ_RICO_COUNT_MAX])
+{
+    npiq_rico c = rico_clamped(*r);
+    uint32_t n = rico_gaps_fill(c.grav, c.bounce, c.count, gap_q7);
+    rico_gaps_order(c.dir, gap_q7, n);
+    return n;
+}
+
+uint32_t npiq_rico_keep16(uint32_t decay)
+{
+    return rico_keep16(clamp_u32(decay, 0u, NPIQ_RICO_DECAY_MAX));
+}
+
 static const npiq_rico rico_default = { 10u, 60u, 8u, 15u, 0, NPIQ_RICO_NORMAL, 0u };
 
 int npiq_pattern_rico_set(npiq_pattern *p, uint32_t track, uint32_t inst, const npiq_rico *r)
@@ -422,26 +468,16 @@ NPIQ_HOT static void ball_hit(npiq_seq *s, const npiq_event *e)
     uint32_t v = e->track == NPIQ_TRACK_KIT ? e->inst : NPIQ_KIT_INSTR + e->track - 1u;
     npiq_ball *b = &s->ball[v];
     npiq_rico r;
-    uint32_t g, rq, n, i;
+    uint32_t n;
 
     s->balls_on &= (uint16_t)~(1u << v);
     if (e->bounce != NPIQ_BOUNCE_THROW)
         return;
     r = rico_clamped(e->track == NPIQ_TRACK_KIT ? s->pat->kit_rico[e->inst] : s->pat->trk[e->track].rico);
-    g = rico_first_gap_q7(r.grav);
-    rq = rico_r_q8(r.bounce);
-    for (n = 0; n < r.count && g >= (NPIQ_RICO_MIN_GAP << 7); n++) {   /* the ball comes to rest early */
-        b->gap[n] = g;
-        g = (g * rq) >> 8;
-    }
+    n = rico_gaps_fill(r.grav, r.bounce, r.count, b->gap);   /* the rule shared with npiq_rico_gaps */
     if (n == 0)
         return;
-    if (r.dir == NPIQ_RICO_INVERTED)
-        for (i = 0; i < n / 2u; i++) {
-            g = b->gap[i];
-            b->gap[i] = b->gap[n - 1u - i];
-            b->gap[n - 1u - i] = g;
-        }
+    rico_gaps_order(r.dir, b->gap, n);
     b->t0 = e->offset;
     b->cum = b->gap[0];
     b->next = b->t0 + ((b->cum + 64u) >> 7);
@@ -452,7 +488,7 @@ NPIQ_HOT static void ball_hit(npiq_seq *s, const npiq_event *e)
     b->inst = e->inst;
     b->note = e->note;
     b->step = e->step;
-    b->keep16 = ((100u - r.decay) * 65536u + 50u) / 100u;
+    b->keep16 = rico_keep16(r.decay);
     b->rise = r.rise;
     b->dev = e->dev;
     s->balls_on |= (uint16_t)(1u << v);
