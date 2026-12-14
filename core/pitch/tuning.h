@@ -55,8 +55,10 @@ int npiq_tuning_set_user(npiq_tuning_bank *b, uint32_t idx, const int16_t off[NP
  * ref is the reference note's pitch class (0 = C .. 11 = B; taken mod 12). extra: RICOCHET rise, glide, DRIFT... */
 float npiq_pitch_cents(const npiq_tuning *t, uint32_t ref, uint32_t note, float extra);
 
-/* Cents relative to A4 -> turns per sample at Fs = 24 000 000 / 544 Hz, clamped to NPIQ_PITCH_INC_MAX. */
+/* Cents relative to A4 -> turns per sample at Fs = 24 000 000 / 544 Hz, clamped to [NPIQ_PITCH_INC_MIN,
+ * NPIQ_PITCH_INC_MAX]: 0.044 Hz (far below MIDI note 0 two octaves down, 2.04 Hz) to 0.45 Fs. */
 #define NPIQ_PITCH_INC_MAX 0.45f
+#define NPIQ_PITCH_INC_MIN 1e-6f
 float npiq_pitch_inc(float cents);
 
 #endif

@@ -17,7 +17,7 @@ CFLAGS_HOST := -std=c99 -pedantic -Wall -Wextra -Werror -O2 -ffp-contract=off
 SAN_FLAGS   := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all
 
 CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/seq/demo.c core/voice/kit.c \
-            core/pitch/tuning.c
+            core/pitch/tuning.c core/pitch/pmod.c
 CORE_HDR := $(wildcard core/*.h core/*/*.h)
 HOST_SRC := host/wav.c
 UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c
@@ -213,6 +213,7 @@ target: $(TARGET_OBJ) build/target/sizeof_engine.o $(TARGET_UI_OBJ)
 	   $(TARGET_OBJDUMP) -h $$o | awk -v o=$$o '$$2 ~ /^\.(text|rodata|data|bss)/ { t[$$2] += strtonum("0x" $$3) } \
 	     END { s = ""; tot = 0; for (k in t) { s = s " " k "=" t[k]; tot += t[k] } printf "    %-28s %6d %s\n", o, tot, s }'; done
 	@echo "sizeof(npiq_engine) on target: $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_engine_size_probe/ { print $$2 }') ))"
+	@echo "sizeof(npiq_pmod) on target: $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_pmod_size_probe/ { print $$2 }') )); sizeof(npiq_tuning_bank): $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_tuning_bank_size_probe/ { print $$2 }') )); tuning.o rodata: $$($(TARGET_OBJDUMP) -h build/target/core/pitch/tuning.o | awk '$$2 ~ /^[.]rodata/ { t += strtonum("0x" $$3) } END { print t + 0 }')"
 
 # core/'s target objects linked into one ELF so every call names its target (no libraries: core/ needs none)
 build/target/cost.elf: $(TARGET_OBJ)
@@ -225,7 +226,11 @@ cost: target build/target/cost.elf
 	$(PYTHON) tools/cost/render_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --seq-trips $(SEQ_LOOP_TRIPS) \
 	  --clock-trips $(SEQ_CLOCK_TRIPS) --kind-trips $(KIND_LOOP_TRIPS) --kit-voices $(KIT_VOICES) \
 	  --render-trips $(RENDER_LOOP_TRIPS) --probe-trips $(PROBE_LOOP_TRIPS) $(RENDER_CALL_BOUNDS) \
-	  --budget core/budget.h > build/target/cost.txt; s=$$?; cat build/target/cost.txt; exit $$s
+	  --budget core/budget.h > build/target/cost.txt; s=$$?; cat build/target/cost.txt; [ $$s -eq 0 ] || exit $$s
+	@echo "--- one voice's pitch modulation (plan 04-01; an input to the FM and CLOUD voice counts, no line of its own):"
+	$(PYTHON) tools/cost/target_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --per-block npiq_pmod_run_inc --block 256 \
+	  --loop-trips $(PITCH_LOOP_TRIPS) --budget core/budget.h --budget-name NPIQ_CYC_FM > build/target/cost_pitch.txt; \
+	  s=$$?; tail -3 build/target/cost_pitch.txt; exit $$s
 
 # the sequencer's loop bounds for one 256-frame block at the worst case (docs/BUDGETS.md, "Sequencer"), in the
 # order of the loops' headers (@ = a total per block): chunk, TRACKS, steps, locks, KIT instruments, insertion,
@@ -248,6 +253,9 @@ KIT_VOICES := npiq_kit_kick=1,npiq_kit_snare=1,npiq_kit_chat=1,npiq_kit_ohat=1,n
 RENDER_LOOP_TRIPS := 0,8,1,@63,9,@63,@6,@6,@6,@12,@6,@6,@6,@6
 PROBE_LOOP_TRIPS := 256,0,0,0,0,0,0,0,0,0,0,0,0,0
 RENDER_CALL_BOUNDS := --trips npiq_kit_silence=8
+# npiq_pmod_run_inc for one 256-frame block: the tick loop (at most 256 / 32 + 1 entries: the block may start mid-tick)
+# and the samples (256 in all)
+PITCH_LOOP_TRIPS := @9,@256
 
 golden:
 	@if [ -f $(GOLDEN_SHA) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \

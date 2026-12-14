@@ -75,5 +75,7 @@ float npiq_pitch_cents(const npiq_tuning *t, uint32_t ref, uint32_t note, float 
 float npiq_pitch_inc(float cents)
 {
     float inc = PITCH_A4_INC * npiq_exp2(cents * (1.0f / 1200.0f));
+    if (inc < NPIQ_PITCH_INC_MIN)   /* never a denormal increment, whatever the cents (RT-03) */
+        return NPIQ_PITCH_INC_MIN;
     return inc > NPIQ_PITCH_INC_MAX ? NPIQ_PITCH_INC_MAX : inc;
 }

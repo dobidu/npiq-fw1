@@ -139,6 +139,13 @@ after it). `npiq_panic` lowers the transport and asks the render for silence; th
 every KIT sound over 32 samples (as the hat's choke). Nothing else changes. Re-initialising there instead would
 let the interrupt render a half-zeroed engine (RT review, 03-03).
 
+## Pitch (plan 04-01)
+
+`core/pitch/`: TUNING tables, note → cents → turns per sample, and a per-voice pitch modulation (DRIFT, glide,
+vibrato) at a 32-sample control tick. Not called by the engine yet; contract, formulas and numbers in
+[PITCH.md](PITCH.md). Its sample counter saturates (rule 7) and its tick position is the counter mod 32, so nothing
+wraps.
+
 ## Rules for every file in core/
 
 1. **C99 only.** The only headers allowed are `<stdint.h>`, `<stddef.h>` and `<stdbool.h>`, plus

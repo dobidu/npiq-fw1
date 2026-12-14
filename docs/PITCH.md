@@ -1,0 +1,137 @@
+# PITCH — the pitch core (`core/pitch/`)
+
+Plan 04-01. This is the part of PITCH deviation (HANDOFF §5.3) that every pitched engine shares:
+
+- **TUNING**: what frequency a note has.
+- **DRIFT, glide and vibrato**: how that frequency moves while the note sounds.
+
+No engine plays any of this yet. FM (our own 4-operator engine) and CLOUD will call it. The KIT is not tuned by
+TUNING: its instruments keep their own `tune` in cents.
+
+All pitch is in **cents relative to A4 = 440 Hz**. The GRID for PITCH is 12-TET, so a note on the GRID has
+`100 × (note − 69)` cents, and every DEVIATION adds cents to that.
+
+## TUNING
+
+A table holds 12 offsets, one per degree above the **reference note**. Each offset is the degree's deviation from
+12-TET, stored as `int16` hundredths of a cent.
+
+Degree 0, the reference note's own pitch class, is always 0. **The reference keeps its 12-TET pitch** and the
+other eleven classes move around it. Example: the just table with reference A keeps A4 at 440 Hz and puts C#5
+(a 5/4 above it) 13.69 cents below 12-TET.
+
+```
+cents(note) = 100 (note − 69) + off[(note − ref) mod 12] / 100 + extra
+inc(cents)  = (440 × 544 / 24 000 000) × 2^(cents / 1200)        turns per sample, Fs = 24 000 000 / 544 Hz
+```
+
+- `extra` carries everything added per note: RICOCHET rise, glide, DRIFT and vibrato.
+- `inc` is clamped to [1e-6, 0.45]. At the top that is 0.45 Fs, so a frequency never wraps. At the bottom it is
+  0.044 Hz, so the increment is never a denormal.
+- `npiq_exp2` is the 2^x used by the KIT. Against libm over every table, reference note, MIDI note and extra
+  cents from −2 400 to +2 400, the worst error is **0.006 cent** (`tests/test_pitch.c`).
+
+### Tables
+
+| # | Name | How the offsets are made |
+|---|------|--------------------------|
+| 0 | 12-TET | all 0 (the GRID) |
+| 1 | 5-limit just | 1, 16/15, 9/8, 6/5, 5/4, 4/3, 45/32, 3/2, 8/5, 5/3, 9/5, 15/8 |
+| 2 | Pythagorean | degree 7k mod 12 = k fifths of 3/2, k = −3 (E♭) … 8 (G♯), octave-reduced; the wolf sits G♯–E♭ |
+| 3 | quarter-comma meantone | the same chain with fifths of 5^(1/4) = 696.578 cents |
+| 4–7 | authorial | **placeholders, equal to 12-TET**, until Carlos defines them (HANDOFF §12 #2) |
+| 8–15 | user | in RAM (`npiq_tuning_bank`, 192 B). Initialised to 12-TET; each offset clamped to ±200.00 cents; degree 0 forced to 0 |
+
+- The factory tables are `const`: 192 B of rodata on the target.
+- core/ has no libm, so their values are literals. The test recomputes them from the ratios with libm, to within
+  0.005 cent.
+- Spot values are also written into the test by hand: just M3 −13.69, just fifth +1.96, Pythagorean M3 +7.82,
+  meantone fifth −3.42, meantone M3 −13.69.
+- An index outside 0–15 reads table 0.
+
+**Writes are not for the audio path.** `npiq_tuning_set_user` and `npiq_tuning_bank_init` run on the UI side. The
+render reads tunings only from data handed over at a block start (CORE.md, "Pattern handover"), never from a table
+being written. The FM plan adds per-TRACK tuning fields to the pattern, so the pattern layout changes only once.
+
+MTS SysEx arrives in a later phase-4 plan and writes into the user tables. MTS scale/octave messages give
+offsets per absolute pitch class, so they land with reference 0 (C).
+
+## Pitch modulation (`npiq_pmod`, one per voice)
+
+| Setting | Range | Unit |
+|---------|-------|------|
+| DRIFT depth | 0–100 | cents; \|DRIFT\| never exceeds it |
+| DRIFT rate | 0.05–10 | Hz (stored as hundredths), the walk's corner frequency |
+| glide time | 0–10 000 | ms, for any interval (mono-legato) |
+| vibrato depth | 0–100 | cents, peak |
+| vibrato rate | 0.1–12 | Hz (stored as hundredths) |
+| vibrato delay | 0–5 000 | ms from the note; then a 200 ms linear fade-in |
+
+`npiq_pmod_cfg_clamp` clamps every setting and returns how many it changed. `npiq_pmod_set` clamps its own copy, so
+an unclamped setting never reaches the walk.
+
+### Control rate
+
+- A tick runs every **32 samples** (1 378.7 Hz), counted on the voice's own counter, so the output is the same
+  for any block size. This is tested bit for bit at block sizes 1, 7, 64, 128, 256, 1 000 and random sizes.
+- At each tick the value for the **next** tick boundary is computed. Between boundaries:
+  - `npiq_pmod_run` ramps linearly in cents.
+  - `npiq_pmod_run_inc` ramps geometrically in frequency: the frequency curve of that same linear ramp in cents.
+    It costs two `npiq_exp2` a tick and one multiply a sample. This is the path voices use.
+- At the fastest settings (vibrato 100 cents at 12 Hz, 10 ms glides), `run_inc` stays within **0.006 cent** of
+  `npiq_pitch_inc` applied to every sample.
+
+### DRIFT
+
+White noise `u`, uniform in [−1, 1) with variance 1/3 (xorshift32, seeded per voice), goes through two cascaded
+one-pole lowpasses at the corner R, once a tick:
+
+```
+y1 += k (s u − y1);   y2 += k (y1 − y2);   DRIFT = D × soft(y2)
+k = 1 − e^(−w),  w = 2π R × 32 / Fs ≤ 0.0456        (series to w³; error < 2e-7)
+```
+
+- For unit input variance, the cascade's stationary variance is `k⁴ (1 + p²) / (1 − p²)³ = k (1 + p²) / (2 − k)³`,
+  with p = 1 − k.
+- `s = √(0.75 (2 − k)³ / (k (1 + p²)))` sets the RMS of y2 to 0.5.
+- `soft(x) = 1.5x − 0.5x³` on [−1, 1] and ±1 outside, so **|DRIFT| ≤ D by construction**.
+- Measured RMS is 0.58–0.60 D.
+- **Why two poles.** A single pole has a Lorentzian spectrum, which leaves 1 − (2/π) atan 4 = **15.6 %** of its
+  power above 4R. Two poles leave `1 − (2/π)(atan 4 + 4/17)` = **0.6 %**. Measured: 0.63–0.67 % at R = 0.05,
+  0.3, 1 and 10 Hz, with Welch Hann segments on the decimated walk.
+- Voices with different seeds are uncorrelated: r = −0.009 over 10 minutes at 1 Hz.
+- The walk runs whether or not a note is playing. It never resets at a note, so the voice keeps its own slow
+  wander, and it starts at 0, on the GRID.
+
+### Glide and notes
+
+- `npiq_pmod_note(m, target, legato)`:
+  - **Without legato**, or when the glide time rounds to no tick, the pitch is the target from the next sample:
+    the ramp restarts flat.
+  - **With legato**, the pitch glides linearly in cents from where it is now:
+    - The ramp holds the current value until the next tick, so the pitch never moves away from the new target.
+    - The glide then lands on the tick boundary nearest the glide time, within 32 samples of it.
+    - The landing value is assigned, not accumulated: it is the target bit for bit.
+    - A new target in the middle of a glide starts from the current pitch and takes the same time again.
+- Every note re-arms the vibrato.
+
+### Vibrato
+
+- The vibrato is 0 until the first tick boundary at or after its delay.
+- Then it fades in linearly over 200 ms, using a phase accumulator and `npiq_sin_turn`.
+- It is clamped to ±depth, because the sine approximation is within 0.001 of a true sine.
+- Measured frequency is within 1 % of the rate from 0.1 to 12 Hz.
+
+## Cost and RAM
+
+| What | Value | Where |
+|------|-------|-------|
+| one voice's `npiq_pmod_run_inc`, a 256-frame block, DRIFT + glide + vibrato on | 17.9 cycles/frame (35.7 at × 2) | `make cost` (model), 16 % of the FM line |
+| `npiq_pmod` | 100 B a voice | host and target |
+| user tunings (`npiq_tuning_bank`) | 192 B | RAM |
+| factory tunings | 192 B | rodata |
+
+- A pitched voice pays this cost on top of its oscillators.
+- The FM and CLOUD voice counts come from these numbers (Carlos, 2026-12-13); no budget line was moved.
+- `npiq_pmod_set` costs roughly 6 divides plus the square root. Call it when settings change, at a block start,
+  not every block.

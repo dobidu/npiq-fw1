@@ -14,3 +14,9 @@ const unsigned char npiq_engine_size_probe[sizeof(npiq_engine)] = { 0 };
  * calls memcpy, which core/ cannot link) */
 #include "../core/seq/seq.h"
 typedef char seq_event_16[(sizeof(npiq_event) == 16u) ? 1 : -1];
+
+/* plan 04-01: the pitch core's RAM, per voice and for the user tunings (docs/BUDGETS.md) */
+#include "../core/pitch/pmod.h"
+#include "../core/pitch/tuning.h"
+const unsigned char npiq_pmod_size_probe[sizeof(npiq_pmod)] = { 0 };
+const unsigned char npiq_tuning_bank_size_probe[sizeof(npiq_tuning_bank)] = { 0 };
