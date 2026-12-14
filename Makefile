@@ -17,7 +17,7 @@
 CFLAGS_HOST := -std=c99 -pedantic -Wall -Wextra -Werror -O2 -ffp-contract=off
 SAN_FLAGS   := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all
 
-CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/seq/demo.c core/voice/kit.c \
+CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/seq/demo.c core/voice/kit.c core/voice/fm.c \
             core/pitch/tuning.c core/pitch/pmod.c
 CORE_HDR := $(wildcard core/*.h core/*/*.h)
 HOST_SRC := host/wav.c
@@ -92,6 +92,9 @@ $(B)/test_kit: tests/test_kit.c tests/t.h $(CORE_OBJ)
 $(B)/test_pitch: tests/test_pitch.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_pitch.c $(CORE_OBJ) -lm -o $@
 
+$(B)/test_fm: tests/test_fm.c tests/t.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_fm.c $(CORE_OBJ) -lm -o $@
+
 $(B)/pitch_demo: host/pitch_demo.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/pitch_demo.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
@@ -104,7 +107,7 @@ $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/pitch_demo $(B)/test_engine $(B)/test_live $(B)/test_steps $(B)/test_keys
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/test_engine $(B)/test_live $(B)/test_steps $(B)/test_keys
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
@@ -115,6 +118,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	@mkdir -p $(B)/pitch
 	$(B)/pitch_demo $(B)/pitch --short
 	$(PYTHON) tests/check_pitch_wav.py $(B)/pitch
+	$(B)/test_fm $(B)/fm.hash
 	$(B)/test_engine
 	$(B)/test_live
 	$(B)/test_steps
@@ -154,12 +158,13 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_engine $(B)/test_live $(B)/test_steps $(B)/test_keys
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_engine $(B)/test_live $(B)/test_steps $(B)/test_keys
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_seq
 	$(B)/test_kit
 	$(B)/test_pitch
+	$(B)/test_fm
 	$(B)/test_engine
 	$(B)/test_live
 	$(B)/test_steps
@@ -172,6 +177,8 @@ test:
 	@if cmp -s build/gcc/fixture.sha256 build/clang/fixture.sha256; then \
 	   echo "gcc and clang agree: $$(cat build/gcc/fixture.sha256)"; \
 	 else echo "FAIL gcc and clang differ: $$(cat build/gcc/fixture.sha256) vs $$(cat build/clang/fixture.sha256)"; exit 1; fi
+	@if cmp -s build/gcc/fm.hash build/clang/fm.hash; then echo "fm: gcc and clang agree: $$(cat build/gcc/fm.hash)"; \
+	 else echo "FAIL fm: gcc and clang differ: $$(cat build/gcc/fm.hash) vs $$(cat build/clang/fm.hash)"; exit 1; fi
 	$(PYTHON) tools/cost/check_budget_doc.py core/budget.h docs/BUDGETS.md
 	$(PYTHON) tools/cost/check_budget_doc.py --self-test core/budget.h docs/BUDGETS.md
 	$(PYTHON) -m unittest discover -s tools/cost -p 'test_*.py' -q
@@ -221,6 +228,7 @@ target: $(TARGET_OBJ) build/target/sizeof_engine.o $(TARGET_UI_OBJ)
 	     END { s = ""; tot = 0; for (k in t) { s = s " " k "=" t[k]; tot += t[k] } printf "    %-28s %6d %s\n", o, tot, s }'; done
 	@echo "sizeof(npiq_engine) on target: $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_engine_size_probe/ { print $$2 }') ))"
 	@echo "sizeof(npiq_pmod) on target: $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_pmod_size_probe/ { print $$2 }') )); sizeof(npiq_tuning_bank): $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_tuning_bank_size_probe/ { print $$2 }') )); tuning.o rodata: $$($(TARGET_OBJDUMP) -h build/target/core/pitch/tuning.o | awk '$$2 ~ /^[.]rodata/ { t += strtonum("0x" $$3) } END { print t + 0 }')"
+	@echo "sizeof(npiq_fm_voice) on target: $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_fm_voice_size_probe/ { print $$2 }') )); sizeof(npiq_fm): $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_fm_size_probe/ { print $$2 }') )); fm.o text/rodata: $$($(TARGET_OBJDUMP) -h build/target/core/voice/fm.o | awk '$$2 ~ /^[.](text|rodata)/ { printf "%s=%d ", $$2, strtonum("0x" $$3) }')"
 
 # core/'s target objects linked into one ELF so every call names its target (no libraries: core/ needs none)
 build/target/cost.elf: $(TARGET_OBJ)

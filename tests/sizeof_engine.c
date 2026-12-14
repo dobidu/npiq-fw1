@@ -20,3 +20,9 @@ typedef char seq_event_16[(sizeof(npiq_event) == 16u) ? 1 : -1];
 #include "../core/pitch/tuning.h"
 const unsigned char npiq_pmod_size_probe[sizeof(npiq_pmod)] = { 0 };
 const unsigned char npiq_tuning_bank_size_probe[sizeof(npiq_tuning_bank)] = { 0 };
+
+/* plan 04-02: the FM voice and its pool; the pool with 6 voices and its scratch stays <= 4 096 B (AC-7) */
+#include "../core/voice/fm.h"
+typedef char fm_pool_fits[(sizeof(npiq_fm) <= 4096u) ? 1 : -1];
+const unsigned char npiq_fm_voice_size_probe[sizeof(npiq_fm_voice)] = { 0 };
+const unsigned char npiq_fm_size_probe[sizeof(npiq_fm)] = { 0 };

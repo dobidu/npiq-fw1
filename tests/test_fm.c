@@ -1,0 +1,768 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* npiq FW-1 - tests for core/voice/fm (plan 04-02): the 8 algorithms against a double-precision reference (AC-1), the
+ * pitch against TUNING (AC-2), envelopes and velocity (AC-3), feedback (AC-4), the pool and its play modes (AC-5),
+ * block-size independence and the render contract (AC-6). libm is the oracle here; core/ has none.
+ *
+ * Usage: test_fm [hash-file]   (writes the hash of a fixed render there, for the gcc = clang check) */
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "t.h"
+#include "../core/npiq.h"
+#include "../core/util/dspmath.h"
+#include "../core/voice/fm.h"
+
+#define T_PI 3.14159265358979323846
+static const double FS = (double)NPIQ_FS_NUM / (double)NPIQ_FS_DEN;
+
+/* ---- helpers ------------------------------------------------------------------------------------------- */
+
+static npiq_fm_patch base_patch(uint32_t alg)
+{
+    npiq_fm_patch p;
+    uint32_t k;
+    memset(&p, 0, sizeof p);
+    for (k = 0; k < NPIQ_FM_OPS; k++) {
+        p.op[k].coarse = 1;
+        p.op[k].level = 99;
+        p.op[k].sustain = 99;
+    }
+    p.alg = (uint8_t)alg;
+    p.level = 99;
+    p.pmod.drift_rate = 30;
+    p.pmod.vib_rate = 550;
+    p.pmod.seed = 1;
+    return p;
+}
+
+static npiq_fm_event ev_on(uint32_t off, uint32_t note, uint32_t vel)
+{
+    npiq_fm_event e;
+    memset(&e, 0, sizeof e);
+    e.offset = (uint16_t)off;
+    e.type = NPIQ_FM_EV_ON;
+    e.note = (uint8_t)note;
+    e.vel = (uint8_t)vel;
+    return e;
+}
+
+static npiq_fm_event ev_off(uint32_t off, uint32_t note)
+{
+    npiq_fm_event e = ev_on(off, note, 0);
+    e.type = NPIQ_FM_EV_OFF;
+    return e;
+}
+
+/* one note from sample 0, n samples (blocks of 256) */
+static void render_note(const npiq_fm_patch *p, uint32_t note, uint32_t vel, uint32_t n, float *out)
+{
+    static npiq_fm fm;
+    npiq_fm_event e = ev_on(0, note, vel);
+    uint32_t pos = 0;
+    npiq_fm_init(&fm, 1, p, NULL, 7);
+    memset(out, 0, n * sizeof *out);
+    while (pos < n) {
+        uint32_t k = n - pos < 256u ? n - pos : 256u;
+        npiq_fm_render(&fm, &e, pos == 0 ? 1u : 0u, k, out + pos);
+        pos += k;
+    }
+}
+
+static int is_sub(float x)
+{
+    return fpclassify(x) == FP_SUBNORMAL;
+}
+
+/* ---- AC-1: the graphs ---------------------------------------------------------------------------------- */
+
+/* the test's own copy of docs/FM.md's table: mods[alg][k] = operators modulating operator k + 1 (bit j = j + 1) */
+static const uint8_t ref_mods[NPIQ_FM_ALGS][4] = {
+    { 0x2, 0x4, 0x8, 0x0 },   /* 0: 4>3>2>[1] */
+    { 0x2, 0xC, 0x0, 0x0 },   /* 1: 4>2, 3>2, 2>[1] */
+    { 0x6, 0x0, 0x8, 0x0 },   /* 2: 4>3>[1], 2>[1] */
+    { 0xA, 0x4, 0x0, 0x0 },   /* 3: 3>2>[1], 4>[1] */
+    { 0x2, 0x0, 0x8, 0x0 },   /* 4: 4>[3], 2>[1] */
+    { 0x8, 0x8, 0x8, 0x0 },   /* 5: 4>[1], 4>[2], 4>[3] */
+    { 0x0, 0x0, 0x8, 0x0 },   /* 6: 4>[3], [2], [1] */
+    { 0x0, 0x0, 0x0, 0x0 },   /* 7: [1] [2] [3] [4] */
+};
+static const uint8_t ref_car[NPIQ_FM_ALGS] = { 0x1, 0x1, 0x1, 0x1, 0x5, 0x7, 0x7, 0xF };
+
+static double amp_of(uint32_t l)
+{
+    return l ? pow(2.0, ((double)l - 99.0) / 8.0) : 0.0;
+}
+
+static int popcount4(uint32_t m)
+{
+    return (int)((m & 1u) + ((m >> 1) & 1u) + ((m >> 2) & 1u) + ((m >> 3) & 1u));
+}
+
+/* the reference: phases accumulate in float exactly as the voice does (same operations, wrapped at the same tick
+ * boundaries), so what is compared is the graph and the sine; sines and sums in double. Feedback 0, envelopes held. */
+static void ref_render(const npiq_fm_patch *p, uint32_t note, uint32_t n, double *out)
+{
+    float inc = npiq_pitch_inc(npiq_pitch_cents(npiq_tuning_get(NULL, p->table), p->ref, note, 0.0f));
+    float ph[4] = { 0, 0, 0, 0 }, r[4];
+    double g[4];
+    uint32_t alg = p->alg, k, i, ncar = (uint32_t)popcount4(ref_car[alg]);
+    double vamp = amp_of(p->level);
+    for (k = 0; k < 4; k++) {
+        r[k] = (p->op[k].coarse ? (float)p->op[k].coarse : 0.5f) * (1.0f + (float)p->op[k].fine * 0.01f);
+        g[k] = amp_of(p->op[k].level) * ((ref_car[alg] >> k) & 1u ? vamp / ncar : (double)NPIQ_FM_INDEX_MAX);
+    }
+    for (i = 0; i < n; i++) {
+        double o[4], y = 0.0;
+        int kk;
+        if (i % NPIQ_PMOD_TICK == 0)
+            for (k = 0; k < 4; k++)
+                ph[k] -= (float)(int32_t)ph[k];
+        for (k = 0; k < 4; k++)
+            ph[k] += inc * r[k];
+        for (kk = 3; kk >= 0; kk--) {
+            double m = 0.0;
+            uint32_t j;
+            for (j = 0; j < 4; j++)
+                if ((ref_mods[alg][kk] >> j) & 1u)
+                    m += o[j];
+            o[kk] = g[kk] * sin(2.0 * T_PI * ((double)ph[kk] + m));
+        }
+        for (k = 0; k < 4; k++)
+            if ((ref_car[alg] >> k) & 1u)
+                y += o[k];
+        out[i] = y;
+    }
+}
+
+/* the error of the voice's sine, sin(2 pi x) = npiq_sin_pi(1 - 2x), over [0, 1) */
+static double sine_error(void)
+{
+    double e = 0.0;
+    int i;
+    for (i = 0; i < 1000000; i++) {
+        float x = (float)i / 1000000.0f;
+        double d = fabs((double)npiq_sin_pi(1.0f - 2.0f * x) - sin(2.0 * T_PI * (double)x));
+        if (d > e)
+            e = d;
+    }
+    return e;
+}
+
+/* the bound: E_k = |g_k| (e + 2 pi sum of its modulators' E_j), modulator outputs being in turns; output = sum of the
+ * carriers' E_k, plus 1e-5 for float rounding of phases and sums */
+static double ref_bound(const npiq_fm_patch *p, double e)
+{
+    double E[4], g[4], vamp = amp_of(p->level), b = 1e-5;
+    uint32_t alg = p->alg, ncar = (uint32_t)popcount4(ref_car[alg]), k;
+    int kk;
+    for (k = 0; k < 4; k++)
+        g[k] = amp_of(p->op[k].level) * ((ref_car[alg] >> k) & 1u ? vamp / ncar : (double)NPIQ_FM_INDEX_MAX);
+    for (kk = 3; kk >= 0; kk--) {
+        double s = 0.0;
+        uint32_t j;
+        for (j = 0; j < 4; j++)
+            if ((ref_mods[alg][kk] >> j) & 1u)
+                s += E[j];
+        E[kk] = g[kk] * (e + 2.0 * T_PI * s);
+    }
+    for (k = 0; k < 4; k++)
+        if ((ref_car[alg] >> k) & 1u)
+            b += E[k];
+    return b;
+}
+
+static void test_algorithms(void)
+{
+    static float got[4096];
+    static double want[4096];
+    double e = sine_error();
+    uint32_t alg, li;
+    static const uint8_t levels[2] = { 80, 99 };
+    printf("  sine error e = %.6f\n", e);
+    T_CHECK(e < 0.0012, "sine error %.6f", e);
+    for (alg = 0; alg < NPIQ_FM_ALGS; alg++)
+        for (li = 0; li < 2; li++) {
+            npiq_fm_patch p = base_patch(alg);
+            double worst = 0.0, bound;
+            uint32_t k, i;
+            for (k = 0; k < 4; k++) {
+                p.op[k].level = levels[li];
+                p.op[k].coarse = (uint8_t)(k + 1u);
+                p.op[k].fine = (uint8_t)(k * 13u);
+            }
+            render_note(&p, 57, 127, 4096, got);
+            ref_render(&p, 57, 4096, want);
+            bound = ref_bound(&p, e);
+            for (i = 0; i < 4096; i++) {
+                double d = fabs((double)got[i] - want[i]);
+                if (d > worst)
+                    worst = d;
+            }
+            printf("  alg %u level %u: worst %.6f, bound %.6f\n", alg, levels[li], worst, bound);
+            T_CHECK(worst <= bound, "alg %u level %u: %.6f > %.6f", alg, levels[li], worst, bound);
+        }
+}
+
+/* carriers found by sound alone: only operator k at level 99 sounds iff it is a carrier */
+static void test_carriers(void)
+{
+    static float y[2048];
+    uint32_t alg, k, i;
+    static const uint32_t count[NPIQ_FM_ALGS] = { 1, 1, 1, 1, 2, 3, 3, 4 };
+    for (alg = 0; alg < NPIQ_FM_ALGS; alg++) {
+        uint32_t mask = 0;
+        for (k = 0; k < 4; k++) {
+            npiq_fm_patch p = base_patch(alg);
+            double peak = 0.0;
+            uint32_t j;
+            for (j = 0; j < 4; j++)
+                p.op[j].level = j == k ? 99 : 0;
+            render_note(&p, 60, 127, 2048, y);
+            for (i = 0; i < 2048; i++)
+                if (fabs(y[i]) > peak)
+                    peak = fabs(y[i]);
+            if (peak > 0.01)
+                mask |= 1u << k;
+            else
+                T_CHECK(peak == 0.0, "alg %u op %u: modulator alone leaks %.6f", alg, k + 1, peak);
+        }
+        T_CHECK((uint32_t)popcount4(mask) == count[alg] && mask == ref_car[alg], "alg %u: carriers 0x%x, want 0x%x",
+                alg, mask, ref_car[alg]);
+    }
+}
+
+/* ---- AC-2: pitch ------------------------------------------------------------------------------------------ */
+
+/* mean frequency in turns per sample from rising zero crossings (linear interpolation), skipping `skip` samples */
+static double zc_inc(const float *y, uint32_t n, uint32_t skip)
+{
+    double first = -1.0, last = 0.0;
+    uint32_t i, count = 0;
+    for (i = skip + 1u; i < n; i++)
+        if (y[i - 1] < 0.0f && y[i] >= 0.0f) {
+            double t = (double)(i - 1) + (double)y[i - 1] / ((double)y[i - 1] - (double)y[i]);
+            if (first < 0.0)
+                first = t;
+            else
+                count++;
+            last = t;
+        }
+    return count ? (double)count / (last - first) : 0.0;
+}
+
+static void test_pitch(void)
+{
+    static float y[44100];
+    static npiq_tuning_bank bank;
+    static npiq_fm fm;
+    uint32_t t, note;
+    double worst = 0.0, worst_r = 0.0;
+    int16_t off[12] = { 0 };
+    npiq_tuning_bank_init(&bank);
+    off[4] = 3700;   /* +37 cents on class E (reference C) */
+    T_CHECK(npiq_tuning_set_user(&bank, 9, off) == 0, "user table");
+    for (t = 0; t < 5; t++)
+        for (note = 12; note <= 120; note += 7) {
+            npiq_fm_patch p = base_patch(7);
+            npiq_fm_event e = ev_on(0, note, 127);
+            uint32_t pos = 0, i;
+            double want, got, c;
+            p.op[1].level = p.op[2].level = p.op[3].level = 0;
+            p.table = (uint8_t)(t < 4 ? t : 9u);
+            npiq_fm_init(&fm, 1, &p, &bank, 3);
+            memset(y, 0, sizeof y);
+            for (pos = 0; pos < 44100; pos += 256) {
+                uint32_t k = 44100 - pos < 256 ? 44100 - pos : 256;
+                npiq_fm_render(&fm, &e, pos == 0, k, y + pos);
+            }
+            want = npiq_pitch_inc(npiq_pitch_cents(npiq_tuning_get(&bank, p.table), 0, note, 0.0f));
+            got = zc_inc(y, 44100, 64);
+            c = 1200.0 * log2(got / want);
+            if (fabs(c) > worst)
+                worst = fabs(c);
+            T_CHECK(fabs(c) <= 1.0, "table %u note %u: %.3f cents", p.table, note, c);
+            if (t == 4 && note % 12 == 4) {
+                /* AC-08: +37 cents from 12-TET, +-1 */
+                double tet = npiq_pitch_inc(100.0f * ((float)note - 69.0f));
+                double dev = 1200.0 * log2(got / tet);
+                T_CHECK(fabs(dev - 37.0) <= 1.0, "AC-08 note %u: %.3f cents from 12-TET", note, dev);
+            }
+            for (i = 0; i < 44100; i++)
+                if (!isfinite(y[i]))
+                    break;
+            T_CHECK(i == 44100, "finite");
+        }
+    /* an operator's ratio and detune */
+    {
+        static const uint8_t coarse[4] = { 0, 1, 2, 7 };
+        static const uint8_t fine[3] = { 0, 50, 99 };
+        static const int8_t det[3] = { -50, 0, 50 };
+        uint32_t a, b, c2;
+        for (a = 0; a < 4; a++)
+            for (b = 0; b < 3; b++)
+                for (c2 = 0; c2 < 3; c2++) {
+                    npiq_fm_patch p = base_patch(7);
+                    double want, got, ce;
+                    p.op[1].level = p.op[2].level = p.op[3].level = 0;
+                    p.op[0].coarse = coarse[a];
+                    p.op[0].fine = fine[b];
+                    p.op[0].detune = det[c2];
+                    render_note(&p, 48, 127, 44100, y);
+                    want = npiq_pitch_inc(npiq_pitch_cents(npiq_tuning_get(NULL, 0), 0, 48, 0.0f))
+                           * (coarse[a] ? coarse[a] : 0.5) * (1.0 + fine[b] / 100.0) * pow(2.0, det[c2] / 1200.0);
+                    got = zc_inc(y, 44100, 64);
+                    ce = 1200.0 * log2(got / want);
+                    if (fabs(ce) > worst_r)
+                        worst_r = fabs(ce);
+                    T_CHECK(fabs(ce) <= 0.1, "coarse %u fine %u detune %d: %.4f cents", coarse[a], fine[b], det[c2], ce);
+                }
+    }
+    printf("  pitch worst %.4f cents (limit 1); ratio/detune worst %.4f cents (limit 0.1)\n", worst, worst_r);
+}
+
+/* ---- AC-3: envelopes ------------------------------------------------------------------------------------ */
+
+/* one operator's envelope, sample by sample: note at 0, release at rel (0 = never); e[i] is the value after sample i */
+static void env_trace(const npiq_fm_patch *p, uint32_t rel, uint32_t n, float *e, float *y)
+{
+    static npiq_fm fm;
+    uint32_t i;
+    npiq_fm_init(&fm, 1, p, NULL, 5);
+    for (i = 0; i < n; i++) {
+        npiq_fm_event ev = i == rel && rel ? ev_off(0, 60) : ev_on(0, 60, 127);
+        float o = 0.0f;
+        npiq_fm_render(&fm, &ev, (i == 0 || (i == rel && rel)) ? 1u : 0u, 1, &o);
+        e[i] = fm.v[0].op[0].e;
+        y[i] = o;
+    }
+}
+
+static int64_t first_at_or_above(const float *e, uint32_t from, uint32_t n, float v)
+{
+    uint32_t i;
+    for (i = from; i < n; i++)
+        if (e[i] >= v)
+            return (int64_t)i;
+    return -1;
+}
+
+static void check_floor(const float *e, const float *y, uint32_t n, const char *what)
+{
+    uint32_t i, bad = 0;
+    for (i = 0; i < n; i++)
+        if ((e[i] != 0.0f && e[i] < 1e-20f) || is_sub(y[i]) || is_sub(e[i]) || !isfinite(y[i]))
+            bad++;
+    T_CHECK(bad == 0, "%s: %u values below 1e-20, subnormal or not finite", what, bad);
+}
+
+/* no step larger than one tick's change: within a tick the step is constant */
+static void check_linear(const float *e, uint32_t from, uint32_t n, const char *what)
+{
+    uint32_t i, bad = 0;
+    for (i = from + 2u; i < n; i++) {
+        double d1 = (double)e[i - 1] - (double)e[i - 2], d2 = (double)e[i] - (double)e[i - 1];
+        /* a tick boundary sits between i - 1 and i at most once every 32 samples: allow a change there */
+        if (fabs(d2 - d1) > 1e-6 && (i % NPIQ_PMOD_TICK) != 0u && fabs(d2) > 1.0 / NPIQ_PMOD_TICK + 1e-6)
+            bad++;
+    }
+    T_CHECK(bad == 0, "%s: %u steps larger than one tick's change", what, bad);
+}
+
+static void test_envelopes(void)
+{
+    static float e[480000], y[480000];
+    static const uint16_t times[] = { 1, 10, 100, 1000, 10000 };
+    uint32_t a;
+    for (a = 0; a < sizeof times / sizeof *times; a++) {
+        npiq_fm_patch p = base_patch(7);
+        uint32_t A = (uint32_t)(times[a] * FS / 1000.0 + 0.5), n = A + 2000u;
+        int64_t t;
+        p.op[1].level = p.op[2].level = p.op[3].level = 0;
+        p.op[0].attack = times[a];
+        env_trace(&p, 0, n, e, y);
+        t = first_at_or_above(e, 0, n, 1.0f);
+        T_CHECK(t >= 0 && llabs(t - (int64_t)A) <= (int64_t)NPIQ_PMOD_TICK + 1,
+                "attack %u ms: full at %lld, want %u", times[a], (long long)t, A);
+        check_linear(e, 0, n, "attack");
+        check_floor(e, y, n, "attack");
+    }
+    {
+        static const uint8_t sus[] = { 0, 50, 80, 99 };
+        uint32_t d, s;
+        for (d = 0; d < sizeof times / sizeof *times; d++)
+            for (s = 0; s < 4; s++) {
+                npiq_fm_patch p = base_patch(7);
+                uint32_t D = (uint32_t)(times[d] * FS / 1000.0 + 0.5), n = D + 4000u;
+                double sa = amp_of(sus[s]);
+                p.op[1].level = p.op[2].level = p.op[3].level = 0;
+                p.op[0].decay = times[d];
+                p.op[0].sustain = sus[s];
+                env_trace(&p, 0, n, e, y);
+                if (sus[s] == 99)
+                    continue;
+                if (sus[s] == 0) {
+                    T_CHECK(e[D + 2u * NPIQ_PMOD_TICK] == 0.0f, "decay %u to 0: %.3g at D + 64", times[d],
+                            (double)e[D + 2u * NPIQ_PMOD_TICK]);
+                    if (D > 2u * NPIQ_PMOD_TICK)
+                        T_CHECK(e[D - NPIQ_PMOD_TICK - 1u] > 0.0009f, "decay %u to 0 early", times[d]);
+                } else {
+                    double db = 20.0 * log10((double)e[D + NPIQ_PMOD_TICK] / sa);
+                    T_CHECK(fabs(db) <= 0.5, "decay %u ms to %u: %.3f dB off at D + 32", times[d], sus[s], db);
+                    if (D > 2u * NPIQ_PMOD_TICK)
+                        T_CHECK(e[D - NPIQ_PMOD_TICK - 1u] > sa, "decay %u ms to %u early", times[d], sus[s]);
+                }
+                check_linear(e, 0, n, "decay");
+                check_floor(e, y, n, "decay");
+            }
+    }
+    {
+        uint32_t r;
+        for (r = 0; r < sizeof times / sizeof *times; r++) {
+            npiq_fm_patch p = base_patch(7);
+            uint32_t R = (uint32_t)(times[r] * FS / 1000.0 + 0.5), rel = 4410u + 13u, n = rel + R + 2000u;
+            p.op[1].level = p.op[2].level = p.op[3].level = 0;
+            p.op[0].release = times[r];
+            env_trace(&p, rel, n, e, y);
+            T_CHECK(e[rel - 1u] == 1.0f, "held at sustain 99");
+            T_CHECK(e[rel + R + NPIQ_PMOD_TICK] <= 0.00101f, "release %u ms: %.5f at R + 32", times[r],
+                    (double)e[rel + R + NPIQ_PMOD_TICK]);
+            if (R > 2u * NPIQ_PMOD_TICK)
+                T_CHECK(e[rel + R - NPIQ_PMOD_TICK - 1u] > 0.001f, "release %u ms early", times[r]);
+            T_CHECK(e[rel + R + 3u * NPIQ_PMOD_TICK] == 0.0f, "release %u ms: not 0 after", times[r]);
+            check_linear(e, rel, n, "release");
+            check_floor(e, y, n, "release");
+        }
+    }
+}
+
+static void test_velocity(void)
+{
+    static npiq_fm fm;
+    uint32_t s, vel;
+    for (s = 0; s <= 7; s++)
+        for (vel = 1; vel <= 127; vel += 3) {
+            npiq_fm_patch p = base_patch(7);
+            npiq_fm_event e = ev_on(0, 60, vel);
+            float o[8] = { 0 };
+            double want, got;
+            p.op[0].vel_sens = (uint8_t)s;
+            npiq_fm_init(&fm, 1, &p, NULL, 1);
+            npiq_fm_render(&fm, &e, 1, 8, o);
+            want = pow(10.0, -(s / 7.0) * 40.0 * (127.0 - vel) / 126.0 / 20.0) / 4.0;   /* / 4 carriers */
+            got = fm.v[0].op[0].g;
+            T_CHECK(fabs(got / want - 1.0) <= 1e-4, "vel_sens %u vel %u: %.6g, want %.6g", s, vel, got, want);
+            if (s == 7 && vel == 1)
+                T_CHECK(got <= 0.0101 / 4.0, "velocity 1 at sens 7: %.6g", got);
+        }
+}
+
+/* the note starts at its own sample, whatever the tick phase */
+static void test_onset(void)
+{
+    static npiq_fm fm;
+    uint32_t off, bad = 0;
+    for (off = 1; off < 255; off += 5) {
+        npiq_fm_patch p = base_patch(7);
+        static float y[4096];
+        npiq_fm_event e[2];
+        uint32_t i;
+        p.op[1].level = p.op[2].level = p.op[3].level = 0;
+        npiq_fm_init(&fm, 1, &p, NULL, 1);
+        /* a first note to move the tick phase, released at once (release 0), left to stop */
+        e[0] = ev_on(0, 60, 127);
+        e[1] = ev_off(off % 31u + 1u, 60);
+        memset(y, 0, sizeof y);
+        npiq_fm_render(&fm, e, 2, 256, y);
+        for (i = 0; i < 8; i++)
+            npiq_fm_render(&fm, NULL, 0, 256, y + 256);
+        T_CHECK(!fm.v[0].on, "first note stopped");
+        memset(y, 0, sizeof y);
+        e[0] = ev_on(off, 72, 127);
+        npiq_fm_render(&fm, e, 1, 256, y);
+        if (!(y[off - 1u] == 0.0f && y[off] != 0.0f))
+            bad++;
+        /* with an attack: 0 at the note's sample (envelope 0), rising from the next */
+        p.op[0].attack = 50;
+        npiq_fm_init(&fm, 1, &p, NULL, 1);
+        memset(y, 0, sizeof y);
+        e[0] = ev_on(off, 72, 127);
+        npiq_fm_render(&fm, e, 1, 256, y);
+        if (!(y[off] == 0.0f && y[off + 1u] != 0.0f))
+            bad++;
+    }
+    T_CHECK(bad == 0, "%u onsets off their sample", bad);
+}
+
+/* ---- AC-4: feedback -------------------------------------------------------------------------------------- */
+
+static void fft(double *re, double *im, uint32_t n)
+{
+    uint32_t i, j = 0, len, k;
+    for (i = 1; i < n; i++) {
+        uint32_t bit = n >> 1;
+        for (; j & bit; bit >>= 1)
+            j ^= bit;
+        j ^= bit;
+        if (i < j) {
+            double t = re[i]; re[i] = re[j]; re[j] = t;
+            t = im[i]; im[i] = im[j]; im[j] = t;
+        }
+    }
+    for (len = 2; len <= n; len <<= 1) {
+        double a = -2.0 * T_PI / len;
+        for (i = 0; i < n; i += len)
+            for (k = 0; k < len / 2; k++) {
+                double wr = cos(a * k), wi = sin(a * k);
+                double xr = re[i + k + len / 2] * wr - im[i + k + len / 2] * wi;
+                double xi = re[i + k + len / 2] * wi + im[i + k + len / 2] * wr;
+                re[i + k + len / 2] = re[i + k] - xr;
+                im[i + k + len / 2] = im[i + k] - xi;
+                re[i + k] += xr;
+                im[i + k] += xi;
+            }
+    }
+}
+
+/* the share of energy above Fs/4, in dB, of n = 8192 samples (Hann) */
+static double hf_db(const double *x)
+{
+    static double re[8192], im[8192];
+    double hi = 0.0, all = 0.0;
+    uint32_t i;
+    for (i = 0; i < 8192; i++) {
+        re[i] = x[i] * (0.5 - 0.5 * cos(2.0 * T_PI * i / 8192.0));
+        im[i] = 0.0;
+    }
+    fft(re, im, 8192);
+    for (i = 1; i < 4096; i++) {
+        double p = re[i] * re[i] + im[i] * im[i];
+        all += p;
+        if (i >= 2048)
+            hi += p;
+    }
+    return 10.0 * log10(hi / all);
+}
+
+static void test_feedback(void)
+{
+    static float y[441000];
+    static double x[8192], ref[8192];
+    uint32_t alg, fb, note;
+    double peak_all = 0.0;
+    for (alg = 0; alg < NPIQ_FM_ALGS; alg++)
+        for (fb = 0; fb <= NPIQ_FM_FB_MAX; fb++)
+            for (note = 0; note <= 127; note += 3) {
+                npiq_fm_patch p = base_patch(alg);
+                uint32_t i, n = (fb == 7 && (note == 24 || note == 60 || note == 96)) ? 441000u : 8820u;
+                p.fb = (uint8_t)fb;
+                p.op[0].coarse = 1; p.op[1].coarse = 3; p.op[2].coarse = 5; p.op[3].coarse = 14;
+                render_note(&p, note, 127, n, y);
+                for (i = 0; i < n; i++) {
+                    double a = fabs((double)y[i]);
+                    if (!isfinite(y[i]) || a > 1.0011) {
+                        T_CHECK(0, "alg %u fb %u note %u: sample %u = %g", alg, fb, note, i, (double)y[i]);
+                        break;
+                    }
+                    if (a > peak_all)
+                        peak_all = a;
+                }
+            }
+    printf("  peak over all algorithms, feedback and notes: %.5f (bound 1.0011)\n", peak_all);
+    /* the feedback's spectrum: operator 4 alone as a carrier, feedback 7; with the two-sample mean (the voice) and a
+     * reference without it (y = sin(2 pi (p + 0.5 y[n-1]))) */
+    for (note = 24; note <= 48; note += 24) {
+        npiq_fm_patch p = base_patch(7);
+        double inc, ph = 0.0, prev = 0.0, h_avg, h_raw;
+        uint32_t i;
+        p.op[0].level = p.op[1].level = p.op[2].level = 0;
+        p.fb = 7;
+        render_note(&p, note, 127, 16384, y);
+        for (i = 0; i < 8192; i++)
+            x[i] = y[8192 + i];
+        inc = npiq_pitch_inc(100.0f * ((float)note - 69.0f));
+        for (i = 0; i < 16384; i++) {
+            double v;
+            ph += inc;
+            v = sin(2.0 * T_PI * (ph + (double)NPIQ_FM_FB_TURNS * prev));
+            prev = v;
+            if (i >= 8192)
+                ref[i - 8192] = v;
+        }
+        h_avg = hf_db(x);
+        h_raw = hf_db(ref);
+        printf("  feedback 7, note %u: energy above Fs/4 %.1f dB (mean of two), %.1f dB (no mean)\n", note, h_avg,
+               h_raw);
+        T_CHECK(h_avg < -30.0, "note %u: %.1f dB above Fs/4", note, h_avg);
+        T_CHECK(h_avg < h_raw, "note %u: the mean does not help (%.1f vs %.1f)", note, h_avg, h_raw);
+    }
+}
+
+/* ---- AC-6 (one voice): blocks, n = 0, adds into the buffer, idle ----------------------------------------- */
+
+typedef struct { uint32_t at; npiq_fm_event e; } tl_ev;
+
+/* a timeline of events at absolute samples, rendered with block sizes from `sizes` (cycled; 0 = random) */
+static void render_timeline(npiq_fm *fm, const tl_ev *tl, uint32_t ntl, uint32_t n, const uint32_t *sizes,
+                            uint32_t nsizes, uint32_t rseed, float *out)
+{
+    uint32_t pos = 0, t = 0, si = 0;
+    memset(out, 0, n * sizeof *out);
+    srand(rseed);
+    while (pos < n) {
+        uint32_t k = sizes[si % nsizes], ne = 0;
+        npiq_fm_event ev[NPIQ_FM_EV_MAX];
+        si++;
+        if (k == 0)
+            k = 1u + (uint32_t)rand() % 700u;
+        if (k > n - pos)
+            k = n - pos;
+        while (t < ntl && tl[t].at < pos + k && ne < NPIQ_FM_EV_MAX) {
+            ev[ne] = tl[t].e;
+            ev[ne].offset = (uint16_t)(tl[t].at - pos);
+            ne++;
+            t++;
+        }
+        if (t < ntl && tl[t].at < pos + k)   /* more events than a call takes: cut the block there */
+            k = tl[t].at - pos;
+        npiq_fm_render(fm, ev, ne, k, out + pos);
+        pos += k;
+    }
+}
+
+static uint32_t hash_f(const float *x, uint32_t n)
+{
+    uint32_t h = 2166136261u, i;
+    for (i = 0; i < n; i++) {
+        uint32_t u;
+        memcpy(&u, &x[i], 4);
+        h = (h ^ u) * 16777619u;
+    }
+    return h;
+}
+
+static uint32_t voice_timeline(tl_ev *tl, uint32_t seed, int poly)
+{
+    uint32_t n = 0, at = 17, i;
+    uint32_t held[16], nh = 0;
+    srand(seed);
+    for (i = 0; i < 60; i++) {
+        at += 200u + (uint32_t)rand() % 3000u;
+        if (nh && (rand() % 3 == 0 || nh >= (poly ? 8u : 3u))) {
+            uint32_t w = (uint32_t)rand() % nh;
+            tl[n].at = at;
+            tl[n].e = ev_off(0, held[w]);
+            held[w] = held[--nh];
+        } else {
+            uint32_t note = 36u + (uint32_t)rand() % 48u;
+            tl[n].at = at;
+            tl[n].e = ev_on(0, note, 1u + (uint32_t)rand() % 127u);
+            held[nh++] = note;
+        }
+        n++;
+    }
+    return n;
+}
+
+static void fill_patch(npiq_fm_patch *p, uint32_t alg, uint32_t mode)
+{
+    *p = base_patch(alg);
+    p->fb = 5;
+    p->mode = (uint8_t)mode;
+    p->op[0].attack = 3; p->op[0].decay = 400; p->op[0].sustain = 70; p->op[0].release = 300;
+    p->op[1].coarse = 2; p->op[1].level = 85; p->op[1].decay = 900; p->op[1].sustain = 40; p->op[1].release = 200;
+    p->op[2].coarse = 0; p->op[2].fine = 37; p->op[2].detune = 7; p->op[2].level = 75; p->op[2].attack = 40;
+    p->op[3].coarse = 7; p->op[3].level = 60; p->op[3].vel_sens = 5; p->op[3].decay = 150; p->op[3].sustain = 20;
+    p->pmod.drift_depth = 15;
+    p->pmod.drift_rate = 40;
+    p->pmod.vib_depth = 20;
+    p->pmod.vib_delay_ms = 120;
+    p->pmod.glide_ms = mode == NPIQ_FM_MONO ? 150 : 0;
+}
+
+static uint32_t hash_out;
+
+static void test_blocks(void)
+{
+    static float ref[200000], got[200000];
+    static tl_ev tl[64];
+    static npiq_fm fm;
+    static const uint32_t s256[] = { 256 }, s1[] = { 1 }, s7[] = { 7 }, s64[] = { 64 }, s128[] = { 128 },
+                          s1000[] = { 1000 }, srnd[] = { 0 };
+    static const uint32_t *sizes[] = { s1, s7, s64, s128, s1000, srnd };
+    uint32_t mode, alg, si, nv;
+    for (mode = 0; mode < 2; mode++)
+        for (alg = 0; alg < NPIQ_FM_ALGS; alg += 3)
+            for (nv = 1; nv <= NPIQ_FM_VOICES_MAX; nv += 5) {
+                npiq_fm_patch p;
+                uint32_t ntl = voice_timeline(tl, 11u + alg + 100u * mode + nv, mode == NPIQ_FM_POLY), n;
+                fill_patch(&p, alg, mode);
+                n = tl[ntl - 1].at + 30000u;
+                if (n > 200000u) n = 200000u;
+                npiq_fm_init(&fm, nv, &p, NULL, 99);
+                render_timeline(&fm, tl, ntl, n, s256, 1, 1, ref);
+                if (mode == 0 && alg == 0 && nv == 1)
+                    hash_out = hash_f(ref, n);
+                for (si = 0; si < 6; si++) {
+                    npiq_fm_init(&fm, nv, &p, NULL, 99);
+                    render_timeline(&fm, tl, ntl, n, sizes[si], 1, 5u + si, got);
+                    T_CHECK(memcmp(ref, got, n * sizeof *ref) == 0, "mode %u alg %u voices %u sizes %u: differs", mode,
+                            alg, nv, sizes[si][0]);
+                }
+            }
+    /* n = 0 changes nothing; the render adds into the buffer; an idle pool writes nothing */
+    {
+        npiq_fm_patch p;
+        static npiq_fm a, b;
+        static float y0[512], y1[512];
+        npiq_fm_event e = ev_on(10, 60, 100);
+        uint32_t i;
+        fill_patch(&p, 2, 0);
+        npiq_fm_init(&a, 4, &p, NULL, 3);
+        npiq_fm_render(&a, &e, 1, 300, y0);
+        b = a;
+        npiq_fm_render(&a, NULL, 0, 0, NULL);
+        T_CHECK(memcmp(&a, &b, sizeof a) == 0, "n = 0 changed the pool");
+        for (i = 0; i < 512; i++) {
+            y0[i] = 0.0f;
+            y1[i] = 0.25f;
+        }
+        b = a;
+        npiq_fm_render(&a, NULL, 0, 512, y0);
+        npiq_fm_render(&b, NULL, 0, 512, y1);
+        for (i = 0; i < 512; i++)
+            if (y1[i] != 0.25f + y0[i])
+                break;
+        T_CHECK(i == 512, "the render overwrote the buffer at %u", i);
+        npiq_fm_init(&a, 6, &p, NULL, 3);
+        for (i = 0; i < 512; i++)
+            y1[i] = 0.5f;
+        npiq_fm_render(&a, NULL, 0, 512, y1);
+        for (i = 0; i < 512; i++)
+            if (y1[i] != 0.5f)
+                break;
+        T_CHECK(i == 512, "an idle pool wrote at %u", i);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    T_RUN(test_algorithms);
+    T_RUN(test_carriers);
+    T_RUN(test_pitch);
+    T_RUN(test_envelopes);
+    T_RUN(test_velocity);
+    T_RUN(test_onset);
+    T_RUN(test_feedback);
+    T_RUN(test_blocks);
+    printf("fm hash %08x\n", hash_out);
+    if (argc > 1) {
+        FILE *f = fopen(argv[1], "w");
+        if (f) {
+            fprintf(f, "%08x\n", hash_out);
+            fclose(f);
+        }
+    }
+    return T_EXIT();
+}
