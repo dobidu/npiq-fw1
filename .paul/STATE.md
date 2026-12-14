@@ -11,32 +11,34 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 3 — Relógio, sequenciador e KIT (03-01..03-07 concluídos no host; 03-08 [M0] espera o M0)
+**Current focus:** Fase 4 no host (núcleo de PITCH, 04-01) antes do M1, risco aceito por Carlos; 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 3 of 8 (Relógio, sequenciador e KIT) — 7 of 8 plans complete (fase 2: 4/5, 02-05 [M0] pendente)
-Plan: 03-07 complete
-Status: Ready for next PLAN (03-08 [M0] bloqueado até o M0)
-Last activity: 2026-12-13 — 03-07 UNIFY (checkpoint aprovado por Carlos)
+Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 04-01 created, awaiting approval
+Status: PLAN created, ready for AUDIT/APPLY
+Last activity: 2026-12-13 — Created .paul/phases/04-fm-cloud-e-desvio-de-tom/04-01-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
 - Phase 2: [████████░░] 80% (02-05 [M0])
 - Phase 3: [█████████░] 88% (7 de 8)
+- Phase 4: [░░░░░░░░░░] 0%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete - ready for next PLAN]
+  ✓        ○        ○     [Plan created, awaiting approval]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-13 (Carlos): fase 4 começa no host antes do M1 (risco aceito: se o aparelho não sustentar o M1, o trabalho pode ser refeito); 04-01 = núcleo de PITCH (TUNING, nota → frequência, DRIFT, glide, vibrato), sem motor; FM = motor próprio de 4 operadores em C99 (HANDOFF §12 #3; msfa é C++ e caro); contagem de vozes de FM/CLOUD sai do custo medido por voz, linhas só mudam com números e aprovação | Phase 4 | 04-01-PLAN.md
 - 2026-12-13 (Carlos): checkpoint de 03-07 aprovado (make demo-rico); D-grav (grav sem unidade), D-fixture, D-hold, D-measure e rise em duas linhas confirmados | Phase 3 | 03-07-SUMMARY.md
 - 2026-12-13: 03-07 APPLY (Tasks 1–3): npiq_rico_gaps / npiq_rico_keep16 compartilhados (SEQ 226,0 de 240, layout de 03-06 mantido); rico_k no engine; figura em ui/ (live_rico, 9 cenas na golden); app com páginas do ENV, knobs grav/bounce/count/decay, marcador; 24 mutações pegas; desvios D-fixture, D-hold, D-measure para Carlos | Phase 3 | 03-07-EVIDENCE.md
 - 2026-12-13: Enterprise audit on 03-07-PLAN.md. Applied 3 must-have, 4 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 3 | régua até 5 s (bola de 22,3 s), SEQ_LOOP_TRIPS refeito após mover o laço, rico_k nas notas ao vivo e NONE no início, LENS na banda 3, marcador por quadro
@@ -145,9 +147,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-13
-Stopped at: 03-07 UNIFY concluído
-Next action: fase 3 no host terminada; 03-08 e 02-05 [M0] esperam Carlos abrir o M0. Sem M0: Carlos escolhe adiantar trabalho de host da fase 4 (/paul:plan) ou abrir o M0
-Resume file: .paul/phases/03-relogio-sequenciador-e-kit/03-07-SUMMARY.md
+Stopped at: Plan 04-01 created
+Next action: /paul:audit (enterprise audit ligado) e depois /paul:apply .paul/phases/04-fm-cloud-e-desvio-de-tom/04-01-PLAN.md
+Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-01-PLAN.md
 
 ---
 *STATE.md — Updated after every significant action*

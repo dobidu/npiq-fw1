@@ -44,7 +44,7 @@ Phases: 1 of 8 complete
 | 1 | Reconhecimento e segurança | 3 | ✅ Complete (M0 held) | **M0** | 2026-12-12 |
 | 2 | Esqueleto host-first | 5 (est.) | In progress (4/5; 02-05 [M0]) | — | - |
 | 3 | Relógio, sequenciador e KIT | 8 (est.) | In progress (7/8; 03-08 [M0]) | **M1** | - |
-| 4 | FM, CLOUD e desvio de tom | TBD | Not started | — | - |
+| 4 | FM, CLOUD e desvio de tom | TBD | Planning (04-01, antes do M1) | — | - |
 | 5 | Desvio de sinal | TBD | Not started | — | - |
 | 6 | TAPE e glitch | TBD | Not started | — | - |
 | 7 | Persistência, MIDI e acabamento | TBD | Not started | — | - |
@@ -132,8 +132,8 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 ### Phase 4: FM, CLOUD e desvio de tom (HANDOFF 03)
 
 **Goal:** Desvio de PITCH completo com os motores FM e CLOUD.
-**Depends on:** Phase 3 (M1 aprovado)
-**Research:** Likely (`msfa` 6-op vs. FM 4-op próprio; MTS SysEx)
+**Depends on:** Phase 3 (M1 aprovado). Exceção (Carlos, 2026-12-13): trabalho de host começa antes do M1, risco aceito
+**Research:** Likely (MTS SysEx). FM decidido: motor próprio de 4 operadores em C99 (Carlos, 2026-12-13)
 
 **Scope:**
 - HANDOFF §5.1 (FM, CLOUD) e §5.3: TUNING, DRIFT, glide, unísono (AC-08)
@@ -141,7 +141,9 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - Auditoria de aliasing antes de fechar a fase
 - **[M0]** Custo de CPU e escuta no aparelho
 
-**Plans:** definidos em `/paul:plan`.
+**Plans:**
+- [ ] 04-01: núcleo de PITCH: TUNING (8 de fábrica, 4 autorais como 12-TET até Carlos definir, 8 de usuário), nota → frequência, DRIFT, glide, vibrato; demo com seno de teste
+- (a seguir, a confirmar) FM 4-op; CLOUD com unísono; telas PITCH e SOUND; MTS SysEx; auditoria de aliasing; **[M0]** custo e escuta no aparelho
 
 ### Phase 5: Desvio de sinal (HANDOFF 04)
 
@@ -203,4 +205,4 @@ FORM — automações lentas de minutos, SCENES encadeadas, modo generativo.
 
 ---
 *Roadmap created: 2026-12-12*
-*Last updated: 2026-12-13 (03-07 concluído)*
+*Last updated: 2026-12-13 (04-01 planejado)*
