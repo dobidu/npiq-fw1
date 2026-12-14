@@ -1055,6 +1055,71 @@ static void test_pool(void)
     }
 }
 
+/* the band cap (patch.bandlimit; docs/FM.md "Aliasing"): off changes nothing (the fm hash); its table grows with s;
+ * a low note sounds as without it; a modulator above the limit is switched off (the carrier alone) */
+static void test_bandlimit(void)
+{
+    static float a[8192], b[8192];
+    npiq_fm_patch p = base_patch(0), q;
+    npiq_fm_prep d;
+    uint32_t k, i;
+    p.op[2].level = p.op[3].level = 0;
+    p.op[1].coarse = 14;
+    p.bandlimit = 1;
+    npiq_fm_prepare(&d, &p);
+    for (k = 1; k <= NPIQ_FM_BAND_STEPS; k++)
+        T_CHECK(d.band[k] >= d.band[k - 1], "band table not monotone at %u", k);
+    T_CHECK(d.band[0] > 0.0f, "band at s = 0");
+    q = p;
+    q.bandlimit = 0;
+    p.op[1].coarse = 1;
+    q.op[1].coarse = 1;
+    render_note(&p, 36, 127, 8192, a);
+    render_note(&q, 36, 127, 8192, b);
+    T_CHECK(memcmp(a, b, sizeof a) == 0, "the cap changed a low note");
+    /* ratio 14 at note 96: the modulator alone is at 29 kHz, past 0.45 Fs: s = 0 */
+    p.op[1].coarse = 14;
+    q = p;
+    q.bandlimit = 0;
+    q.op[1].level = 0;
+    render_note(&p, 96, 127, 8192, a);
+    render_note(&q, 96, 127, 8192, b);
+    for (i = 0; i < 8192; i++)
+        if (a[i] != b[i])
+            break;
+    T_CHECK(i == 8192, "capped to s = 0 is not the carrier alone (sample %u)", i);
+}
+
+/* state right after a note: the phase step is the new note's from its own sample (not the old note's until the next
+ * tick), and the envelope stored after n samples is the value for the next sample: n x the attack's step */
+static void test_note_state(void)
+{
+    static npiq_fm fm;
+    static float y[512];
+    npiq_fm_patch p = base_patch(7);
+    npiq_fm_event e;
+    uint32_t n;
+    double want, got;
+    p.op[1].level = p.op[2].level = p.op[3].level = 0;
+    p.op[0].attack = 100;
+    npiq_fm_init(&fm, 1, &p, NULL, 1);
+    e = ev_on(0, 60, 127);
+    npiq_fm_render(&fm, &e, 1, 300, y);        /* tick phase now 300 mod 32 = 12 */
+    e = ev_on(0, 72, 127);                     /* a steal mid-tick */
+    npiq_fm_render(&fm, &e, 1, 1, y);
+    want = npiq_pitch_inc(npiq_pitch_cents(npiq_tuning_get(NULL, 0), 0, 72, 0.0f)) * NPIQ_FM_SINE_N;
+    got = fm.v[0].op[0].c;
+    T_CHECK(fabs(got / want - 1.0) < 1e-6, "phase step after a mid-tick note %.6g, want %.6g", got, want);
+    for (n = 1; n < 20; n++) {
+        double att = 1.0 / (100.0 * FS / 1000.0);
+        npiq_fm_init(&fm, 1, &p, NULL, 1);
+        e = ev_on(0, 60, 127);
+        npiq_fm_render(&fm, &e, 1, n, y);
+        got = fm.v[0].op[0].e;
+        T_CHECK(fabs(got - n * att) < 1e-6, "envelope after %u samples %.8f, want %.8f", n, got, n * att);
+    }
+}
+
 int main(int argc, char **argv)
 {
     T_RUN(test_table);
@@ -1072,6 +1137,8 @@ int main(int argc, char **argv)
     T_RUN(test_mono);
     T_RUN(test_mode_switch);
     T_RUN(test_contract);
+    T_RUN(test_bandlimit);
+    T_RUN(test_note_state);
     printf("fm hash %08x\n", hash_out);
     if (argc > 1) {
         FILE *f = fopen(argv[1], "w");

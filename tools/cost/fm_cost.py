@@ -23,7 +23,7 @@
 # Each event cuts every voice's render once more (one more segment, j != 0) and may start one crossfade:
 #   SEG = RUN(@1) + PM + ALG(0) + OA(0) + OF(0) + 32 OF'        (the 32 samples are already in B: an upper bound)
 #   EVT = apply (handlers fixed at 0) + the costliest handler (poly_on, poly_off, mono_on, mono_off; voices <= 6,
-#         held stack <= 8; npiq_fm_voice_note fixed at its own estimate)
+#         held stack <= 8; npiq_fm_voice_note fixed at its own estimate, with the band cap on: the worst case)
 #   RA, RN = run_all's own cost a call with V voices, npiq_fm_render's own with E events
 # The pool, V voices sounding, E events a block:
 #   P(V, E) = RN + E EVT + (E + 1) RA + V (VR + E SEG)
@@ -45,6 +45,8 @@ HELD_MAX = 8
 XFADE = 32
 TICK = 32
 ALGS = ["alg%d" % a for a in range(8)]
+# npiq_fm_voice_note's loops in address order: the operators' set-up (4), the band cap's binary search (log2 16 = 4)
+NOTE_TRIPS = ["4", "4"]
 PARTS = ["npiq_pmod_run_inc", "env_tick", "out_fade", "out_add", "tail_run"] + ALGS
 
 
@@ -76,7 +78,11 @@ def compose(funcs, block, events, voices):
     c["worst"] = worst
     c["VR"] = (c["RUN_S"] + segs * (c["PM"] + c["ET"] + a0 + oa0) + block * (a1 + oa1) + 2 * of0 + XFADE * of1)
     c["SEG"] = c["RUN_1"] + c["PM"] + a0 + oa0 + of0 + XFADE * of1
-    note = tc.per_block_cost(funcs, "npiq_fm_voice_note", ["4"], {})[0]
+    # the band cap (patch.bandlimit) is inline in the note (its operator loops unrolled)
+    loops = tc.loops_of("npiq_fm_voice_note", funcs["npiq_fm_voice_note"])
+    if len(loops) != len(NOTE_TRIPS):
+        raise tc.CostError(f"npiq_fm_voice_note has {len(loops)} loops, the model expects {len(NOTE_TRIPS)}")
+    note = one(funcs, "npiq_fm_voice_note", NOTE_TRIPS)
     nf = {"npiq_fm_voice_note": note}
     c["NOTE"] = note
     c["HAND"] = {
@@ -125,7 +131,7 @@ def main(argv=None):
           f"{c['OA'][1]:3d} a sample")
     print(f"  RUN   voice_run's own code, {b // TICK + 1} segments                    {c['RUN_S']:7d}")
     print(f"  SEG   one more segment (an event's cut), a voice          {c['SEG']:7d}")
-    print(f"  NOTE  npiq_fm_voice_note                                  {c['NOTE']:7d}")
+    print(f"  NOTE  npiq_fm_voice_note (band cap included)              {c['NOTE']:7d}")
     for h, v in c["HAND"].items():
         print(f"  {h:9s}                                             {v:7d}")
     print(f"  EVT   one event (apply + the costliest handler)           {c['EVT']:7d}")

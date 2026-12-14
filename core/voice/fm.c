@@ -42,6 +42,7 @@ int npiq_fm_patch_clamp(npiq_fm_patch *p)
     HI(level, NPIQ_FM_LEVEL_MAX);
     HI(table, NPIQ_TUNINGS - 1u);
     HI(ref, NPIQ_TUNING_DEGREES - 1u);
+    HI(bandlimit, 1u);
 #undef HI
     return n + npiq_pmod_cfg_clamp(&p->pmod);
 }
@@ -159,6 +160,8 @@ void npiq_fm_voice_init(npiq_fm_voice *v, const npiq_fm_patch *p, uint32_t seed)
 
 /* everything a note needs that depends on the patch alone, worked out once a patch (npiq_fm_init, npiq_fm_set_patch):
  * a note then costs a copy, one exp2 an operator (velocity) and the pitch's own (plan 04-02, make cost) */
+static void band_table(npiq_fm_prep *d);
+
 void npiq_fm_prepare(npiq_fm_prep *d, const npiq_fm_patch *p)
 {
     uint32_t k, alg = p->alg < NPIQ_FM_ALGS ? p->alg : 0u, fb = p->fb <= NPIQ_FM_FB_MAX ? p->fb : NPIQ_FM_FB_MAX;
@@ -166,6 +169,7 @@ void npiq_fm_prepare(npiq_fm_prep *d, const npiq_fm_patch *p)
     float carg = vamp / (float)alg_ncar[alg];
     d->alg = alg;
     d->car = alg_car[alg];
+    d->bandlimit = p->bandlimit != 0u;
     /* a modulator's output and the feedback are in table units (N a turn): the sine's argument needs no scaling */
     d->role4 = (d->car & 0x8u) ? carg : NPIQ_FM_INDEX_MAX * SINE_N;
     d->fbc = fb ? NPIQ_FM_FB_TURNS * 0.5f * SINE_N * npiq_exp2((float)fb - 7.0f) : 0.0f;
@@ -200,6 +204,85 @@ void npiq_fm_prepare(npiq_fm_prep *d, const npiq_fm_patch *p)
         o->fd = npiq_exp2(o->kd * (float)TICK);
         o->kr = LOG2_M60 / ms_samples(s->release <= NPIQ_FM_TIME_MAX ? s->release : NPIQ_FM_TIME_MAX);
         o->fr = npiq_exp2(o->kr * (float)TICK);
+    }
+    if (d->bandlimit)
+        band_table(d);
+}
+
+/* the graph again, for the band cap: alg_mods[a][k] = the operators modulating operator k + 1 (bit j = operator j + 1);
+ * the same graphs as the algorithm functions below (tests/test_fm.c checks both against docs/FM.md's table) */
+static const uint8_t alg_mods[NPIQ_FM_ALGS][NPIQ_FM_OPS] = {
+    { 0x2, 0x4, 0x8, 0x0 }, { 0x2, 0xC, 0x0, 0x0 }, { 0x6, 0x0, 0x8, 0x0 }, { 0xA, 0x4, 0x0, 0x0 },
+    { 0x2, 0x0, 0x8, 0x0 }, { 0x8, 0x8, 0x8, 0x0 }, { 0x0, 0x0, 0x8, 0x0 }, { 0x0, 0x0, 0x0, 0x0 },
+};
+
+/* The band cap (patch.bandlimit; plan 04-02 aliasing audit). Carson's rule through the graph: an operator's output
+ * spans about B_k = f_k + sum over its modulators j of (beta_j + 1) B_j (a modulator's own band already widened by
+ * what modulates it; operator 4's feedback makes its base (beta_fb + 1) f_4), beta in radians at the envelope's peak.
+ * One factor s in [0, 1] on every index (and the feedback) keeps the widest carrier's B under BAND_LIMIT. Every f is
+ * the note's frequency times a ratio, so B = inc x P(s): npiq_fm_prepare tabulates P at s = i / 16 with the indices at
+ * velocity 127 (a softer note has smaller indices: the cap is then on the safe side), and a note looks up the largest
+ * s with P(s) <= BAND_LIMIT / inc. Frequencies in turns a sample at the note's pitch (a glide or vibrato after the
+ * note is not followed). */
+#define BAND_LIMIT 0.45f
+
+static float band_of(uint32_t alg, uint32_t car, const float *f, const float *beta, float bfb, float s)
+{
+    float bw[NPIQ_FM_OPS], top = 0.0f;
+    const uint8_t *m = alg_mods[alg];
+    int32_t k;
+    for (k = NPIQ_FM_OPS - 1; k >= 0; k--) {   /* every edge goes from a higher operator to a lower one */
+        float x = k == 3 ? (s * bfb + 1.0f) * f[3] : f[k];
+        uint32_t j;
+        for (j = (uint32_t)k + 1u; j < NPIQ_FM_OPS; j++)
+            if (m[k] & (1u << j))
+                x += (s * beta[j] + 1.0f) * bw[j];
+        bw[k] = x;
+        if ((car & (1u << k)) && x > top)
+            top = x;
+    }
+    return top;
+}
+
+static void band_table(npiq_fm_prep *d)
+{
+    const float to_rad = 6.2831853f / SINE_N;   /* a modulator's gain is its peak index in table units */
+    float f[NPIQ_FM_OPS], beta[NPIQ_FM_OPS], bfb;
+    uint32_t k;
+    for (k = 0; k < NPIQ_FM_OPS; k++) {
+        f[k] = d->op[k].r;
+        beta[k] = (d->car & (1u << k)) ? 0.0f : d->op[k].amp * to_rad;
+    }
+    if (!(d->car & 0x8u))
+        beta[3] = d->op[3].amp * d->role4 * to_rad;
+    bfb = d->fbc * 2.0f * d->op[3].amp * to_rad;   /* the feedback's phase swing: fbc x (f1 + f2), |f| <= g4 */
+    for (k = 0; k <= NPIQ_FM_BAND_STEPS; k++)
+        d->band[k] = band_of(d->alg, d->car, f, beta, bfb, (float)k * (1.0f / (float)NPIQ_FM_BAND_STEPS));
+}
+
+static NPIQ_HOT void band_cap(npiq_fm_voice *v, const npiq_fm_prep *d, float cents)
+{
+    float lim = BAND_LIMIT / npiq_pitch_inc(cents), s;
+    uint32_t lo = 0, hi = NPIQ_FM_BAND_STEPS, k;
+    if (d->band[NPIQ_FM_BAND_STEPS] <= lim)
+        return;
+    while (hi - lo > 1u) {                       /* band[lo] <= lim < band[hi] (or lo = 0: no modulation fits) */
+        uint32_t mid = (lo + hi) >> 1;
+        if (d->band[mid] <= lim)
+            lo = mid;
+        else
+            hi = mid;
+    }
+    s = (float)lo * (1.0f / (float)NPIQ_FM_BAND_STEPS);
+    for (k = 0; k < 3u; k++)
+        if (!(v->car & (1u << k)))
+            v->op[k].g *= s;
+    if (!(v->car & 0x8u))
+        v->role4 *= s;
+    v->fbc *= s;
+    for (k = 0; k < NPIQ_FM_OPS; k++) {          /* the multipliers env_ramp set from g */
+        v->op[k].m = v->op[k].g * v->op[k].e;
+        v->op[k].d = v->op[k].g * v->op[k].de;
     }
 }
 
@@ -249,6 +332,8 @@ NPIQ_HOT void npiq_fm_voice_note(npiq_fm_voice *v, const npiq_fm_prep *d, uint32
             env_ramp(o, 0.0f, r);
         }
     }
+    if (d->bandlimit)
+        band_cap(v, d, cents);
     v->j0 = v->pm.j;
     v->note = note;
     v->on = 1;

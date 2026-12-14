@@ -44,7 +44,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one
+.PHONY: all test sanitize target cost golden golden-ui golden-kit demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm
 
 all: test
 
@@ -94,6 +94,9 @@ $(B)/test_pitch: tests/test_pitch.c tests/t.h $(CORE_OBJ)
 
 $(B)/test_fm: tests/test_fm.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_fm.c $(CORE_OBJ) -lm -o $@
+
+$(B)/fm_tone: host/fm_tone.c $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/fm_tone.c $(CORE_OBJ) -o $@
 
 $(B)/pitch_demo: host/pitch_demo.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/pitch_demo.c $(HOST_SRC) $(CORE_OBJ) -o $@
@@ -169,6 +172,12 @@ sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_
 	$(B)/test_live
 	$(B)/test_steps
 	$(B)/test_keys
+
+# the FM voice's aliasing, without and with the band cap (plan 04-02; numpy; not part of make test)
+alias-fm:
+	$(MAKE) --no-print-directory build/gcc/fm_tone HCC=gcc
+	$(PYTHON) tools/alias/fm_aliasing.py build/gcc/fm_tone --out build/gcc/fm_alias.txt
+	$(PYTHON) tools/alias/fm_aliasing.py build/gcc/fm_tone --bandlimit --out build/gcc/fm_alias_capped.txt
 
 # ---- top-level targets ------------------------------------------------------------------------------
 test:

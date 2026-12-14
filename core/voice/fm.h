@@ -44,6 +44,7 @@
  * the RICOCHET bounces that fall in a chunk) and the 8 live notes a call (core/engine.h NPIQ_NOTE_PER_CALL). make cost
  * counts the render at this bound. */
 #define NPIQ_FM_EV_MAX 12u
+#define NPIQ_FM_BAND_STEPS 16u   /* the band cap's resolution (patch.bandlimit) */
 
 /* The voice's sine: a table of NPIQ_FM_SINE_N + 1 points of sin(2 pi i / N), read with linear interpolation (const:
  * rodata, read from XIP flash on the device; cache misses are not in the cost model, so the M0 calibration checks it).
@@ -74,7 +75,9 @@ typedef struct npiq_fm_patch {
     uint8_t level;         /* 0..99: the voice's output, same curve */
     uint8_t table;         /* TUNING 0..15 */
     uint8_t ref;           /* TUNING reference pitch class 0..11 */
-    uint8_t pad[2];
+    uint8_t bandlimit;     /* 0/1: cap the modulation index at each note so the spectrum stays under 0.45 Fs
+                            * (Carson's rule; docs/FM.md "Aliasing") */
+    uint8_t pad;
     npiq_pmod_cfg pmod;    /* DRIFT, glide, vibrato; each voice seeds its DRIFT with seed ^ (0x9E3779B9 (voice + 1)) */
 } npiq_fm_patch;
 
@@ -129,6 +132,8 @@ typedef struct npiq_fm_prep {
     npiq_fm_prep_op op[NPIQ_FM_OPS];
     float role4, fbc;
     uint32_t alg, car;
+    uint32_t bandlimit;
+    float band[NPIQ_FM_BAND_STEPS + 1u];   /* bandlimit: the band at a frequency of 1, index scaled by i / STEPS */
 } npiq_fm_prep;
 
 /* scratch for one voice's tick: pitch and output (shared by a pool's voices, which render one at a time) */
@@ -193,7 +198,9 @@ void npiq_fm_voice_run(npiq_fm_voice *v, npiq_fm_scratch *s, uint32_t n, float *
 void npiq_fm_init(npiq_fm *fm, uint32_t nv, const npiq_fm_patch *p, const npiq_tuning_bank *bank, uint32_t seed);
 
 /* A new patch: voices take it at their next note, pitch modulation at once. A change of mode stops every voice
- * (each fades over NPIQ_FM_XFADE samples). */
+ * (each fades over NPIQ_FM_XFADE samples). Render context only, between renders, like the events (RT-01): it
+ * rewrites the pool's prepared patch, which a note reads; the UI edits its own copy and hands it over. It costs
+ * npiq_fm_prepare (a few thousand cycles; RT-02: the engine bounds how often). */
 void npiq_fm_set_patch(npiq_fm *fm, const npiq_fm_patch *p);
 
 /* Every voice stops (fading over NPIQ_FM_XFADE samples); mono's held notes are forgotten. */
