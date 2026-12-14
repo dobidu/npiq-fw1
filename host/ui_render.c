@@ -5,7 +5,8 @@
  *
  * --scene demo: not a fixture but the app's boot screen, built from the demo pattern through app/npiq/live.c (the
  * simulator's first screen is compared with it, pixel for pixel). --scene time-kit / time-fm: the TIME screen
- * (plan 03-06) from the demo pattern with a few instrument settings, through live_time.
+ * (plan 03-06) from the demo pattern with a few instrument settings, through live_time. --scene time2-kit /
+ * time2-fm: TIME page 2 (plan 03-07), the RICOCHET figure, through live_rico.
  *
  * ui/ draws band by band into one 240 x 40 ui_band; only this host tool assembles the 240 x 240 picture.
  * --text writes one line per text draw: x y w h size box_x1 clipped missing fg bg (fg/bg as RGB565 hex). */
@@ -86,6 +87,34 @@ int main(int argc, char **argv)
         m.knob_label[1] = UI_S_JITTER;
         m.knob_label[2] = UI_S_CHANCE;
         m.knob_label[3] = UI_S_RICO;
+        k = 0;
+    } else if (!strcmp(scene, "time2-kit") || !strcmp(scene, "time2-fm")) {
+        /* TIME page 2 (plan 03-07) from the demo beat, playing on step 6. KIT: the kick's ball set to the defaults
+         * (grav 10, bounce 60, count 8, decay 15; the demo's kick is shorter), the marker on bounce 3. FM: a 20-step pattern with RICOCHET steps,
+         * inverted, rise +120 ct, count 5 but at rest after 4 (grav 60, bounce 40: the fifth gap under 2 ms), no
+         * marker */
+        static npiq_pattern p;
+        uint32_t bpm100 = npiq_pattern_demo_beat(&p), s;
+        live_stage_init(&m, &p, bpm100);
+        m.play = 1;
+        if (scene[6] == 'k') {
+            npiq_rico r = { 10, 60, 8, 15, 0, NPIQ_RICO_NORMAL, 0 };
+            (void)npiq_pattern_rico_set(&p, NPIQ_TRACK_KIT, NPIQ_KIT_KICK, &r);
+            live_rico(&p, NPIQ_TRACK_KIT, NPIQ_KIT_KICK, 5, LIVE_NO_PAGE, bpm100, ui_lens_tenths(&m), 3, &m);
+        } else {
+            npiq_rico r = { 60, 40, 5, 25, 120, NPIQ_RICO_INVERTED, 0 };
+            p.trk[1].length = 20;
+            for (s = 0; s < 20; s += 3) {
+                p.trk[1].step[s].on = 1;
+                p.trk[1].step[s].flags = s % 2u ? NPIQ_STEP_RICOCHET : 0u;
+            }
+            (void)npiq_pattern_rico_set(&p, 1, 0, &r);
+            live_rico(&p, 1, 0, 17, LIVE_NO_PAGE, bpm100, ui_lens_tenths(&m), -1, &m);
+        }
+        m.knob_label[0] = UI_S_GRAV;
+        m.knob_label[1] = UI_S_BOUNCE;
+        m.knob_label[2] = UI_S_BCOUNT;
+        m.knob_label[3] = UI_S_DECAY;
         k = 0;
     } else if ((k = ui_fixture_find(scene)) < 0 || ui_fixture(k, &m) != 0) {
         fprintf(stderr, "ui_render: unknown scene %s\n", scene);

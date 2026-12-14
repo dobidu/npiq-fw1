@@ -23,7 +23,7 @@ UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c
 UI_HDR   := $(wildcard ui/*.h)
 UI_HOST  := host/png.c host/ui_fixtures.c
 UI_HOST_HDR := host/png.h host/ui_fixtures.h
-UI_SCENES := basic drag20 states editing rec time-kit time-fm
+UI_SCENES := basic drag20 states editing rec time-kit time-fm time2-kit time2-fm
 UI_GOLDEN := tests/golden/ui
 FONT_SRC := ui/font/label.txt ui/font/digits.txt
 
@@ -63,7 +63,7 @@ $(B)/ui_render: host/ui_render.c $(UI_HOST) $(UI_HOST_HDR) $(UI_OBJ) $(LIVE) app
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/ui_render.c $(UI_HOST) $(LIVE) $(UI_OBJ) $(CORE_OBJ) -o $@
 
 $(B)/test_live: tests/test_live.c tests/t.h $(LIVE) app/npiq/live.h $(UI_OBJ) $(CORE_OBJ)
-	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_live.c $(LIVE) $(UI_OBJ) $(CORE_OBJ) -o $@
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_live.c $(LIVE) $(UI_OBJ) $(CORE_OBJ) -lm -o $@
 
 STEPS := app/npiq/steps.c
 KEYS := app/npiq/keys.c

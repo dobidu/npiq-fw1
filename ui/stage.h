@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* npiq FW-1 - the STAGE screen (HANDOFF 5.5.3) and the TIME screen's page 1 (5.5.4), docs/UI.md.
+/* npiq FW-1 - the STAGE screen (HANDOFF 5.5.3) and the TIME screen's pages 1 and 2 (5.5.4, 5.5.7), docs/UI.md.
  *
  * Drawn from a view model, one band at a time: band 0 knobs, bands 1-4 the LANES, band 5 status. On the STAGE the
  * four LANES are the four TRACKS (KIT, FM, CLOUD, TAPE); on TIME they are the focus TRACK opened (the KIT's
@@ -26,6 +26,33 @@ enum ui_screen { UI_SCREEN_STAGE, UI_SCREEN_TIME };
 #define UI_LANE_REACH   18    /* LENS full scale in px, above and below */
 #define UI_LANE_SHIFT   2     /* horizontal shift limit in px, keeps a dot inside its step column */
 #define UI_KNOB_COL_W   60
+
+/* TIME page 2 (plan 03-07): the RICOCHET figure over bands 1-2 (screen rows 40..119), the velocity bars in band 4 */
+#define UI_RICO_MAX     16
+#define UI_FIG_X0       UI_LANE_X0   /* the hit's column */
+#define UI_FIG_X1       235          /* the ball's last landing at most */
+#define UI_FIG_BASE     102          /* the ruler's row (screen y); the balls sit on it */
+#define UI_FIG_H        43           /* the tallest arc, px */
+#define UI_BAR_BOTTOM   196          /* band 4: a bar's bottom row (screen y) */
+#define UI_BAR_H        30           /* band 4: 100 % of the hit's velocity, px */
+#define UI_FIG_TICKS    10
+#define UI_FIG_BALL     2            /* a ball's radius, px */
+
+typedef struct ui_rico {
+    uint8_t n;                         /* bounces drawn (0..16): n + 1 landings */
+    int8_t mark;                       /* the filled ball: -1 none, 0 the hit, k bounce k */
+    uint8_t inv;                       /* inverted: "inv" drawn */
+    uint8_t ticks;                     /* ruler ticks after the hit (0..UI_FIG_TICKS) */
+    uint8_t track;                     /* enum ui_track: the colour */
+    uint8_t label;                     /* enum ui_str_id: the voice's name */
+    int16_t rise;                      /* cents a bounce, drawn when not 0 */
+    uint16_t tick_ms;                  /* the ticks' spacing, ms */
+    uint16_t total_ms;                 /* the ball's length (hit to last landing), ms */
+    uint8_t x[UI_RICO_MAX + 1];        /* landing columns (screen x): the hit, then bounces 1..n */
+    uint8_t h[UI_RICO_MAX];            /* arc k's height (landing k to k + 1), px, at least 1 */
+    uint8_t bar[UI_RICO_MAX + 1];      /* band 4: velocity left at each landing, px of UI_BAR_H, at least 1 */
+    uint8_t tick_x[UI_FIG_TICKS];      /* the ticks' columns */
+} ui_rico;
 
 typedef struct ui_note {
     uint8_t step;      /* 0..15, column on the page */
@@ -60,6 +87,10 @@ typedef struct ui_stage {
     uint8_t band_label[4];    /* enum ui_str_id; UI_KNOB_BLANK: band_num is shown instead */
     uint8_t band_num[4];      /* a step number label (1, 17, 33, 49) */
     uint8_t band_steps[4];    /* columns inside the TRACK's length (0..16): the ruler stops there */
+    /* TIME page 2 (plan 03-07): bands 1-2 the figure, band 3 the LANE band 2 describes (band_focus = 2), band 4 the
+     * bars; page 0 or 1 draws page 1 */
+    uint8_t page;
+    ui_rico rico;
 } ui_stage;
 
 #define UI_KNOB_BLANK 0xFFu       /* a knob with no meaning now: its column is left empty; as edit_unit: no unit */

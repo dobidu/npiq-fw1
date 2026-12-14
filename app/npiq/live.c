@@ -129,6 +129,7 @@ void live_time(const npiq_pattern *p, uint32_t t, uint32_t inst, uint32_t ph, ui
     last = (len - 1u) / UI_PAGE_STEPS;
     page = steps_page != LIVE_NO_PAGE ? (steps_page > last ? last : steps_page) : (ph < len ? ph / UI_PAGE_STEPS : 0u);
     m->screen = UI_SCREEN_TIME;
+    m->page = 1;                                  /* live_rico sets 2 */
     m->focus = (uint8_t)t;
     m->step_ms10 = live_step_ms10(p, t, bpm100);
     for (k = 0; k < 4u; k++) {
@@ -146,6 +147,87 @@ void live_time(const npiq_pattern *p, uint32_t t, uint32_t inst, uint32_t ph, ui
         }
     }
     m->band_focus = (uint8_t)(t == NPIQ_TRACK_KIT ? live_kit_group(inst < NPIQ_KIT_INSTR ? inst : 0u) : page);
+}
+
+/* samples -> ms, rounded (Fs = 24 000 000 / 544: ms = samples x 544 / 24 000; samples < 2^21 here) */
+static uint32_t samples_ms(uint32_t s)
+{
+    return (s * 544u + 12000u) / 24000u;
+}
+
+static void rico_figure(const npiq_rico *rs, uint32_t track, uint32_t label, int mark, ui_rico *r)
+{
+    static const uint16_t tick_set[] = { 10u, 20u, 50u, 100u, 200u, 500u, 1000u, 2000u, 5000u };
+    uint32_t g[NPIQ_RICO_COUNT_MAX], at[NPIQ_RICO_COUNT_MAX + 1u], n = npiq_rico_gaps(rs, g), k, cum = 0, gmax = 1;
+    uint32_t total, total_ms, keep = npiq_rico_keep16(rs->decay), vel8 = 127u << 8, w = UI_FIG_X1 - UI_FIG_X0, ti;
+    at[0] = 0;
+    for (k = 0; k < n; k++) {
+        cum += g[k];
+        at[k + 1u] = (cum + 64u) >> 7;            /* bounce k + 1's sample after the hit, as the sequencer rounds */
+        if (g[k] > gmax)
+            gmax = g[k];
+    }
+    total = n ? at[n] : 1u;
+    total_ms = samples_ms(total);
+    r->n = (uint8_t)n;
+    r->mark = (int8_t)(mark >= 0 && (uint32_t)mark <= n ? mark : -1);
+    r->inv = (uint8_t)(rs->dir == NPIQ_RICO_INVERTED);
+    r->rise = rs->rise;
+    r->track = (uint8_t)track;
+    r->label = (uint8_t)label;
+    r->total_ms = (uint16_t)(total_ms > 65535u ? 65535u : total_ms);
+    for (k = 0; k <= n; k++) {
+        r->x[k] = (uint8_t)(UI_FIG_X0 + (at[k] * w + total / 2u) / total);
+        if (k > 0u)
+            vel8 = (vel8 * keep) >> 16;
+        {
+            uint32_t b = (vel8 * UI_BAR_H + (127u << 7)) / (127u << 8);
+            r->bar[k] = (uint8_t)(b < 1u ? 1u : b);
+        }
+    }
+    for (k = 0; k < n; k++) {
+        float q = (float)g[k] / (float)gmax;
+        int h = (int)((float)UI_FIG_H * q * q + 0.5f);
+        r->h[k] = (uint8_t)(h < 1 ? 1 : h);
+    }
+    /* the ticks that fit in the ball's exact length (samples, not the rounded ms): floor(total x 544 / (T x 24 000));
+     * total < 2^20 samples, so total x 544 < 2^30 */
+    for (ti = 0; ti + 1u < sizeof tick_set / sizeof tick_set[0]
+                 && total * 544u / (tick_set[ti] * 24000u) > UI_FIG_TICKS; ti++)
+        ;
+    r->tick_ms = tick_set[ti];
+    {
+        uint32_t nt = n ? total * 544u / (tick_set[ti] * 24000u) : 0u;
+        r->ticks = (uint8_t)(nt > UI_FIG_TICKS ? UI_FIG_TICKS : nt);
+    }
+    for (k = 0; k < r->ticks; k++) {
+        /* tick k + 1 at (k + 1) x T ms: samples = ms x 24 000 / 544, on the landings' scale */
+        uint32_t s = ((k + 1u) * tick_set[ti] * 24000u + 272u) / 544u;
+        r->tick_x[k] = (uint8_t)(UI_FIG_X0 + (s * w + total / 2u) / total);
+    }
+}
+
+void live_rico(const npiq_pattern *p, uint32_t t, uint32_t inst, uint32_t ph, uint32_t steps_page, uint32_t bpm100,
+               int lens10, int mark, ui_stage *m)
+{
+    uint32_t f;
+    live_time(p, t, inst, ph, steps_page, bpm100, lens10, m);
+    t = m->focus;
+    inst = inst < NPIQ_KIT_INSTR ? inst : 0u;
+    f = m->band_focus & 3u;
+    if (f != 2u) {                                /* band 3 shows page 1's focus band */
+        m->lane[2] = m->lane[f];
+        m->band_track[2] = m->band_track[f];
+        m->band_label[2] = m->band_label[f];
+        m->band_num[2] = m->band_num[f];
+        m->band_steps[2] = m->band_steps[f];
+        m->band_focus = 2;
+    }
+    m->page = 2;
+    if (t == NPIQ_TRACK_KIT)
+        rico_figure(&p->kit_rico[inst], t, UI_S_KICK + inst, mark, &m->rico);
+    else
+        rico_figure(&p->trk[t].rico, t, t == 1u ? UI_S_FM : (t == 2u ? UI_S_CLOUD : UI_S_TAPE), mark, &m->rico);
 }
 
 void live_stage_init(ui_stage *m, const npiq_pattern *p, uint32_t bpm100)

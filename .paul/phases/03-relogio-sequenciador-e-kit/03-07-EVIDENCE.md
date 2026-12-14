@@ -90,3 +90,122 @@ Count: S1 0, S2 0, S3 1 (fixed). No black boxes. **Verdict: approved.**
 | C6 | a live note does not set `rico_k` | test_rico_k |
 | C7 | the start does not reset `rico_k` | test_rico_k |
 | C8 | init leaves `rico_k` at 0 | test_rico_k |
+
+## Task 2 — the figure and the decay bars in ui/, filled from the pattern (AC-2, AC-3)
+
+### What changed
+
+| Where | Change |
+|---|---|
+| `ui/stage.h` | `ui_stage.page` (TIME: 1 or 2) and `ui_rico` (n, mark, inv, ticks, track, label, rise, tick_ms, total_ms, landing x[17], arc h[16], bar[17], tick_x[10]); geometry `UI_FIG_*`, `UI_BAR_*` |
+| `ui/stage.c` | `fig_band` (bands 1-2: one figure drawn whole into each band, the primitives clip), `bars_band` (band 4); band 3 is `lane_band` on the band `live_rico` copied in. A model with `page != 2` draws exactly as before |
+| `ui/strings.h` | `grav`, `bounce`, `count` (id `BCOUNT`: `UI_S_COUNT` is the enum's size), `decay`, `inv`, `s` |
+| `app/npiq/live.c` | `live_rico`: `live_time`, then band 3 = page 1's focus band (`band_focus = 2`), then the figure from `npiq_rico_gaps` / `npiq_rico_keep16`. `live_time` sets `page = 1` |
+| `host/ui_render.c` | scenes `time2-kit` (kick at the defaults, marker on bounce 3) and `time2-fm` (inverted, rise +120, count 5 at rest after 4, no marker) |
+| `tests/test_live.c` | `test_rico_figure` (below) |
+| `tests/check_stage_png.py` | TIME2 rules |
+| `Makefile` | `UI_SCENES` + 2; `test_live` links `-lm` (the float oracle) |
+| `tests/golden/` | `make golden-ui GOLDEN_UPDATE=1 REASON=...`: ui.sha256 `8201b1f6d0e709f4` → `bf1fef1bf48c4b4e`, two lines added |
+| `docs/UI.md` | "TIME, page 2: the RICOCHET figure (03-07)", the two scenes, the checks |
+
+### The figure against the physics (`test_rico_figure`)
+
+The oracle is float, written from docs/SEQ.md: first gap 2 s / grav, each next × r where r = round(256 bounce / 100) / 256
+(the restitution as the sequencer holds it; with bounce / 100 the 16th landing drifts 2-3 ms, which is the ratio's
+quantisation and not the drawing). At rest once a gap is under 88 samples, reversed when inverted. Checked:
+
+- landings within 1 px of x0 + cum_ms × 187 / total_ms, and in order;
+- arcs within 1 px of 43 (g/gmax)², at least 1;
+- T the smallest with at most 10 ticks;
+- tick columns within 1 px;
+- bars within 0.5 px of the keep16 iteration, and within 1 px of 30 (1 − decay)^k;
+- total within 1 ms;
+- mark −1 past the ball;
+- inv and rise copied;
+- the voice and colour.
+
+Cases: the defaults; the longest (grav 1, bounce 95, count 16: 16 bounces, 22 277 ms, T 5000 × 4); the shortest
+(grav 100, bounce 1: one gap of 882 samples = 19.99 ms, T 10 × 1, mark 5 → −1); inverted with rise and a rest before
+count (n 4, the last arc the tallest); crowded (grav 1, bounce 30: landings share a column, not spread); 2 000 random
+settings. 84 215 checks.
+
+Two findings while writing it:
+
+- **The ticks came from the rounded total.** A 109.6 ms ball was drawn with 11 ticks' worth, so T jumped to 20.
+  `live_rico` now counts ticks from the ball's exact length in samples.
+- **A tick on the end itself falls either side.** At an exact multiple (20 ms = 882.35 samples, played as 882) the
+  oracle allows m − 1 or m within 0.05 of a multiple. The shortest ball therefore has 1 tick inside; its end carries
+  the total label.
+
+Band 3 (AC-3):
+
+- `lane_eq` on the model, and `ui_stage_band` pixels, for the KIT (snare focus: page 1's band 2 → page 2's band 3,
+  every pixel equal) and FM (page 2 and page 3 in focus).
+- Page 2's bands 1, 2 and 4 differ from page 1's.
+- A page-1 model carrying a figure still draws page 1.
+
+### check_stage_png TIME2 rules
+
+For `time2-kit` and `time2-fm`:
+
+- bands 1, 2 and 4 hold only black, the voice's colour, GRID grey and white;
+- every text in them is white;
+- the voice is named at the left of band 1;
+- the hit's bar covers rows 167..196 (30 px);
+- band 3 carries the LENS text (it is the focus LANE);
+- the figure has ≥ 100 px of the voice's colour.
+
+The general rules also cover both scenes: no red, text contrast 21:1, no clipped or missing glyph.
+
+### Deviation
+
+- **Rise on two lines.** The left column has 43 px; `+120ct` is 47 px wide. The rise is drawn as `+120` over `ct`,
+  where the plan's text says "+120ct". Same content, two lines.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `make test` | rc 0; ui golden 9 scenes on gcc and clang; the 7 earlier PNGs byte-identical (`sha256sum -c` of the old ui.sha256 before regenerating: all OK); core goldens d065e8d6 / 8f882216 unchanged; stage png ok; ui rules ok |
+| `make sanitize` | rc 0 |
+| `make target` | `ui/stage.o` 2 379 → 4 209 B (.text 2 360 → 4 190) |
+
+The 7 earlier PNGs (sha256, unchanged):
+
+| PNG | sha256 (first 12) |
+|---|---|
+| basic | b22d14fde92b |
+| drag20 | 43d4e7da7c27 |
+| states | 098508dca0ef |
+| editing | 7cfb6a03b9aa |
+| rec | 32d9ca4c71d7 |
+| time-kit | f26316257f6e |
+| time-fm | fc4a31083e62 |
+
+The 2 new ones:
+
+| PNG | sha256 (first 12) |
+|---|---|
+| time2-kit | 04a6def9e001 |
+| time2-fm | 8a3b120f0867 |
+
+### Mutations (ui / live)
+
+Every mutation compiles. A first run had three die in the compiler (an unused variable, a const write, an unused
+function); they were rewritten so the tests, not the build, decide.
+
+| # | Mutation | Caught by |
+|---|---|---|
+| U1 | arcs linear in the gap, not squared | test_rico_figure (arc 1: 26 px, physics 15.6) |
+| U2 | band 3 not replaced by the focus band | test_rico_figure (band_focus) |
+| U3 | bars barely decay (`keep \| 0xF000`) | test_rico_figure (bar 1: 29 px, iteration 25.5) |
+| U4 | ticks from the rounded ms | test_rico_figure (T 20, expected 10) |
+| U5 | arcs read from the wrong end | test_rico_figure (arc 0: 1 px, physics 43) |
+| U6 | mark kept past the ball | test_rico_figure (shortest) |
+| U7 | band 3 draws the figure, band 4 the LANE | the band 3 pixel check |
+| U8 | `live_time` does not reset page 1 | test_rico_figure (page 1 after page 2) |
+| U9 | landing scale 2 px short | test_rico_figure (landing 2: 168, physics 169.4) |
+
+The harness restored each file with its old mtime, so the last mutated object stayed in `build/`. The mutation runs
+are valid: each edit is newer and forces a rebuild. The tree was rebuilt after touching the sources (rc 0 above), and
+the harness now touches on restore.

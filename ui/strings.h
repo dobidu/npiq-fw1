@@ -44,7 +44,13 @@
     X(OCT,      "oct")                     \
     X(HATS,     "hats")                    \
     X(REST,     "rest")                    \
-    X(RICO,     "rico")
+    X(RICO,     "rico")                    \
+    X(GRAV,     "grav")                    \
+    X(BOUNCE,   "bounce")                  \
+    X(BCOUNT,   "count")                   \
+    X(DECAY,    "decay")                   \
+    X(INV,      "inv")                     \
+    X(SEC,      "s")
 
 #define UI_STR_ENUM_(id, text) UI_S_##id,
 enum ui_str_id { UI_STRING_TABLE(UI_STR_ENUM_) UI_S_COUNT };

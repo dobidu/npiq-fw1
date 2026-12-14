@@ -72,6 +72,36 @@ ENV opens TIME (HANDOFF 5.5.4) for the focus TRACK. The same six bands, the same
   the KIT: the TRACK's) chance. At the defaults the STAGE is pixel-identical to 03-05 (its references unchanged).
 - **KNOB 4's value** (rico's bounce count) has no unit: `edit_unit = UI_KNOB_BLANK` leaves the unit row empty.
 
+## TIME, page 2: the RICOCHET figure (03-07)
+
+ENV on page 1 opens page 2 (`ui_stage.page = 2`, filled by `live_rico`): the focus voice's RICOCHET drawn as the
+ball it throws. The voice is the KIT's focus instrument, or the focus TRACK. Bands 1–2 hold one 80 px figure, band 3
+the LANE, band 4 the velocity.
+
+| Band | What |
+|---|---|
+| 1–2 | the figure: a ruler, the hit and each bounce as a ball on it, an arc between two landings |
+| 3 | page 1's focus band, pixel for pixel (`band_focus = 2`): the voice's steps, as they play |
+| 4 | a bar under each sound, the velocity left |
+
+- **Computed, not drawn by hand:** `live_rico` takes the gaps from `npiq_rico_gaps` and the decay from
+  `npiq_rico_keep16`, the functions the sequencer itself uses (docs/SEQ.md), so the figure is the ball that plays.
+- **Time is horizontal:** landing k at x0 + its time × the scale that fits the whole ball between x 48 and 235. A
+  ball longer than the time to the next hit is drawn whole; the cut shows in the LANE (band 3). Landings closer than
+  a pixel share a column: never spread apart, since spacing is the measurement.
+- **The arcs:** arc k rises round(43 × (gap_k / gap_max)²) px, at least 1 px: a body's flight height grows with the
+  square of its time in the air (h = g t² / 8). Inverted, the gaps grow and the tallest arc comes last.
+- **The ruler:** a tick every T ms, T the smallest of 10, 20, 50, 100, 200, 500, 1000, 2000, 5000 ms that gives at
+  most 10 ticks in the ball; T at the left (`50ms`), the ball's length at the right (`493ms`, `22.3s` past 9 999 ms).
+- **The balls** are radius 2 px, outlined; the bounce that last sounded is filled (the marker, the engine's
+  `rico_k`; one read a frame).
+- **The bars:** height = the velocity left in % of the hit's (30 px = 100 %), from the render's own keep16 iteration
+  from 127; grey lines at 100 % and 50 %, `100%` at the left.
+- **Read-only here:** `inv` (inverted) and the rise (`+120` over `ct`) are shown at the left of the figure; rise is
+  edited on PITCH (phase 4), the direction later.
+- **Colour:** the voice's TRACK colour on black, text white, the ruler and reference lines GRID grey; no red.
+- **Knobs:** grav (no unit), bounce (%), count (no unit), decay (%).
+
 ## Colours and contrast
 
 The colours are HANDOFF 5.5.2's, in `ui/palette.h`:
@@ -135,9 +165,15 @@ All on-screen text comes from `ui/strings.h`, an X-macro table. `make test` fail
 | rec | the only scene with red |
 | time-kit | TIME on the KIT (03-06), from the demo beat: snare in focus at chance 70, hats with JITTER |
 | time-fm | TIME on FM: a 20-step pattern, page 2 in focus, pages 3–4 past the length |
+| time2-kit | TIME page 2 (03-07): the kick's ball at the defaults (grav 10, bounce 60, count 8, decay 15), marker on bounce 3 |
+| time2-fm | TIME page 2 on FM: inverted, rise +120 ct, count 5 resting after 4 bounces, no marker |
 
 `time-kit` and `time-fm` are built from the demo pattern through `live_time`, like `--scene demo`.
 `tests/check_stage_png.py` checks them too: no red, text contrast, a label on every band, the LENS text in the
-focus band only, and nothing but the ZERO-LINE on the pages past the length.
+focus band only, and nothing but the ZERO-LINE on the pages past the length. `time2-kit` and `time2-fm` come from
+`live_rico`; the checks add: bands 1, 2 and 4 only in the voice's colour, GRID grey, black and white text; every
+text there white; the hit's bar the full 30 px; band 3 the focus LANE. `tests/test_live.c` checks the figure against
+the physics in float (landings, arcs and ticks within 1 px over 2 000 random settings and the extremes) and band 3
+against page 1's focus band, pixel for pixel.
 
 The PNG writer (`host/png.c`) writes only IHDR, IDAT and IEND, so its bytes depend on the pixels alone.

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* npiq FW-1 - the STAGE's LANES from the pattern (app/npiq/live.c, plan 03-03 AC-5): hand-computed dots for the
  * demo beat, and a cross-check that a dot's DEVIATION is the one the sequencer applies. Host only. */
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -261,6 +262,223 @@ static void test_stage_truthful(void)
             "TIME and STAGE disagree on the snare");
 }
 
+/* ---- TIME page 2: the RICOCHET figure (plan 03-07 AC-2, AC-3) ------------------------------------------------ */
+
+static uint32_t rnd_state = 12345u;
+static uint32_t rnd(uint32_t n)
+{
+    rnd_state = rnd_state * 1664525u + 1013904223u;
+    return (rnd_state >> 8) % n;
+}
+
+static int iabs(int v)
+{
+    return v < 0 ? -v : v;
+}
+
+/* One figure against the physics in float, written from docs/SEQ.md and not from live.c: the first gap 2 s / grav,
+ * each next x r = round(256 bounce / 100) / 256 (the restitution as the
+ * sequencer holds it), the ball at rest once a gap is under 88 samples (2 ms), reversed when inverted; landing
+ * x at UI_FIG_X0 + cum_ms x (UI_FIG_X1 - UI_FIG_X0) / total_ms; arc k H (g_k / g_max)^2; a tick every T ms, T the
+ * smallest that gives at most 10; bars the velocity left, 30 px = the hit's. Returns the number of landings that
+ * share a column with the one before (drawn where they fall). */
+static int check_figure(const npiq_rico *rs, int mark, const char *what)
+{
+    static const double ticks_set[] = { 10, 20, 50, 100, 200, 500, 1000, 2000, 5000 };
+    const double fs = 24000000.0 / 544.0;
+    double g[16], cum[17], gmax = 0, total;
+    uint32_t n = 0, k, ti;
+    int shared = 0;
+    ui_stage m;
+    const ui_rico *r = &m.rico;
+    double gap = 2000.0 / rs->grav;
+    memset(&m, 0, sizeof m);
+    (void)npiq_pattern_rico_set(&P, NPIQ_TRACK_KIT, NPIQ_KIT_KICK, rs);
+    live_rico(&P, NPIQ_TRACK_KIT, NPIQ_KIT_KICK, 0xFFu, LIVE_NO_PAGE, bpm, 250, mark, &m);
+    while (n < rs->count && gap * fs / 1000.0 >= 88.0) {
+        g[n++] = gap;
+        gap *= (double)((256u * rs->bounce + 50u) / 100u) / 256.0;
+    }
+    /* the integer rule sits on the 2 ms edge with its own rounding: the float count may differ by one only there */
+    if (r->n != n) {
+        double edge = (r->n > n ? gap : g[n - 1u]) * fs / 1000.0;
+        T_CHECK(iabs((int)r->n - (int)n) == 1 && edge > 87.0 && edge < 89.0, "%s: n %u, float %u (edge %.2f samples)",
+                what, r->n, n, edge);
+        if (r->n > n)
+            g[n++] = gap;
+        else
+            n--;
+    }
+    if (rs->dir == NPIQ_RICO_INVERTED)
+        for (k = 0; k < n / 2u; k++) {
+            double t = g[k];
+            g[k] = g[n - 1u - k];
+            g[n - 1u - k] = t;
+        }
+    cum[0] = 0;
+    for (k = 0; k < n; k++) {
+        cum[k + 1u] = cum[k] + g[k];
+        if (g[k] > gmax)
+            gmax = g[k];
+    }
+    total = n ? cum[n] : 0.0;
+    T_CHECK(m.page == 2u && m.screen == UI_SCREEN_TIME, "%s: page", what);
+    T_CHECK(r->inv == (rs->dir == NPIQ_RICO_INVERTED) && r->rise == rs->rise, "%s: inv / rise", what);
+    T_CHECK(r->track == UI_TRK_KIT && r->label == UI_S_KICK, "%s: voice", what);
+    T_CHECK(iabs((int)r->total_ms - (int)(total + 0.5)) <= 1, "%s: total %u ms, physics %.1f", what, r->total_ms, total);
+    T_CHECK(r->mark == (mark >= 0 && mark <= (int)n ? mark : -1), "%s: mark %d of %d", what, r->mark, mark);
+    for (k = 0; k <= n && n; k++) {
+        double x = UI_FIG_X0 + cum[k] * (UI_FIG_X1 - UI_FIG_X0) / total;
+        T_CHECK(fabs(r->x[k] - x) <= 1.0, "%s: landing %u at %u, physics %.2f", what, k, r->x[k], x);
+        if (k > 0u) {
+            T_CHECK(r->x[k] >= r->x[k - 1u], "%s: landings out of order at %u", what, k);
+            shared += r->x[k] == r->x[k - 1u];
+        }
+    }
+    T_CHECK(n == 0u || (r->x[0] == UI_FIG_X0 && r->x[n] == UI_FIG_X1), "%s: the ball spans the ruler", what);
+    for (k = 0; k < n; k++) {
+        double h = UI_FIG_H * (g[k] / gmax) * (g[k] / gmax);
+        T_CHECK(r->h[k] >= 1u && fabs(r->h[k] - (h < 1.0 ? 1.0 : h)) <= 1.0, "%s: arc %u %u px, physics %.2f", what, k,
+                r->h[k], h);
+    }
+    for (ti = 0; ti + 1u < 9u && total / ticks_set[ti] >= 11.0; ti++)
+        ;
+    T_CHECK(r->tick_ms == ticks_set[ti] && r->ticks <= UI_FIG_TICKS, "%s: T %u ms (%u ticks), expected %.0f", what,
+            r->tick_ms, r->ticks, ticks_set[ti]);
+    T_CHECK(ti == 0u || total / ticks_set[ti - 1u] >= 11.0 - 1e-6, "%s: T not the smallest", what);
+    /* the ticks inside the ball: floor(total / T); a tick on the end itself may fall either side of the played ball
+     * (whole samples): within 0.05 of a multiple m, m - 1 or m */
+    {
+        double q = total / r->tick_ms, m_ = floor(q + 0.5);
+        T_CHECK(n == 0u || r->ticks == (uint32_t)q
+                || (fabs(q - m_) < 0.05 && (r->ticks == (uint32_t)m_ || r->ticks + 1u == (uint32_t)m_)),
+                "%s: %u ticks in %.2f ms", what, r->ticks, total);
+    }
+    for (k = 0; k < r->ticks; k++) {
+        double x = UI_FIG_X0 + (k + 1.0) * r->tick_ms * (UI_FIG_X1 - UI_FIG_X0) / total;
+        T_CHECK(fabs(r->tick_x[k] - x) <= 1.0, "%s: tick %u at %u, %.2f", what, k, r->tick_x[k], x);
+    }
+    {
+        /* the bars: the render's iteration (docs/SEQ.md: vel8 x keep16 >> 16 a bounce, from 127 << 8) */
+        uint32_t vel8 = 127u << 8, keep = (uint32_t)(((100u - (rs->decay > 100u ? 100u : rs->decay)) * 65536u + 50u) / 100u);
+        for (k = 0; k <= n; k++) {
+            double want, f = UI_BAR_H * pow(keep / 65536.0, (double)k);
+            if (k)
+                vel8 = (vel8 * keep) >> 16;
+            want = UI_BAR_H * (double)vel8 / (127.0 * 256.0);
+            T_CHECK(r->bar[k] >= 1u && fabs(r->bar[k] - (want < 1.0 ? 1.0 : want)) <= 0.5 + 1e-9,
+                    "%s: bar %u %u px, iteration %.2f", what, k, r->bar[k], want);
+            T_CHECK(fabs(r->bar[k] - (f < 1.0 ? 1.0 : f)) <= 1.0 + 1e-9, "%s: bar %u %u px, (1 - decay)^k %.2f", what, k,
+                    r->bar[k], f);
+        }
+    }
+    return shared;
+}
+
+/* two LANES the same: the dots drawn (the notes past n are not drawn) */
+static int lane_eq(const ui_lane *a, const ui_lane *b)
+{
+    return a->n == b->n && a->cursor == b->cursor && !memcmp(a->note, b->note, a->n * sizeof a->note[0]);
+}
+
+static void test_rico_figure(void)
+{
+    npiq_rico r;
+    ui_stage m, m1;
+    int i, shared;
+    bpm = npiq_pattern_demo_beat(&P);
+
+    /* the defaults: 8 bounces, the marker on 3 */
+    r = (npiq_rico){ 10, 60, 8, 15, 0, NPIQ_RICO_NORMAL, 0 };
+    check_figure(&r, 3, "defaults");
+    /* the longest: grav 1, bounce 95, count 16 = 22.3 s, T 5 s */
+    r = (npiq_rico){ 1, 95, 16, 0, 0, NPIQ_RICO_NORMAL, 0 };
+    check_figure(&r, -1, "longest");
+    memset(&m, 0, sizeof m);
+    live_rico(&P, NPIQ_TRACK_KIT, NPIQ_KIT_KICK, 0xFFu, LIVE_NO_PAGE, bpm, 250, -1, &m);
+    T_CHECK(m.rico.n == 16u && m.rico.total_ms >= 22270u && m.rico.total_ms <= 22285u && m.rico.tick_ms == 5000u
+            && m.rico.ticks == 4u, "longest: %u bounces, %u ms, T %u x %u", m.rico.n, m.rico.total_ms, m.rico.tick_ms,
+            m.rico.ticks);
+    /* the shortest: grav 100, bounce 1 = one 20 ms gap (882 samples, 19.99 ms), then rest; T 10 ms, one tick inside */
+    r = (npiq_rico){ 100, 1, 16, 50, 0, NPIQ_RICO_NORMAL, 0 };
+    check_figure(&r, 1, "shortest");
+    live_rico(&P, NPIQ_TRACK_KIT, NPIQ_KIT_KICK, 0xFFu, LIVE_NO_PAGE, bpm, 250, 5, &m);
+    T_CHECK(m.rico.n == 1u && m.rico.total_ms == 20u && m.rico.tick_ms == 10u && m.rico.ticks == 1u
+            && m.rico.mark == -1, "shortest: %u bounces, %u ms, T %u x %u, mark %d past the ball", m.rico.n,
+            m.rico.total_ms, m.rico.tick_ms, m.rico.ticks, m.rico.mark);
+    /* inverted, rise, a rest before count (grav 60, bounce 40: 33 ms, 13, 5.3, 2.1, then under 2 ms) */
+    r = (npiq_rico){ 60, 40, 5, 25, 120, NPIQ_RICO_INVERTED, 0 };
+    check_figure(&r, 2, "inverted");
+    live_rico(&P, NPIQ_TRACK_KIT, NPIQ_KIT_KICK, 0xFFu, LIVE_NO_PAGE, bpm, 250, 2, &m);
+    T_CHECK(m.rico.n == 4u && m.rico.inv && m.rico.rise == 120 && m.rico.h[3] == UI_FIG_H && m.rico.h[0] < m.rico.h[3],
+            "inverted: n %u, arcs %u..%u", m.rico.n, m.rico.h[0], m.rico.h[3]);
+    /* landings closer than a pixel are drawn where they fall, sharing a column, not spread */
+    r = (npiq_rico){ 1, 30, 16, 15, 0, NPIQ_RICO_NORMAL, 0 };
+    shared = check_figure(&r, -1, "crowded");
+    T_CHECK(shared >= 1, "crowded: %d landings share a column", shared);
+    /* 2 000 random settings */
+    for (i = 0; i < 2000; i++) {
+        r = (npiq_rico){ (uint8_t)(1u + rnd(100u)), (uint8_t)(1u + rnd(95u)), (uint8_t)(1u + rnd(16u)),
+                         (uint8_t)rnd(101u), (int16_t)((int)rnd(2401u) - 1200), (uint8_t)rnd(2u), 0 };
+        check_figure(&r, (int)rnd(19u) - 1, "random");
+    }
+
+    /* the other TRACKS: the TRACK's own ball, its colour and name */
+    live_rico(&P, 2, 0, 0xFFu, LIVE_NO_PAGE, bpm, 250, -1, &m);
+    T_CHECK(m.rico.track == UI_TRK_CLOUD && m.rico.label == UI_S_CLOUD && m.focus == 2u, "cloud's figure");
+
+    /* band 3 = page 1's focus band, band_focus 2 (AC-3): the KIT with the snare (group 1), FM on page 2 */
+    bpm = npiq_pattern_demo_beat(&P);
+    memset(&m1, 0, sizeof m1);
+    live_time(&P, NPIQ_TRACK_KIT, NPIQ_KIT_SNARE, 5, LIVE_NO_PAGE, bpm, 250, &m1);
+    live_rico(&P, NPIQ_TRACK_KIT, NPIQ_KIT_SNARE, 5, LIVE_NO_PAGE, bpm, 250, -1, &m);
+    T_CHECK(m1.page == 1u && m1.band_focus == 1u && m.band_focus == 2u, "KIT: page 1 focus %u, page 2 %u", m1.band_focus,
+            m.band_focus);
+    T_CHECK(lane_eq(&m.lane[2], &m1.lane[1]) && m.band_label[2] == m1.band_label[1]
+            && m.band_steps[2] == m1.band_steps[1] && m.band_track[2] == m1.band_track[1], "KIT: band 3 = page 1 band 2");
+    T_CHECK(m.rico.label == UI_S_SNARE, "KIT: the snare's ball");
+    P.trk[1].length = 40;
+    live_time(&P, 1, 0, 20, LIVE_NO_PAGE, bpm, 250, &m1);
+    live_rico(&P, 1, 0, 20, LIVE_NO_PAGE, bpm, 250, -1, &m);
+    T_CHECK(m1.band_focus == 1u && lane_eq(&m.lane[2], &m1.lane[1]) && m.band_num[2] == 17u,
+            "FM: band 3 = page 1 band 2 (steps 17..32)");
+    live_time(&P, 1, 0, 37, LIVE_NO_PAGE, bpm, 250, &m1);
+    live_rico(&P, 1, 0, 37, LIVE_NO_PAGE, bpm, 250, -1, &m);
+    T_CHECK(m1.band_focus == 2u && m.band_focus == 2u && lane_eq(&m.lane[2], &m1.lane[2]),
+            "FM: page 3 in focus stays band 3");
+    /* pixels: band 3 on page 2 = the focus band on page 1, every pixel (AC-3); bands 1, 2, 4 differ from page 1 */
+    {
+        static uint16_t px2[UI_BAND_PX], px1[UI_BAND_PX];
+        ui_band b2, b1;
+        int band;
+        memset(&b2, 0, sizeof b2);
+        memset(&b1, 0, sizeof b1);
+        b2.px = px2;
+        b1.px = px1;
+        live_time(&P, NPIQ_TRACK_KIT, NPIQ_KIT_SNARE, 5, LIVE_NO_PAGE, bpm, 250, &m1);
+        live_rico(&P, NPIQ_TRACK_KIT, NPIQ_KIT_SNARE, 5, LIVE_NO_PAGE, bpm, 250, 2, &m);
+        m.lens = m1.lens = UI_LENS_25;
+        ui_stage_band(&m, 3, &b2);
+        ui_stage_band(&m1, 2, &b1);
+        T_CHECK(!memcmp(px2, px1, sizeof px2), "KIT: band 3 on page 2 is not page 1's band 2, pixel for pixel");
+        for (band = 1; band <= 4; band += band == 2 ? 2 : 1) {
+            ui_stage_band(&m, band, &b2);
+            ui_stage_band(&m1, band, &b1);
+            T_CHECK(memcmp(px2, px1, sizeof px2) != 0, "page 2 band %d is page 1's", band);
+        }
+        /* a page-1 model with a figure in it still draws page 1 (page != 2) */
+        m1.rico = m.rico;
+        ui_stage_band(&m1, 1, &b1);
+        live_time(&P, NPIQ_TRACK_KIT, NPIQ_KIT_SNARE, 5, LIVE_NO_PAGE, bpm, 250, &m);
+        m.lens = UI_LENS_25;
+        ui_stage_band(&m, 1, &b2);
+        T_CHECK(!memcmp(px2, px1, sizeof px2), "page 1 draws the figure");
+    }
+    /* live_time after live_rico draws page 1 again */
+    live_time(&P, 1, 0, 37, LIVE_NO_PAGE, bpm, 250, &m);
+    T_CHECK(m.page == 1u, "live_time sets page 1");
+}
+
 int main(void)
 {
     T_RUN(test_demo_kit);
@@ -270,5 +488,6 @@ int main(void)
     T_RUN(test_time_kit);
     T_RUN(test_time_pages);
     T_RUN(test_stage_truthful);
+    T_RUN(test_rico_figure);
     return T_EXIT();
 }

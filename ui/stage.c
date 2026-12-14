@@ -154,6 +154,146 @@ static void lane_band(const ui_stage *m, int t, ui_band *b)
     }
 }
 
+/* ---- TIME page 2: the RICOCHET figure (bands 1-2) and the velocity bars (band 4), plan 03-07 ------------ */
+
+/* 0..65535 as decimal digits */
+static void format_u(unsigned v, char out[6])
+{
+    char tmp[6];
+    int n = 0, k = 0;
+    do {
+        tmp[n++] = (char)('0' + v % 10u);
+        v /= 10u;
+    } while (v && n < 5);
+    while (n)
+        out[k++] = tmp[--n];
+    out[k] = '\0';
+}
+
+/* a time: 412 ms as 412ms; past 9 999 ms tenths of a second, 22.3s (rounded) */
+static void format_time(unsigned ms, char num[8], enum ui_str_id *unit)
+{
+    if (ms <= 9999u) {
+        format_u(ms, num);
+        *unit = UI_S_MS;
+    } else {
+        unsigned d = (ms + 50u) / 100u, k;
+        format_u(d / 10u, num);
+        for (k = 0; num[k]; k++)
+            ;
+        num[k] = '.';
+        num[k + 1u] = (char)('0' + d % 10u);
+        num[k + 2u] = '\0';
+        *unit = UI_S_SEC;
+    }
+}
+
+static int time_width(unsigned ms)
+{
+    char num[8];
+    enum ui_str_id u;
+    format_time(ms, num, &u);
+    return ui_text_width(UI_TEXT_LABEL, num) + ui_text_width(UI_TEXT_LABEL, ui_str(u));
+}
+
+/* a time and its unit (ui/strings.h), from x */
+static void draw_time(ui_band *b, int x, int y, unsigned ms, int box_x1)
+{
+    char num[8];
+    enum ui_str_id u;
+    format_time(ms, num, &u);
+    ui_text(b, x, y, UI_TEXT_LABEL, num, UI_C_TEXT, UI_C_BLACK, box_x1);
+    ui_text(b, x + ui_text_width(UI_TEXT_LABEL, num), y, UI_TEXT_LABEL, ui_str(u), UI_C_TEXT, UI_C_BLACK, box_x1);
+}
+
+/* a ball, radius 2 (5 x 5, corners off): outlined, or filled for the marker */
+static void ball(ui_band *b, int cx, int cy, int filled, uint16_t c)
+{
+    if (filled) {
+        ui_fill(b, cx - 1, cy - 2, 3, 5, c);
+        ui_fill(b, cx - 2, cy - 1, 5, 3, c);
+        return;
+    }
+    ui_hline(b, cx - 1, cx + 1, cy - 2, c);
+    ui_hline(b, cx - 1, cx + 1, cy + 2, c);
+    ui_vline(b, cx - 2, cy - 1, cy + 1, c);
+    ui_vline(b, cx + 2, cy - 1, cy + 1, c);
+    ui_hline(b, cx - 1, cx + 1, cy - 1, UI_C_BLACK);   /* the inside cleared: an arc does not fill an outlined ball */
+    ui_hline(b, cx - 1, cx + 1, cy, UI_C_BLACK);
+    ui_hline(b, cx - 1, cx + 1, cy + 1, UI_C_BLACK);
+}
+
+/* The figure is drawn whole into each of bands 1 and 2: the primitives clip to the band. A ball sits on the ruler;
+ * arc k rises from landing k to landing k + 1, h[k] px at its middle (a parabola: the body's flight); landings
+ * closer than a ball are drawn where they fall, overlapping (the spacing is the measurement). */
+static void fig_band(const ui_stage *m, ui_band *b)
+{
+    const ui_rico *r = &m->rico;
+    uint16_t c = ui_track_colour[r->track % UI_TRACKS];
+    int n = r->n > UI_RICO_MAX ? UI_RICO_MAX : r->n, cy = UI_FIG_BASE - UI_FIG_BALL - 1, k, x;
+    char num[7];   /* a sign and up to 5 digits */
+
+    /* the voice, and what this page does not edit: inv, rise */
+    ui_text(b, 4, UI_BAND_H + 4, UI_TEXT_LABEL, ui_str((enum ui_str_id)(r->label < UI_S_COUNT ? r->label : UI_S_RICO)),
+            UI_C_TEXT, UI_C_BLACK, UI_LANE_X0 - 5);
+    ui_fill(b, 0, UI_BAND_H + 4, 2, 32, c);   /* focus bar, as a focus LANE's */
+    if (r->inv)
+        ui_text(b, 4, UI_BAND_H + 20, UI_TEXT_LABEL, ui_str(UI_S_INV), UI_C_TEXT, UI_C_BLACK, UI_LANE_X0 - 5);
+    if (r->rise) {
+        int v = r->rise < 0 ? -r->rise : r->rise;
+        num[0] = r->rise < 0 ? '-' : '+';
+        format_u((unsigned)v, num + 1);
+        ui_text(b, 4, UI_BAND_H + 44, UI_TEXT_LABEL, num, UI_C_TEXT, UI_C_BLACK, UI_LANE_X0 - 5);
+        ui_text(b, 4, UI_BAND_H + 56, UI_TEXT_LABEL, ui_str(UI_S_CT), UI_C_TEXT, UI_C_BLACK, UI_LANE_X0 - 5);
+    }
+
+    /* the ruler: a baseline from the hit, a tick at the hit and every tick_ms, the spacing and the total in ms */
+    ui_hline(b, UI_FIG_X0, UI_FIG_X1, UI_FIG_BASE, UI_C_GRID);
+    ui_vline(b, UI_FIG_X0, UI_FIG_BASE, UI_FIG_BASE + 3, UI_C_TEXT);
+    for (k = 0; k < r->ticks && k < UI_FIG_TICKS; k++)
+        ui_vline(b, r->tick_x[k], UI_FIG_BASE, UI_FIG_BASE + 3, UI_C_TEXT);
+    if (r->ticks)
+        draw_time(b, UI_FIG_X0, UI_FIG_BASE + 5, r->tick_ms, 140);
+    draw_time(b, UI_FIG_X1 + 1 - time_width(r->total_ms), UI_FIG_BASE + 5, r->total_ms, UI_W - 1);
+
+    /* the arcs, then the balls on top */
+    for (k = 0; k < n; k++) {
+        int xa = r->x[k], xb = r->x[k + 1], w = xb - xa, h = r->h[k], px = xa, py = cy;
+        if (w <= 0) {
+            ui_vline(b, xa, cy - h, cy, c);   /* a gap under a pixel: straight up and down */
+            continue;
+        }
+        for (x = xa + 1; x <= xb; x++) {
+            int y = cy - (4 * h * (x - xa) * (xb - x) + w * w / 2) / (w * w);
+            ui_line(b, (int16_t)px, (int16_t)py, (int16_t)x, (int16_t)y, c);
+            px = x;
+            py = y;
+        }
+    }
+    for (k = 0; k <= n; k++)
+        ball(b, r->x[k], cy, k == r->mark, c);
+}
+
+/* band 4: a bar under each landing, its height the velocity left (UI_BAR_H = the hit's); 100 % and 50 % lines */
+static void bars_band(const ui_stage *m, ui_band *b)
+{
+    const ui_rico *r = &m->rico;
+    uint16_t c = ui_track_colour[r->track % UI_TRACKS];
+    int n = r->n > UI_RICO_MAX ? UI_RICO_MAX : r->n, k;
+    char num[6];
+    ui_hline(b, UI_FIG_X0, UI_FIG_X1, UI_BAR_BOTTOM - UI_BAR_H + 1, UI_C_GRID);
+    ui_hline(b, UI_FIG_X0, UI_FIG_X1, UI_BAR_BOTTOM - UI_BAR_H / 2 + 1, UI_C_GRID);
+    ui_hline(b, UI_FIG_X0, UI_FIG_X1, UI_BAR_BOTTOM + 1, UI_C_GRID);
+    format_u(100u, num);
+    ui_text(b, 4, UI_BAR_BOTTOM - UI_BAR_H - 5, UI_TEXT_LABEL, num, UI_C_TEXT, UI_C_BLACK, UI_LANE_X0 - 5);
+    ui_text(b, 4 + ui_text_width(UI_TEXT_LABEL, num), UI_BAR_BOTTOM - UI_BAR_H - 5, UI_TEXT_LABEL, ui_str(UI_S_PCT),
+            UI_C_TEXT, UI_C_BLACK, UI_LANE_X0 - 5);
+    for (k = 0; k <= n; k++) {
+        int h = r->bar[k] > UI_BAR_H ? UI_BAR_H : r->bar[k];
+        ui_fill(b, r->x[k] - 1, UI_BAR_BOTTOM - h + 1, 3, h, c);
+    }
+}
+
 /* ---- band 5: status ----------------------------------------------------------------------------------- */
 
 static void disc(ui_band *b, int cx, int cy, int r, uint16_t c)
@@ -224,8 +364,12 @@ void ui_stage_band(const ui_stage *m, int band, ui_band *out)
     ui_clear(out, UI_C_BLACK);
     if (band == 0)
         knob_band(m, out);
-    else if (band >= 1 && band <= 4)
-        lane_band(m, band - 1, out);
+    else if (band >= 1 && band <= 4) {
+        if (m->screen == UI_SCREEN_TIME && m->page == 2 && band != 3)
+            (band == 4 ? bars_band : fig_band)(m, out);
+        else
+            lane_band(m, band - 1, out);
+    }
     else if (band == 5)
         status_band(m, out);
 }

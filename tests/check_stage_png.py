@@ -5,7 +5,7 @@
 #   python3 -I tests/check_stage_png.py DIR
 #
 # DIR holds SCENE.png and SCENE.txt (the text sidecar of host/ui_render --text) for basic, drag20, states,
-# editing and rec (the STAGE), time-kit and time-fm (TIME, plan 03-06). The PNG is decoded here with zlib + struct, independently of the C writer. Colours are taken
+# editing and rec (the STAGE), time-kit and time-fm (TIME, plan 03-06), time2-kit and time2-fm (TIME page 2, 03-07). The PNG is decoded here with zlib + struct, independently of the C writer. Colours are taken
 # from HANDOFF 5.5.2 and expanded RGB888 -> RGB565 -> RGB888 the way the panel and the PNG show them. Positions
 # that are measured (ZERO-LINE row, dot centres) are found in the pixels, not taken from the renderer.
 import os
@@ -16,7 +16,8 @@ import zlib
 W = H = 240
 STAGE_SCENES = ("basic", "drag20", "states", "editing", "rec")
 TIME_SCENES = ("time-kit", "time-fm")   # plan 03-06: the TIME screen, page 1
-SCENES = STAGE_SCENES + TIME_SCENES
+TIME2_SCENES = ("time2-kit", "time2-fm")   # plan 03-07: page 2, the RICOCHET figure
+SCENES = STAGE_SCENES + TIME_SCENES + TIME2_SCENES
 LANE_X0, STEP_W = 48, 12
 
 
@@ -27,6 +28,8 @@ def c565(hexrgb):
 
 
 KIT, GRID, RED, BLACK = c565(0xFF7A00), c565(0x3A3A3A), c565(0xFF2A2A), c565(0x000000)
+FM, WHITE = c565(0x00E5FF), c565(0xFFFFFF)
+WHITE565 = 0xFFFF
 
 
 def read_png(path):
@@ -193,6 +196,29 @@ def main():
         if lit:
             fails.append(f"TIME time-fm: band {t + 1} (past the length) has {len(lit)} px off the ZERO-LINE")
     print("TIME: bands labelled, LENS in the focus band only, pages past the length show the ZERO-LINE only")
+
+    # TIME page 2 (03-07 AC-2, AC-3): the figure (bands 1-2) and the bars (band 4) in the voice's colour, the GRID grey
+    # and white text only (no red: above); every text there white; the voice named at the left of band 1; the hit's
+    # bar (x 47..49) is the full 30 px, at rows 167..196; band 3 is a LANE with the LENS text (its focus band)
+    for s, colour in (("time2-kit", KIT), ("time2-fm", FM)):
+        for y0 in (40, 80, 160):
+            other = {img[s][y][x] for y in range(y0, y0 + 40) for x in range(W)} - {BLACK, colour, GRID, WHITE}
+            if other:
+                fails.append(f"TIME2 {s}: band {y0 // 40} has colours outside the voice's, grid and text: {sorted(other)}")
+        for rec in txt[s]:
+            if (40 <= rec["y"] < 120 or 160 <= rec["y"] < 200) and rec["fg"] != WHITE565:
+                fails.append(f"TIME2 {s}: text at {rec['x']},{rec['y']} is {rec['fg']:04x}, not white")
+        if not [rec for rec in txt[s] if 40 <= rec["y"] < 60 and rec["x"] < LANE_X0]:
+            fails.append(f"TIME2 {s}: the voice is not named at the left of band 1")
+        bar = [y for y in range(160, 200) if img[s][y][LANE_X0] == colour]
+        if bar != list(range(167, 197)):
+            fails.append(f"TIME2 {s}: the hit's bar covers rows {bar[:1]}..{bar[-1:]}, expected 167..196")
+        if not [rec for rec in txt[s] if 140 <= rec["y"] < 160 and rec["x"] < LANE_X0]:
+            fails.append(f"TIME2 {s}: band 3 has no LENS text (it is the focus LANE)")
+        lit = sum(1 for y in range(40, 100) for x in range(LANE_X0, W) if img[s][y][x] == colour)
+        if lit < 100:
+            fails.append(f"TIME2 {s}: the figure has {lit} px of the voice's colour")
+    print("TIME2: figure and bars in the voice's colour, text white, the hit's bar full, band 3 the focus LANE")
 
     for f in fails:
         print("FAIL " + f)

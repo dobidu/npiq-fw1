@@ -37,6 +37,16 @@ void live_lane_page(const npiq_pattern *p, uint32_t t, uint32_t ph, uint32_t pag
 void live_time(const npiq_pattern *p, uint32_t t, uint32_t inst, uint32_t ph, uint32_t steps_page, uint32_t bpm100,
                int lens10, ui_stage *m);
 
+/* The TIME screen, page 2 (plan 03-07, docs/UI.md): the focus voice's RICOCHET (the KIT's instrument inst, or TRACK
+ * t) as a figure, from the sequencer's own rule (npiq_rico_gaps, npiq_rico_keep16): landing k at UI_FIG_X0 + its
+ * time x the scale that fits the whole ball (UI_FIG_X0..UI_FIG_X1), arc k round(UI_FIG_H (g_k / g_max)^2) px (at
+ * least 1), a ruler tick every T ms (T the smallest of 10, 20, 50, 100, 200, 500, 1000, 2000, 5000 with at most 10
+ * ticks), the bars the velocity left (the render's keep16 iteration from 127). mark: the voice's last bounce (the
+ * engine's rico_k; -1 or past the ball: none). Band 3 is page 1's focus band (band_focus = 2). Sets page = 2 and
+ * everything live_time sets. */
+void live_rico(const npiq_pattern *p, uint32_t t, uint32_t inst, uint32_t ph, uint32_t steps_page, uint32_t bpm100,
+               int lens10, int mark, ui_stage *m);
+
 /* The KIT instrument's TIME band (0 kick, 1 snare, 2 hats, 3 rest) */
 uint32_t live_kit_group(uint32_t inst);
 

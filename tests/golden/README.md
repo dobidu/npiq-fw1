@@ -14,3 +14,4 @@ rewrites them; `make golden` refuses to overwrite without `GOLDEN_UPDATE=1 REASO
 | 2026-12-12T19:38Z | ui none | ui 31a57db91b9cfdcf | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0 | initial ui golden |
 | 2026-12-12T22:21Z | kit none | kit 8f882216de56d12b2a8a7ee4e8fbabd97c6b9992149204909a6e1c90684e1066 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0 | initial kit golden |
 | 2026-12-13T22:19Z | ui 31a57db91b9cfdcf | ui 8201b1f6d0e709f4 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | 03-06 TIME references (time-kit, time-fm added; STAGE scenes unchanged) |
+| 2026-12-14T00:43Z | ui 8201b1f6d0e709f4 | ui bf1fef1bf48c4b4e | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | 03-07 TIME page 2 (time2-kit, time2-fm added; the 7 earlier scenes unchanged) |
