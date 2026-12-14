@@ -146,6 +146,31 @@ vibrato) at a 32-sample control tick. Not called by the engine yet; contract, fo
 [PITCH.md](PITCH.md). Its sample counter saturates (rule 7) and its tick position is the counter mod 32, so nothing
 wraps.
 
+## FM voice (plan 04-02)
+
+`core/voice/fm.{h,c}`: the FM TRACK's 4-operator voice and its pool (poly or mono-legato, up to 6 voices). It is
+not called by the engine yet; settings, graphs and numbers are in [FM.md](FM.md).
+
+Audio-path calls:
+- `npiq_fm_render`, with its events;
+- `npiq_fm_set_patch`;
+- `npiq_fm_all_off`.
+
+`npiq_fm_init` and `npiq_fm_patch_clamp` are set-up and UI side.
+
+The render contract:
+- **Adds** n samples (any n, 0 included) into a mono float buffer and never overwrites it.
+- Applies at most `NPIQ_FM_EV_MAX` = 12 note events at their sample offsets. Counts, never drops silently: late,
+  refused, stray and dropped.
+- Output is bit-identical at any block size.
+
+Two rules from the RT review (04-02 EVIDENCE, RT-01 and RT-02) bind the engine plan:
+- **`npiq_fm_set_patch` runs in the render context only, between renders**, like the events. It rewrites the
+  pool's prepared patch, which a note reads. The UI edits its own copy and hands it over, as with the KIT's
+  patterns ("Pattern handover").
+- **The engine bounds how often it runs.** `npiq_fm_set_patch` costs `npiq_fm_prepare`, a few thousand cycles;
+  allow at most one a block, counted in the engine's cost.
+
 ## Rules for every file in core/
 
 1. **C99 only.** The only headers allowed are `<stdint.h>`, `<stddef.h>` and `<stdbool.h>`, plus

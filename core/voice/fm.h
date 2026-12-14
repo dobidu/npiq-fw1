@@ -2,9 +2,9 @@
 /* npiq FW-1 - the FM TRACK's voice: 4 sine operators, 8 algorithms, feedback on operator 4, an envelope per operator
  * on the 32-sample control tick, one npiq_pmod per voice for its pitch (HANDOFF 5.1 and 5.3, docs/FM.md).
  *
- * Settings live in an npiq_fm_patch the caller owns. A voice reads it at a note (by pointer, never copied whole in
- * the render) and keeps what it took until its next note, as a KIT voice does; only the pitch modulation settings act
- * at once (npiq_fm_set_patch calls npiq_pmod_set). Whoever writes a patch the render reads must follow the KIT's
+ * Settings live in an npiq_fm_patch the caller owns. The pool works it out once (npiq_fm_prepare, at init and
+ * npiq_fm_set_patch); a voice copies what it needs at a note and keeps it until its next note, as a KIT voice does;
+ * only the pitch modulation settings act at once (npiq_fm_set_patch calls npiq_pmod_set). Whoever writes a patch the render reads must follow the KIT's
  * handover rule (docs/CORE.md): the UI writes a copy, the render takes it at a block start.
  *
  * Audio path (no allocation, lock, I/O, libm): npiq_fm_render, npiq_fm_voice_note, npiq_fm_voice_release,

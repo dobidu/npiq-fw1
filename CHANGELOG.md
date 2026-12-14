@@ -7,6 +7,19 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 4 — FM, CLOUD and PITCH deviation (host, before M1)
 
+- **04-02** The FM voice (`core/voice/fm.{h,c}`, no engine plays it yet):
+  - 4 sine operators in 8 algorithms, feedback on operator 4, an envelope per operator on the 32-sample tick with
+    sample-exact onset, pitch from the pitch core (TUNING, DRIFT, glide, vibrato);
+  - a pool of up to 6 voices:
+    - poly with oldest-note stealing, and mono-legato with last-note priority over 8 held notes;
+    - a 32-sample crossfade on every restart;
+    - output bit-identical at any block size;
+  - a 1 024-point sine table, more accurate and cheaper than the polynomial;
+  - an optional band cap per patch keeps every note's FM under 0.45 Fs (Carson's rule through the graph), costing
+    only at the note (`make alias-fm` measures it);
+  - cost model: 150 cycles/frame a voice (`make cost`); the voice count is decided at the checkpoint;
+  - `make demo-fm`: algorithms, bass, bell, lead, chords, feedback and the band cap in `build/fm/`, each file's
+    probe checked within 1 cent; goldens unchanged.
 - **04-01** The pitch core (`core/pitch/`, no engine plays it yet):
   - TUNING: 16 tables of 12 offsets in cents per pitch class plus a reference note:
     - factory tables: 12-TET, 5-limit just, Pythagorean and quarter-comma meantone;

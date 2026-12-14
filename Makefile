@@ -8,6 +8,7 @@
 #   make golden     regenerate tests/golden/ (refuses to overwrite without GOLDEN_UPDATE=1 REASON="...")
 #   make golden-ui  regenerate tests/golden/ui/ (same protection)
 #   make demo-pitch the pitch core heard through a sine probe (build/pitch/, plan 04-01)
+#   make demo-fm    the FM voice through its pool (build/fm/, plan 04-02)
 #   make app-test   the npiq app (app/npiq) in fm1-base's host simulator: audio, STAGE and controls (part of make test)
 #   make app-device the npiq firmware package for the FM-1 (build only: installing waits for M0, docs/M0-CHECKLIST.md)
 #   make font       regenerate ui/font_npiq.h from ui/font/*.txt
@@ -44,7 +45,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm
+.PHONY: all test sanitize target cost golden golden-ui golden-kit demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm
 
 all: test
 
@@ -98,6 +99,9 @@ $(B)/test_fm: tests/test_fm.c tests/t.h $(CORE_OBJ)
 $(B)/fm_tone: host/fm_tone.c $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/fm_tone.c $(CORE_OBJ) -o $@
 
+$(B)/fm_demo: host/fm_demo.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/fm_demo.c $(HOST_SRC) $(CORE_OBJ) -lm -o $@
+
 $(B)/pitch_demo: host/pitch_demo.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/pitch_demo.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
@@ -110,7 +114,7 @@ $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/test_engine $(B)/test_live $(B)/test_steps $(B)/test_keys
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_engine $(B)/test_live $(B)/test_steps $(B)/test_keys
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
@@ -122,6 +126,9 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	$(B)/pitch_demo $(B)/pitch --short
 	$(PYTHON) tests/check_pitch_wav.py $(B)/pitch
 	$(B)/test_fm $(B)/fm.hash
+	@mkdir -p $(B)/fm
+	$(B)/fm_demo $(B)/fm --short
+	$(PYTHON) tests/check_fm_wav.py $(B)/fm
 	$(B)/test_engine
 	$(B)/test_live
 	$(B)/test_steps
@@ -357,6 +364,14 @@ demo-pitch:
 	build/gcc/pitch_demo build/pitch
 	$(PYTHON) tests/check_pitch_wav.py build/pitch
 	@ls build/pitch
+
+# plan 04-02: the FM voice through its pool: the 8 algorithms, bass, bell, lead, chords, feedback, the band cap (build/fm/)
+demo-fm:
+	$(MAKE) --no-print-directory build/gcc/fm_demo HCC=gcc
+	@mkdir -p build/fm
+	build/gcc/fm_demo build/fm
+	$(PYTHON) tests/check_fm_wav.py build/fm
+	@ls build/fm
 
 demo-rico: app-host
 	@rm -rf build/app/rico && mkdir -p build/app/rico

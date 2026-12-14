@@ -302,3 +302,31 @@ phase step right after a mid-tick note, and the stored envelope after n samples 
 - **D7, the band cap (`patch.bandlimit`).** The aliasing mitigation, off by default until Carlos decides.
 - **D8, tool changes.** target_cost.py (jump tables) and new fm_cost.py, fm_tone.c, fm_aliasing.py, mutate_fm.py
   and gen_fm_sine.py, all beyond the plan's file list.
+
+## Task 3: demo, WAV check, docs, final runs
+
+**AC-9.** `make demo-fm` writes 7 WAVs into build/fm/:
+- algos (8 algorithms on C3), bass, bell (inharmonic), lead (mono-legato, 300 ms glide, delayed vibrato), chord
+  (just table, DRIFT 15 cents), fb (0 → 7) and alias (C4–C7, without and then with the band cap);
+- each opens with a lone-carrier probe on the file's root note and table.
+
+tests/check_fm_wav.py (pure Python) reports: **fm wav ok: 7 files, probes worst 0.006 cents, 32 sound segments.**
+No clipping; fm_demo itself also refuses to write a non-finite or full-scale sample. `make test` runs the probes on
+gcc and clang: 0.006 cents.
+- D9: `fb.wav` starts a new note at each feedback step, because a patch reaches a voice at its next note.
+- D10: `alias.wav` was added beyond the plan's list, for listening to the checkpoint's band-cap question.
+
+Docs:
+- docs/FM.md (new): settings, graphs, feedback, the tick, play modes and stealing, events, sine, aliasing, cost
+  and RAM, demos;
+- docs/CORE.md: "FM voice" section, the render contract and the two RT rules for 04-03;
+- docs/BUDGETS.md: "The FM voice (04-02)", V = 1..6 at E = 0 and 12 (check_budget_doc: 35 rows match, no line
+  moved);
+- CHANGELOG: 04-02 entry.
+
+Final runs (2026-12-14), all rc 0:
+- make test: core golden d065e8d6… gcc = clang; fm hash 44c62864 gcc = clang; KIT and UI goldens unchanged;
+- make sanitize;
+- make target;
+- make cost;
+- make app-device: package app/npiq/build/npiq.fwsc, 616 895 B. **Built only, not installed** (M0 gate).

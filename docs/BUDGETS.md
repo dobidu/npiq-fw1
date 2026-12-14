@@ -355,6 +355,45 @@ RAM:
 `npiq_pmod_set` costs about 250 cycles (divides and a square root). It runs when settings change, not every block,
 and the engine plan counts it if the render calls it.
 
+### The FM voice (04-02, 2026-12-14)
+
+`make cost` prints `tools/cost/fm_cost.py`'s model into `build/target/cost_fm.txt`, with the event bound
+`FM_EVENTS` = `NPIQ_FM_EV_MAX` = 12.
+- Each loop of the voice is its own out-of-line function, measured on the target compiler's output.
+- The pool's cost is composed: P(V, E) = render + E·event + (E + 1)·run_all + V·(voice + E·segment).
+
+| part | cycles |
+|---|---|
+| worst algorithm (7) | 102 a call + 96 a sample |
+| pitch modulation, one tick | 587 |
+| envelope tick | 414 |
+| one more segment a voice (an event's cut) | 1 633 |
+| a note (band cap included) | 2 238 |
+| an event (apply + the costliest handler) | 3 422 |
+
+| V | no events | ×2 | 12 events | ×2 |
+|---|---|---|---|---|
+| 1 | 151.6 | 303.3 | 390.5 | 780.9 |
+| 2 | 301.7 | 603.4 | 617.5 | 1 235.1 |
+| 3 | 451.8 | 903.5 | 844.6 | 1 689.2 |
+| 4 | 601.8 | 1 203.7 | 1 071.7 | 2 143.4 |
+| 5 | 751.9 | 1 503.8 | 1 298.8 | 2 597.6 |
+| 6 | 902.0 | 1 803.9 | 1 525.9 | 3 051.7 |
+
+**No voice count fits `NPIQ_CYC_FM` = 230 at ×2.** One voice with no events needs 303.
+
+Possible sources for the difference:
+- the KIT's slack (about 340);
+- the reserve (407);
+- the ×2 calibration at M0;
+- a lower event bound;
+- a cheaper voice.
+
+This is the 04-02 checkpoint's decision. No line moves without Carlos.
+
+Sizes: `npiq_fm_voice` 452 B, `npiq_fm` 3 280 B (static bound 4 096), `fm.o` .text 10 182 B, sine table 4 100 B
+rodata.
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)
