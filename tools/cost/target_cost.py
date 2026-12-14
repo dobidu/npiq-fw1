@@ -105,6 +105,13 @@ def classify(text):
 CLOSE = re.compile(r"^\s*\}\s*(<[A-Za-z_.$][\w.$]*(?:\+0x[0-9A-Fa-f]+)? : [0-9a-f]+ >)\s*$")
 
 
+# clang's jump tables on the pi32v2 ("tbb [r0]" then ".GJTIS6_0_0_:" and the table's bytes): their labels are local
+# to the function, and a goto to "<.GJTIE6_0_0_+0x5C : addr >" is a jump inside it (plan 04-02)
+JTAB = re.compile(r"^\.GJT\w*$")
+JTREF = re.compile(r"<\.GJT\w*")
+TABLE_BRANCH = re.compile(r"^tb[bh]\b")
+
+
 class Funcs(dict):
     """{function: [(addr, text), ...]}; .cond = {function: addresses inside a conditional block ('if (c) {')}."""
 
@@ -121,6 +128,8 @@ def parse(text):
     funcs, cur, depth = Funcs(), None, 0
     for line in text.splitlines():
         m = LABEL.match(line.strip()) if not INSN.match(line) else None
+        if m and cur is not None and JTAB.match(m.group(1)):
+            continue                # a jump table's label (plan 04-02): the table and the code after it stay in cur
         if m:
             cur = m.group(1)
             funcs[cur] = []
@@ -130,7 +139,7 @@ def parse(text):
         m = INSN.match(line)
         if m and cur is not None:
             addr = int(m.group(1), 16)
-            funcs[cur].append((addr, m.group(3)))
+            funcs[cur].append((addr, JTREF.sub("<" + cur, m.group(3))))
             if depth > 0:
                 funcs.cond[cur].add(addr)
             if m.group(3).rstrip().endswith("{"):
@@ -141,7 +150,7 @@ def parse(text):
         m = CLOSE.match(line)
         if m and cur is not None and funcs[cur] and not TARGET.search(funcs[cur][-1][1]):
             addr, t = funcs[cur][-1]
-            funcs[cur][-1] = (addr, t + " " + m.group(1))
+            funcs[cur][-1] = (addr, t + " " + JTREF.sub("<" + cur, m.group(1)))
     return funcs
 
 
@@ -179,6 +188,8 @@ def successors(funcs, name):
     addrs = [a for a, _ in insns]
     index = {a: i for i, a in enumerate(addrs)}
     succ = {}
+    if any(TABLE_BRANCH.match(t.strip()) for _, t in insns):
+        return None                 # a table branch's targets are not followed: cost the whole function instead
     for i, (a, t) in enumerate(insns):
         nxt = [addrs[i + 1]] if i + 1 < len(insns) else []
         tt = t.strip()

@@ -136,14 +136,14 @@ static void ref_render(const npiq_fm_patch *p, uint32_t note, uint32_t n, double
     }
 }
 
-/* the error of the voice's sine, sin(2 pi x) = npiq_sin_pi(1 - 2x), over [0, 1) */
+/* the error of the voice's sine (npiq_fm_sin), over [0, 1) and shifted by the modulation's range */
 static double sine_error(void)
 {
     double e = 0.0;
     int i;
     for (i = 0; i < 1000000; i++) {
-        float x = (float)i / 1000000.0f;
-        double d = fabs((double)npiq_sin_pi(1.0f - 2.0f * x) - sin(2.0 * T_PI * (double)x));
+        float x = (float)i / 1000000.0f + (float)(i % 13 - 6);
+        double d = fabs((double)npiq_fm_sin(x) - sin(2.0 * T_PI * (double)x));
         if (d > e)
             e = d;
     }
@@ -173,6 +173,17 @@ static double ref_bound(const npiq_fm_patch *p, double e)
     return b;
 }
 
+/* the table (tools/tables/gen_fm_sine.py) against libm: each point within float rounding, the last equal to the first */
+static void test_table(void)
+{
+    uint32_t i, bad = 0;
+    for (i = 0; i <= NPIQ_FM_SINE_N; i++)
+        if (fabs((double)npiq_fm_sine[i] - sin(2.0 * T_PI * i / NPIQ_FM_SINE_N)) > 6e-8)
+            bad++;
+    T_CHECK(bad == 0, "%u table points off", bad);
+    T_CHECK(npiq_fm_sine[NPIQ_FM_SINE_N] == npiq_fm_sine[0] && npiq_fm_sine[0] == 0.0f, "table ends");
+}
+
 static void test_algorithms(void)
 {
     static float got[4096];
@@ -181,7 +192,8 @@ static void test_algorithms(void)
     uint32_t alg, li;
     static const uint8_t levels[2] = { 80, 99 };
     printf("  sine error e = %.6f\n", e);
-    T_CHECK(e < 0.0012, "sine error %.6f", e);
+    /* the table's bound: (2 pi / N)^2 for a negative argument (one step of extrapolation), plus float rounding */
+    T_CHECK(e <= pow(2.0 * T_PI / NPIQ_FM_SINE_N, 2.0) + 1e-6, "sine error %.3g", e);
     for (alg = 0; alg < NPIQ_FM_ALGS; alg++)
         for (li = 0; li < 2; li++) {
             npiq_fm_patch p = base_patch(alg);
@@ -746,8 +758,306 @@ static void test_blocks(void)
     }
 }
 
+/* ---- AC-5: the pool ----------------------------------------------------------------------------------------- */
+
+/* the reference model of the poly allocation rule: per voice, its note, gate, start counter and release time */
+typedef struct { uint32_t note, gate, start, rel; } ref_voice;
+
+/* random poly sequences against the model. long_rel: release 10 s, so a used voice never goes idle in the run (idle =
+ * never used); else release 1 ms and events >= 100 samples apart, so a released voice is idle by the next event
+ * (a 1-sample release ends at the next tick boundary, <= 32 samples, and the voice turns off at the one after) */
+static void pool_random(uint32_t nv, int long_rel, uint32_t seed)
+{
+    static npiq_fm fm;
+    static float y[2048];
+    ref_voice rv[NPIQ_FM_VOICES_MAX];
+    npiq_fm_patch p = base_patch(7);
+    uint32_t i, ev, now = 0, count = 0, stray = 0, refused = 0, bad = 0;
+    p.op[1].level = p.op[2].level = p.op[3].level = 0;
+    p.op[0].release = long_rel ? 10000 : 1;
+    npiq_fm_init(&fm, nv, &p, NULL, seed);
+    memset(rv, 0, sizeof rv);
+    srand(seed);
+    for (ev = 0; ev < 10000; ev++) {
+        uint32_t gap = long_rel ? 1u + (uint32_t)rand() % 40u : 100u + (uint32_t)rand() % 200u;
+        uint32_t note = 40u + (uint32_t)rand() % 12u, r = (uint32_t)rand() % 100u, off = (uint32_t)rand() % 8u;
+        npiq_fm_event e;
+        int want = -1;
+        /* advance: render up to the event (in pieces of at most 2048) */
+        while (gap) {
+            uint32_t k = gap < 2048u ? gap : 2048u;
+            npiq_fm_render(&fm, NULL, 0, k, y);
+            now += k;
+            gap -= k;
+        }
+        if (r < 3) {                              /* refused: a bad note, velocity 0, an offset past the block */
+            e = r == 0 ? ev_on(off, 128u + note, 100) : r == 1 ? ev_on(off, note, 0) : ev_on(8, note, 100);
+            refused++;
+            npiq_fm_render(&fm, &e, 1, 8, y);
+            now += 8;
+            continue;
+        }
+        if (r < 55) {                             /* note on */
+            uint32_t k, best = 0, age = 0;
+            e = ev_on(off, note, 1u + (uint32_t)rand() % 127u);
+            for (k = 0; k < nv && want < 0; k++)      /* the voice sounding this note */
+                if (rv[k].start && rv[k].note == note && (rv[k].gate || long_rel))
+                    want = (int)k;
+            for (k = 0; k < nv && want < 0; k++)      /* an idle voice */
+                if (!rv[k].start || (!rv[k].gate && !long_rel))
+                    want = (int)k;
+            if (want < 0) {                            /* the oldest note */
+                for (k = 0; k < nv; k++)
+                    if (count - rv[k].start >= age) {
+                        age = count - rv[k].start;
+                        best = k;
+                    }
+                want = (int)best;
+            }
+            count++;
+            rv[want].note = note;
+            rv[want].gate = 1;
+            rv[want].start = count;
+        } else {                                  /* note off */
+            uint32_t k;
+            e = ev_off(off, note);
+            for (k = 0; k < nv && want < 0; k++)
+                if (rv[k].start && rv[k].gate && rv[k].note == note)
+                    want = (int)k;
+            if (want >= 0) {
+                rv[want].gate = 0;
+                rv[want].rel = now + off;
+            } else {
+                stray++;
+            }
+        }
+        npiq_fm_render(&fm, &e, 1, 8, y);
+        now += 8;
+        for (i = 0; i < nv; i++)
+            if (rv[i].start && (fm.v[i].note != rv[i].note || fm.v[i].gate != rv[i].gate
+                                || fm.v[i].start != rv[i].start))
+                bad++;
+    }
+    T_CHECK(bad == 0, "voices %u %s: %u mismatches with the model", nv, long_rel ? "long" : "short", bad);
+    T_CHECK(fm.stray == stray, "stray %u, model %u", fm.stray, stray);
+    T_CHECK(fm.refused == refused, "refused %u, want %u", fm.refused, refused);
+    T_CHECK(fm.count == count, "count %u, model %u", fm.count, count);
+}
+
+static double max_step(const float *y, uint32_t from, uint32_t to)
+{
+    double m = 0.0;
+    uint32_t i;
+    for (i = from + 1u; i < to; i++)
+        if (fabs((double)y[i] - (double)y[i - 1]) > m)
+            m = fabs((double)y[i] - (double)y[i - 1]);
+    return m;
+}
+
+static double peak_of(const float *y, uint32_t from, uint32_t to)
+{
+    double m = 0.0;
+    uint32_t i;
+    for (i = from; i < to; i++)
+        if (fabs((double)y[i]) > m)
+            m = fabs((double)y[i]);
+    return m;
+}
+
+/* a steal (or retrigger) keeps the old output and fades it: y = new x m + tail x (1 - m), m up 1/32 a sample, so a step
+ * is at most the new sound's own largest step + |new - tail| / 32 <= step_new + 2 peak / 32 */
+static void test_steal(void)
+{
+    static npiq_fm fm;
+    static float y[8192], f[8192];
+    npiq_fm_patch p = base_patch(7);
+    npiq_fm_event e[2];
+    uint32_t at, bad = 0;
+    double worst = 0.0;
+    p.op[1].level = p.op[2].level = p.op[3].level = 0;
+    /* the new note fresh, for its own largest step */
+    render_note(&p, 84, 127, 8192, f);
+    for (at = 300; at < 332; at++) {
+        double s_new = max_step(f, 0, 8192), pk = peak_of(f, 0, 8192), s, bound;
+        npiq_fm_init(&fm, 1, &p, NULL, 1);
+        memset(y, 0, sizeof y);
+        e[0] = ev_on(0, 72, 127);
+        npiq_fm_render(&fm, e, 1, at, y);
+        e[0] = ev_on(0, 84, 127);   /* one voice: steals */
+        npiq_fm_render(&fm, e, 1, 8192 - at, y + at);
+        s = max_step(y, at - 1u, at + 64u);
+        bound = s_new + 2.0 * pk / NPIQ_FM_XFADE + 1e-6;
+        if (s > bound)
+            bad++;
+        if (s / bound > worst)
+            worst = s / bound;
+    }
+    printf("  steal: worst step %.3f of its bound\n", worst);
+    T_CHECK(bad == 0, "%u steals over the step bound", bad);
+}
+
+/* phases restart at a non-legato note: two notes from idle at the same tick phase sound the same */
+static void test_restart(void)
+{
+    static npiq_fm fm;
+    static float a[4096], b[4096];
+    npiq_fm_patch p = base_patch(0);
+    npiq_fm_event e[2];
+    p.op[0].attack = 20;
+    p.op[1].coarse = 3;
+    p.op[0].release = 1; p.op[1].release = 1; p.op[2].release = 1; p.op[3].release = 1;
+    p.pmod.drift_depth = 0;
+    p.pmod.vib_depth = 0;
+    npiq_fm_init(&fm, 1, &p, NULL, 1);
+    memset(a, 0, sizeof a);
+    memset(b, 0, sizeof b);
+    e[0] = ev_on(5, 60, 100);
+    e[1] = ev_off(200, 60);
+    npiq_fm_render(&fm, e, 2, 4096, a);
+    T_CHECK(!fm.v[0].on && !fm.v[0].xn, "idle after the first note");
+    e[0] = ev_on(5, 60, 100);   /* 4096 + 5 = 5 mod 32: same tick phase */
+    npiq_fm_render(&fm, e, 2, 4096, b);
+    T_CHECK(memcmp(a, b, sizeof a) == 0, "the second attack differs from the first");
+    /* retrigger of a sounding note: the same voice, phases from 0, never two voices */
+    npiq_fm_init(&fm, 4, &p, NULL, 1);
+    e[0] = ev_on(0, 60, 100);
+    npiq_fm_render(&fm, e, 1, 100, a);
+    npiq_fm_render(&fm, e, 1, 100, a);
+    T_CHECK(fm.v[0].on && !fm.v[1].on && !fm.v[2].on && !fm.v[3].on, "a retrigger took a second voice");
+}
+
+static void test_mono(void)
+{
+    static npiq_fm fm;
+    static float y[4096];
+    npiq_fm_patch p = base_patch(0);
+    npiq_fm_event e;
+    float tgt;
+    uint32_t i;
+    p.mode = NPIQ_FM_MONO;
+    p.pmod.glide_ms = 100;
+    p.op[0].decay = 500;
+    p.op[0].sustain = 60;
+    npiq_fm_init(&fm, 4, &p, NULL, 1);
+    e = ev_on(0, 60, 100);
+    npiq_fm_render(&fm, &e, 1, 1000, y);
+    T_CHECK(fm.v[0].on && fm.v[0].note == 60, "first note");
+    {
+        float e0 = fm.v[0].op[0].e, p0 = fm.v[0].op[1].p;
+        uint32_t st = fm.v[0].op[0].st;
+        tgt = fm.v[0].pm.target;
+        e = ev_on(0, 67, 100);   /* legato */
+        npiq_fm_render(&fm, &e, 1, 1, y);
+        T_CHECK(fm.v[0].note == 67 && fm.v[0].pm.target != tgt, "legato moves the pitch target");
+        T_CHECK(fm.v[0].op[0].st == st && fabsf(fm.v[0].op[0].e - e0) < 0.01f && fm.v[0].op[1].p != 0.0f,
+                "legato restarted the envelope or the phases (%u/%u, %g/%g, p %g/%g)", fm.v[0].op[0].st, st,
+                (double)fm.v[0].op[0].e, (double)e0, (double)fm.v[0].op[1].p, (double)p0);
+        T_CHECK(fm.v[0].xn == 0, "legato crossfades");
+    }
+    tgt = fm.v[0].pm.target;
+    e = ev_off(0, 67);           /* back to 60, legato */
+    npiq_fm_render(&fm, &e, 1, 500, y);
+    T_CHECK(fm.v[0].note == 60 && fm.v[0].gate && fm.v[0].pm.target != tgt && fm.v[0].xn == 0,
+            "release of the top note glides back to the held one");
+    e = ev_off(0, 60);
+    npiq_fm_render(&fm, &e, 1, 500, y);
+    T_CHECK(!fm.v[0].gate && fm.nheld == 0, "the last release releases the voice");
+    for (i = 1; i < 4; i++)
+        T_CHECK(!fm.v[i].on, "mono used voice %u", i);
+    /* a note off for a note not held: counted */
+    e = ev_off(0, 99);
+    npiq_fm_render(&fm, &e, 1, 1, y);
+    T_CHECK(fm.stray == 1, "stray in mono %u", fm.stray);
+    /* overflow: 9 notes held, the oldest dropped */
+    npiq_fm_init(&fm, 1, &p, NULL, 1);
+    for (i = 0; i < 9; i++) {
+        e = ev_on(0, 50u + i, 100);
+        npiq_fm_render(&fm, &e, 1, 10, y);
+    }
+    T_CHECK(fm.nheld == NPIQ_FM_MONO_STACK && fm.dropped == 1 && fm.held[0] == 51, "stack overflow: %u held, %u "
+            "dropped, oldest %u", fm.nheld, fm.dropped, fm.held[0]);
+    /* the dropped note's off is a stray; the rest unwind down the stack */
+    e = ev_off(0, 50);
+    npiq_fm_render(&fm, &e, 1, 10, y);
+    T_CHECK(fm.stray == 1, "dropped note's off");
+    for (i = 8; i >= 2; i--) {
+        e = ev_off(0, 50u + i);
+        npiq_fm_render(&fm, &e, 1, 10, y);
+        T_CHECK(fm.v[0].note == 50u + i - 1u && fm.v[0].gate, "unwind to %u", 50u + i - 1u);
+    }
+    /* a note with nothing held restarts (phases from 0, crossfade from the old sound) */
+    e = ev_off(0, 51);
+    npiq_fm_render(&fm, &e, 1, 10, y);
+    e = ev_on(0, 70, 100);
+    npiq_fm_render(&fm, &e, 1, 1, y);
+    T_CHECK(fm.v[0].xn == NPIQ_FM_XFADE - 1u, "a fresh mono note after a release crossfades (xn %u)", fm.v[0].xn);
+}
+
+/* switching the mode releases every voice with the fade; the output stays continuous */
+static void test_mode_switch(void)
+{
+    static npiq_fm fm;
+    static float y[4096];
+    npiq_fm_patch p = base_patch(7), q;
+    npiq_fm_event e[4];
+    uint32_t i;
+    double pk, s;
+    p.op[1].level = p.op[2].level = p.op[3].level = 0;
+    npiq_fm_init(&fm, 4, &p, NULL, 1);
+    memset(y, 0, sizeof y);
+    for (i = 0; i < 4; i++)
+        e[i] = ev_on(i, 60u + 4u * i, 127);
+    npiq_fm_render(&fm, e, 4, 2000, y);
+    q = p;
+    q.mode = NPIQ_FM_MONO;
+    npiq_fm_set_patch(&fm, &q);
+    for (i = 0; i < 4; i++)
+        T_CHECK(!fm.v[i].on && fm.v[i].xn == NPIQ_FM_XFADE, "voice %u not faded at the switch", i);
+    npiq_fm_render(&fm, NULL, 0, 2000, y + 2000);
+    pk = peak_of(y, 1000, 2000);
+    s = max_step(y, 1999, 2040);
+    T_CHECK(s <= max_step(y, 1000, 2000) + pk / NPIQ_FM_XFADE + 1e-6, "switch step %.4f", s);
+    T_CHECK(peak_of(y, 2000 + NPIQ_FM_XFADE, 4000) == 0.0, "sound after the fade");
+    T_CHECK(fm.mode == NPIQ_FM_MONO && fm.nheld == 0, "mode");
+}
+
+/* the render's contract: out-of-order events applied at the current position and counted; more than EV_MAX refused */
+static void test_contract(void)
+{
+    static npiq_fm fm;
+    static float y[256];
+    npiq_fm_patch p = base_patch(7);
+    npiq_fm_event e[NPIQ_FM_EV_MAX + 3];
+    uint32_t i;
+    npiq_fm_init(&fm, 6, &p, NULL, 1);
+    e[0] = ev_on(100, 60, 100);
+    e[1] = ev_on(50, 62, 100);
+    npiq_fm_render(&fm, e, 2, 256, y);
+    T_CHECK(fm.late == 1 && fm.v[0].on && fm.v[1].on, "late %u", fm.late);
+    npiq_fm_init(&fm, 6, &p, NULL, 1);
+    for (i = 0; i < NPIQ_FM_EV_MAX + 3u; i++)
+        e[i] = ev_off(i, 30);
+    npiq_fm_render(&fm, e, NPIQ_FM_EV_MAX + 3u, 256, y);
+    T_CHECK(fm.refused == 3 && fm.stray == NPIQ_FM_EV_MAX, "over EV_MAX: refused %u stray %u", fm.refused, fm.stray);
+    /* a voice count out of range is clamped */
+    npiq_fm_init(&fm, 0, &p, NULL, 1);
+    T_CHECK(fm.nv == 1, "nv 0 -> %u", fm.nv);
+    npiq_fm_init(&fm, 99, &p, NULL, 1);
+    T_CHECK(fm.nv == NPIQ_FM_VOICES_MAX, "nv 99 -> %u", fm.nv);
+}
+
+static void test_pool(void)
+{
+    uint32_t nv;
+    for (nv = 1; nv <= NPIQ_FM_VOICES_MAX; nv++) {
+        pool_random(nv, 0, 100u + nv);
+        pool_random(nv, 1, 200u + nv);
+    }
+}
+
 int main(int argc, char **argv)
 {
+    T_RUN(test_table);
     T_RUN(test_algorithms);
     T_RUN(test_carriers);
     T_RUN(test_pitch);
@@ -756,6 +1066,12 @@ int main(int argc, char **argv)
     T_RUN(test_onset);
     T_RUN(test_feedback);
     T_RUN(test_blocks);
+    T_RUN(test_pool);
+    T_RUN(test_steal);
+    T_RUN(test_restart);
+    T_RUN(test_mono);
+    T_RUN(test_mode_switch);
+    T_RUN(test_contract);
     printf("fm hash %08x\n", hash_out);
     if (argc > 1) {
         FILE *f = fopen(argv[1], "w");

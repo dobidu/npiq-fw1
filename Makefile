@@ -17,7 +17,7 @@
 CFLAGS_HOST := -std=c99 -pedantic -Wall -Wextra -Werror -O2 -ffp-contract=off
 SAN_FLAGS   := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all
 
-CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/seq/demo.c core/voice/kit.c core/voice/fm.c \
+CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/seq/demo.c core/voice/kit.c core/voice/fm.c core/voice/fm_sine.c \
             core/pitch/tuning.c core/pitch/pmod.c
 CORE_HDR := $(wildcard core/*.h core/*/*.h)
 HOST_SRC := host/wav.c
@@ -246,6 +246,9 @@ cost: target build/target/cost.elf
 	$(PYTHON) tools/cost/target_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --per-block npiq_pmod_run_inc --block 256 \
 	  --loop-trips $(PITCH_LOOP_TRIPS) --budget core/budget.h --budget-name NPIQ_CYC_FM > build/target/cost_pitch.txt; \
 	  s=$$?; tail -3 build/target/cost_pitch.txt; exit $$s
+	@echo "--- the FM voice and pool (plan 04-02; the voice count is the 04-02 checkpoint's, so this reports, it does not gate):"
+	$(PYTHON) tools/cost/fm_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --events $(FM_EVENTS) --budget core/budget.h \
+	  > build/target/cost_fm.txt; s=$$?; cat build/target/cost_fm.txt; exit $$s
 
 # the sequencer's loop bounds for one 256-frame block at the worst case (docs/BUDGETS.md, "Sequencer"), in the
 # order of the loops' headers (@ = a total per block): chunk, TRACKS, steps, locks, KIT instruments, insertion,
@@ -271,6 +274,8 @@ RENDER_CALL_BOUNDS := --trips npiq_kit_silence=8
 # npiq_pmod_run_inc for one 256-frame block: the tick loop (at most 256 / 32 + 1 entries: the block may start mid-tick)
 # and the samples (256 in all)
 PITCH_LOOP_TRIPS := @9,@256
+# events a block the FM pool takes at most (NPIQ_FM_EV_MAX, core/voice/fm.h): the cost's worst case
+FM_EVENTS := 12
 
 golden:
 	@if [ -f $(GOLDEN_SHA) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \

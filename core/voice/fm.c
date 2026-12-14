@@ -58,13 +58,24 @@ static NPIQ_HOT float ms_samples(uint32_t ms)
     return s < 1.0f ? 1.0f : s;
 }
 
-/* sin(2 pi x) for any x > -8 (the phases are >= 0 and a modulation sum is within +-(3 INDEX_MAX + FB_TURNS)):
- * npiq_sin_pi(1 - 2 y) = sin(pi - 2 pi y) = sin(2 pi y), y = x mod 1. Error ~0.001 (npiq_sin_pi). */
-NPIQ_INLINE float fm_sin(float x)
+#define SINE_N ((float)NPIQ_FM_SINE_N)
+
+/* sin(2 pi y / N) for y in table units (N = NPIQ_FM_SINE_N a turn), |y| < 2^31: the table at y mod N, linear between
+ * its points. The truncation goes toward 0, so for y < 0 the value is the segment above extrapolated by up to one
+ * step: error <= (2 pi / N)^2 = 3.8e-5 there, (2 pi / N)^2 / 8 = 4.7e-6 for y >= 0 (phases are >= 0; only a
+ * modulated argument goes below). Chosen over npiq_sin_pi (error 1.1e-3, more cycles) by measurement (plan 04-02,
+ * docs/FM.md). */
+NPIQ_INLINE float fm_sin(float y)
 {
-    x += 8.0f;
-    x -= (float)(int32_t)x;
-    return npiq_sin_pi(1.0f - 2.0f * x);
+    int32_t i = (int32_t)y;
+    float f = y - (float)i;
+    const float *t = &npiq_fm_sine[(uint32_t)i & (NPIQ_FM_SINE_N - 1u)];
+    return t[0] + f * (t[1] - t[0]);
+}
+
+float npiq_fm_sin(float x)
+{
+    return fm_sin(x * SINE_N);
 }
 
 /* an operator's envelope after n samples from the value s (n <= TICK); moves the stage on */
@@ -128,12 +139,13 @@ void npiq_fm_voice_init(npiq_fm_voice *v, const npiq_fm_patch *p, uint32_t seed)
     c.seed = seed;
     for (k = 0; k < NPIQ_FM_OPS; k++) {
         volatile npiq_fm_opv *o = &v->op[k];   /* volatile: the stores would become a memset call */
-        o->p = o->r = o->g = o->e0 = o->e = o->de = o->eb = o->m = o->d = 0.0f;
+        o->p = o->r = o->c = o->g = o->e0 = o->e = o->de = o->eb = o->m = o->d = 0.0f;
         o->att = o->kd = o->fd = o->kr = o->fr = o->sus = o->sfl = 0.0f;
         o->st = NPIQ_FM_ENV_OFF;
     }
     npiq_pmod_init(&v->pm, &c, 0.0f);
     v->f1 = v->f2 = v->fbc = v->role4 = 0.0f;
+    v->fresh = 0;
     v->last = v->tail = 0.0f;
     v->mix = 1.0f;
     v->xn = 0;
@@ -145,11 +157,56 @@ void npiq_fm_voice_init(npiq_fm_voice *v, const npiq_fm_patch *p, uint32_t seed)
     v->j0 = 0;
 }
 
-NPIQ_HOT void npiq_fm_voice_note(npiq_fm_voice *v, const npiq_fm_patch *p, uint32_t note, float cents, uint32_t vel,
+/* everything a note needs that depends on the patch alone, worked out once a patch (npiq_fm_init, npiq_fm_set_patch):
+ * a note then costs a copy, one exp2 an operator (velocity) and the pitch's own (plan 04-02, make cost) */
+void npiq_fm_prepare(npiq_fm_prep *d, const npiq_fm_patch *p)
+{
+    uint32_t k, alg = p->alg < NPIQ_FM_ALGS ? p->alg : 0u, fb = p->fb <= NPIQ_FM_FB_MAX ? p->fb : NPIQ_FM_FB_MAX;
+    float vamp = level_amp(p->level <= NPIQ_FM_LEVEL_MAX ? p->level : NPIQ_FM_LEVEL_MAX);
+    float carg = vamp / (float)alg_ncar[alg];
+    d->alg = alg;
+    d->car = alg_car[alg];
+    /* a modulator's output and the feedback are in table units (N a turn): the sine's argument needs no scaling */
+    d->role4 = (d->car & 0x8u) ? carg : NPIQ_FM_INDEX_MAX * SINE_N;
+    d->fbc = fb ? NPIQ_FM_FB_TURNS * 0.5f * SINE_N * npiq_exp2((float)fb - 7.0f) : 0.0f;
+    for (k = 0; k < NPIQ_FM_OPS; k++) {
+        const npiq_fm_op_set *s = &p->op[k];
+        npiq_fm_prep_op *o = &d->op[k];
+        uint32_t sl = s->sustain <= NPIQ_FM_LEVEL_MAX ? s->sustain : NPIQ_FM_LEVEL_MAX;
+        uint32_t vs = s->vel_sens <= NPIQ_FM_VEL_MAX ? s->vel_sens : NPIQ_FM_VEL_MAX;
+        float amp, l2;
+        int32_t dt = s->detune;
+        if (dt > NPIQ_FM_DETUNE_MAX) dt = NPIQ_FM_DETUNE_MAX;
+        if (dt < -NPIQ_FM_DETUNE_MAX) dt = -NPIQ_FM_DETUNE_MAX;
+        /* ratio: coarse (0 = 0.5), + fine %, detune in cents */
+        o->r = (s->coarse ? (float)(s->coarse <= NPIQ_FM_COARSE_MAX ? s->coarse : NPIQ_FM_COARSE_MAX) : 0.5f)
+               * (1.0f + (float)(s->fine <= NPIQ_FM_FINE_MAX ? s->fine : NPIQ_FM_FINE_MAX) * 0.01f)
+               * npiq_exp2((float)dt * (1.0f / 1200.0f));
+        /* gain: level x role; velocity at the note: gain_dB = -(s/7) 40 (127 - vel) / 126, as octaves of amplitude
+         * (1 dB = 1 / 6.0206 octave) a velocity step */
+        amp = level_amp(s->level <= NPIQ_FM_LEVEL_MAX ? s->level : NPIQ_FM_LEVEL_MAX);
+        if (k == 3u)
+            o->amp = amp;                                  /* operator 4: role4 applies after the feedback tap */
+        else
+            o->amp = (d->car & (1u << k)) ? amp * carg : amp * (NPIQ_FM_INDEX_MAX * SINE_N);
+        o->vk = -((float)vs * (1.0f / 7.0f)) * 40.0f * (1.0f / 126.0f) * (1.0f / 6.0205999f);
+        /* envelope */
+        o->att0 = s->attack == 0u;
+        o->att = 1.0f / ms_samples(s->attack <= NPIQ_FM_TIME_MAX ? s->attack : NPIQ_FM_TIME_MAX);
+        o->sus = level_amp(sl);
+        o->sfl = sl ? o->sus : FLOOR_M60;
+        l2 = sl ? ((float)sl - 99.0f) * 0.125f : LOG2_M60;
+        o->kd = l2 / ms_samples(s->decay <= NPIQ_FM_TIME_MAX ? s->decay : NPIQ_FM_TIME_MAX);
+        o->fd = npiq_exp2(o->kd * (float)TICK);
+        o->kr = LOG2_M60 / ms_samples(s->release <= NPIQ_FM_TIME_MAX ? s->release : NPIQ_FM_TIME_MAX);
+        o->fr = npiq_exp2(o->kr * (float)TICK);
+    }
+}
+
+NPIQ_HOT void npiq_fm_voice_note(npiq_fm_voice *v, const npiq_fm_prep *d, uint32_t note, float cents, uint32_t vel,
                                  int legato)
 {
-    uint32_t k, r, alg, ncar;
-    float vamp, carg;
+    uint32_t k, r;
     if (legato && v->on && v->gate) {
         npiq_pmod_note(&v->pm, cents, 1);
         v->note = note;
@@ -162,48 +219,29 @@ NPIQ_HOT void npiq_fm_voice_note(npiq_fm_voice *v, const npiq_fm_patch *p, uint3
         v->xn = NPIQ_FM_XFADE;
     }
     npiq_pmod_note(&v->pm, cents, 0);
-    alg = p->alg < NPIQ_FM_ALGS ? p->alg : 0u;
-    ncar = alg_ncar[alg];
-    vamp = level_amp(p->level <= NPIQ_FM_LEVEL_MAX ? p->level : NPIQ_FM_LEVEL_MAX);
-    carg = vamp / (float)ncar;
-    v->alg = alg;
-    v->car = alg_car[alg];
-    v->role4 = (v->car & 0x8u) ? carg : NPIQ_FM_INDEX_MAX;
-    v->fbc = p->fb ? NPIQ_FM_FB_TURNS * 0.5f * npiq_exp2((float)p->fb - 7.0f) : 0.0f;
+    v->alg = d->alg;
+    v->car = d->car;
+    v->role4 = d->role4;
+    v->fbc = d->fbc;
+    v->fresh = 1;
     v->f1 = v->f2 = 0.0f;
+    if (vel > 127u)
+        vel = 127u;
     r = (TICK - v->pm.j) & (TICK - 1u);   /* samples to the next tick boundary */
     for (k = 0; k < NPIQ_FM_OPS; k++) {
-        const npiq_fm_op_set *s = &p->op[k];
+        const npiq_fm_prep_op *s = &d->op[k];
         npiq_fm_opv *o = &v->op[k];
-        uint32_t sl = s->sustain <= NPIQ_FM_LEVEL_MAX ? s->sustain : NPIQ_FM_LEVEL_MAX;
-        uint32_t vs = s->vel_sens <= NPIQ_FM_VEL_MAX ? s->vel_sens : NPIQ_FM_VEL_MAX;
-        float amp, vdb, l2;
-        int32_t dt = s->detune;
-        if (dt > NPIQ_FM_DETUNE_MAX) dt = NPIQ_FM_DETUNE_MAX;
-        if (dt < -NPIQ_FM_DETUNE_MAX) dt = -NPIQ_FM_DETUNE_MAX;
-        /* ratio: coarse (0 = 0.5), + fine %, detune in cents */
-        o->r = (s->coarse ? (float)(s->coarse <= NPIQ_FM_COARSE_MAX ? s->coarse : NPIQ_FM_COARSE_MAX) : 0.5f)
-               * (1.0f + (float)(s->fine <= NPIQ_FM_FINE_MAX ? s->fine : NPIQ_FM_FINE_MAX) * 0.01f)
-               * npiq_exp2((float)dt * (1.0f / 1200.0f));
-        /* gain: level x velocity (gain_dB = -(s/7) 40 (127 - vel) / 126; 1 dB = 1 / 6.0206 octave of amplitude) */
-        vdb = -((float)vs * (1.0f / 7.0f)) * 40.0f * (float)(127u - vel) * (1.0f / 126.0f);
-        amp = level_amp(s->level <= NPIQ_FM_LEVEL_MAX ? s->level : NPIQ_FM_LEVEL_MAX)
-              * npiq_exp2(vdb * (1.0f / 6.0205999f));
-        if (k == 3u)
-            o->g = amp;                                  /* operator 4: role4 applies after the feedback tap */
-        else
-            o->g = (v->car & (1u << k)) ? amp * carg : amp * NPIQ_FM_INDEX_MAX;
-        /* envelope */
-        o->att = 1.0f / ms_samples(s->attack <= NPIQ_FM_TIME_MAX ? s->attack : NPIQ_FM_TIME_MAX);
-        o->sus = level_amp(sl);
-        o->sfl = sl ? o->sus : FLOOR_M60;
-        l2 = sl ? ((float)sl - 99.0f) * 0.125f : LOG2_M60;
-        o->kd = l2 / ms_samples(s->decay <= NPIQ_FM_TIME_MAX ? s->decay : NPIQ_FM_TIME_MAX);
-        o->fd = npiq_exp2(o->kd * (float)TICK);
-        o->kr = LOG2_M60 / ms_samples(s->release <= NPIQ_FM_TIME_MAX ? s->release : NPIQ_FM_TIME_MAX);
-        o->fr = npiq_exp2(o->kr * (float)TICK);
+        o->r = s->r;
+        o->g = s->amp * npiq_exp2(s->vk * (float)(127u - vel));
+        o->att = s->att;
+        o->sus = s->sus;
+        o->sfl = s->sfl;
+        o->kd = s->kd;
+        o->fd = s->fd;
+        o->kr = s->kr;
+        o->fr = s->fr;
         o->p = 0.0f;
-        if (s->attack == 0u) {
+        if (s->att0) {
             o->st = NPIQ_FM_ENV_DEC;
             env_ramp(o, 1.0f, r);   /* full at the note's own sample */
         } else {
@@ -245,7 +283,7 @@ NPIQ_HOT void npiq_fm_voice_kill(npiq_fm_voice *v)
 
 /* the control tick, at a boundary: every envelope snaps to its boundary value and ramps to the next; phases are
  * wrapped; a voice whose carriers are all silent and done turns off */
-static NPIQ_HOT void env_tick(npiq_fm_voice *v)
+static NPIQ_HOT NPIQ_NOINLINE void env_tick(npiq_fm_voice *v)
 {
     uint32_t k, live = 0;
     for (k = 0; k < NPIQ_FM_OPS; k++) {
@@ -259,7 +297,7 @@ static NPIQ_HOT void env_tick(npiq_fm_voice *v)
         o->eb = x;
         o->m = o->g * o->e;
         o->d = o->g * o->de;
-        o->p -= (float)(int32_t)o->p;
+        o->p -= (float)(int32_t)(o->p * (1.0f / SINE_N)) * SINE_N;
     }
     v->j0 = 0;
     if (!live) {
@@ -269,7 +307,7 @@ static NPIQ_HOT void env_tick(npiq_fm_voice *v)
 }
 
 /* the old sound's tail alone (a stopped voice still fading) */
-static NPIQ_HOT void tail_run(npiq_fm_voice *v, uint32_t n, float *out)
+static NPIQ_HOT NPIQ_NOINLINE void tail_run(npiq_fm_voice *v, uint32_t n, float *out)
 {
     uint32_t i;
     for (i = 0; i < n && v->xn; i++) {
@@ -284,31 +322,80 @@ static NPIQ_HOT void tail_run(npiq_fm_voice *v, uint32_t n, float *out)
         v->last = 0.0f;
 }
 
-/* one algorithm's samples for one tick segment: the graph is the four expressions (modulation of operators 3, 2, 1
- * and the output); operator 4 always comes first (all edges go from a higher operator to a lower one) */
-#define FM_LOOP(M3, M2, M1, OUT)                                                                  \
-    for (i = 0; i < k; i++) {                                                                     \
-        float in = s->inc[i], o1, o2, o3, o4, u;                                                  \
-        p1 += in * r1;                                                                            \
-        p2 += in * r2;                                                                            \
-        p3 += in * r3;                                                                            \
-        p4 += in * r4;                                                                            \
-        u = m4 * fm_sin(p4 + fbc * (f1 + f2));                                                    \
-        f2 = f1;                                                                                  \
-        f1 = u;                                                                                   \
-        o4 = u * role4;                                                                           \
-        o3 = m3 * fm_sin(p3 + (M3));                                                              \
-        o2 = m2 * fm_sin(p2 + (M2));                                                              \
-        o1 = m1 * fm_sin(p1 + (M1));                                                              \
-        s->y[i] = (OUT);                                                                          \
-        m1 += d1;                                                                                 \
-        m2 += d2;                                                                                 \
-        m3 += d3;                                                                                 \
-        m4 += d4;                                                                                 \
+/* no modulation: x + (-0.0f) is x for every x, so the compiler drops the add (x + 0.0f is not: -0 + 0 = +0) */
+#define NONE (-0.0f)
+
+/* One algorithm's samples for one tick segment, k of them into y: the graph is the four expressions (modulation of
+ * operators 3, 2, 1 and the output); operator 4 always comes first (all edges go from a higher operator to a lower
+ * one). One function an algorithm, out of line: make cost bounds each on its own (tools/cost/fm_cost.py). */
+#define FM_ALG(NAME, M3, M2, M1, OUT)                                                             \
+    static NPIQ_HOT NPIQ_NOINLINE void NAME(npiq_fm_voice *v, float *y, uint32_t k)              \
+    {                                                                                             \
+        float p1 = v->op[0].p, p2 = v->op[1].p, p3 = v->op[2].p, p4 = v->op[3].p;                 \
+        float c1 = v->op[0].c, c2 = v->op[1].c, c3 = v->op[2].c, c4 = v->op[3].c;                 \
+        float m1 = v->op[0].m, m2 = v->op[1].m, m3 = v->op[2].m, m4 = v->op[3].m;                 \
+        float d1 = v->op[0].d, d2 = v->op[1].d, d3 = v->op[2].d, d4 = v->op[3].d;                 \
+        float f1 = v->f1, f2 = v->f2, fbc = v->fbc, role4 = v->role4;                             \
+        uint32_t i;                                                                               \
+        for (i = 0; i < k; i++) {                                                                 \
+            float o1, o2, o3, o4, u;                                                              \
+            p1 += c1;                                                                             \
+            p2 += c2;                                                                             \
+            p3 += c3;                                                                             \
+            p4 += c4;                                                                             \
+            u = m4 * fm_sin(p4 + fbc * (f1 + f2));                                                \
+            f2 = f1;                                                                              \
+            f1 = u;                                                                               \
+            o4 = u * role4;                                                                       \
+            o3 = m3 * fm_sin(p3 + (M3));                                                          \
+            o2 = m2 * fm_sin(p2 + (M2));                                                          \
+            o1 = m1 * fm_sin(p1 + (M1));                                                          \
+            y[i] = (OUT);                                                                         \
+            m1 += d1;                                                                             \
+            m2 += d2;                                                                             \
+            m3 += d3;                                                                             \
+            m4 += d4;                                                                             \
+        }                                                                                         \
+        v->op[0].p = p1; v->op[1].p = p2; v->op[2].p = p3; v->op[3].p = p4;                       \
+        v->op[0].m = m1; v->op[1].m = m2; v->op[2].m = m3; v->op[3].m = m4;                       \
+        v->f1 = f1; v->f2 = f2;                                                                   \
     }
 
-/* Loops: an outer one over tick segments (at most n / TICK + 1), the algorithm's inner one over the samples of a
- * segment, then the output's; make cost counts them that way (docs/BUDGETS.md). */
+FM_ALG(alg0, o4, o3, o2, o1)
+FM_ALG(alg1, NONE, o4 + o3, o2, o1)
+FM_ALG(alg2, o4, NONE, o3 + o2, o1)
+FM_ALG(alg3, NONE, o3, o2 + o4, o1)
+FM_ALG(alg4, o4, NONE, o2, o1 + o3)
+FM_ALG(alg5, o4, o4, o4, o1 + o2 + o3)
+FM_ALG(alg6, o4, NONE, NONE, o1 + o2 + o3)
+FM_ALG(alg7, NONE, NONE, NONE, o1 + o2 + o3 + o4)
+
+/* the voice's samples into out under a crossfade: the old sound's last value fading, the new one rising (weights sum
+ * to 1); at most NPIQ_FM_XFADE samples a note */
+static NPIQ_HOT NPIQ_NOINLINE uint32_t out_fade(npiq_fm_voice *v, const float *y, uint32_t k, float *out)
+{
+    uint32_t i;
+    for (i = 0; i < k && v->xn; i++) {
+        float z;
+        v->mix += XF_STEP;
+        v->xn--;
+        z = y[i] * v->mix + v->tail * (1.0f - v->mix);
+        out[i] += z;
+        v->last = z;
+    }
+    return i;
+}
+
+/* the voice's samples added into out */
+static NPIQ_HOT NPIQ_NOINLINE void out_add(const float *y, uint32_t k, float *out)
+{
+    uint32_t i;
+    for (i = 0; i < k; i++)
+        out[i] += y[i];
+}
+
+/* Its one loop is over tick segments (at most n / TICK + 1); everything inside is a call (make cost composes them,
+ * tools/cost/fm_cost.py). */
 NPIQ_HOT NPIQ_NOINLINE void npiq_fm_voice_run(npiq_fm_voice *v, npiq_fm_scratch *s, uint32_t n, float *out)
 {
     if (!v->on) {
@@ -317,8 +404,7 @@ NPIQ_HOT NPIQ_NOINLINE void npiq_fm_voice_run(npiq_fm_voice *v, npiq_fm_scratch 
         return;
     }
     while (n) {
-        uint32_t j = v->pm.j, k = TICK - j, i;
-        float p1, p2, p3, p4, r1, r2, r3, r4, m1, m2, m3, m4, d1, d2, d3, d4, f1, f2, fbc, role4;
+        uint32_t j = v->pm.j, k = TICK - j, f = 0;
         if (k > n)
             k = n;
         if (j == 0) {
@@ -330,42 +416,45 @@ NPIQ_HOT NPIQ_NOINLINE void npiq_fm_voice_run(npiq_fm_voice *v, npiq_fm_scratch 
             }
         }
         npiq_pmod_run_inc(&v->pm, k, s->inc);
-        p1 = v->op[0].p; p2 = v->op[1].p; p3 = v->op[2].p; p4 = v->op[3].p;
-        r1 = v->op[0].r; r2 = v->op[1].r; r3 = v->op[2].r; r4 = v->op[3].r;
-        m1 = v->op[0].m; m2 = v->op[1].m; m3 = v->op[2].m; m4 = v->op[3].m;
-        d1 = v->op[0].d; d2 = v->op[1].d; d3 = v->op[2].d; d4 = v->op[3].d;
-        f1 = v->f1; f2 = v->f2; fbc = v->fbc; role4 = v->role4;
-        switch (v->alg) {
-        case 0: FM_LOOP(o4, o3, o2, o1) break;
-        case 1: FM_LOOP(0.0f, o4 + o3, o2, o1) break;
-        case 2: FM_LOOP(o4, 0.0f, o3 + o2, o1) break;
-        case 3: FM_LOOP(0.0f, o3, o2 + o4, o1) break;
-        case 4: FM_LOOP(o4, 0.0f, o2, o1 + o3) break;
-        case 5: FM_LOOP(o4, o4, o4, o1 + o2 + o3) break;
-        case 6: FM_LOOP(o4, 0.0f, 0.0f, o1 + o2 + o3) break;
-        default: FM_LOOP(0.0f, 0.0f, 0.0f, o1 + o2 + o3 + o4) break;
+        /* the operators' phase steps hold for a tick: the pitch at the tick's first sample (or the note's, after a
+         * note), so no cut of the render moves them. The pitch modulation's own ramp inside the tick is dropped:
+         * the frequency steps every 32 samples, the phase stays continuous */
+        if (j == 0u || v->fresh) {
+            float in = s->inc[0] * SINE_N;
+            v->op[0].c = in * v->op[0].r;
+            v->op[1].c = in * v->op[1].r;
+            v->op[2].c = in * v->op[2].r;
+            v->op[3].c = in * v->op[3].r;
+            v->fresh = 0;
         }
-        v->op[0].p = p1; v->op[1].p = p2; v->op[2].p = p3; v->op[3].p = p4;
-        v->op[0].m = m1; v->op[1].m = m2; v->op[2].m = m3; v->op[3].m = m4;
-        v->f1 = f1; v->f2 = f2;
-        j = v->pm.j;   /* after the segment */
-        for (i = 0; i < NPIQ_FM_OPS; i++)
-            v->op[i].e = j ? v->op[i].e0 + (float)(j - v->j0) * v->op[i].de : v->op[i].eb;
-        /* out: plain, or under a crossfade (the old sound's last value fading, the new one rising: weights sum to 1) */
-        if (v->xn) {
-            for (i = 0; i < k; i++) {
-                float y;
-                if (v->xn) {
-                    v->mix += XF_STEP;
-                    v->xn--;
-                }
-                y = s->y[i] * v->mix + v->tail * (1.0f - v->mix);
-                out[i] += y;
-                v->last = y;
-            }
+        switch (v->alg) {
+        case 0: alg0(v, s->y, k); break;
+        case 1: alg1(v, s->y, k); break;
+        case 2: alg2(v, s->y, k); break;
+        case 3: alg3(v, s->y, k); break;
+        case 4: alg4(v, s->y, k); break;
+        case 5: alg5(v, s->y, k); break;
+        case 6: alg6(v, s->y, k); break;
+        default: alg7(v, s->y, k); break;
+        }
+        /* the envelopes after the segment, by formula (block-size independent) */
+        j = v->pm.j;
+        if (j) {
+            float t = (float)(j - v->j0);
+            v->op[0].e = v->op[0].e0 + t * v->op[0].de;
+            v->op[1].e = v->op[1].e0 + t * v->op[1].de;
+            v->op[2].e = v->op[2].e0 + t * v->op[2].de;
+            v->op[3].e = v->op[3].e0 + t * v->op[3].de;
         } else {
-            for (i = 0; i < k; i++)
-                out[i] += s->y[i];
+            v->op[0].e = v->op[0].eb;
+            v->op[1].e = v->op[1].eb;
+            v->op[2].e = v->op[2].eb;
+            v->op[3].e = v->op[3].eb;
+        }
+        if (v->xn)
+            f = out_fade(v, s->y, k, out);
+        if (f < k) {
+            out_add(s->y + f, k - f, out + f);
             v->last = s->y[k - 1u];
         }
         out += k;
@@ -392,6 +481,7 @@ void npiq_fm_init(npiq_fm *fm, uint32_t nv, const npiq_fm_patch *p, const npiq_t
             h[i] = 0;
     }
     fm->patch = p;
+    npiq_fm_prepare(&fm->prep, p);
     fm->bank = bank;
     fm->nv = nv;
     fm->mode = p->mode;
@@ -412,6 +502,7 @@ NPIQ_HOT void npiq_fm_set_patch(npiq_fm *fm, const npiq_fm_patch *p)
 {
     uint32_t i;
     fm->patch = p;
+    npiq_fm_prepare(&fm->prep, p);
     for (i = 0; i < fm->nv; i++)
         npiq_pmod_set(&fm->v[i].pm, &p->pmod);
     if (p->mode != fm->mode) {
@@ -426,7 +517,7 @@ static NPIQ_HOT float note_cents(const npiq_fm *fm, uint32_t note)
     return npiq_pitch_cents(npiq_tuning_get(fm->bank, p->table), p->ref, note, 0.0f);
 }
 
-static NPIQ_HOT void poly_on(npiq_fm *fm, uint32_t note, uint32_t vel)
+static NPIQ_HOT NPIQ_NOINLINE void poly_on(npiq_fm *fm, uint32_t note, uint32_t vel)
 {
     uint32_t i, best = 0, age = 0;
     npiq_fm_voice *v = 0;
@@ -453,10 +544,10 @@ static NPIQ_HOT void poly_on(npiq_fm *fm, uint32_t note, uint32_t vel)
     }
     fm->count++;
     v->start = fm->count;
-    npiq_fm_voice_note(v, fm->patch, note, note_cents(fm, note), vel, 0);
+    npiq_fm_voice_note(v, &fm->prep, note, note_cents(fm, note), vel, 0);
 }
 
-static NPIQ_HOT void poly_off(npiq_fm *fm, uint32_t note)
+static NPIQ_HOT NPIQ_NOINLINE void poly_off(npiq_fm *fm, uint32_t note)
 {
     uint32_t i;
     for (i = 0; i < fm->nv; i++)
@@ -490,7 +581,7 @@ static NPIQ_HOT uint32_t held_remove(npiq_fm *fm, uint32_t note)
     return 0;
 }
 
-static NPIQ_HOT void mono_on(npiq_fm *fm, uint32_t note, uint32_t vel)
+static NPIQ_HOT NPIQ_NOINLINE void mono_on(npiq_fm *fm, uint32_t note, uint32_t vel)
 {
     npiq_fm_voice *v = &fm->v[0];
     int legato = fm->nheld > 0u && v->on && v->gate;
@@ -502,10 +593,10 @@ static NPIQ_HOT void mono_on(npiq_fm *fm, uint32_t note, uint32_t vel)
     fm->held[fm->nheld++] = (uint8_t)note;
     fm->count++;
     v->start = fm->count;
-    npiq_fm_voice_note(v, fm->patch, note, note_cents(fm, note), vel, legato);
+    npiq_fm_voice_note(v, &fm->prep, note, note_cents(fm, note), vel, legato);
 }
 
-static NPIQ_HOT void mono_off(npiq_fm *fm, uint32_t note)
+static NPIQ_HOT NPIQ_NOINLINE void mono_off(npiq_fm *fm, uint32_t note)
 {
     npiq_fm_voice *v = &fm->v[0];
     uint32_t top = fm->nheld ? fm->held[fm->nheld - 1u] : 256u;
@@ -517,13 +608,14 @@ static NPIQ_HOT void mono_off(npiq_fm *fm, uint32_t note)
         return;
     if (fm->nheld) {                     /* back to the last note still held */
         uint32_t back = fm->held[fm->nheld - 1u];
-        npiq_fm_voice_note(v, fm->patch, back, note_cents(fm, back), 127u, v->on && v->gate);
+        npiq_fm_voice_note(v, &fm->prep, back, note_cents(fm, back), 127u, v->on && v->gate);
     } else {
         npiq_fm_voice_release(v);
     }
 }
 
-static NPIQ_HOT void apply(npiq_fm *fm, const npiq_fm_event *e)
+/* out of line (and run_all): make cost bounds the render as events x apply + segments x run_all (plan 04-02) */
+static NPIQ_HOT NPIQ_NOINLINE void apply(npiq_fm *fm, const npiq_fm_event *e)
 {
     switch (e->type) {
     case NPIQ_FM_EV_ON:
@@ -555,7 +647,7 @@ static NPIQ_HOT void apply(npiq_fm *fm, const npiq_fm_event *e)
     }
 }
 
-static NPIQ_HOT void run_all(npiq_fm *fm, uint32_t n, float *out)
+static NPIQ_HOT NPIQ_NOINLINE void run_all(npiq_fm *fm, uint32_t n, float *out)
 {
     uint32_t i;
     for (i = 0; i < fm->nv; i++)

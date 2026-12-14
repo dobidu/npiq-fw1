@@ -126,6 +126,43 @@ class PerFrame(unittest.TestCase):
         self.assertEqual(sum(classes.values()), total)
 
 
+# a jump table as the pi32v2 clang emits it (plan 04-02): "tbb [r0]", a local .GJT label, the table's bytes, the cases
+JTAB = """
+sw:
+   50000:    00 01             \ttbb [r0]
+
+
+.GJTIS6_0_0_:
+   50002:    02     < 2 : 0x2 >
+   50003:    04     < 4 : 0x4 >
+   50004:    40 20             \tr0 = 0
+   50006:    04 82             \tgoto 4 <.GJTIE6_0_0_+0x8 : 5000c >
+   50008:    41 20             \tr0 = 1
+   5000a:    04 80             \tgoto 0 <.GJTIE6_0_0_+0x8 : 5000c >
+   5000c:    c1 21             \tr1 += 1
+   5000e:    89 e9 f8 01       \tif (r1 < r9) goto -16 <.GJTIE6_0_0_+0x0 : 50004 >
+   50012:    80 00             \trts
+"""
+
+
+class JumpTables(unittest.TestCase):
+    def test_labels_stay_in_the_function(self):
+        f = funcs_of(JTAB)
+        self.assertEqual(sorted(f), ["sw"])
+        self.assertEqual([a for a, _ in f["sw"]][-1], 0x50012)
+
+    def test_jumps_to_table_labels_are_local(self):
+        f = funcs_of(JTAB)
+        self.assertEqual(tc.loops_of("sw", f["sw"]), [(0x50004, 0x5000e)])
+
+    def test_table_branch_costs_the_whole_function(self):
+        f = funcs_of(JTAB.replace("   5000e:    89 e9 f8 01       \tif (r1 < r9) goto -16 <.GJTIE6_0_0_+0x0 : 50004 >\n",
+                                  ""))
+        self.assertIsNone(tc.successors(f, "sw"))
+        whole = sum(tc.insn_cost(t)[1] for _, t in f["sw"])
+        self.assertEqual(tc.func_cost(f, "sw", {}), whole)
+
+
 if __name__ == "__main__":
     unittest.main()
 

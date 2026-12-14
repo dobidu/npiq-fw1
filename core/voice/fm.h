@@ -45,6 +45,13 @@
  * counts the render at this bound. */
 #define NPIQ_FM_EV_MAX 12u
 
+/* The voice's sine: a table of NPIQ_FM_SINE_N + 1 points of sin(2 pi i / N), read with linear interpolation (const:
+ * rodata, read from XIP flash on the device; cache misses are not in the cost model, so the M0 calibration checks it).
+ * npiq_fm_sin(x) = the voice's sin(2 pi x), for x > -8 (tests). */
+#define NPIQ_FM_SINE_N 1024u
+extern const float npiq_fm_sine[NPIQ_FM_SINE_N + 1u];
+float npiq_fm_sin(float x);
+
 enum npiq_fm_mode { NPIQ_FM_POLY, NPIQ_FM_MONO };
 
 typedef struct npiq_fm_op_set {
@@ -74,10 +81,12 @@ typedef struct npiq_fm_patch {
 enum npiq_fm_stage { NPIQ_FM_ENV_OFF, NPIQ_FM_ENV_ATT, NPIQ_FM_ENV_DEC, NPIQ_FM_ENV_SUS, NPIQ_FM_ENV_REL };
 
 typedef struct npiq_fm_opv {
-    float p;               /* phase, turns (wrapped once a tick) */
+    float p;               /* phase, table units (NPIQ_FM_SINE_N a turn; wrapped into [0, N) once a tick) */
     float r;               /* frequency ratio to the voice's pitch (coarse, fine, detune) */
+    float c;               /* phase step a sample for the current tick, table units (NPIQ_FM_SINE_N a turn) */
     float g;               /* gain: amplitude x velocity x role (carrier: voice level / carriers; modulator:
-                            * NPIQ_FM_INDEX_MAX; operator 4 leaves its role to role4) */
+                            * NPIQ_FM_INDEX_MAX x NPIQ_FM_SINE_N, its output in table units; operator 4 leaves its
+                            * role to role4) */
     float e0, e, de, eb;   /* envelope: at the ramp's start, now, its per-sample step, at the next tick boundary.
                             * e = e0 + (samples since the ramp's start) x de: a formula, so it does not depend on
                             * how the render is split */
@@ -93,7 +102,7 @@ typedef struct npiq_fm_voice {
     npiq_fm_opv op[NPIQ_FM_OPS];
     npiq_pmod pm;
     float f1, f2;          /* operator 4's last two outputs, before its role */
-    float fbc;             /* feedback: turns per unit of (f1 + f2) */
+    float fbc;             /* feedback: table units of phase per unit of (f1 + f2) */
     float role4;           /* operator 4's role gain */
     float last;            /* the last value this voice put out */
     float tail, mix;       /* crossfade: the old sound's last value, the new sound's weight */
@@ -104,7 +113,23 @@ typedef struct npiq_fm_voice {
     uint32_t note;
     uint32_t start;        /* the pool's note counter at this voice's note (oldest-note stealing) */
     uint32_t j0;           /* the tick phase (pm.j) where the envelopes' current ramp started */
+    uint32_t fresh;        /* a note since the last segment: take the phase steps from its first sample */
 } npiq_fm_voice;
+
+/* a patch worked out for notes (npiq_fm_prepare) */
+typedef struct npiq_fm_prep_op {
+    float r;               /* frequency ratio */
+    float amp;             /* level x role (as npiq_fm_opv.g, before velocity) */
+    float vk;              /* velocity: octaves of amplitude a step below 127 (<= 0) */
+    float att, sus, sfl, kd, fd, kr, fr;   /* the envelope's, as in npiq_fm_opv */
+    uint32_t att0;         /* attack 0: full at the note's own sample */
+} npiq_fm_prep_op;
+
+typedef struct npiq_fm_prep {
+    npiq_fm_prep_op op[NPIQ_FM_OPS];
+    float role4, fbc;
+    uint32_t alg, car;
+} npiq_fm_prep;
 
 /* scratch for one voice's tick: pitch and output (shared by a pool's voices, which render one at a time) */
 typedef struct npiq_fm_scratch {
@@ -126,6 +151,7 @@ typedef struct npiq_fm {
     npiq_fm_voice v[NPIQ_FM_VOICES_MAX];
     npiq_fm_scratch s;
     const npiq_fm_patch *patch;
+    npiq_fm_prep prep;     /* the patch, worked out (at init and set_patch) */
     const npiq_tuning_bank *bank;   /* user tables; NULL: factory tables only */
     uint32_t nv;           /* voices in use, 1..NPIQ_FM_VOICES_MAX */
     uint32_t mode;         /* the mode the voices were started in */
@@ -142,13 +168,16 @@ typedef struct npiq_fm {
 /* Clamp every setting to its range; returns how many were changed. */
 int npiq_fm_patch_clamp(npiq_fm_patch *p);
 
+/* The patch's per-note values, once (set-up, or npiq_fm_set_patch: a few thousand cycles). */
+void npiq_fm_prepare(npiq_fm_prep *d, const npiq_fm_patch *p);
+
 /* One voice at rest (pitch from the patch's pmod settings, DRIFT seeded from seed). */
 void npiq_fm_voice_init(npiq_fm_voice *v, const npiq_fm_patch *p, uint32_t seed);
 
 /* A note at `cents` (npiq_pitch_cents), velocity 1..127, before the voice's next sample. legato != 0 and the voice
  * sounding: only the pitch moves (a glide), envelopes and phases go on. Otherwise the voice restarts: phases at 0,
  * envelopes from the attack; if it was sounding, its old sound fades over NPIQ_FM_XFADE samples. */
-void npiq_fm_voice_note(npiq_fm_voice *v, const npiq_fm_patch *p, uint32_t note, float cents, uint32_t vel,
+void npiq_fm_voice_note(npiq_fm_voice *v, const npiq_fm_prep *d, uint32_t note, float cents, uint32_t vel,
                         int legato);
 
 /* The note's release, from the voice's next sample. */
