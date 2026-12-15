@@ -159,10 +159,15 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 ## Session Continuity
 
-Last session: 2026-12-14
-Stopped at: 04-02 Task 3 committed (fac9b5f); checkpoint Task 4 apresentado
-Next action: decisão de Carlos no checkpoint 04-02 (contagem de vozes FM, linha de orçamento, bandlimit padrão)
-Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-02-PLAN.md
+Last session: 2026-12-15 15:06
+Stopped at: checkpoint 04-02 Task 4 aberto; recomendação dada após pesquisa, sem resposta de Carlos
+Next action: decisão de Carlos: opção 1 (manter 230), 2 (mover ciclos) ou 3 (rodada de custo, recomendada); bandlimit padrão; resíduo do feedback
+Resume file: .paul/HANDOFF-2026-12-15.md
+Resume context:
+- Tasks 1–3 de 04-02 commitadas (fac9b5f), todos os alvos do make rc 0; nenhuma contagem de vozes cabe em 230 (1 voz = 303,3 a ×2)
+- Recomendação: um operador por vez, pmod uma vez por tick, evento corta só a própria voz, velocity por tabela; ganhos são estimativas
+- O handoff lista correções à recomendação: dizer a Carlos antes de agir
+- Git strategy: branch phase-1-recon
 
 ---
 *STATE.md — Updated after every significant action*
