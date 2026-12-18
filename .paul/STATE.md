@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-02 APPLY em andamento (Tasks 1–3 feitas; Task 4 nova = rodada de custo; checkpoint vira Task 5)
+Plan: 04-02 APPLY em andamento (Tasks 1–4 feitas; checkpoint Task 5 aguardando Carlos)
 Status: APPLY
-Last activity: 2026-12-18 — checkpoint 04-02: Carlos escolheu a opção 3 (rodada de custo); Task 4 e AC-10 no plano
+Last activity: 2026-12-18 — 04-02 Task 4 (rodada de custo) feita e commitada (5b80d5e); regra de parada não atingida
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -32,12 +32,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [04-02: APPLY, Task 4 (rodada de custo) a fazer]
+  ✓        ◐        ○     [04-02: APPLY, checkpoint Task 5]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-18: 04-02 Task 4: pmod uma vez por tick (npiq_pmod_hold, novo em core/pitch: D11), um operador por vez, velocity por tabela, pilha mono sem laço aninhado, crossfade contado uma vez por evento; estágios e despacho por bits (aperto do modelo, D12: 946,1 → 846,8); 1 voz 303,3 → 243,0 e 2 vozes/12 eventos 1 235,1 → 846,8 a ×2 (regra 570 não atingida); som a 6e-5 do pico; fm hash aeb52a04; npiq_fm_patch_init (band cap ligado, D13); 26/26 mutações; RT aprovado com S3 (RT-03 out fora do pool); "sobra do KIT ~340" estava errada: caminho do instrumento em 3 060,5 de 3 063 (D16) | Phase 4 | 04-02-EVIDENCE.md
 - 2026-12-18 (Carlos): checkpoint de 04-02 → opção 3: rodada de custo como Task 4 (handler de eventos primeiro, 3 422 ciclos; pmod uma vez por tick e corte só da voz tocada; um operador por vez; velocity por tabela), depois o checkpoint de novo (Task 5). Regra de parada: 2 vozes com 12 eventos ≤ 570 ciclos/quadro a ×2 medido; se não couber, opção 2 com os números (sobra do KIT ~340, CLOUD 170). bandlimit ligado por padrão; resíduo do feedback (alg 7, fb 7: 37,5 dB na nota 96) aceito. Expectativa dita: 4–6 vozes no pior caso improvável | Phase 4 | 04-02-PLAN.md AC-10
 - 2026-12-14: 04-02 Tasks 2–3: seno por tabela (mais preciso e mais barato, D4); passo de fase por tick (D5); band cap opcional por patch (Carson no grafo, +184 ciclos/nota, SAR ≥ 73 dB exceto op 4 portadora com fb 7); RT aprovado com 2 S3 (set_patch só no contexto do render, limitado por bloco); 14/14 mutações; 1 voz = 150,0 ciclos/frame (×2 300,1): nenhuma contagem cabe em 230 | Phase 4 | 04-02-EVIDENCE.md
 - 2026-12-14: 04-02 Task 1: voz FM (8 algoritmos, envelopes no tick, início exato na amostra, independente de bloco, gcc = clang); feedback máx. medido 0,3 volta (D1: 0,5 volta é ruído); estado de envelope por fórmula (D2); API por vetor de eventos (D3); npiq_fm 2 896 B, fm.o .text 9,7 KB (RAM code em 04-03 não cabe como está) | Phase 4 | 04-02-EVIDENCE.md
@@ -117,6 +118,12 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-08 [M0]
 - Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-08 [M0]
 
+### Skill Audit (Phase 4, 04-02 Task 4)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer, /rt-safety-reviewer | ✓ | carregados; RT aprovado com S3 (RT-03 novo), 04-02-EVIDENCE.md |
+| /aliasing-auditor | – | não recarregado: make alias-fm rodado de novo, relatórios idênticos aos da Task 2 |
+
 ### Skill Audit (Phase 4, 04-01)
 | Expected | Invoked | Notes |
 |----------|---------|-------|
@@ -161,13 +168,12 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-18
-Stopped at: Task 4 (rodada de custo) adicionada a 04-02-PLAN.md, aprovada por Carlos
-Next action: /paul:apply .paul/phases/04-fm-cloud-e-desvio-de-tom/04-02-PLAN.md (Task 4)
+Stopped at: checkpoint 04-02 Task 5 apresentado (contagem de vozes com o custo novo)
+Next action: decisão de Carlos no checkpoint Task 5 (contagem de vozes / linha); confirmar D11 (core/pitch) e D16
 Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-02-PLAN.md
 Resume context:
-- Tasks 1–3 de 04-02 commitadas (fac9b5f), todos os alvos do make rc 0; nenhuma contagem de vozes cabe em 230 (1 voz = 303,3 a ×2)
-- Recomendação: um operador por vez, pmod uma vez por tick, evento corta só a própria voz, velocity por tabela; ganhos são estimativas
-- O handoff lista correções à recomendação: dizer a Carlos antes de agir
+- Tasks 1–4 de 04-02 commitadas (5b80d5e), todos os alvos do make rc 0; ainda nenhuma contagem cabe em 230 (1 voz = 243,0 a ×2)
+- "Evento corta só a própria voz" não reduz o pior caso (poly_on precisa do estado de todas): explicado no EVIDENCE
 - Git strategy: branch phase-1-recon
 
 ---
