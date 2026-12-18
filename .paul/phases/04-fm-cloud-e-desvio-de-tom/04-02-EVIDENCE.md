@@ -505,3 +505,12 @@ own tables.
 - make app-device: built, **not installed** (M0 gate);
 - make demo-fm: fm wav ok, probes worst 0.006 cents;
 - python3 tests/mutate_fm.py: 26 of 26.
+
+## Task 5: checkpoint decision (Carlos, 2026-12-18)
+
+- **Line:** NPIQ_CYC_FM stays at 230. No budget line moves now; the × 2 calibration at M0 decides the line and the
+  voice count.
+- **Voice count:** V = 2, provisional, for host work in 04-03 (2 voices with 12 events = 846.8 cycles/frame at × 2,
+  423 at × 1).
+- **Risk recorded:** until the calibration, the FM voice may exceed its line (STATE.md, Deferred Issues).
+- **Deviations:** D11 (`npiq_pmod_hold` in core/pitch) approved; D12–D16 accepted.
