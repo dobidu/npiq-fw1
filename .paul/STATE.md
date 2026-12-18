@@ -17,27 +17,28 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-02 APPLY completo (Tasks 1–5); UNIFY pendente
-Status: APPLY
-Last activity: 2026-12-18 — checkpoint Task 5 decidido por Carlos (linha 230 até M0, V = 2 provisório, D11 aprovado)
+Plan: 04-02 concluído (UNIFY 2026-12-18); próximo 04-03
+Status: Ready for next PLAN
+Last activity: 2026-12-18 — 04-02 UNIFY: SUMMARY escrito, loop fechado
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
 - Phase 2: [████████░░] 80% (02-05 [M0])
 - Phase 3: [█████████░] 88% (7 de 8)
-- Phase 4: [█░░░░░░░░░] 1 plano feito (04-01); total de planos a definir
+- Phase 4: [██░░░░░░░░] 2 planos feitos (04-01, 04-02); total de planos a definir
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [04-02: APPLY completo, UNIFY pendente]
+  ✓        ✓        ✓     [04-02 fechado — pronto para o PLAN de 04-03]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-18: 04-02 UNIFY: voz FM concluída (10 ACs pass; AC-10 com regra de parada não atingida, 846,8 a ×2); D1–D16 confirmados | Phase 4 | 04-02-SUMMARY.md
 - 2026-12-18 (Carlos): checkpoint Task 5 de 04-02 → linha NPIQ_CYC_FM fica em 230 até a calibração ×2 no M0 decidir; V = 2 provisório no host para 04-03 (2 vozes/12 eventos = 846,8 a ×2, 423 a ×1); risco registrado: FM pode estourar a linha até a calibração; D11 (npiq_pmod_hold em core/pitch) aprovado; D12–D16 aceitos com as recomendações | Phase 4 | 04-02-EVIDENCE.md
 - 2026-12-18: 04-02 Task 4: pmod uma vez por tick (npiq_pmod_hold, novo em core/pitch: D11), um operador por vez, velocity por tabela, pilha mono sem laço aninhado, crossfade contado uma vez por evento; estágios e despacho por bits (aperto do modelo, D12: 946,1 → 846,8); 1 voz 303,3 → 243,0 e 2 vozes/12 eventos 1 235,1 → 846,8 a ×2 (regra 570 não atingida); som a 6e-5 do pico; fm hash aeb52a04; npiq_fm_patch_init (band cap ligado, D13); 26/26 mutações; RT aprovado com S3 (RT-03 out fora do pool); "sobra do KIT ~340" estava errada: caminho do instrumento em 3 060,5 de 3 063 (D16) | Phase 4 | 04-02-EVIDENCE.md
 - 2026-12-18 (Carlos): checkpoint de 04-02 → opção 3: rodada de custo como Task 4 (handler de eventos primeiro, 3 422 ciclos; pmod uma vez por tick e corte só da voz tocada; um operador por vez; velocity por tabela), depois o checkpoint de novo (Task 5). Regra de parada: 2 vozes com 12 eventos ≤ 570 ciclos/quadro a ×2 medido; se não couber, opção 2 com os números (sobra do KIT ~340, CLOUD 170). bandlimit ligado por padrão; resíduo do feedback (alg 7, fb 7: 37,5 dB na nota 96) aceito. Expectativa dita: 4–6 vozes no pior caso improvável | Phase 4 | 04-02-PLAN.md AC-10
@@ -170,12 +171,12 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-18
-Stopped at: 04-02 APPLY completo (checkpoint Task 5 decidido)
-Next action: /paul:unify .paul/phases/04-fm-cloud-e-desvio-de-tom/04-02-PLAN.md
-Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-02-PLAN.md
+Stopped at: 04-02 UNIFY completo
+Next action: /paul:plan para 04-03 (FM no motor, sequenciador e app, V = 2 provisório; herda RT-01, RT-02, RT-03)
+Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-02-SUMMARY.md
 Resume context:
-- Tasks 1–4 de 04-02 commitadas (5b80d5e), todos os alvos do make rc 0; ainda nenhuma contagem cabe em 230 (1 voz = 243,0 a ×2)
-- "Evento corta só a própria voz" não reduz o pior caso (poly_on precisa do estado de todas): explicado no EVIDENCE
+- 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
+- 04-03 parte de npiq_fm_patch_init; fm.o 7,3 KB de .text pesa no RAM code (18,4 de 24 KiB)
 - Git strategy: branch phase-1-recon
 
 ---
