@@ -53,6 +53,10 @@
 extern const float npiq_fm_sine[NPIQ_FM_SINE_N + 1u];
 float npiq_fm_sin(float x);
 
+/* Velocity: npiq_fm_vel[v] = the gain at sensitivity 1 (10^(-(1/7) 40 (127 - v) / 126 / 20)); at sensitivity s a note
+ * takes npiq_fm_vel[v]^s, by multiplies (generated with the sine, tools/tables/gen_fm_sine.py). */
+extern const float npiq_fm_vel[128];
+
 enum npiq_fm_mode { NPIQ_FM_POLY, NPIQ_FM_MONO };
 
 typedef struct npiq_fm_op_set {
@@ -76,12 +80,15 @@ typedef struct npiq_fm_patch {
     uint8_t table;         /* TUNING 0..15 */
     uint8_t ref;           /* TUNING reference pitch class 0..11 */
     uint8_t bandlimit;     /* 0/1: cap the modulation index at each note so the spectrum stays under 0.45 Fs
-                            * (Carson's rule; docs/FM.md "Aliasing") */
+                            * (Carson's rule; docs/FM.md "Aliasing"); 1 in npiq_fm_patch_init */
     uint8_t pad;
     npiq_pmod_cfg pmod;    /* DRIFT, glide, vibrato; each voice seeds its DRIFT with seed ^ (0x9E3779B9 (voice + 1)) */
 } npiq_fm_patch;
 
-enum npiq_fm_stage { NPIQ_FM_ENV_OFF, NPIQ_FM_ENV_ATT, NPIQ_FM_ENV_DEC, NPIQ_FM_ENV_SUS, NPIQ_FM_ENV_REL };
+/* one bit a stage (0 = off): the voice tests them with a mask, which the compiler keeps as tests (equal compares on one
+ * value become a jump table, and make cost then counts every stage's code where one runs) */
+enum npiq_fm_stage { NPIQ_FM_ENV_OFF = 0, NPIQ_FM_ENV_ATT = 1, NPIQ_FM_ENV_DEC = 2, NPIQ_FM_ENV_SUS = 4,
+                     NPIQ_FM_ENV_REL = 8 };
 
 typedef struct npiq_fm_opv {
     float p;               /* phase, table units (NPIQ_FM_SINE_N a turn; wrapped into [0, N) once a tick) */
@@ -90,9 +97,9 @@ typedef struct npiq_fm_opv {
     float g;               /* gain: amplitude x velocity x role (carrier: voice level / carriers; modulator:
                             * NPIQ_FM_INDEX_MAX x NPIQ_FM_SINE_N, its output in table units; operator 4 leaves its
                             * role to role4) */
-    float e0, e, de, eb;   /* envelope: at the ramp's start, now, its per-sample step, at the next tick boundary.
-                            * e = e0 + (samples since the ramp's start) x de: a formula, so it does not depend on
-                            * how the render is split */
+    float e0, de, eb;      /* envelope: at the ramp's start, its per-sample step, at the next tick boundary. Now it
+                            * is e0 + (samples since the ramp's start) x de (npiq_fm_env_now): a formula, so it does
+                            * not depend on how the render is split */
     float m, d;            /* the operator's multiplier g x envelope, carried sample by sample, and its step */
     float att;             /* attack: rise a sample */
     float kd, fd;          /* decay: log2 slope a sample, factor a tick */
@@ -123,7 +130,7 @@ typedef struct npiq_fm_voice {
 typedef struct npiq_fm_prep_op {
     float r;               /* frequency ratio */
     float amp;             /* level x role (as npiq_fm_opv.g, before velocity) */
-    float vk;              /* velocity: octaves of amplitude a step below 127 (<= 0) */
+    uint32_t vs;           /* velocity sensitivity 0..7: the gain is npiq_fm_vel[vel]^vs */
     float att, sus, sfl, kd, fd, kr, fr;   /* the envelope's, as in npiq_fm_opv */
     uint32_t att0;         /* attack 0: full at the note's own sample */
 } npiq_fm_prep_op;
@@ -136,9 +143,11 @@ typedef struct npiq_fm_prep {
     float band[NPIQ_FM_BAND_STEPS + 1u];   /* bandlimit: the band at a frequency of 1, index scaled by i / STEPS */
 } npiq_fm_prep;
 
-/* scratch for one voice's tick: pitch and output (shared by a pool's voices, which render one at a time) */
+/* scratch for one voice's tick segment: two modulator buffers and, under a crossfade, the voice's output (shared by a
+ * pool's voices, which render one at a time) */
 typedef struct npiq_fm_scratch {
-    float inc[NPIQ_PMOD_TICK];
+    float a[NPIQ_PMOD_TICK];
+    float b[NPIQ_PMOD_TICK];
     float y[NPIQ_PMOD_TICK];
 } npiq_fm_scratch;
 
@@ -170,6 +179,10 @@ typedef struct npiq_fm {
     uint32_t dropped;      /* mono: held notes pushed out of the stack */
 } npiq_fm;
 
+/* The default patch: every operator silent (level 0, ratio 1), algorithm 0, no feedback, poly, voice level 99, 12-TET
+ * on C, the band cap ON (Carlos, 2026-12-18), pitch modulation off. A sound starts from here. */
+void npiq_fm_patch_init(npiq_fm_patch *p);
+
 /* Clamp every setting to its range; returns how many were changed. */
 int npiq_fm_patch_clamp(npiq_fm_patch *p);
 
@@ -191,6 +204,9 @@ void npiq_fm_voice_release(npiq_fm_voice *v);
 /* Stop at once: the last value fades over NPIQ_FM_XFADE samples. */
 void npiq_fm_voice_kill(npiq_fm_voice *v);
 
+/* Operator k's envelope now (0..1), from the ramp's formula (tests, the screen). */
+float npiq_fm_env_now(const npiq_fm_voice *v, uint32_t k);
+
 /* n samples of the voice added into out (never overwritten). A silent voice costs one check. */
 void npiq_fm_voice_run(npiq_fm_voice *v, npiq_fm_scratch *s, uint32_t n, float *out);
 
@@ -207,7 +223,7 @@ void npiq_fm_set_patch(npiq_fm *fm, const npiq_fm_patch *p);
 void npiq_fm_all_off(npiq_fm *fm);
 
 /* n samples (any n) added into out, with nev events (at most NPIQ_FM_EV_MAX, offsets in order, < n) applied at their
- * sample. */
+ * sample. out must not point into the pool (its scratch): the operators write through restrict pointers (RT-03). */
 void npiq_fm_render(npiq_fm *fm, const npiq_fm_event *ev, uint32_t nev, uint32_t n, float *out);
 
 #endif

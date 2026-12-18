@@ -163,6 +163,10 @@ The render contract:
 - Applies at most `NPIQ_FM_EV_MAX` = 12 note events at their sample offsets. Counts, never drops silently: late,
   refused, stray and dropped.
 - Output is bit-identical at any block size.
+- `out` must not point into the pool. The operators write through `restrict` pointers into the pool's scratch and
+  into `out` (04-02 EVIDENCE, RT-03).
+
+The default patch is `npiq_fm_patch_init`: every operator silent, the band cap on. 04-03 builds sounds from it.
 
 Two rules from the RT review (04-02 EVIDENCE, RT-01 and RT-02) bind the engine plan:
 - **`npiq_fm_set_patch` runs in the render context only, between renders**, like the events. It rewrites the

@@ -77,7 +77,11 @@ an unclamped setting never reaches the walk.
 - At each tick the value for the **next** tick boundary is computed. Between boundaries:
   - `npiq_pmod_run` ramps linearly in cents.
   - `npiq_pmod_run_inc` ramps geometrically in frequency: the frequency curve of that same linear ramp in cents.
-    It costs two `npiq_exp2` a tick and one multiply a sample. This is the path voices use.
+    It costs two `npiq_exp2` a tick and one multiply a sample.
+  - `npiq_pmod_hold` (plan 04-02 Task 4) holds one value over a tick. It returns the increment at the tick's first
+    sample, or at the note's after a note: the value `run_inc` gives there. It costs one `npiq_exp2` a tick and
+    nothing a sample. The FM voice uses it, because the voice holds its operators' frequencies over a tick. A voice
+    uses either `run_inc` or `hold`, never both on one `npiq_pmod`.
 - At the fastest settings (vibrato 100 cents at 12 Hz, 10 ms glides), `run_inc` stays within **0.006 cent** of
   `npiq_pitch_inc` applied to every sample.
 

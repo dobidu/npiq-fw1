@@ -18,6 +18,13 @@ Until then, entries are by plan (see `.paul/phases/`).
   - an optional band cap per patch keeps every note's FM under 0.45 Fs (Carson's rule through the graph), costing
     only at the note (`make alias-fm` measures it);
   - cost model: 150 cycles/frame a voice (`make cost`); the voice count is decided at the checkpoint;
+  - cost round (Task 4): 119.9 cycles/frame a voice, and an event's cut 462 cycles a voice (was 1 633):
+    - the pitch modulation runs once a tick (`npiq_pmod_hold`, new in the pitch core);
+    - the operators render one at a time and the carriers add straight into the output;
+    - the velocity gain comes from a table;
+    - the mono stack is searched and shifted one after the other;
+    - the sound is within 6e-5 of its peak of before;
+  - `npiq_fm_patch_init`: the default patch, band cap on;
   - `make demo-fm`: algorithms, bass, bell, lead, chords, feedback and the band cap in `build/fm/`, each file's
     probe checked within 1 cent; goldens unchanged.
 - **04-01** The pitch core (`core/pitch/`, no engine plays it yet):

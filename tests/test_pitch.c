@@ -558,6 +558,49 @@ static void test_blocks_and_inc(void)
     free(igot);
 }
 
+/* npiq_pmod_hold (plan 04-02 Task 4): over any cuts inside a tick, notes (jumps and glides) anywhere, it returns what
+ * npiq_pmod_run_inc puts in out[0] for the same cut at a boundary and first after a note (where the FM voice reads it),
+ * and the state goes on the same (the in-tick ramp, inc, is the one thing it does not keep) */
+static void test_hold(void)
+{
+    npiq_pmod_cfg c = cfg_of(60, 300, 40, 100, 600, 50, 7);
+    npiq_pmod a, h;
+    float buf[NPIQ_PMOD_TICK];
+    uint32_t t, rng = 1u, bad = 0, badst = 0, read = 0, noted = 0;
+    npiq_pmod_init(&a, &c, 0.0f);
+    h = a;
+    for (t = 0; t < 400000u;) {
+        uint32_t k, room = NPIQ_PMOD_TICK - a.j;
+        float x;
+        rng = rng * 1664525u + 1013904223u;
+        if ((rng >> 24) < 6u) {                      /* a note, sometimes legato */
+            float tgt = (float)((int32_t)(rng >> 8 & 0xFFFu) - 2048);
+            int leg = (int)(rng >> 20 & 1u);
+            npiq_pmod_note(&a, tgt, leg);
+            npiq_pmod_note(&h, tgt, leg);
+            noted = 1;
+        }
+        k = 1u + (rng >> 12) % room;
+        if (a.j == 0u || noted) {
+            npiq_pmod_run_inc(&a, k, buf);
+            x = npiq_pmod_hold(&h, k);
+            read++;
+            if (x != buf[0])
+                bad++;
+        } else {
+            npiq_pmod_run_inc(&a, k, buf);
+            (void)npiq_pmod_hold(&h, k);
+        }
+        noted = 0;
+        if (a.j != h.j || a.since != h.since || a.a != h.a || a.b != h.b || a.inc_b != h.inc_b || a.base != h.base ||
+            a.drift_b != h.drift_b || a.g_left != h.g_left || a.v_phase != h.v_phase)
+            badst++;
+        t += k;
+    }
+    T_CHECK(bad == 0 && read > 10000u, "npiq_pmod_hold differs from run_inc's first sample %u of %u times", bad, read);
+    T_CHECK(badst == 0, "npiq_pmod_hold's state differs %u times", badst);
+}
+
 int main(void)
 {
     T_RUN(test_factory_tables);
@@ -567,5 +610,6 @@ int main(void)
     T_RUN(test_glide);
     T_RUN(test_vibrato);
     T_RUN(test_blocks_and_inc);
+    T_RUN(test_hold);
     return T_EXIT();
 }

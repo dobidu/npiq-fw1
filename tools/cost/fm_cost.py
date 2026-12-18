@@ -1,34 +1,39 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-# npiq FW-1 - static cycle estimate of the FM voice and its pool for one block (plan 04-02, AC-7; docs/BUDGETS.md
-# "The FM voice"). A model, not a measurement, like target_cost.py, which it uses.
+# npiq FW-1 - static cycle estimate of the FM voice and its pool for one block (plan 04-02, AC-7 and AC-10;
+# docs/BUDGETS.md "The FM voice"). A model, not a measurement, like target_cost.py, which it uses.
 #
 #   fm_cost.py OBJDUMP ELF --events E [--block 256] [--budget core/budget.h]
 #
-# core/voice/fm.c keeps every loop of the voice in its own out-of-line function, so each part is estimated alone
-# (per_block_cost with its one loop bounded) and composed here. A part with one loop over its samples costs
-# X(n) = X(0) + n (X(1) - X(0)): a call, and a sample.
+# core/voice/fm.c keeps every loop of the voice in its own out-of-line function, so each part is estimated alone and
+# composed here. A part with one loop over its samples costs X(n) = X(0) + n (X(1) - X(0)): a call, and a sample. A
+# part without a loop costs its costliest path (target_cost.py; a switch on a jump table: all of its code).
 #
-#   RUN      npiq_fm_voice_run's own code: one loop, over the tick segments (@S); every call inside fixed at 0
-#   PM       npiq_pmod_run_inc, one call: one tick, 32 samples (its tick work runs at a boundary only; counted on
-#            every call, an upper bound)
-#   ET       env_tick, one call (4 operators); at most one a tick boundary
-#   ALG(a)   alg0..alg7: the worst algorithm is the voice's
-#   OF       out_fade (the crossfade): at most NPIQ_FM_XFADE samples a note, over at most 2 calls (32 samples can
-#            straddle one boundary)
-#   OA       out_add (the plain output)
+#   K(op)    the operator kernels (op_src_set/add, op_mod_set/add, op_fb_set/add): a call + a sample
+#   ARUN     alg_run and the costliest alg_xx's own code (kernels at 0); ALG_KERNELS says which kernels each algorithm
+#            calls (copied from fm.c; the script checks the set against the disassembly). The worst algorithm's kernels
+#            are the voice's
+#   ET       env_tick with its 4 op_tick: once a tick boundary
+#   PMT      hold_tick (npiq_pmod_hold's tick: DRIFT, glide, vibrato, one npiq_exp2): once a tick boundary
+#   PH       npiq_pmod_hold's own code: once a segment
+#   RUN      npiq_fm_voice_run's own code: one loop, over the segments; every call inside fixed at 0
+#   XF       a crossfade's extra over the plain path (at most NPIQ_FM_XFADE samples, over at most 2 segments: 32
+#            samples can straddle one boundary): seg_fade + y_zero + out_fade
 #
-# One voice, one block of B samples in S = B / 32 + 1 segments:
-#   VR = RUN(@S) + S (PM + ET + ALG(0) + OA(0)) + B (ALG' + OA') + 2 OF(0) + 32 OF'
-# Each event cuts every voice's render once more (one more segment, j != 0) and may start one crossfade:
-#   SEG = RUN(@1) + PM + ALG(0) + OA(0) + OF(0) + 32 OF'        (the 32 samples are already in B: an upper bound)
-#   EVT = apply (handlers fixed at 0) + the costliest handler (poly_on, poly_off, mono_on, mono_off; voices <= 6,
-#         held stack <= 8; npiq_fm_voice_note fixed at its own estimate, with the band cap on: the worst case)
+# One voice, one block of B samples: T = B / 32 + 1 tick boundaries at most, S = T + 1 segments (one more where a
+# crossfade carried in from the last block ends):
+#   VR = RUN(@S) + T (ET + PMT) + S (PH + ARUN + ALG(0)) + B ALG' + XF
+# Each event cuts every voice's render once more inside a tick (no tick work: ticks are bounded by T alone):
+#   SEG = RUN(@1) + PH + ARUN + ALG(0)
+# and starts at most one crossfade, on the voice it touches (one more cut where it ends):
+#   EVT = apply (handlers at 0) + the costliest handler + XF + SEG
+#         (handlers: poly_on, poly_off, mono_on, mono_off; voices <= 6, held stack <= 8; npiq_fm_voice_note at its
+#          own estimate, with the band cap: the worst case)
 #   RA, RN = run_all's own cost a call with V voices, npiq_fm_render's own with E events
 # The pool, V voices sounding, E events a block:
 #   P(V, E) = RN + E EVT + (E + 1) RA + V (VR + E SEG)
-# Reported against NPIQ_CYC_FM times the uncertainty factor. The voice count is a checkpoint decision (plan 04-02,
-# Task 4): this script prints the count that fits and fails only when the model cannot be built.
+# Reported against NPIQ_CYC_FM times the uncertainty factor. The voice count is a checkpoint decision (plan 04-02):
+# this script prints the count that fits and fails only when the model cannot be built.
 import argparse
 import importlib.util
 import os
@@ -44,14 +49,30 @@ VOICES_MAX = 6
 HELD_MAX = 8
 XFADE = 32
 TICK = 32
-ALGS = ["alg%d" % a for a in range(8)]
-# npiq_fm_voice_note's loops in address order: the operators' set-up (4), the band cap's binary search (log2 16 = 4)
-NOTE_TRIPS = ["4", "4"]
-PARTS = ["npiq_pmod_run_inc", "env_tick", "out_fade", "out_add", "tail_run"] + ALGS
+KERNELS = ["op_src_set", "op_src_add", "op_mod_set", "op_mod_add", "op_fb_set", "op_fb_add"]
+# the kernels each algorithm calls (core/voice/fm.c alg_01..alg_67, two algorithms each, reached from alg_run by bit
+# tests); checked against the disassembly's calls
+ALG_FUNCS = ["alg_01", "alg_23", "alg_45", "alg_67"]
+ALG_KERNELS = [
+    ["op_fb_set", "op_mod_set", "op_mod_set", "op_mod_add"],
+    ["op_fb_set", "op_src_add", "op_mod_set", "op_mod_add"],
+    ["op_fb_set", "op_mod_set", "op_src_add", "op_mod_add"],
+    ["op_fb_set", "op_src_set", "op_mod_add", "op_mod_add"],
+    ["op_fb_set", "op_src_set", "op_mod_add", "op_mod_add"],
+    ["op_fb_set", "op_mod_add", "op_mod_add", "op_mod_add"],
+    ["op_fb_set", "op_src_add", "op_src_add", "op_mod_add"],
+    ["op_src_add", "op_src_add", "op_src_add", "op_fb_add"],
+]
 
 
 def one(funcs, name, bounds, fixed=None):
+    """A function with loops, each bounded (target_cost.per_block_cost)."""
     return tc.per_block_cost(funcs, name, bounds, {}, fixed)[0]
+
+
+def path(funcs, name, fixed=None):
+    """A function without loops: its costliest path (or all of it, on a jump table), callees whole."""
+    return tc.func_cost(funcs, name, {}, fixed=fixed)
 
 
 def lin(funcs, name):
@@ -60,39 +81,55 @@ def lin(funcs, name):
     return a0, a1 - a0
 
 
+def check_alg_calls(funcs):
+    """The kernels alg_01..alg_67 call are the kernels ALG_KERNELS names (as a set: the compiler shares tail calls
+    between branches, so the counts differ from the source's)."""
+    want = {k for ks in ALG_KERNELS for k in ks}
+    got = {t for f in ALG_FUNCS for _, kind, t, _ in tc.transfers(f, funcs[f]) if t != f}
+    if got != want:
+        raise tc.CostError(f"the algorithms call {sorted(got)}, ALG_KERNELS says {sorted(want)}")
+
+
 def compose(funcs, block, events, voices):
-    segs = block // TICK + 1
-    zero = {p: 0 for p in PARTS}
+    ticks = block // TICK + 1
+    segs = ticks + 1
     c = {}
-    c["PM"] = one(funcs, "npiq_pmod_run_inc", ["@1", "@32"])
-    c["ET"] = one(funcs, "env_tick", ["4"])
-    c["ALG"] = {a: lin(funcs, a) for a in ALGS}
-    c["OF"] = lin(funcs, "out_fade")
-    c["OA"] = lin(funcs, "out_add")
+    check_alg_calls(funcs)
+    c["K"] = {k: lin(funcs, k) for k in KERNELS}
+    zk = {k: 0 for k in KERNELS}
+    c["ARUN"] = path(funcs, "alg_run", zk)
+    c["ALG"] = {a: (sum(c["K"][k][0] for k in ks), sum(c["K"][k][1] for k in ks)) for a, ks in enumerate(ALG_KERNELS)}
+    worst = max(range(len(ALG_KERNELS)), key=lambda a: c["ALG"][a][0] * segs + c["ALG"][a][1] * block)
+    a0, a1 = c["ALG"][worst]
+    c["worst"] = worst
+    c["ET"] = path(funcs, "env_tick")
+    c["PMT"] = path(funcs, "hold_tick")
+    c["PH"] = path(funcs, "npiq_pmod_hold", {"hold_tick": 0})
+    yz0, yz1 = lin(funcs, "y_zero")
+    of0, of1 = lin(funcs, "out_fade")
+    c["SF"] = path(funcs, "seg_fade", {"y_zero": 0, "alg_run": 0, "out_fade": 0})
+    c["XF"] = 2 * (c["SF"] + yz0 + of0) + XFADE * (yz1 + of1)
+    c["YZ"], c["OF"] = (yz0, yz1), (of0, of1)
+    zero = {p: 0 for p in ["env_tick", "tail_run", "npiq_pmod_hold", "seg_fade", "alg_run"]}
     c["RUN_S"] = one(funcs, "npiq_fm_voice_run", ["@%d" % segs], zero)
     c["RUN_1"] = one(funcs, "npiq_fm_voice_run", ["@1"], zero)
-    worst = max(ALGS, key=lambda a: c["ALG"][a][0] * segs + c["ALG"][a][1] * block)
-    a0, a1 = c["ALG"][worst]
-    oa0, oa1 = c["OA"]
-    of0, of1 = c["OF"]
-    c["worst"] = worst
-    c["VR"] = (c["RUN_S"] + segs * (c["PM"] + c["ET"] + a0 + oa0) + block * (a1 + oa1) + 2 * of0 + XFADE * of1)
-    c["SEG"] = c["RUN_1"] + c["PM"] + a0 + oa0 + of0 + XFADE * of1
-    # the band cap (patch.bandlimit) is inline in the note (its operator loops unrolled)
-    loops = tc.loops_of("npiq_fm_voice_note", funcs["npiq_fm_voice_note"])
-    if len(loops) != len(NOTE_TRIPS):
-        raise tc.CostError(f"npiq_fm_voice_note has {len(loops)} loops, the model expects {len(NOTE_TRIPS)}")
-    note = one(funcs, "npiq_fm_voice_note", NOTE_TRIPS)
-    nf = {"npiq_fm_voice_note": note}
+    seg_call = c["PH"] + c["ARUN"] + a0
+    c["VR"] = c["RUN_S"] + ticks * (c["ET"] + c["PMT"]) + segs * seg_call + block * a1 + c["XF"]
+    c["SEG"] = c["RUN_1"] + seg_call
+    note = path(funcs, "npiq_fm_voice_note")
     c["NOTE"] = note
+    nf = {"npiq_fm_voice_note": note}
+    hs = one(funcs, "held_shift", ["%d" % HELD_MAX])
+    hr = one(funcs, "held_remove", ["%d" % HELD_MAX], {"held_shift": hs})
+    hf = dict(nf, held_shift=hs, held_remove=hr)
     c["HAND"] = {
         "poly_on": one(funcs, "poly_on", ["%d" % VOICES_MAX] * 3, nf),
         "poly_off": one(funcs, "poly_off", ["%d" % VOICES_MAX], nf),
-        "mono_on": one(funcs, "mono_on", ["%d" % HELD_MAX] * 3, nf),
-        "mono_off": one(funcs, "mono_off", ["%d" % HELD_MAX] * 2, nf),
+        "mono_on": path(funcs, "mono_on", hf),
+        "mono_off": path(funcs, "mono_off", hf),
     }
     c["APPLY"] = one(funcs, "apply", ["%d" % VOICES_MAX], {k: 0 for k in c["HAND"]})
-    c["EVT"] = c["APPLY"] + max(c["HAND"].values())
+    c["EVT"] = c["APPLY"] + max(c["HAND"].values()) + c["XF"] + c["SEG"]
     c["RA"] = one(funcs, "run_all", ["%d" % voices], {"npiq_fm_voice_run": 0})
     c["RN"] = one(funcs, "npiq_fm_render", ["@%d" % events], {"apply": 0, "run_all": 0})
     c["P"] = {e: c["RN"] + e * c["EVT"] + (e + 1) * c["RA"] + voices * (c["VR"] + e * c["SEG"]) for e in (0, events)}
@@ -121,20 +158,23 @@ def main(argv=None):
         return 1
     c = per[1]
     print("\nparts (cycles):")
-    print(f"  PM    pitch modulation, one call (1 tick, 32 samples)    {c['PM']:7d}")
-    print(f"  ET    envelope tick, one call (4 operators)               {c['ET']:7d}")
-    for k in ALGS:
-        a0, a1 = c["ALG"][k]
-        mark = "   <- worst" if k == c["worst"] else ""
-        print(f"  {k}  a call {a0:4d} + {a1:3d} a sample{mark}")
-    print(f"  out_fade  a call {c['OF'][0]:4d} + {c['OF'][1]:3d} a sample;  out_add  a call {c['OA'][0]:4d} + "
-          f"{c['OA'][1]:3d} a sample")
-    print(f"  RUN   voice_run's own code, {b // TICK + 1} segments                    {c['RUN_S']:7d}")
+    for k in KERNELS:
+        print(f"  {k:10s}  a call {c['K'][k][0]:4d} + {c['K'][k][1]:3d} a sample")
+    for alg in range(len(ALG_KERNELS)):
+        a0, a1 = c["ALG"][alg]
+        mark = "   <- worst" if alg == c["worst"] else ""
+        print(f"  alg{alg}  kernels: a call {a0:4d} + {a1:3d} a sample{mark}")
+    print(f"  ARUN  alg_run + alg_xx own code, a segment               {c['ARUN']:7d}")
+    print(f"  ET    envelope tick (4 operators), a tick                 {c['ET']:7d}")
+    print(f"  PMT   pitch modulation's tick (npiq_pmod_hold), a tick    {c['PMT']:7d}")
+    print(f"  PH    npiq_pmod_hold's own code, a segment                {c['PH']:7d}")
+    print(f"  RUN   voice_run's own code, {b // TICK + 2} segments                   {c['RUN_S']:7d}")
+    print(f"  XF    a crossfade's extra (seg_fade, y_zero, out_fade)    {c['XF']:7d}")
     print(f"  SEG   one more segment (an event's cut), a voice          {c['SEG']:7d}")
     print(f"  NOTE  npiq_fm_voice_note (band cap included)              {c['NOTE']:7d}")
     for h, v in c["HAND"].items():
         print(f"  {h:9s}                                             {v:7d}")
-    print(f"  EVT   one event (apply + the costliest handler)           {c['EVT']:7d}")
+    print(f"  EVT   one event (apply + the costliest handler + XF + SEG) {c['EVT']:6d}")
     vr = c["VR"]
     print(f"\none voice, one block of {b}: {vr} cycles = {vr / b:.1f} cycles/frame; x{factor}: {vr * factor / b:.1f} "
           f"(NPIQ_CYC_FM = {lim})")

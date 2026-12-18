@@ -30,9 +30,15 @@ Per patch:
 | level | 0..99 | the voice's output, same curve |
 | table, ref | 0..15, 0..11 | TUNING table and its reference pitch class |
 | pmod | | DRIFT, glide, vibrato ([PITCH.md](PITCH.md)) |
-| bandlimit | 0, 1 | the band cap ("Aliasing", below); default 0 until the 04-02 checkpoint |
+| bandlimit | 0, 1 | the band cap ("Aliasing", below); on in the default patch (Carlos, 2026-12-18) |
 
 `npiq_fm_patch_clamp` brings every field into range and returns how many it changed.
+
+`npiq_fm_patch_init` writes the default patch: every operator silent (level 0, ratio 1), algorithm 0, no feedback,
+poly, voice level 99, 12-TET on C, the band cap on, pitch modulation off. A sound starts from it.
+
+Velocity: `npiq_fm_vel[v]` (128 entries, generated with the sine) is the gain at sensitivity 1. At sensitivity s a
+note takes its s-th power, by up to three multiplies.
 
 ## The 8 algorithms
 
@@ -70,7 +76,12 @@ The voice runs on the pitch core's control tick, every 32 samples.
 - A note starts on its own sample: the envelope's first value is the value at that sample, worked out by formula
   from the tick start. A note in the middle of a tick is not moved to the tick.
 - The phase step of every operator is the voice's pitch × its ratio. It is held for a tick, so a glide or vibrato
-  moves in tick-sized steps, with the phase continuous. A note takes its new step from its own sample.
+  moves in tick-sized steps, with the phase continuous. A note takes its new step from its own sample. The pitch
+  modulation runs once a tick (`npiq_pmod_hold`, [PITCH.md](PITCH.md)).
+- Operators render one at a time over a tick segment: six small loops (no modulation, modulated, feedback; writing
+  or adding). Modulators go into two scratch buffers of 32, carriers add straight into the output. A crossfade
+  renders the voice into a third buffer and fades it in; the segment ends where the crossfade ends, so every sample
+  is summed the same way at any block size.
 - Levels below 1e-20 become 0. A voice whose every carrier has finished its release goes idle and costs one check.
 
 Output is bit-identical for any block size (block cuts never change a value).
@@ -132,25 +143,29 @@ Measured on the voice itself with `make alias-fm` (needs numpy; report in
   - result: every measured case at ≥ 73 dB, except operator 4 as a carrier with feedback 7 (saw-like; 37.5 dB at
     note 96), which Carson's rule does not bound;
   - the trade: high notes on bright patches get duller, down to a plain sine when nothing fits.
+- **The feedback residual is accepted** (Carlos, 2026-12-18): operator 4 as a carrier at feedback 7 keeps its
+  37.5 dB at note 96. Feedback that high is meant to sound noisy; the cap does not touch it.
 
 ## Cost and RAM
 
-`make cost` (tools/cost/fm_cost.py composes the measured parts). Results from the target compiler:
+`make cost` (tools/cost/fm_cost.py composes the measured parts). Results from the target compiler, after the
+04-02 cost round (Task 4):
 
 | | cycles/frame | ×2 |
 |---|---|---|
-| one voice, worst algorithm (7) | 150.0 | 300.1 |
-| one voice, 12 events a block | 390.5 | 780.9 |
-| 6 voices, no events | 902.0 | 1 803.9 |
+| one voice, worst algorithm (5) | 119.9 | 239.8 |
+| one voice, 12 events a block | 281.4 | 562.8 |
+| 2 voices, 12 events a block | 423.4 | 846.8 |
+| 6 voices, no events | 721.1 | 1 442.1 |
 
-The FM line is `NPIQ_CYC_FM` = 230 (×2 included). The voice count and the line are the 04-02 checkpoint's decision;
-see [BUDGETS.md](BUDGETS.md).
+Before the round, one voice was 150.0 (300.1). The FM line is `NPIQ_CYC_FM` = 230 (×2 included). The voice count
+and the line are the 04-02 checkpoint's decision; see [BUDGETS.md](BUDGETS.md).
 
 RAM on the target:
-- `npiq_fm_voice` 452 B;
-- the pool `npiq_fm` 3 280 B (6 voices, statically bounded at 4 096);
-- code (`fm.o` .text) 10 182 B;
-- the sine table 4 100 B of rodata.
+- `npiq_fm_voice` 436 B;
+- the pool `npiq_fm` 3 312 B (6 voices, statically bounded at 4 096);
+- code (`fm.o` .text) 7 300 B;
+- the sine table 4 100 B and the velocity table 512 B of rodata.
 
 ## Hearing it
 

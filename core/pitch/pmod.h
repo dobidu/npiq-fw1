@@ -7,7 +7,8 @@
  * boundaries the output ramps linearly in cents (npiq_pmod_run) or geometrically in frequency (npiq_pmod_run_inc,
  * the same curve: exp of a linear ramp), so a voice reads one value a sample, without zipper.
  *
- * Audio path: npiq_pmod_note, npiq_pmod_run, npiq_pmod_run_inc and npiq_pmod_set (no allocation, lock, I/O, libm).
+ * Audio path: npiq_pmod_note, npiq_pmod_run, npiq_pmod_run_inc, npiq_pmod_hold and npiq_pmod_set (no allocation,
+ * lock, I/O, libm).
  * npiq_pmod_cfg_clamp is for the UI side. */
 #ifndef NPIQ_PMOD_H
 #define NPIQ_PMOD_H
@@ -79,5 +80,12 @@ void npiq_pmod_run(npiq_pmod *m, uint32_t n, float *cents_out);
 /* n samples of pitch, in turns per sample (npiq_pitch_inc of the same curve, within 0.1 cent): what a voice uses.
  * Two npiq_exp2 a tick, one multiply a sample. */
 void npiq_pmod_run_inc(npiq_pmod *m, uint32_t n, float *inc_out);
+
+/* k samples of pitch held at one value (1 <= k <= NPIQ_PMOD_TICK - m->j: within one tick), moving on by k. Returns the
+ * increment at the tick's first sample, or at the note's after npiq_pmod_note: what npiq_pmod_run_inc puts in
+ * inc_out[0] when it is called at a boundary or first after a note. Inside a tick it does not ramp (run_inc's in-tick
+ * ramp is not kept), so a voice uses either this or npiq_pmod_run_inc, never both. One npiq_exp2 a tick, nothing a
+ * sample (plan 04-02 Task 4: the FM voice holds its frequency over a tick). */
+float npiq_pmod_hold(npiq_pmod *m, uint32_t k);
 
 #endif

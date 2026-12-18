@@ -330,3 +330,178 @@ Final runs (2026-12-14), all rc 0:
 - make target;
 - make cost;
 - make app-device: package app/npiq/build/npiq.fwsc, 616 895 B. **Built only, not installed** (M0 gate).
+
+## Task 4: cost round (Carlos, 2026-12-18: option "change", then the checkpoint again)
+
+All four steps of the plan were applied. The stop rule (2 voices, 12 events, ≤ 570 cycles/frame at × 2) **is not
+met**: the measured figure is **846.8**. The round ends here, as the plan says.
+
+### Before and after (`make cost`, static model, × 2)
+
+| | before (Task 3) | after |
+|---|---|---|
+| one voice, no events | 303.3 | **243.0** |
+| one voice, 12 events | 780.9 | **562.8** |
+| 2 voices, no events | 603.4 | **482.8** |
+| 2 voices, 12 events (stop rule: ≤ 570) | 1 235.1 | **846.8** |
+| 4 voices, no events / 12 events | 1 203.7 / 2 143.4 | 962.5 / 1 415.0 |
+| 6 voices, no events / 12 events | 1 803.9 / 3 051.7 | 1 442.1 / 1 983.2 |
+
+Parts (cycles):
+
+| part | before | after |
+|---|---|---|
+| worst algorithm, a sample | 96 (alg 7) + 6 (out_add) | 82 (alg 5; alg 7 is 78), into the output directly |
+| pitch modulation | 587 a segment (every segment, cuts included) | 220 a tick + 33 a segment |
+| envelope tick | 414 | 344 |
+| one more segment a voice (an event's cut) | 1 633 | 462 |
+| a note (band cap included) | 2 238 | 1 065 |
+| costliest handler | 3 266 (mono_off) | 1 435 (mono_on) |
+| an event, all included | 3 422 + 1 633 a voice | 2 909 + 462 a voice |
+
+### What changed, and how much of it is real
+
+Part of the drop is real work removed. Part is the model's bound getting tighter on code that does the same thing.
+The model is the same; the code shape changed.
+
+Real work removed:
+1. **Pitch modulation once a tick** (`npiq_pmod_hold`, D11): the voice used only the first value of
+   `npiq_pmod_run_inc`'s 32, and the in-tick ratio's `npiq_exp2` was never used. Now the tick work runs once a tick,
+   and a cut costs 33 cycles of it instead of 587. The pitch is bit-identical: test_hold checks it against `run_inc`
+   at every point where the voice reads it (`npiq_pmod_hold` returns the same value there; inside a tick it does not
+   ramp, which the voice never read).
+2. **One operator at a time**: six kernels (unmodulated, modulated, feedback; set or add), 16 to 24 cycles a sample
+   in the model, against 24 each before. Carriers add straight into the output, so `out_add` (6 a sample) is gone.
+   The call overhead grew: about 200 cycles a segment for 4 kernels.
+3. **Velocity from a table**: `npiq_fm_vel[128]` (512 B rodata, generated with the sine), the power by up to three
+   multiplies. 4 `npiq_exp2` a note are gone.
+4. **Handlers**: the mono stack search and shift are now one after the other, not nested (8 + 8 steps, was 8 × 8 in
+   the bound and up to 8 × 8 in the worst real case). The crossfade is counted once an event, on the voice it
+   touches, not once a voice.
+
+Bound tightened, same work (D12):
+- the envelope stages are bits, and the two env functions test them with `&`. As a switch they compiled to jump
+  tables, which the model counts whole (every stage's code where one runs);
+- the algorithms are dispatched by a tree of bit tests (alg_01, alg_23, alg_45, alg_67), not a switch;
+- the per-operator note and release set-up are out of line and called 4 times, not looped;
+- the band cap's 4-step search is written out.
+
+These took the model from 946.1 to 846.8 (2 voices, 12 events). The first figure is the code after steps 1–4,
+before the shape changes. Code size went down: fm.o .text is 7 300 B, was 10 182.
+
+### "An event cuts only the voice it touches": not done, and why
+
+Plan step 2 said a cut should split only the voice it touches. This does not lower the worst case.
+
+poly_on picks a voice by its state at the event's sample: an idle voice, the one playing the same note, or the
+oldest note. A voice can turn idle at any tick, and a crossfade ends at any sample. So, to pick exactly, every voice
+that is sounding must be rendered up to the event. With 6 voices all in release (the worst case), that is every
+voice.
+
+Picking from older state would change which voice is stolen, and AC-5 tests that rule. So the cut stays on every
+voice, and it is the cut that got cheaper: 1 633 → 462 cycles.
+
+### Sound
+
+- **Single-carrier algorithms (0–3)**: summed in the same order as before. The only change is the velocity gain,
+  which is now a table value to the power vel_sens.
+- **Multi-carrier algorithms**: they now add each carrier into the output in turn, so float rounding differs.
+- **Old against new**: 64 random scenarios (scratch tool: random patches, all 8 algorithms, poly and mono, 1–6 voices,
+  random blocks of 1–300 samples, random events, patch changes, 2 s each). Max difference 2.5e-5, 5.9e-5 of the
+  scenario's peak (−84 dB).
+- **fm hash**: 44c62864 → **aeb52a04**, gcc = clang.
+- **Goldens**: core d065e8d6, KIT 8f882216 and the 9 UI scenes are unchanged.
+- **Aliasing audit** (`make alias-fm`, without and with the band cap): both reports are identical to Task 2's, to the
+  printed digit.
+- **AC-1 to AC-6**: pass as written. AC-3 velocity is within 1e-4 of the formula for every sensitivity and every
+  third velocity.
+
+### Defaults (Carlos, 2026-12-18)
+
+- **Band cap on by default.** `npiq_fm_patch_init` is the defined default patch (D13): every operator silent,
+  algorithm 0, poly, level 99, 12-TET, the band cap on, pitch modulation off. test_patch_init checks it.
+- **Feedback residual accepted.** Algorithm 7, feedback 7: 37.5 dB SAR at note 96. Written in docs/FM.md as
+  accepted.
+
+### Tests and mutations
+
+New tests:
+- **test_hold** (test_pitch): `npiq_pmod_hold` against `run_inc` over 400 000 samples of random cuts and notes, at
+  every point the voice reads it. The state is identical at every step.
+- **test_patch_init**: the default patch, as above.
+- **test_pitch_follows**: after a note, a legato glide moves the operator steps to the new note's, and a
+  50-cent vibrato swings them.
+- **test_bandlimit**: now checks the exact step the cap takes for every note from 24 to 108.
+
+Before the last two were added, two mutants passed the suite:
+- "pitch not taken at the tick": no FM test checked that the pitch follows the modulation after the note;
+- "band cap skips a halving": no test checked the exact step.
+
+**Mutations: 26 of 26 caught.** These are the 14 of Task 2, moved to the new code, plus 12 new ones: dispatch, an
+algorithm's graph, the crossfade cut, the tick ramp, the tick decay, the velocity power, the held search, the
+default patch, the band cap's operator and halving, and two in `npiq_pmod_hold` against test_pitch.
+
+### RT review (/rt-safety-reviewer), changed code
+
+Entries:
+- npiq_fm_render, which reaches apply → handlers → npiq_fm_voice_note, npiq_fm_voice_release and
+  npiq_fm_voice_kill; and run_all → npiq_fm_voice_run → env_tick, op_tick, npiq_pmod_hold, hold_tick, alg_run,
+  alg_xx, the 6 kernels, seg_fade, y_zero, out_fade and tail_run;
+- npiq_fm_set_patch;
+- npiq_fm_all_off.
+
+Not on the audio path: npiq_fm_patch_init and npiq_fm_env_now (set-up, UI, tests).
+
+- **A.** No allocation, lock, I/O or OS call. check_core_symbols passes on host and target, so there is no memset or
+  libm; y_zero and patch_init clear through volatile. Every loop is bounded:
+  - a segment ≤ 32 samples;
+  - segments a call ≤ n / 32 + 2 + events (one more where a crossfade ends);
+  - 4 kernel calls a segment;
+  - held stack 8 + 8.
+- **B.** n = 0, any block size and add-into-out are unchanged and tested (test_blocks, bit-identical across sizes 1,
+  7, 64, 128, 256, 1 000 and random). `npiq_pmod_hold` with a k outside its range cannot fault: the position wraps
+  through the tick mask.
+- **C.** RT-01 and RT-02 (set_patch only in the render context, bounded by the engine) are unchanged and carried into
+  04-03.
+- **D.** Denormals: the envelope floor (1e-20 → 0) is unchanged.
+  - The smallest multiplier is m = g·e ≈ 1e-10 · 1e-20 = 1e-30 (level 1, velocity 1 at sensitivity 7). That is a
+    normal float.
+  - Its product with a sine near a zero crossing can still fall into the denormal range for a sample. That
+    arithmetic is the same as in Task 2.
+  - Whether the pi32v2 flushes denormals is the deferred FTZ issue (STATE.md); this round adds nothing to it.
+- **RT-03 [S3] core/voice/fm.h (render contract).** The kernels take `restrict` pointers: `out` must not point into
+  the pool (its scratch). Fix: say so in the npiq_fm_render comment (done) and in docs/CORE.md.
+
+Verdict: **approved with S3** (S1 0, S2 0, S3 1 new + 2 carried). No black boxes: fm.o calls only core/pitch and its
+own tables.
+
+### Deviations in Task 4
+
+- **D11, core/pitch touched.** The plan's boundary says core/pitch's API and behaviour are fixed by 04-01. Running
+  the pitch modulation once a tick needed `tick()`, which is static in pmod.c. So `npiq_pmod_hold` was **added**
+  (about 20 lines). Nothing existing changed: test_pitch, the drift, glide and vibrato tests and the pitch cost line
+  (18.0 cycles/frame) are unchanged. For Carlos to confirm.
+- **D12, code shape for the model.** As listed above: bit stages, bit-test dispatch and functions written out. These
+  account for 946.1 → 846.8 of the figures. Real cycles change little there; the M0 calibration will tell.
+- **D13, the default as a function.** No core default patch existed: callers zero their structs, which gives the cap
+  off. `npiq_fm_patch_init` makes "on by default" a definition 04-03 can start from.
+- **D14, `npiq_fm_opv.e` removed.** The envelope's value now is computed when asked (`npiq_fm_env_now`), not stored
+  after every segment. Three tests read it through the function now.
+- **D15, the steps were measured together, not one by one.** The plan asked for a before/after after each step. The
+  four were built as one structure (the kernels need the pitch held a tick), so the model ran after all four, then
+  after the shape changes. The parts table above shows where each step's cycles went.
+- **D16, a correction to what Carlos was told.** The handoff and the checkpoint text named "the KIT line's slack,
+  about 340" as a source of cycles. That figure is the KIT's render alone (2 361 of 2 703). The KIT line also pays the
+  hits, cuts and live notes, and the whole instrument path is at **3 060.5 of 3 063** (render cost). The KIT line has
+  no slack to give.
+
+### Final runs (2026-12-18), all rc 0
+
+- make test: core golden d065e8d6 gcc = clang; fm hash aeb52a04 gcc = clang; KIT and UI goldens unchanged;
+  test_fm 947 checks;
+- make sanitize;
+- make target: sizeof(npiq_fm_voice) 436 (was 452), sizeof(npiq_fm) 3 312 (≤ 4 096), fm.o .text 7 300 B;
+- make cost: render 3 060.5 / 3 063 and SEQ 226.0 / 240 unchanged; pitch 18.0;
+- make app-device: built, **not installed** (M0 gate);
+- make demo-fm: fm wav ok, probes worst 0.006 cents;
+- python3 tests/mutate_fm.py: 26 of 26.

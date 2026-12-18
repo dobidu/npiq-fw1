@@ -346,7 +346,7 @@ static void env_trace(const npiq_fm_patch *p, uint32_t rel, uint32_t n, float *e
         npiq_fm_event ev = i == rel && rel ? ev_off(0, 60) : ev_on(0, 60, 127);
         float o = 0.0f;
         npiq_fm_render(&fm, &ev, (i == 0 || (i == rel && rel)) ? 1u : 0u, 1, &o);
-        e[i] = fm.v[0].op[0].e;
+        e[i] = npiq_fm_env_now(&fm.v[0], 0);
         y[i] = o;
     }
 }
@@ -943,15 +943,15 @@ static void test_mono(void)
     npiq_fm_render(&fm, &e, 1, 1000, y);
     T_CHECK(fm.v[0].on && fm.v[0].note == 60, "first note");
     {
-        float e0 = fm.v[0].op[0].e, p0 = fm.v[0].op[1].p;
+        float e0 = npiq_fm_env_now(&fm.v[0], 0), p0 = fm.v[0].op[1].p;
         uint32_t st = fm.v[0].op[0].st;
         tgt = fm.v[0].pm.target;
         e = ev_on(0, 67, 100);   /* legato */
         npiq_fm_render(&fm, &e, 1, 1, y);
         T_CHECK(fm.v[0].note == 67 && fm.v[0].pm.target != tgt, "legato moves the pitch target");
-        T_CHECK(fm.v[0].op[0].st == st && fabsf(fm.v[0].op[0].e - e0) < 0.01f && fm.v[0].op[1].p != 0.0f,
+        T_CHECK(fm.v[0].op[0].st == st && fabsf(npiq_fm_env_now(&fm.v[0], 0) - e0) < 0.01f && fm.v[0].op[1].p != 0.0f,
                 "legato restarted the envelope or the phases (%u/%u, %g/%g, p %g/%g)", fm.v[0].op[0].st, st,
-                (double)fm.v[0].op[0].e, (double)e0, (double)fm.v[0].op[1].p, (double)p0);
+                (double)npiq_fm_env_now(&fm.v[0], 0), (double)e0, (double)fm.v[0].op[1].p, (double)p0);
         T_CHECK(fm.v[0].xn == 0, "legato crossfades");
     }
     tgt = fm.v[0].pm.target;
@@ -1088,6 +1088,37 @@ static void test_bandlimit(void)
         if (a[i] != b[i])
             break;
     T_CHECK(i == 8192, "capped to s = 0 is not the carrier alone (sample %u)", i);
+    /* the step a note takes is the largest s = i / 16 with band[i] within the limit (0.45 / its increment): every
+     * note of a ratio-7 patch, the modulator's gain capped by exactly s */
+    p = base_patch(0);
+    p.op[2].level = p.op[3].level = 0;
+    p.op[1].coarse = 7;
+    p.bandlimit = 1;
+    q = p;
+    q.bandlimit = 0;
+    npiq_fm_prepare(&d, &p);
+    {
+        static npiq_fm fa, fb;
+        uint32_t note, bad = 0, cut = 0;
+        for (note = 24; note <= 108; note++) {
+            npiq_fm_event e = ev_on(0, note, 127);
+            float lim = 0.45f / npiq_pitch_inc(npiq_pitch_cents(npiq_tuning_get(NULL, 0), 0, note, 0.0f)), y[4];
+            uint32_t want = 0, s16;
+            for (k = 0; k <= NPIQ_FM_BAND_STEPS; k++)
+                if (d.band[k] <= lim)
+                    want = k;
+            npiq_fm_init(&fa, 1, &p, NULL, 1);
+            npiq_fm_init(&fb, 1, &q, NULL, 1);
+            npiq_fm_render(&fa, &e, 1, 1, y);
+            npiq_fm_render(&fb, &e, 1, 1, y);
+            s16 = (uint32_t)(fa.v[0].op[1].g / fb.v[0].op[1].g * (float)NPIQ_FM_BAND_STEPS + 0.5f);
+            if (s16 != want)
+                bad++;
+            cut += want < NPIQ_FM_BAND_STEPS;
+        }
+        T_CHECK(bad == 0 && cut > 10u, "band cap steps: %u notes off the largest step that fits (%u notes capped)",
+                bad, cut);
+    }
 }
 
 /* state right after a note: the phase step is the new note's from its own sample (not the old note's until the next
@@ -1115,9 +1146,65 @@ static void test_note_state(void)
         npiq_fm_init(&fm, 1, &p, NULL, 1);
         e = ev_on(0, 60, 127);
         npiq_fm_render(&fm, &e, 1, n, y);
-        got = fm.v[0].op[0].e;
+        got = npiq_fm_env_now(&fm.v[0], 0);
         T_CHECK(fabs(got - n * att) < 1e-6, "envelope after %u samples %.8f, want %.8f", n, got, n * att);
     }
+}
+
+/* the default patch (plan 04-02 Task 4): in range, band cap on (Carlos, 2026-12-18), silent until a sound is set */
+static void test_patch_init(void)
+{
+    static npiq_fm fm;
+    npiq_fm_patch p;
+    npiq_fm_event e = ev_on(0, 60, 127);
+    float y[512] = { 0 };
+    uint32_t i;
+    memset(&p, 0xA5, sizeof p);
+    npiq_fm_patch_init(&p);
+    T_CHECK(p.bandlimit == 1u, "the band cap is off by default");
+    T_CHECK(npiq_fm_patch_clamp(&p) == 0, "the default patch is out of range");
+    T_CHECK(p.op[0].level == 0 && p.op[3].level == 0 && p.level == NPIQ_FM_LEVEL_MAX && p.fb == 0 && p.alg == 0 &&
+            p.mode == NPIQ_FM_POLY && p.pmod.drift_depth == 0 && p.pmod.vib_depth == 0, "default values");
+    npiq_fm_init(&fm, 2, &p, NULL, 1);
+    npiq_fm_render(&fm, &e, 1, 512, y);
+    for (i = 0; i < 512 && y[i] == 0.0f; i++) {}
+    T_CHECK(i == 512, "the default patch sounds at %u", i);
+}
+
+/* after the note the voice's pitch follows its pitch modulation, a tick at a time (plan 04-02 Task 4: npiq_pmod_hold):
+ * a mono-legato glide moves every operator's step to the new note's, and the vibrato swings it */
+static void test_pitch_follows(void)
+{
+    static npiq_fm fm;
+    static float y[44100];
+    npiq_fm_patch p = base_patch(7);
+    npiq_fm_event e[2];
+    double inc72 = npiq_pitch_inc(npiq_pitch_cents(npiq_tuning_get(NULL, 0), 0, 72, 0.0f)) * NPIQ_FM_SINE_N;
+    double lo = 1e9, hi = 0.0;
+    uint32_t i;
+    p.mode = NPIQ_FM_MONO;
+    p.op[1].coarse = 3;
+    p.pmod.glide_ms = 50;
+    npiq_fm_init(&fm, 1, &p, NULL, 1);
+    e[0] = ev_on(0, 60, 127);
+    e[1] = ev_on(100, 72, 127);                 /* legato: glides */
+    npiq_fm_render(&fm, e, 2, 8820, y);         /* 200 ms: the glide is over */
+    T_CHECK(fabs(fm.v[0].op[0].c / inc72 - 1.0) < 1e-5 && fabs(fm.v[0].op[1].c / (3.0 * inc72) - 1.0) < 1e-5,
+            "after the glide the steps are %.6g / %.6g, want %.6g / %.6g", fm.v[0].op[0].c, fm.v[0].op[1].c, inc72,
+            3.0 * inc72);
+    p = base_patch(7);
+    p.pmod.vib_depth = 50;
+    p.pmod.vib_rate = 500;
+    npiq_fm_init(&fm, 1, &p, NULL, 1);
+    e[0] = ev_on(0, 72, 127);
+    npiq_fm_render(&fm, e, 1, 11025, y);       /* past the vibrato's fade-in */
+    for (i = 0; i < 64; i++) {                  /* two vibrato cycles, a tick at a time */
+        double c = fm.v[0].op[0].c / inc72;
+        if (c < lo) lo = c;
+        if (c > hi) hi = c;
+        npiq_fm_render(&fm, NULL, 0, 87, y);
+    }
+    T_CHECK(hi > 1.02 && lo < 0.98, "the vibrato (50 cents) does not move the step: %.4f .. %.4f", lo, hi);
 }
 
 int main(int argc, char **argv)
@@ -1139,6 +1226,8 @@ int main(int argc, char **argv)
     T_RUN(test_contract);
     T_RUN(test_bandlimit);
     T_RUN(test_note_state);
+    T_RUN(test_patch_init);
+    T_RUN(test_pitch_follows);
     printf("fm hash %08x\n", hash_out);
     if (argc > 1) {
         FILE *f = fopen(argv[1], "w");

@@ -4,6 +4,7 @@
 #include "tuning.h"
 #include "../npiq.h"
 #include "../util/dspmath.h"
+#include "../util/hot.h"
 
 #define FS          ((float)NPIQ_FS_NUM / (float)NPIQ_FS_DEN)   /* 44 117.647 Hz */
 #define TICK        NPIQ_PMOD_TICK
@@ -222,4 +223,23 @@ void npiq_pmod_run_inc(npiq_pmod *m, uint32_t n, float *out)
         out += k;
         n -= k;
     }
+}
+
+/* the tick of npiq_pmod_hold: run_inc's, without the in-tick ratio (out of line: make cost counts it once a tick) */
+static NPIQ_NOINLINE void hold_tick(npiq_pmod *m)
+{
+    float ia = m->inc_b;
+    tick(m);
+    m->inc_b = npiq_pitch_inc(m->b);
+    m->inc = ia;
+}
+
+float npiq_pmod_hold(npiq_pmod *m, uint32_t k)
+{
+    float inc;
+    if (m->j == 0)
+        hold_tick(m);
+    inc = m->inc;
+    advance(m, k);
+    return inc > NPIQ_PITCH_INC_MAX ? NPIQ_PITCH_INC_MAX : inc;
 }
