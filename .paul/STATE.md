@@ -17,27 +17,28 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-07 aplicado (tela PITCH, desvio de PITCH por TRACK, RICOCHET rise), checkpoint aprovado
-Status: APPLY complete, ready for UNIFY
-Last activity: 2026-12-19 — apply de 04-07 (Tasks 1–4), checkpoint aprovado
+Plan: 04-07 concluído (tela PITCH, desvio de PITCH por TRACK, RICOCHET rise); próximo 04-08 (tela SOUND)
+Status: Loop closed, ready for next PLAN
+Last activity: 2026-12-19 — unify de 04-07
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
 - Phase 2: [████████░░] 80% (02-05 [M0])
 - Phase 3: [█████████░] 88% (7 de 8)
-- Phase 4: [███████░░░] 6 planos feitos (04-01 a 04-06); total de planos a definir
+- Phase 4: [████████░░] 7 de 9 planos feitos (04-01 a 04-07; faltam 04-08 SOUND e 04-09 fechamento)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [04-07: aplicado, aguardando UNIFY]
+  ✓        ✓        ✓     [04-07 fechado — pronto para o PLAN de 04-08]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-19: 04-07 UNIFY: PITCH por TRACK concluído (6 ACs pass); 7 correções automáticas (rótulo unison, rótulo único no vazio, foco redesenha knobs, vpitch always_inline, NPIQ_FAR em live_pitch, modelo de custo, RT-08); 3 adiados do audit | Phase 4 | 04-07-SUMMARY.md
 - 2026-12-19 (Carlos, checkpoint 04-07): "ouvi e vi, tudo ok": pitch_demo.wav e cenas PITCH aprovadas; FM_POOL_WAIVER 846,8 → 848,6 (rise + clamp por note-on) e CLOUD_GLUE_MAX 84,0 → 87,9 (compare/apply do bloco PITCH + palavras) aceitos; core/budget.h sem mudança | Phase 4 | 04-07-EVIDENCE.md
 - 2026-12-19: 04-07 APPLY Tasks 1–3: bloco PITCH por TRACK (aplicado no início da chamada quando muda), RICOCHET rise em FM e CLOUD, palavras de pitch; golden pitch_beat 66e60cb9 (antigos iguais); tela PITCH páginas 1–2, 4 cenas novas (9 antigas iguais); app: LFO, KNOB 1–4, SEL+KNOB 1, SEL+LFO; pitch.txt 66/66; RAM code 31 052 B; emu-smoke pass; mutantes pitch 20/20 | Phase 4 | 04-07-EVIDENCE.md
 - 2026-12-19: Enterprise audit on 04-07-PLAN.md. Applied 3 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | bloco aplicado comparado no início da chamada (contador de aplicações), pior caso patch + pitch na mesma chamada, rise preso a MIDI 0..127 e quique legato no mono, TUNING na próxima nota e pmod na hora, palavra única para o ponto da banda 2, SEL + LFO volta ao patch, CLOUD em XIP com NPIQ_CLOUD_FAR, edição pelo caminho dos knobs, tamanho do padrão declarado
@@ -141,14 +142,21 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - id_prefix definitivo antes do primeiro lançamento público
 - Níveis mid/dim das teclas iguais no "leds" do simulador; níveis reais e brilho dos botões (glow 1) conferidos no aparelho — 03-08 [M0]
 - Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-08 [M0]
-- RAM code: CLOUD em XIP até o M0 (29 568 de 32 768, sobram 3 200 B); falhas de cache do CLOUD em XIP e mover para RAM (NPIQ_CLOUD_RAM 1, linha subindo) decididas no M0
-- Render inteiro ×2 5 061,3 contra 4 496 (113 %): impresso pelo make cost, decidido no M0 com as linhas das TRACKS
-- npiq_fm_patch_clamp (XIP) chama npiq_pmod_cfg_clamp (RAM) direto: risco de alcance (como SEQ_RAM 2); NPIQ_FAR no próximo plano que tocar fm.c
+- RAM code: CLOUD em XIP até o M0 (31 052 de 32 768 após 04-07, sobram 1 716 B); falhas de cache do CLOUD em XIP e mover para RAM (NPIQ_CLOUD_RAM 1, linha subindo) decididas no M0
+- Render inteiro ×2 5 069,9 contra 4 496 (113 %, após 04-07): impresso pelo make cost, decidido no M0 com as linhas das TRACKS
 - CLOUD: pior caso 930,3 a ×2 (renúncia 948,0) contra NPIQ_CYC_CLOUD 170; V = N = 2 provisório (HANDOFF 5.1 pede 4 vozes) — M0
 - RT-03 (04-04): tabelas do CLOUD (53 KB) lidas da flash XIP; falhas de cache fora do modelo de custo — calibração [M0]
-- RICOCHET rise (cents) no FM não aplicado: plano da tela PITCH
+- Edição dos 12 offsets das TUNINGs de usuário (tabelas 12-TET até lá) — plano futuro (04-07 audit)
+- Palavras de pitch para o MIDI out — fase 7 (04-07 audit)
+- Aliasing nos extremos presos (nota 127 + DRIFT/vibrato) — auditoria de fechamento 04-09 (04-07 audit)
 - Linha do FM (230) sem contagem que caiba: V = 2 provisório (846,8 a ×2 com 12 eventos); calibração ×2 no M0 decide a linha e V; fontes possíveis: reserva 407, CLOUD 170, linhas ainda não feitas — 02-05/03-08 [M0]
 - Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-08 [M0]
+
+### Skill Audit (Phase 4, 04-07)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer, /rt-safety-reviewer | ✓ | Task 1 (core/); RT aprovado com S3 (RT-08 corrigido, RT-09 documentado) |
+| /aliasing-auditor | – | nenhuma forma de onda nova; exigido no fechamento da fase 4 (04-09) |
 
 ### Skill Audit (Phase 4, 04-06)
 | Expected | Invoked | Notes |
@@ -222,15 +230,16 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-19
-Stopped at: plano 04-07 criado
-Next action: /paul:unify .paul/phases/04-fm-cloud-e-desvio-de-tom/04-07-PLAN.md
-Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-07-PLAN.md
+Stopped at: 04-07 fechado (UNIFY)
+Next action: /paul:plan para a 04-08 (tela SOUND; patch salvo no padrão)
+Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-07-SUMMARY.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
 - 04-03 fechado: FM na track 1 (motor + app); RAM code 29 464 de 32 768 (sobram 3 304 B); NPIQ_RAM_FREE 18 432
 - 04-04 fechado: voz CLOUD no core/ (tabela, V = N = 2, renúncia 948,0), fora do motor; RAM code do CLOUD 5 416 B para a 04-06
 - 04-05 fechado: npiq.fwsc roda no fm1-emu (STAGE idêntico, som = host); make emu-smoke sem gate (docs/EMULATOR.md)
 - 04-06 fechado: CLOUD na track 2 (roteamento compartilhado com o FM), golden cloud_beat 4ce52326, CLOUD em XIP até o M0
+- 04-07 fechado: bloco PITCH por TRACK no padrão, rise soando, palavras de pitch, tela PITCH (LFO); golden pitch_beat 66e60cb9; waiver FM 848,6, CLOUD_GLUE_MAX 87,9
 - Git strategy: branch phase-1-recon
 
 ---

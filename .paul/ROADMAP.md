@@ -148,7 +148,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 04-04: voz CLOUD (unísono limitado em banda, DRIFT por oscilador, SVF, envelopes lentos), custo, auditoria de aliasing; V e N no checkpoint — concluído 2026-12-19 (tabelas mip-map, SAR ≥ 74,5 dB; V = N = 2 provisório, pior caso 930,3 a ×2 com renúncia 948,0; RAM code 5 416 B para a 04-05)
 - [x] 04-05: reconhecimento do fm1-emu (MIT, fora do repo): o .fwsc do npiq boota, desenha o STAGE e soa no emulador? `make emu-smoke` sem gate; só indício, nunca critério nem substituto do M0
 - [x] 04-06: CLOUD no motor e no app — concluído 2026-12-19 (roteamento compartilhado com o FM; golden cloud_beat 4ce52326, antigos iguais; pool 930,3 / código 84,0 a ×2; CLOUD em XIP até o M0, RAM code 29 568 de 32 768)
-- [ ] 04-07: tela PITCH (LFO): desvio de PITCH por TRACK no padrão (TUNING, DRIFT, glide, vibrato, unísono), RICOCHET rise soando, 12 classes de altura com as notas vagando, página 2 figura da DRIFT
+- [x] 04-07: tela PITCH (LFO): desvio de PITCH por TRACK no padrão (TUNING, DRIFT, glide, vibrato, unísono), RICOCHET rise soando, 12 classes de altura com as notas vagando, página 2 figura da DRIFT
 - [ ] 04-08: tela SOUND (EDIT): figura do motor por TRACK, patch salvo no padrão (formato salvo muda antes do M0, aprovado)
 - [ ] 04-09: fechamento: auditoria de aliasing, MTS SysEx (bulk e single note), pendências, transição de fase
 - **[M0]** custo e escuta no aparelho
