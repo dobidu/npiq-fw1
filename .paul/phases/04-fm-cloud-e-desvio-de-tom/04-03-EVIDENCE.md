@@ -23,7 +23,7 @@ Patch levels: the first take of fm_beat had the FM 8.8 dB over the KIT in RMS (F
 golden was recorded, every factory patch's voice level came down 8 steps, about 6 dB. That is a starting point;
 Carlos tunes it by ear at the checkpoint. Only the README line for the recorded golden remains.
 
-### Tests (`tests/test_engine_fm.c`, 20 285 checks, gcc + clang + sanitizers)
+### Tests (`tests/test_engine_fm.c`, gcc + clang + sanitizers; figures after Task 2's hardening)
 
 - **AC-1 events at their sample.** 40 random FM patterns covering:
   - every divisor, from 60 to 300 BPM;
@@ -51,7 +51,7 @@ Carlos tunes it by ear at the checkpoint. Only the README line for the recorded 
 - **AC-4 worst case.** 1/32 at 300 BPM, JITTER 100 %, RICOCHET 16 on every step, live notes every other call, for
   20 000 chunks. At most 4 FM events in a chunk (bound 12). 0 forced, 0 dropped, 0 refused.
 - **AC-3 block sizes.** The fm_beat golden is compared at blocks 1, 7, 64, 128, 1000 and random (Makefile).
-- **Size.** `sizeof(npiq_engine)` is 17 640 on the host and 17 616 on the target, against the 24 576 limit
+- **Size.** `sizeof(npiq_engine)` is 17 624 on the host and 17 600 on the target (after Task 2), against the 24 576 limit
   (compile-time check). The FM pool is 3 320 (target 3 312), plus a 1 024-byte chunk buffer.
 
 ### RT review (/rt-safety-reviewer), the engine's new FM path
@@ -108,3 +108,89 @@ Count: S1 0 open (1 fixed), S2 0, S3 1 (Task 2). Black boxes: none. **Verdict: a
 | D5 | (none) | `test_engine.c` `test_live_order`: its queue test moved from TRACK 1 to TRACK 2. | TRACK 1 now takes at most 3 a call (D1), and the test measures the 8-a-call take. |
 | D6 | (none) | `app/npiq/units/core_unit.c` now includes tuning.c, pmod.c, fm.c, fm_sine.c and fm_patches.c, with `#undef FS/TICK/TICK_INV` between them. | Unity build: each file defines those macros for itself. fm.c and pmod.c are untouched. |
 | D7 | (none) | Factory patch voice levels lowered by 8 (BASS 84, BELL 82, LEAD 80, KEYS 77), from host/fm_demo's values. | The FM was 8.8 dB over the KIT on the demo beat. These are starting points for the checkpoint. |
+
+## Task 2: cost, RAM code and mutations
+
+### `make cost` (AC-5)
+
+The engine's FM code is out of line, one loop a function:
+- `fm_live`, `fm_begin`, `fm_chunk`, `fm_seq_note`, `fm_offs_until`, `off_find`, `off_drop`;
+- `render_cost.py` costs each with its own bound and composes them;
+- every bound comes from `core/engine.h` and `core/voice/fm.h`, read by the script (no second literal).
+
+| | × 2, cycles/frame | against |
+|---|---|---|
+| KIT + SEQ path | 3 060.9 | 3 063 (was 3 060.5) |
+| SEQ | 226.0 | 240 (unchanged) |
+| FM pool, V = 2, 12 events | 846.8 | `FM_POOL_WAIVER` 846.8 (Carlos 2026-12-18) |
+| the engine's FM code | 142.3 | `FM_GLUE_MAX` 142.3 (measured, provisional: checkpoint) |
+| of which, a patch change (`npiq_fm_prepare`) | 66.6 | (RT-05: now counted) |
+| FM TRACK | 989.1 | `NPIQ_CYC_FM` 230: over the line, decided at M0 |
+
+The first composition put the KIT + SEQ path at 3 063.9, over by 0.9. The FM's live-note branch sat inline in
+`take_notes` and was counted 8 times a call. It moved out of line (`fm_live`) and is now counted in the FM part.
+
+### RAM code (AC-5; `make app-device`, built and not installed)
+
+Before 04-03 the app had no FM code. 04-02's `fm.c` and `pmod.c` were never linked into the app. Linking them showed
+that every function they reach must be RAM code, or the link fails ("relocation truncated": RAM and XIP sit about
+2 MiB apart).
+
+- NPIQ_HOT markers were added in `fm.c` (prepare, band_table, band_of, env_now, voice_init, fm_init), `pmod.c` (cfg_clamp, sqrt_pos, set, init,
+  soft1, tick, note, advance, hold_tick, hold) and `tuning.c` (tuning_get, pitch_cents, pitch_inc). These are markers
+  only: the fm hash stays aeb52a04, and mutate_fm catches 26/26.
+- The pool's set-up chain is RAM code too, because it shares the audio path's helpers. The engine's set-up (XIP)
+  calls `npiq_fm_init` once through `NPIQ_FAR` (new in `core/util/hot.h`; the app's unit maps it to `PLAT_FAR`).
+
+| | value |
+|---|---|
+| app RAM code | **29 464 B** in 89 functions, against `NPIQ_RAM_RAMCODE` **24 576**: over by 4 888 |
+| the FM's share | about 10.5 KB (`npiq_fm_prepare` 1 918, `npiq_pmod_note` 564, `fm_chunk` 474, …) |
+| SRAM (packed) | 114 484 of 475 136 used, 360 652 free |
+
+The line is not moved. This goes to the checkpoint.
+
+### Mutations (AC-7)
+
+`tests/mutate_engine_fm.py` has 18 mutants of the engine's FM code. A mutant is caught if `test_engine_fm` fails
+or the fm_beat render changes. **18 of 18 caught.** `tests/mutate_fm.py` still catches 26 of 26.
+
+The first run caught 15 of 18. The fixes:
+- **"event bound 4"**: no test went past 4 FM events in a chunk. The worst case now takes 3 keys every call with
+  steeper balls, reaches 7 events, and the test asserts at least 7.
+- **"gate ignores ownership"** was an equivalent mutant. A pending gate already means the sequencer holds its note:
+  a key-down drops the gate. So `seq_own` was dead state and was removed. Ownership is now the pending table plus
+  `live_own`.
+- **"live retrigger takes the note"** was hidden by the test's 1-step pattern, which retriggered every step. The
+  test now uses a 4-step pattern with one step on, so the gate really ends.
+- The AC-1 patterns now play the KIT and TRACKS 2–3 as well, so the TRACK filter is tested.
+
+## Task 3: the app (AC-6)
+
+- **Patch**: SEL + ALGORITHM with the focus on FM cycles the factory patches. KNOB 1's column shows the number and
+  name: off, bass, bell, lead, keys, from `ui/strings.h`, with a compile-time check against `enum npiq_fm_factory`.
+- **KEYS**:
+  - A key on TRACKS 1–3 is remembered (its note and TRACK) until release.
+  - The release puts out a key-up first in the frame, with REC or SEL down too.
+  - A key-up that does not fit waits for the next frame, and its key plays nothing new meanwhile.
+  - Leaving KEYS releases every held note.
+  - `tests/test_keys.c` has a new `test_key_ups`.
+- **App script `fm`**:
+  - The demo beat with KEYS (patch 4) is recorded 10 s and is equal to core's `--fm-patch 4` render.
+  - A held key holds a voice for 1 s, and its key-up releases it.
+  - Two held keys are released by SEQ.
+  - 0 refused, 0 lost.
+- **All 8 app scripts pass.** `make demo-app` adds `build/demo-app/fm_patches.wav`: each patch for 6 s, then DRAG
+  +30 ms and JITTER 40 % on FM, then KEYS over the beat. Peak 0.41, nothing clips.
+- `make app-device` builds; nothing is installed (M0).
+
+### Deviations (Tasks 2 and 3)
+
+| # | Plan said | Done | Why |
+|---|---|---|---|
+| D8 | NPIQ_HOT markers on fm only | Markers on `pmod.c` and `tuning.c` too, plus the set-up chain (`npiq_fm_init`, voice and pmod init) | The device link needs every function RAM code reaches to be RAM code. The plan's boundary allows markers. |
+| D9 | (none) | `NPIQ_FAR` in `core/util/hot.h`, used once in `npiq_init_instrument` | An XIP → RAM call must go through a pointer (fm1-base `PLAT_FAR`). On the host it is a plain call. |
+| D10 | "a patch choice on the existing STAGE knob page for FM" | SEL + ALGORITHM with the focus on FM (the printed "sound") | KNOB 1–4 on the STAGE are taken (DRAG, JITTER, length, div). SEL + ALGORITHM already picks the KIT's sound, so no knob changes meaning. |
+| D11 | (none) | `seq_own` removed | It was dead state, and the mutation run proved it. Behaviour and goldens are unchanged. |
+| D12 | (none) | KEYS: leaving KEYS releases held notes; a key-up waits when the frame is full | Without this, a note held while switching modes would stay stuck. |
+| D13 | "carry-over counter" in the mutation list | No carry exists (D1). The live cap and event bound mutants replace it. | — |

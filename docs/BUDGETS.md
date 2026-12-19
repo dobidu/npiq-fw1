@@ -482,14 +482,14 @@ counted in every block's worst case.
 
 | | before (03-07) | with the FM |
 |---|---|---|
-| the app's RAM code (`.app_ram`) | about 18.4 KiB | **29 592 B in 89 functions** |
-| against the RAM code line (24 576) | fits | **over by 5 016 B** |
+| the app's RAM code (`.app_ram`) | about 18.4 KiB | **29 464 B in 89 functions** |
+| against the RAM code line (24 576) | fits | **over by 4 888 B** |
 | the FM's share | | about 10.5 KB (`npiq_fm_prepare` 1 918, `npiq_pmod_note` 564, `fm_chunk` 474 …) |
 
-The packed layout still has room: 114 548 B of 475 136 used, 360 588 free. **The line is not moved here.**
+The packed layout still has room: 114 484 B of 475 136 used, 360 652 free. **The line is not moved here.**
 This goes to the 04-03 checkpoint.
 
-`sizeof(npiq_engine)` on the target is **17 616 B** of 24 576: the pool is 3 312 B and its chunk buffer 1 024 B.
+`sizeof(npiq_engine)` on the target is **17 600 B** of 24 576: the pool is 3 312 B and its chunk buffer 1 024 B.
 
 ### Calibration [M0]
 
