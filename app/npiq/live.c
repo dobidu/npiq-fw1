@@ -3,6 +3,11 @@
 #include "live.h"
 #include "../../ui/draw.h"
 #include "../../ui/strings.h"
+#include "../../core/pitch/tuning.h"
+#include "../../core/voice/vpitch.h"
+#include "../../core/voice/fm_patches.h"
+#include "../../core/voice/cloud_patches.h"
+#include "../../core/engine.h"   /* NPIQ_TRACK_FM, NPIQ_TRACK_CLOUD */
 
 #define LIVE_HALO_MAX 5     /* px: a halo stays inside its 12 px step column */
 
@@ -248,4 +253,105 @@ void live_stage_init(ui_stage *m, const npiq_pattern *p, uint32_t bpm100)
     m->step_ms10 = live_step_ms10(p, NPIQ_TRACK_KIT, bpm100);
     for (t = 0; t < UI_TRACKS; t++)
         live_lane(p, t, 0xFFu, bpm100, ui_lens_tenths(m), &m->lane[t]);
+}
+
+/* ---- PITCH (plan 04-07) ---- */
+
+void live_pitch_patch(uint32_t t, uint32_t fm_patch, uint32_t cloud_patch, npiq_track_pitch *out)
+{
+    const npiq_pmod_cfg *c;
+    out->own = 0;
+    out->pad[0] = out->pad[1] = 0;
+    if (t == NPIQ_TRACK_CLOUD) {
+        const npiq_cloud_patch *p = &npiq_cloud_factory[cloud_patch < NPIQ_CLOUD_FACTORY ? cloud_patch : 0u];
+        out->table = p->table;
+        out->ref = p->ref;
+        out->spread = p->spread;
+        c = &p->pmod;
+    } else {
+        const npiq_fm_patch *p = &npiq_fm_factory[fm_patch < NPIQ_FM_FACTORY ? fm_patch : 0u];
+        out->table = p->table;
+        out->ref = p->ref;
+        out->spread = 0;
+        c = &p->pmod;
+    }
+    out->drift_depth = c->drift_depth;
+    out->drift_rate = c->drift_rate;
+    out->glide_ms = c->glide_ms;
+    out->vib_depth = c->vib_depth;
+    out->vib_rate = c->vib_rate;
+    out->vib_delay_ms = c->vib_delay_ms;
+}
+
+/* tenths of a cent from hundredths, half away from zero */
+static int16_t tenths_of(int32_t h)
+{
+    return (int16_t)(h >= 0 ? (h + 5) / 10 : -((-h + 5) / 10));
+}
+
+static void knob(ui_pitch *pt, ui_stage *m, int i, uint32_t label, uint32_t fmt, int32_t v, uint32_t unit)
+{
+    m->knob_label[i] = (uint8_t)label;
+    pt->kfmt[i] = (uint8_t)fmt;
+    pt->kval[i] = (int16_t)v;
+    pt->kunit[i] = (uint8_t)unit;
+    pt->knum[i] = 0;
+}
+
+void live_pitch(const npiq_track_pitch *shown, uint32_t t, const volatile uint32_t *word,
+                const volatile int32_t *drift, uint32_t page, ui_stage *m)
+{
+    static const uint8_t table_name[NPIQ_TUNING_FACTORY] = { UI_S_T_12TET, UI_S_T_JUST, UI_S_T_PYTH, UI_S_T_MEAN,
+                                                             UI_S_T_AUTH, UI_S_T_AUTH, UI_S_T_AUTH, UI_S_T_AUTH };
+    ui_pitch *pt = &m->pitch;
+    uint32_t k, tb = shown->table % NPIQ_TUNINGS, name, num;
+    const npiq_tuning *tun = npiq_tuning_get(0, tb);
+    static const ui_pitch zero;
+    *pt = zero;
+    m->screen = UI_SCREEN_PITCH;
+    m->page = (uint8_t)(page == 2u ? 2u : 1u);
+    m->focus = (uint8_t)(t < NPIQ_TRACKS ? t : 0u);
+    pt->track = m->focus;
+    if (t != NPIQ_TRACK_FM && t != NPIQ_TRACK_CLOUD) {
+        pt->empty = 1;
+        for (k = 0; k < 4u; k++)
+            m->knob_label[k] = UI_KNOB_BLANK;
+        return;
+    }
+    name = tb < NPIQ_TUNING_FACTORY ? table_name[tb] : UI_S_T_USER;
+    num = tb < 4u ? 0u : (tb < NPIQ_TUNING_FACTORY ? tb - 3u : tb - NPIQ_TUNING_FACTORY + 1u);
+    pt->table_label = (uint8_t)name;
+    pt->table_num = (uint8_t)num;
+    pt->ref = (uint8_t)(shown->ref % NPIQ_TUNING_DEGREES);
+    pt->patch = shown->own == 0u;
+    pt->depth = shown->drift_depth;
+    for (k = 0; k < UI_PITCH_CLASSES; k++)
+        pt->tun10[k] = tenths_of(tun->off[(k + NPIQ_TUNING_DEGREES - pt->ref) % NPIQ_TUNING_DEGREES]);
+    pt->focus_voice = 0;
+    for (k = UI_PITCH_VOICES; k-- > 0u;) {
+        uint32_t w = word[k], c = (w & 127u) % 12u;
+        int32_t d = npiq_pw_dev10(w), dr = drift[k];
+        pt->v_on[k] = (w & NPIQ_PW_ON) != 0u;
+        pt->v_class[k] = (uint8_t)c;
+        pt->v_dev10[k] = (int16_t)d;
+        pt->v_drift10[k] = (int16_t)(dr > 32767 ? 32767 : (dr < -32767 ? -32767 : dr));
+        pt->v_mod10[k] = (int16_t)(d - pt->tun10[c] - pt->v_drift10[k]);
+        if (pt->v_on[k])
+            pt->focus_voice = (uint8_t)k;   /* the first sounding voice */
+    }
+    if (m->page == 2u) {
+        knob(pt, m, 0, UI_S_RATE, UI_KF_HZ, shown->drift_rate, UI_KNOB_BLANK);
+        knob(pt, m, 1, UI_S_VIB, UI_KF_INT, shown->vib_depth, UI_S_CT);
+        knob(pt, m, 2, UI_S_VRATE, UI_KF_HZ, shown->vib_rate, UI_KNOB_BLANK);
+        knob(pt, m, 3, UI_S_DELAY, UI_KF_TIME, shown->vib_delay_ms, UI_KNOB_BLANK);
+    } else {
+        knob(pt, m, 0, UI_S_TUNING, UI_KF_NAME, 0, name);
+        pt->knum[0] = (uint8_t)num;
+        knob(pt, m, 1, UI_S_DRIFT, UI_KF_INT, shown->drift_depth, UI_S_CT);
+        knob(pt, m, 2, UI_S_GLIDE, UI_KF_TIME, shown->glide_ms, UI_KNOB_BLANK);
+        if (t == NPIQ_TRACK_CLOUD)
+            knob(pt, m, 3, UI_S_SPREAD, UI_KF_INT, shown->spread, UI_S_CT);
+        else
+            knob(pt, m, 3, UI_S_SPREAD, UI_KF_NAME, 0, UI_S_DASH);
+    }
 }

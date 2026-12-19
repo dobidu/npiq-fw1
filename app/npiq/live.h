@@ -54,6 +54,20 @@ uint32_t live_kit_group(uint32_t inst);
  * (host/ui_render --demo draws the same, for the simulator's boot screen to be compared with). */
 void live_stage_init(ui_stage *m, const npiq_pattern *p, uint32_t bpm100);
 
+/* The PITCH screen (plan 04-07, docs/UI.md) of TRACK t, page 1 or 2, from:
+ * - shown: the PITCH settings in force as the knobs show them: the TRACK's block when it owns the pitch, else the
+ *   patch's values with own = 0 (live_pitch_patch), which marks the columns "patch";
+ * - word, drift: the render's pitch_word and pitch_drift for t (core/engine.h), one per voice.
+ * Band 1 the TUNING's offsets per class (table and reference from shown), bands 2-4 each sounding voice at its class:
+ * the whole DEVIATION, DRIFT alone, and the rest (whole - TUNING offset - DRIFT: glide + vibrato + rise). KIT and TAPE
+ * (no pitch): empty. Sets screen, page, focus and the knob labels; the status fields are left alone. */
+void live_pitch(const npiq_track_pitch *shown, uint32_t t, const volatile uint32_t *word,
+                const volatile int32_t *drift, uint32_t page, ui_stage *m);
+
+/* The patch's pitch settings as a PITCH block (own = 0): the FM's factory patch fm_patch for t = 1, the CLOUD's
+ * cloud_patch for t = 2. What the knobs show, and what the first knob turn copies (own = 1). */
+void live_pitch_patch(uint32_t t, uint32_t fm_patch, uint32_t cloud_patch, npiq_track_pitch *out);
+
 /* samples -> tenths of ms, half away from zero (Fs / 10 000 = 75 / 17 samples) */
 int32_t live_ms10(int32_t samples);
 

@@ -294,6 +294,222 @@ static void bars_band(const ui_stage *m, ui_band *b)
     }
 }
 
+/* ---- PITCH (plan 04-07): pages 1 and 2 ---------------------------------------------------------------- */
+
+int ui_pitch_x(int c)
+{
+    return UI_LANE_X0 + stage_clamp(c, 0, UI_PITCH_CLASSES - 1) * UI_PITCH_COL_W + UI_PITCH_COL_W / 2;
+}
+
+int ui_pitch_px(int dev10, int *over)
+{
+    *over = dev10 > UI_PITCH_LENS10 ? 1 : (dev10 < -UI_PITCH_LENS10 ? -1 : 0);
+    return -ui_lens_px(dev10, UI_PITCH_LENS10);   /* sharp = up */
+}
+
+/* hundredths of a Hz as 0.50 (two decimals) */
+static void format_hz(unsigned v, char out[8])
+{
+    int n;
+    format_u(v / 100u, out);
+    for (n = 0; out[n]; n++)
+        ;
+    out[n] = '.';
+    out[n + 1] = (char)('0' + v / 10u % 10u);
+    out[n + 2] = (char)('0' + v % 10u);
+    out[n + 3] = '\0';
+}
+
+/* a knob column's value, small, from x */
+static void pitch_value(const ui_pitch *pt, int i, ui_band *b, int x, int y, int x1, uint16_t c)
+{
+    char num[8];
+    int v = pt->kval[i];
+    switch (pt->kfmt[i]) {
+    case UI_KF_INT:
+        format_value(v, num);
+        if (num[0] == '+')   /* a setting, not a DEVIATION: no plus */
+            num[0] = ' ';
+        ui_text(b, x, y, UI_TEXT_LABEL, num[0] == ' ' ? num + 1 : num, c, UI_C_BLACK, x1);
+        if (pt->kunit[i] < UI_S_COUNT)
+            ui_text(b, x + ui_text_width(UI_TEXT_LABEL, num[0] == ' ' ? num + 1 : num), y, UI_TEXT_LABEL,
+                    ui_str((enum ui_str_id)pt->kunit[i]), c, UI_C_BLACK, x1);
+        break;
+    case UI_KF_TIME: {
+        enum ui_str_id u;
+        format_time((unsigned)(v < 0 ? 0 : v), num, &u);
+        ui_text(b, x, y, UI_TEXT_LABEL, num, c, UI_C_BLACK, x1);
+        ui_text(b, x + ui_text_width(UI_TEXT_LABEL, num), y, UI_TEXT_LABEL, ui_str(u), c, UI_C_BLACK, x1);
+        break;
+    }
+    case UI_KF_HZ:
+        format_hz((unsigned)(v < 0 ? 0 : v), num);
+        ui_text(b, x, y, UI_TEXT_LABEL, num, c, UI_C_BLACK, x1);
+        ui_text(b, x + ui_text_width(UI_TEXT_LABEL, num), y, UI_TEXT_LABEL, ui_str(UI_S_HZ), c, UI_C_BLACK, x1);
+        break;
+    case UI_KF_NAME:
+        if (pt->kunit[i] < UI_S_COUNT) {
+            const char *t = ui_str((enum ui_str_id)pt->kunit[i]);
+            ui_text(b, x, y, UI_TEXT_LABEL, t, c, UI_C_BLACK, x1);
+            if (pt->knum[i]) {
+                format_count(pt->knum[i], num);
+                ui_text(b, x + ui_text_width(UI_TEXT_LABEL, t), y, UI_TEXT_LABEL, num, c, UI_C_BLACK, x1);
+            }
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+/* band 0 on PITCH: each column its label and its value; the patch mark under them while the TRACK plays its patch's pitch */
+static void pitch_knob_band(const ui_stage *m, ui_band *b)
+{
+    const ui_pitch *pt = &m->pitch;
+    int i;
+    if (pt->empty)
+        return;
+    for (i = 0; i < 4; i++) {
+        int x = i * UI_KNOB_COL_W, x1 = x + UI_KNOB_COL_W - 1;
+        if (m->knob_label[i] >= UI_S_COUNT)
+            continue;
+        ui_text(b, x + 4, b->y0 + 2, UI_TEXT_LABEL, ui_str((enum ui_str_id)m->knob_label[i]), UI_C_TEXT, UI_C_BLACK, x1);
+        pitch_value(pt, i, b, x + 4, b->y0 + 15, x1, m->edit == i ? ui_track_colour[pt->track % UI_TRACKS] : UI_C_TEXT);
+        if (pt->patch)
+            ui_text(b, x + 4, b->y0 + 28, UI_TEXT_LABEL, ui_str(UI_S_PATCH), UI_C_GRID, UI_C_BLACK, x1);
+    }
+}
+
+/* a pitch dot at column cx, ZERO-LINE zero: the wire in the focus band; past the LENS the dot is hollow at the edge
+ * with the over-range mark, a short bar each side of it on its row */
+static void pitch_dot(ui_band *b, int cx, int zero, int dev10, int focus, uint16_t c)
+{
+    int over, cy = zero + ui_pitch_px(dev10, &over);
+    if (focus && cy != zero)
+        ui_vline(b, cx, zero, cy, c);
+    ui_dot(b, cx, cy, over ? UI_DOT_HOLLOW : UI_DOT_FULL, c);
+    if (over) {
+        ui_hline(b, cx - UI_DOT_R - 1 - UI_PITCH_OVER, cx - UI_DOT_R - 2, cy, c);
+        ui_hline(b, cx + UI_DOT_R + 2, cx + UI_DOT_R + 1 + UI_PITCH_OVER, cy, c);
+    }
+}
+
+/* PITCH page 1 band t (0..3): 1 the TUNING, 2 the voices' whole DEVIATION (the focus band), 3 DRIFT, 4 glide +
+ * vibrato + rise. Two voices on one class stand apart by UI_DOT_R + 1 px each side. */
+static void pitch_lane_band(const ui_stage *m, int t, ui_band *b)
+{
+    static const uint8_t label[4] = { UI_KNOB_BLANK, UI_S_PITCH, UI_S_DRIFT, UI_S_MOD };
+    static const uint8_t names[UI_PITCH_CLASSES] = { UI_S_N_C, UI_KNOB_BLANK, UI_S_N_D, UI_KNOB_BLANK, UI_S_N_E,
+                                                     UI_S_N_F, UI_KNOB_BLANK, UI_S_N_G, UI_KNOB_BLANK, UI_S_N_A,
+                                                     UI_KNOB_BLANK, UI_S_N_B };
+    const ui_pitch *pt = &m->pitch;
+    int focus = t == 1, zero = b->y0 + UI_LANE_ZERO, k, same;
+    uint16_t c = focus ? ui_track_colour[pt->track % UI_TRACKS] : ui_dim(ui_track_colour[pt->track % UI_TRACKS]);
+    char num[4];
+
+    if (pt->empty) {
+        if (t == 1)
+            ui_text(b, UI_LANE_X0 + 4, b->y0 + 14, UI_TEXT_LABEL, ui_str(UI_S_NONE), UI_C_TEXT, UI_C_BLACK, UI_W - 1);
+        return;
+    }
+    /* label; the LENS and focus bar in band 2 */
+    if (t == 0) {
+        const char *nm = ui_str((enum ui_str_id)(pt->table_label < UI_S_COUNT ? pt->table_label : UI_S_TUNING));
+        ui_text(b, 4, b->y0 + 4, UI_TEXT_LABEL, nm, UI_C_TEXT, UI_C_BLACK, UI_LANE_X0 - 5);
+        if (pt->table_num) {
+            format_count(pt->table_num, num);
+            ui_text(b, 4 + ui_text_width(UI_TEXT_LABEL, nm), b->y0 + 4, UI_TEXT_LABEL, num, UI_C_TEXT, UI_C_BLACK,
+                    UI_LANE_X0 - 5);
+        }
+        ui_text(b, 4, b->y0 + 24, UI_TEXT_LABEL, ui_str(UI_S_REF), UI_C_GRID, UI_C_BLACK, UI_LANE_X0 - 5);
+    } else {
+        ui_text(b, 4, b->y0 + 4, UI_TEXT_LABEL, ui_str((enum ui_str_id)label[t]), UI_C_TEXT, UI_C_BLACK,
+                UI_LANE_X0 - 5);
+    }
+    if (focus) {
+        ui_text(b, 4, b->y0 + 24, UI_TEXT_LABEL, ui_str(UI_S_LENS_CT), UI_C_TEXT, UI_C_BLACK, UI_LANE_X0 - 5);
+        ui_fill(b, 0, b->y0 + 4, 2, 32, c);
+    }
+    /* GRID: the ZERO-LINE and a tick at each class's left edge, a taller one at C */
+    ui_hline(b, UI_LANE_X0, UI_W - 1, zero, UI_C_GRID);
+    for (k = 0; k < UI_PITCH_CLASSES; k++)
+        ui_vline(b, UI_LANE_X0 + k * UI_PITCH_COL_W, zero - (k ? 2 : 4), zero + (k ? 2 : 4), UI_C_GRID);
+
+    if (t == 0) {
+        /* the natural classes' names on top; the reference class underlined at the bottom */
+        for (k = 0; k < UI_PITCH_CLASSES; k++)
+            if (names[k] < UI_S_COUNT)
+                ui_text(b, ui_pitch_x(k) - 3, b->y0 + 1, UI_TEXT_LABEL, ui_str((enum ui_str_id)names[k]), UI_C_GRID,
+                        UI_C_BLACK, UI_W - 1);
+        ui_hline(b, ui_pitch_x(pt->ref % UI_PITCH_CLASSES) - 5, ui_pitch_x(pt->ref % UI_PITCH_CLASSES) + 5,
+                 b->y0 + UI_BAND_H - 2, UI_C_TEXT);
+        for (k = 0; k < UI_PITCH_CLASSES; k++)
+            pitch_dot(b, ui_pitch_x(k), zero, pt->tun10[k], 0, c);
+        return;
+    }
+    same = pt->v_on[0] && pt->v_on[1] && pt->v_class[0] == pt->v_class[1];
+    for (k = 0; k < UI_PITCH_VOICES; k++) {
+        int cx, v;
+        if (!pt->v_on[k])
+            continue;
+        cx = ui_pitch_x(pt->v_class[k] % UI_PITCH_CLASSES) + (same ? (k ? UI_DOT_R + 1 : -UI_DOT_R - 1) : 0);
+        v = t == 1 ? pt->v_dev10[k] : (t == 2 ? pt->v_drift10[k] : pt->v_mod10[k]);
+        pitch_dot(b, cx, zero, v, focus, c);
+    }
+}
+
+/* PITCH page 2, bands 1-2: the DRIFT figure, drawn whole into each band (the primitives clip). A cents ruler (0,
+ * +-50, +-100); the anchor on the ZERO-LINE; dashed limits at +-depth (the cable's length); the float at the focus
+ * voice's live DRIFT, tied to the anchor by the cable; hollow and at rest on the ZERO-LINE when nothing sounds. */
+static void drift_fig_band(const ui_stage *m, ui_band *b)
+{
+    static const int16_t marks[5] = { 1000, 500, 0, -500, -1000 };
+    const ui_pitch *pt = &m->pitch;
+    uint16_t c = ui_track_colour[pt->track % UI_TRACKS];
+    int zero = UI_DRIFT_ZERO, k, fx = UI_DRIFT_ANCHOR_X + UI_DRIFT_FLOAT_DX, fy, depth_px, v, on;
+    char num[7];
+
+    if (pt->empty) {
+        if (b->y0 == UI_BAND_H)
+            ui_text(b, UI_LANE_X0 + 4, b->y0 + 14, UI_TEXT_LABEL, ui_str(UI_S_NONE), UI_C_TEXT, UI_C_BLACK, UI_W - 1);
+        return;
+    }
+    ui_text(b, 4, UI_BAND_H + 4, UI_TEXT_LABEL, ui_str(UI_S_DRIFT), UI_C_TEXT, UI_C_BLACK, UI_LANE_X0 - 5);
+    ui_fill(b, 0, UI_BAND_H + 4, 2, 32, c);
+    format_u(pt->depth, num);
+    ui_text(b, 4, UI_BAND_H + 20, UI_TEXT_LABEL, num, UI_C_TEXT, UI_C_BLACK, UI_LANE_X0 - 5);
+    ui_text(b, 4 + ui_text_width(UI_TEXT_LABEL, num), UI_BAND_H + 20, UI_TEXT_LABEL, ui_str(UI_S_CT), UI_C_TEXT,
+            UI_C_BLACK, UI_LANE_X0 - 5);
+
+    /* the ruler and the ZERO-LINE */
+    ui_vline(b, UI_DRIFT_RULER_X, zero - UI_DRIFT_REACH, zero + UI_DRIFT_REACH, UI_C_GRID);
+    ui_hline(b, UI_DRIFT_RULER_X, UI_W - 1, zero, UI_C_GRID);
+    for (k = 0; k < 5; k++) {
+        int y = zero - div_round(marks[k] * UI_DRIFT_REACH, 1000);
+        ui_hline(b, UI_DRIFT_RULER_X - 3, UI_DRIFT_RULER_X, y, UI_C_TEXT);
+        if (marks[k]) {
+            num[0] = marks[k] > 0 ? '+' : '-';
+            format_u((unsigned)(marks[k] > 0 ? marks[k] : -marks[k]) / 10u, num + 1);
+            ui_text(b, UI_DRIFT_RULER_X + 3, y - 5, UI_TEXT_LABEL, num, UI_C_GRID, UI_C_BLACK, UI_DRIFT_ANCHOR_X - 12);
+        }
+    }
+    /* the cable's reach: dashed lines at +-depth */
+    depth_px = div_round(stage_clamp(pt->depth, 0, 100) * UI_DRIFT_REACH, 100);
+    for (k = UI_DRIFT_ANCHOR_X - 16; k <= fx + 16; k += 4) {
+        ui_hline(b, k, k + 1, zero - depth_px, c);
+        ui_hline(b, k, k + 1, zero + depth_px, c);
+    }
+    /* the anchor: a block on the ZERO-LINE */
+    ui_fill(b, UI_DRIFT_ANCHOR_X - 3, zero - 1, 7, 3, c);
+    /* the float */
+    k = pt->focus_voice % UI_PITCH_VOICES;
+    on = pt->v_on[k];
+    v = on ? pt->v_drift10[k] : 0;
+    fy = zero - div_round(stage_clamp(v, -1000, 1000) * UI_DRIFT_REACH, 1000);
+    ui_line(b, (int16_t)UI_DRIFT_ANCHOR_X, (int16_t)zero, (int16_t)fx, (int16_t)fy, c);
+    ball(b, fx, fy, on, c);
+}
+
 /* ---- band 5: status ----------------------------------------------------------------------------------- */
 
 static void disc(ui_band *b, int cx, int cy, int r, uint16_t c)
@@ -363,7 +579,13 @@ void ui_stage_band(const ui_stage *m, int band, ui_band *out)
     out->y0 = band * UI_BAND_H;
     ui_clear(out, UI_C_BLACK);
     if (band == 0)
-        knob_band(m, out);
+        (m->screen == UI_SCREEN_PITCH ? pitch_knob_band : knob_band)(m, out);
+    else if (band >= 1 && band <= 4 && m->screen == UI_SCREEN_PITCH) {
+        if (m->page == 2)   /* bands 1-2 the figure, 3-4 page 1's bands 2 and 3 */
+            band <= 2 ? drift_fig_band(m, out) : pitch_lane_band(m, band - 2, out);
+        else
+            pitch_lane_band(m, band - 1, out);
+    }
     else if (band >= 1 && band <= 4) {
         if (m->screen == UI_SCREEN_TIME && m->page == 2 && band != 3)
             (band == 4 ? bars_band : fig_band)(m, out);

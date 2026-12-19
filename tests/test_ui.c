@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* npiq FW-1 - host tests for ui/: clipping, font, strings, LENS, and AC-14 on every STAGE fixture (plan 02-03). */
 #include <limits.h>
+#include <stdlib.h>
 #include <math.h>
 #include <string.h>
 
@@ -296,6 +297,82 @@ static void test_blank_unit(void)
             s.big_in_knobs);
 }
 
+/* PITCH (plan 04-07): a dot's centre row from its cents (LENS +-50, sharp = up) to 1 px, clipped at the edge with the
+ * over-range mark past +-50; band 2 lit only at the sounding voices' classes */
+static ui_stage PM;
+
+static int col_ink(const ui_band *b, int x, uint16_t c, int *top, int *bot)
+{
+    int y, n = 0;
+    *top = UI_BAND_H;
+    *bot = -1;
+    for (y = 0; y < UI_BAND_H; y++)
+        if (b->px[y * UI_W + x] == c) {
+            if (y < *top) *top = y;
+            *bot = y;
+            n++;
+        }
+    return n;
+}
+
+static void test_pitch(void)
+{
+    static const int dev[6] = { 0, 125, -250, 500, -499, 800 };
+    uint16_t c = ui_dim(UI_C_FM);
+    int k, top, bot, over;
+    memset(&PM, 0, sizeof PM);
+    PM.screen = UI_SCREEN_PITCH;
+    PM.page = 1;
+    PM.pitch.track = UI_TRK_FM;
+    for (k = 0; k < 4; k++)
+        PM.knob_label[k] = UI_KNOB_BLANK;
+    /* band 1: one dot a class at the TUNING offsets */
+    for (k = 0; k < UI_PITCH_CLASSES; k++)
+        PM.pitch.tun10[k] = (int16_t)dev[k % 6];
+    guard_set(UI_BAND_H);
+    ui_stage_band(&PM, 1, &GB);
+    T_CHECK(guard_ok(UI_BAND_H), "band 1 in bounds");
+    for (k = 0; k < UI_PITCH_CLASSES; k++) {
+        int x = ui_pitch_x(k), want = UI_LANE_ZERO + ui_pitch_px(dev[k % 6], &over);
+        T_CHECK(x == UI_LANE_X0 + 16 * k + 8, "class %d at x %d", k, x);
+        col_ink(&GB, x, c, &top, &bot);
+        if (!over)
+            T_CHECK(abs((top + bot) / 2 - want) <= 1, "class %d: dot centre %d, want %d (%d tenths)", k,
+                    (top + bot) / 2, want, dev[k % 6]);
+        else
+            T_CHECK(top <= UI_LANE_ZERO - UI_LANE_REACH + UI_DOT_R + 1 && GB.px[want * UI_W + x - UI_DOT_R - 2] == c,
+                    "class %d: past the LENS, at the edge with the mark", k);
+    }
+    T_CHECK(ui_pitch_px(250, &over) == -9 && !over, "+25 cents = 9 px up");
+    T_CHECK(ui_pitch_px(-500, &over) == UI_LANE_REACH && !over, "-50 cents = the reach, not over");
+    T_CHECK(ui_pitch_px(-501, &over) == UI_LANE_REACH && over == -1, "-50.1 cents: over");
+    /* band 2: lit columns = the sounding voices' classes */
+    PM.pitch.v_on[0] = 1;
+    PM.pitch.v_class[0] = 4;
+    PM.pitch.v_dev10[0] = -137;
+    PM.pitch.v_on[1] = 0;
+    PM.pitch.v_class[1] = 9;
+    guard_set(2 * UI_BAND_H);
+    ui_stage_band(&PM, 2, &GB);
+    for (k = 0; k < UI_PITCH_CLASSES; k++) {
+        int n = col_ink(&GB, ui_pitch_x(k), UI_C_FM, &top, &bot);
+        T_CHECK((n > 0) == (k == 4), "band 2 class %d lit %d", k, n);
+    }
+    col_ink(&GB, ui_pitch_x(4) + 2, UI_C_FM, &top, &bot);   /* beside the wire: the dot alone */
+    T_CHECK(abs((top + bot) / 2 - (UI_LANE_ZERO + ui_pitch_px(-137, &over))) <= 1, "voice dot to 1 px");
+    /* KIT: every band empty but one label */
+    PM.pitch.empty = 1;
+    for (k = 1; k <= 4; k++) {
+        int y, x, n = 0;
+        guard_set(k * UI_BAND_H);
+        ui_stage_band(&PM, k, &GB);
+        for (y = 0; y < UI_BAND_H; y++)
+            for (x = UI_LANE_X0; x < UI_W; x++)
+                n += GB.px[y * UI_W + x] != UI_C_BLACK;
+        T_CHECK((n > 0) == (k == 2), "empty PITCH band %d ink %d", k, n);
+    }
+}
+
 int main(void)
 {
     T_RUN(test_clip);
@@ -305,5 +382,6 @@ int main(void)
     T_RUN(test_lens);
     T_RUN(test_stage_text);
     T_RUN(test_blank_unit);
+    T_RUN(test_pitch);
     return T_EXIT();
 }

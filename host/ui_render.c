@@ -6,7 +6,9 @@
  * --scene demo: not a fixture but the app's boot screen, built from the demo pattern through app/npiq/live.c (the
  * simulator's first screen is compared with it, pixel for pixel). --scene time-kit / time-fm: the TIME screen
  * (plan 03-06) from the demo pattern with a few instrument settings, through live_time. --scene time2-kit /
- * time2-fm: TIME page 2 (plan 03-07), the RICOCHET figure, through live_rico.
+ * time2-fm: TIME page 2 (plan 03-07), the RICOCHET figure, through live_rico. --scene pitch-fm / pitch-cloud /
+ * pitch2-cloud / pitch-kit: the PITCH screen (plan 04-07) through live_pitch, from the engine itself playing the PITCH
+ * demo (core/seq/demo.c) until a set moment, so the voices' words are the render's own.
  *
  * ui/ draws band by band into one 240 x 40 ui_band; only this host tool assembles the 240 x 240 picture.
  * --text writes one line per text draw: x y w h size box_x1 clipped missing fg bg (fg/bg as RGB565 hex). */
@@ -20,6 +22,41 @@
 #include "../core/seq/demo.h"
 #include "../app/npiq/live.h"
 #include "../ui/strings.h"
+#include "../core/npiq.h"
+
+static npiq_engine pe;
+static int32_t pbuf[2u * 256u];
+
+/* the PITCH demo with KEYS and WARM, rendered in 256-frame calls until `until` says so (at most 4 000 calls) */
+static uint32_t pitch_until(int (*until)(const npiq_engine *))
+{
+    static npiq_pattern p;
+    uint32_t c, bpm100 = npiq_pattern_pitch_demo(&p);
+    npiq_init_instrument(&pe, 0x6B697431u, bpm100, &p);
+    npiq_fm_patch_select(&pe, 4u);
+    npiq_cloud_patch_select(&pe, 1u);
+    npiq_transport(&pe, 1u);
+    for (c = 0; c < 4000u; c++) {
+        npiq_render(&pe, pbuf, 256u, NPIQ_MASTER_UNITY);
+        if (until(&pe))
+            break;
+    }
+    return bpm100;
+}
+
+/* an FM voice on a rising bounce past the LENS (over-range) while the other sounds too */
+static int fm_over(const npiq_engine *e)
+{
+    uint32_t a = e->pitch_word[0][0], b = e->pitch_word[0][1];
+    return (a & NPIQ_PW_ON) && (b & NPIQ_PW_ON) && (npiq_pw_dev10(a) > 600 || npiq_pw_dev10(b) > 600);
+}
+
+/* both CLOUD voices sounding, DRIFT past 5 cents on one */
+static int cloud_two(const npiq_engine *e)
+{
+    return (e->pitch_word[1][0] & NPIQ_PW_ON) && (e->pitch_word[1][1] & NPIQ_PW_ON) &&
+           (e->pitch_drift[1][0] > 50 || e->pitch_drift[1][0] < -50);
+}
 
 static void rec_text(void *ctx, const ui_text_rec *r)
 {
@@ -115,6 +152,21 @@ int main(int argc, char **argv)
         m.knob_label[1] = UI_S_BOUNCE;
         m.knob_label[2] = UI_S_BCOUNT;
         m.knob_label[3] = UI_S_DECAY;
+        k = 0;
+    } else if (!strncmp(scene, "pitch", 5)) {
+        /* PITCH (plan 04-07): pitch-fm the FM in just intonation (own) with a bounce over the LENS; pitch-cloud and
+         * pitch2-cloud the CLOUD in 12-TET with spread and DRIFT (pages 1 and 2); pitch-kit the KIT: no pitch */
+        uint32_t t = !strcmp(scene, "pitch-fm") ? 1u : (!strcmp(scene, "pitch-kit") ? 0u : 2u);
+        uint32_t page = !strcmp(scene, "pitch2-cloud") ? 2u : 1u, bpm100;
+        if (strcmp(scene, "pitch-fm") && strcmp(scene, "pitch-cloud") && strcmp(scene, "pitch2-cloud") &&
+            strcmp(scene, "pitch-kit")) {
+            fprintf(stderr, "ui_render: unknown scene %s\n", scene);
+            return 2;
+        }
+        bpm100 = pitch_until(t == 1u ? fm_over : cloud_two);
+        live_stage_init(&m, &pe.pat[pe.live], bpm100);
+        m.play = 1;
+        live_pitch(&pe.pat[pe.live].trk[t].pitch, t, pe.pitch_word[t == 2u], pe.pitch_drift[t == 2u], page, &m);
         k = 0;
     } else if ((k = ui_fixture_find(scene)) < 0 || ui_fixture(k, &m) != 0) {
         fprintf(stderr, "ui_render: unknown scene %s\n", scene);

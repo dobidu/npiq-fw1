@@ -60,7 +60,36 @@
     X(CLP_WARM, "warm")                    \
     X(CLP_GLASS, "glass")                  \
     X(CLP_DARK, "dark")                    \
-    X(CLP_BREATH, "breath")
+    X(CLP_BREATH, "breath")                \
+    X(TUNING,   "tuning")                  \
+    X(PITCH,    "pitch")                   \
+    X(DRIFT,    "drift")                   \
+    X(MOD,      "mod")                     \
+    X(GLIDE,    "glide")                   \
+    X(SPREAD,   "spread")                  \
+    X(RATE,     "rate")                    \
+    X(VIB,      "vib")                     \
+    X(VRATE,    "vrate")                   \
+    X(DELAY,    "delay")                   \
+    X(PATCH,    "patch")                   \
+    X(HZ,       "hz")                      \
+    X(NONE,     "none")                    \
+    X(DASH,     "-")                       \
+    X(REF,      "ref")                     \
+    X(LENS_CT,  UI_STR_PM "50ct")          \
+    X(T_12TET,  "12tet")                   \
+    X(T_JUST,   "just")                    \
+    X(T_PYTH,   "pyth")                    \
+    X(T_MEAN,   "mean")                    \
+    X(T_AUTH,   "auth")                    \
+    X(T_USER,   "user")                    \
+    X(N_C,      "c")                       \
+    X(N_D,      "d")                       \
+    X(N_E,      "e")                       \
+    X(N_F,      "f")                       \
+    X(N_G,      "g")                       \
+    X(N_A,      "a")                       \
+    X(N_B,      "b")
 
 #define UI_STR_ENUM_(id, text) UI_S_##id,
 enum ui_str_id { UI_STRING_TABLE(UI_STR_ENUM_) UI_S_COUNT };

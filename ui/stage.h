@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* npiq FW-1 - the STAGE screen (HANDOFF 5.5.3) and the TIME screen's pages 1 and 2 (5.5.4, 5.5.7), docs/UI.md.
+/* npiq FW-1 - the STAGE screen (HANDOFF 5.5.3), the TIME screen's pages 1 and 2 (5.5.4, 5.5.7) and the PITCH screen's
+ * pages 1 and 2 (5.5.4, plan 04-07), docs/UI.md.
  *
  * Drawn from a view model, one band at a time: band 0 knobs, bands 1-4 the LANES, band 5 status. On the STAGE the
  * four LANES are the four TRACKS (KIT, FM, CLOUD, TAPE); on TIME they are the focus TRACK opened (the KIT's
@@ -14,7 +15,7 @@
 enum ui_track { UI_TRK_KIT, UI_TRK_FM, UI_TRK_CLOUD, UI_TRK_TAPE, UI_TRACKS };
 enum ui_lens { UI_LENS_10, UI_LENS_25, UI_LENS_50, UI_LENS_HALF_STEP };
 enum ui_clock { UI_CLOCK_INT, UI_CLOCK_USB, UI_CLOCK_TRS };
-enum ui_screen { UI_SCREEN_STAGE, UI_SCREEN_TIME };
+enum ui_screen { UI_SCREEN_STAGE, UI_SCREEN_TIME, UI_SCREEN_PITCH };
 
 #define UI_NOTES_MAX   128   /* a KIT page: 16 steps x 8 instruments */
 #define UI_PAGE_STEPS  16
@@ -54,6 +55,43 @@ typedef struct ui_rico {
     uint8_t tick_x[UI_FIG_TICKS];      /* the ticks' columns */
 } ui_rico;
 
+/* PITCH (plan 04-07): four LANES over the 12 pitch classes (C .. B, 16 px a class = the LANE's 192 px), ZERO-LINE =
+ * 12-TET, LENS +-50 cents (sharp = up). Page 2: the DRIFT figure over bands 1-2 (screen rows 40..119). */
+#define UI_PITCH_CLASSES   12
+#define UI_PITCH_COL_W     16
+#define UI_PITCH_LENS10    500          /* +-50 cents, tenths */
+#define UI_PITCH_VOICES    2
+#define UI_PITCH_OVER      3            /* the over-range mark's half-width, px */
+#define UI_DRIFT_ZERO      80           /* page 2: the ZERO-LINE's row (screen y) */
+#define UI_DRIFT_REACH     36           /* page 2: 100 cents in px */
+#define UI_DRIFT_RULER_X   60           /* page 2: the cents ruler */
+#define UI_DRIFT_ANCHOR_X  150          /* page 2: the anchor; the float hangs UI_DRIFT_FLOAT_DX to its right */
+#define UI_DRIFT_FLOAT_DX  24
+
+/* how a PITCH knob column shows its value */
+enum ui_kfmt { UI_KF_NONE, UI_KF_INT, UI_KF_TIME, UI_KF_HZ, UI_KF_NAME };
+
+typedef struct ui_pitch {
+    uint8_t track;                     /* enum ui_track: the colour */
+    uint8_t empty;                     /* the focus TRACK has no pitch (KIT, TAPE): every band empty, one label */
+    uint8_t table_label;               /* enum ui_str_id: band 1's label, the TUNING's name */
+    uint8_t table_num;                 /* 0: none; n: drawn after the name (auth1, user3) */
+    uint8_t ref;                       /* the TUNING's reference pitch class (marked under band 1) */
+    uint8_t patch;                     /* own 0: the knob columns show the patch's values, marked "patch" */
+    uint8_t depth;                     /* page 2: DRIFT depth, cents (the cable) */
+    uint8_t focus_voice;               /* page 2: the float's voice (0..UI_PITCH_VOICES-1) */
+    int16_t tun10[UI_PITCH_CLASSES];   /* band 1: the TUNING's offset per class, tenths of a cent */
+    uint8_t v_on[UI_PITCH_VOICES];     /* bands 2-4: a sounding voice */
+    uint8_t v_class[UI_PITCH_VOICES];  /* its pitch class 0..11 */
+    int16_t v_dev10[UI_PITCH_VOICES];  /* band 2: its whole DEVIATION from 12-TET, tenths of a cent */
+    int16_t v_drift10[UI_PITCH_VOICES];/* band 3: DRIFT alone */
+    int16_t v_mod10[UI_PITCH_VOICES];  /* band 4: glide + vibrato + rise (whole - TUNING offset - DRIFT) */
+    int16_t kval[4];                   /* the knob columns' values */
+    uint8_t kfmt[4];                   /* enum ui_kfmt */
+    uint8_t kunit[4];                  /* INT: the unit (enum ui_str_id); NAME: the name */
+    uint8_t knum[4];                   /* NAME: a number after it (0: none) */
+} ui_pitch;
+
 typedef struct ui_note {
     uint8_t step;      /* 0..15, column on the page */
     uint8_t state;     /* enum ui_dot_state */
@@ -91,9 +129,16 @@ typedef struct ui_stage {
      * bars; page 0 or 1 draws page 1 */
     uint8_t page;
     ui_rico rico;
+    /* PITCH (screen = UI_SCREEN_PITCH; plan 04-07): page 1 or 2 in page, everything else here */
+    ui_pitch pitch;
 } ui_stage;
 
 #define UI_KNOB_BLANK 0xFFu       /* a knob with no meaning now: its column is left empty; as edit_unit: no unit */
+
+/* PITCH: the column centre of pitch class c (0..11), and a dot's row offset for a DEVIATION in tenths of a cent at
+ * LENS +-50 cents (sharp = up: negative px), clamped to the reach; *over is set to -1 / +1 past the LENS, else 0. */
+int ui_pitch_x(int c);
+int ui_pitch_px(int dev10, int *over);
 
 /* Vertical offset of a DEVIATION in px for a LENS: round half away from zero, clamped to the reach. */
 int ui_lens_px(int dev10, int lens10);

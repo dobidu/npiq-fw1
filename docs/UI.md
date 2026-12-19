@@ -102,6 +102,37 @@ the LANE, band 4 the velocity.
 - **Colour:** the voice's TRACK colour on black, text white, the ruler and reference lines GRID grey; no red.
 - **Knobs:** grav (no unit), bounce (%), count (no unit), decay (%).
 
+## PITCH, page 1 (04-07)
+
+LFO opens PITCH (HANDOFF 5.5.4) for the focus TRACK (`ui_stage.screen = UI_SCREEN_PITCH`, filled by `live_pitch`
+in `app/npiq/live.c` from the PITCH settings in force and the render's pitch words). The horizontal axis is the
+pitch class, C to B, 16 px a class (`ui_pitch_x`); the ZERO-LINE is 12-TET; the LENS is fixed at ±50 cents
+(`±50ct` at the left of the focus band), sharp up (`ui_pitch_px`).
+
+- **Band 1, TUNING:** one dot a class at the table's offset from 12-TET, the natural classes named on top, the
+  reference class underlined at the bottom; the table's name at the left (`just`, `auth2`, `user1`).
+- **Band 2, pitch (the focus band):** each sounding voice (up to two) a dot at its class, at its whole DEVIATION
+  from 12-TET (TUNING + DRIFT + glide + vibrato + rise), with the wire to the ZERO-LINE; two voices on one class
+  stand 4 px each side of its centre.
+- **Band 3, drift:** DRIFT alone, per voice.
+- **Band 4, mod:** the rest: whole DEVIATION − TUNING offset − DRIFT (glide, vibrato, RICOCHET rise).
+- **Over-range:** past ±50 cents the dot is hollow at the LENS edge with a 3-px bar each side of it.
+- **Knobs:** tuning (the table's name), drift (ct), glide (ms), spread (ct on CLOUD; `-` on FM). While the TRACK
+  plays its patch's pitch (`own = 0`) the values are the patch's and `patch` is written under each column in GRID
+  grey; the column being turned is drawn in the TRACK colour.
+- **KIT and TAPE:** no pitch: band 2 says `none`, every other band and the knob row empty.
+
+## PITCH, page 2: the DRIFT figure (04-07)
+
+LFO again opens page 2. Bands 1–2 hold the DRIFT figure (drawn whole into each band, clipped): a cents ruler
+(0, ±50, ±100; 36 px = 100 cents), the anchor on the ZERO-LINE, dashed lines at ±depth (the cable's reach), and the
+float at the first sounding voice's live DRIFT, tied to the anchor by the cable; hollow and resting on the ZERO-LINE
+when nothing sounds. Bands 3–4 are page 1's bands 2 and 3. Knobs: rate (Hz, two decimals), vib (ct), vrate (Hz),
+delay (ms).
+
+The view model is `ui_pitch` inside `ui_stage` (68 bytes; `ui_stage` 3 266 bytes on the host); nothing else is
+added to the screen's RAM: the canvas stays `NPIQ_RAM_CANVAS` = 23 040 bytes.
+
 ## Colours and contrast
 
 The colours are HANDOFF 5.5.2's, in `ui/palette.h`:
@@ -167,6 +198,10 @@ All on-screen text comes from `ui/strings.h`, an X-macro table. `make test` fail
 | time-fm | TIME on FM: a 20-step pattern, page 2 in focus, pages 3–4 past the length |
 | time2-kit | TIME page 2 (03-07): the kick's ball at the defaults (grav 10, bounce 60, count 8, decay 15), marker on bounce 3 |
 | time2-fm | TIME page 2 on FM: inverted, rise +120 ct, count 5 resting after 4 bounces, no marker |
+| pitch-fm | PITCH (04-07) on FM, just intonation owned, a rising bounce past the LENS (over-range) |
+| pitch-cloud | PITCH on CLOUD: 12-TET, spread 30, DRIFT 15, both voices sounding |
+| pitch2-cloud | PITCH page 2 on CLOUD: the DRIFT figure |
+| pitch-kit | PITCH on the KIT: no pitch, one label |
 
 `time-kit` and `time-fm` are built from the demo pattern through `live_time`, like `--scene demo`.
 `tests/check_stage_png.py` checks them too: no red, text contrast, a label on every band, the LENS text in the
@@ -175,5 +210,8 @@ focus band only, and nothing but the ZERO-LINE on the pages past the length. `ti
 text there white; the hit's bar the full 30 px; band 3 the focus LANE. `tests/test_live.c` checks the figure against
 the physics in float (landings, arcs and ticks within 1 px over 2 000 random settings and the extremes) and band 3
 against page 1's focus band, pixel for pixel.
+The `pitch-*` scenes run the engine itself on the PITCH demo (`npiq_pattern_pitch_demo`, KEYS and WARM) until a
+set moment, so the voices' dots are the render's own pitch words. `tests/test_ui.c` checks a dot's row against its
+cents to 1 px, the clip and mark past ±50 cents, and that band 2 lights only the sounding voices' classes.
 
 The PNG writer (`host/png.c`) writes only IHDR, IDAT and IEND, so its bytes depend on the pixels alone.
