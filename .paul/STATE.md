@@ -17,27 +17,29 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-03 APPLY Tasks 1–3 feitas; parado no checkpoint (Task 4)
-Status: APPLY em andamento: checkpoint:decision com Carlos
-Last activity: 2026-12-18 — 04-03 Tasks 1–3 (FM no motor, custo, RAM code, app)
+Plan: 04-03 complete (3 de 4 planos conhecidos; CLOUD a planejar)
+Status: Loop fechado, pronto para o próximo PLAN
+Last activity: 2026-12-18 — 04-03 UNIFY (SUMMARY criado)
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
 - Phase 2: [████████░░] 80% (02-05 [M0])
 - Phase 3: [█████████░] 88% (7 de 8)
-- Phase 4: [██░░░░░░░░] 2 planos feitos (04-01, 04-02); total de planos a definir
+- Phase 4: [████░░░░░░] 3 planos feitos (04-01, 04-02, 04-03); total de planos a definir
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [04-03: Tasks 1–3 feitas, checkpoint Task 4]
+  ✓        ✓        ✓     [Loop completo - pronto para o próximo PLAN]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-18: 04-03 UNIFY: FM TRACK concluída (7 ACs pass; AC-4 com desvios D1 sem carry e D2 stop só do sequenciador); D1–D13 aceitos | Phase 4 | 04-03-SUMMARY.md
+- 2026-12-18 (Carlos): checkpoint de 04-03 → recomendações aceitas: NPIQ_RAM_RAMCODE 24 576 → 32 768 (NPIQ_RAM_FREE 26 624 → 18 432), FM_GLUE_MAX 142,3 aceito, patches e gate como construídos | Phase 4 | 04-03-EVIDENCE.md
 - 2026-12-18: 04-03 APPLY Tasks 1–3: FM na track 1 (gate de um passo, notas ao vivo com soltura, posse por gate pendente + live_own, sem carry: 3 notas FM ao vivo por chamada), golden fm_beat 0e87274d (antigos iguais), make cost: KIT+SEQ 3 060,9/3 063, pool 846,8 (renúncia), código FM do motor 142,3 (provisório); RAM code 29 464 B > 24 576 (checkpoint); 18/18 mutações; app: patch em SEL+ALGORITHM, KEYS com soltura; desvios D1–D13 | Phase 4 | 04-03-EVIDENCE.md
 - 2026-12-18: Enterprise audit on 04-03-PLAN.md. Applied 4 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | ordem na mesma amostra (ON antes do OFF), gate tomado no início, tabela de offs limitada, dono da nota (sequenciador/ao vivo), stop/panic/troca, carry contado, goldens antigos nunca regenerados, limite e renúncia numa só fonte, contadores
 - 2026-12-18 (Carlos aprovou o rascunho): 04-03 = FM no motor (track 1: eventos do sequenciador + notas ao vivo com vel 0 = soltura), gate de um passo, V = 2, patches de fábrica, golden fm_beat novo (goldens antigos iguais: patch padrão mudo), custo do FM impresso à parte com a renúncia de 846,8, RAM code medido (se não couber, checkpoint); sem CLOUD/telas PITCH e SOUND | Phase 4 | 04-03-PLAN.md
@@ -121,8 +123,16 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - id_prefix definitivo antes do primeiro lançamento público
 - Níveis mid/dim das teclas iguais no "leds" do simulador; níveis reais e brilho dos botões (glow 1) conferidos no aparelho — 03-08 [M0]
 - Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-08 [M0]
+- RAM code: 3 304 B livres após o FM (linha 32 768); o caminho de áudio do CLOUD precisa ser medido contra isso antes de planejar
+- RICOCHET rise (cents) no FM não aplicado: plano da tela PITCH
 - Linha do FM (230) sem contagem que caiba: V = 2 provisório (846,8 a ×2 com 12 eventos); calibração ×2 no M0 decide a linha e V; fontes possíveis: reserva 407, CLOUD 170, linhas ainda não feitas — 02-05/03-08 [M0]
 - Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-08 [M0]
+
+### Skill Audit (Phase 4, 04-03)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer, /rt-safety-reviewer | ✓ | Task 1; RT aprovado com S3 (RT-04 S1 memset corrigido). Reestruturação da Task 2 (cola fora de linha) não revista pela skill; regras conferidas à mão |
+| /aliasing-auditor | – | nenhuma forma de onda nova; exigido no fechamento da fase 4 |
 
 ### Skill Audit (Phase 4, 04-02 Task 4)
 | Expected | Invoked | Notes |
@@ -174,12 +184,12 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-18
-Stopped at: 04-03 checkpoint Task 4 (ouvir build/demo-app/fm_patches.wav; decidir RAM code 29 464 > 24 576, FM_GLUE_MAX 142,3, patches, gate)
-Next action: decisão de Carlos no checkpoint; depois /paul:unify .paul/phases/04-fm-cloud-e-desvio-de-tom/04-03-PLAN.md
-Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-03-PLAN.md
+Stopped at: 04-03 UNIFY concluído
+Next action: /paul:plan para 04-04 (CLOUD no host; medir o caminho de áudio contra os 3 304 B de RAM code que sobram)
+Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-03-SUMMARY.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
-- 04-03 parte de npiq_fm_patch_init; fm.o 7,3 KB de .text pesa no RAM code (18,4 de 24 KiB)
+- 04-03 fechado: FM na track 1 (motor + app); RAM code 29 464 de 32 768 (sobram 3 304 B); NPIQ_RAM_FREE 18 432
 - Git strategy: branch phase-1-recon
 
 ---
