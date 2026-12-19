@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-03 criado, aguardando aprovação
+Plan: 04-03 criado + auditado, aguardando aprovação
 Status: PLAN created, ready for APPLY (audit habilitado)
-Last activity: 2026-12-18 — criado .paul/phases/04-fm-cloud-e-desvio-de-tom/04-03-PLAN.md
+Last activity: 2026-12-18 — audit de 04-03-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -38,6 +38,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-18: Enterprise audit on 04-03-PLAN.md. Applied 4 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | ordem na mesma amostra (ON antes do OFF), gate tomado no início, tabela de offs limitada, dono da nota (sequenciador/ao vivo), stop/panic/troca, carry contado, goldens antigos nunca regenerados, limite e renúncia numa só fonte, contadores
 - 2026-12-18 (Carlos aprovou o rascunho): 04-03 = FM no motor (track 1: eventos do sequenciador + notas ao vivo com vel 0 = soltura), gate de um passo, V = 2, patches de fábrica, golden fm_beat novo (goldens antigos iguais: patch padrão mudo), custo do FM impresso à parte com a renúncia de 846,8, RAM code medido (se não couber, checkpoint); sem CLOUD/telas PITCH e SOUND | Phase 4 | 04-03-PLAN.md
 - 2026-12-18: 04-02 UNIFY: voz FM concluída (10 ACs pass; AC-10 com regra de parada não atingida, 846,8 a ×2); D1–D16 confirmados | Phase 4 | 04-02-SUMMARY.md
 - 2026-12-18 (Carlos): checkpoint Task 5 de 04-02 → linha NPIQ_CYC_FM fica em 230 até a calibração ×2 no M0 decidir; V = 2 provisório no host para 04-03 (2 vozes/12 eventos = 846,8 a ×2, 423 a ×1); risco registrado: FM pode estourar a linha até a calibração; D11 (npiq_pmod_hold em core/pitch) aprovado; D12–D16 aceitos com as recomendações | Phase 4 | 04-02-EVIDENCE.md
@@ -173,7 +174,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 Last session: 2026-12-18
 Stopped at: plano 04-03 criado
-Next action: /paul:audit .paul/phases/04-fm-cloud-e-desvio-de-tom/04-03-PLAN.md (ou aprovar e /paul:apply)
+Next action: aprovar e /paul:apply .paul/phases/04-fm-cloud-e-desvio-de-tom/04-03-PLAN.md
 Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-03-PLAN.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
