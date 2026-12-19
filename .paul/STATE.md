@@ -17,27 +17,28 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-05 APPLY concluído, pronto para UNIFY
-Status: APPLY complete
-Last activity: 2026-12-19 — 04-05 Tasks 1–2 (fm1-emu)
+Plan: 04-05 concluído (UNIFY)
+Status: Ready for next PLAN
+Last activity: 2026-12-19 — UNIFY de 04-05-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
 - Phase 2: [████████░░] 80% (02-05 [M0])
 - Phase 3: [█████████░] 88% (7 de 8)
-- Phase 4: [█████░░░░░] 4 planos feitos (04-01 a 04-04); total de planos a definir
+- Phase 4: [██████░░░░] 5 planos feitos (04-01 a 04-05); total de planos a definir
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [04-05: APPLY feito, falta UNIFY]
+  ✓        ✓        ✓     [04-05 fechado — pronto para o próximo PLAN]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-19: 04-05 UNIFY: reconhecimento do fm1-emu concluído (5 ACs pass; D1–D3 sem impacto); make emu-smoke sem gate antes de fechar planos de app/ e platform/ | Phase 4 | 04-05-SUMMARY.md
 - 2026-12-19 (Carlos): checkpoint de 04-05 → (a): make emu-smoke fica, sem gate, rodado antes de fechar todo plano que mude app/ ou platform/ (resultado no EVIDENCE do plano; falha = achado para o checkpoint, não bloqueio) | Phase 4 | docs/EMULATOR.md
 - 2026-12-19: 04-05 APPLY Tasks 1–2: fm1-emu pinado (6aa02258, Cargo.lock 6801cd6f), revisado (caminho --shot sem cpal/midir/janela/rede), build sem rede; hello boota; npiq boota em 160 ms, STAGE idêntico ao ui_render (0 de 57 600 pixels), áudio = render do host × 0,7715 (master) ±1 LSB, correlação 1,0000; FM1_STRICT igual, sem falha; make emu-smoke fora de todo gate | Phase 4 | 04-05-EVIDENCE.md
 - 2026-12-19: Enterprise audit on 04-05-PLAN.md. Applied 3 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | pin por sha (tag leve), crates de USB/MIDI/rede revisados, build e execuções sem rede (unshare -rn), run.txt por execução, limiares numéricos antes de rodar, tela antes do PLAY contra ref_demo, taxa do áudio lida
@@ -132,12 +133,17 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - id_prefix definitivo antes do primeiro lançamento público
 - Níveis mid/dim das teclas iguais no "leds" do simulador; níveis reais e brilho dos botões (glow 1) conferidos no aparelho — 03-08 [M0]
 - Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-08 [M0]
-- RAM code: 3 304 B livres após o FM (linha 32 768); o caminho de render do CLOUD mede 5 416 B (04-04): decidir na 04-05
+- RAM code: 3 304 B livres após o FM (linha 32 768); o caminho de render do CLOUD mede 5 416 B (04-04): decidir na 04-06
 - CLOUD: pior caso 930,3 a ×2 (renúncia 948,0) contra NPIQ_CYC_CLOUD 170; V = N = 2 provisório (HANDOFF 5.1 pede 4 vozes) — M0
 - RT-03 (04-04): tabelas do CLOUD (53 KB) lidas da flash XIP; falhas de cache fora do modelo de custo — calibração [M0]
 - RICOCHET rise (cents) no FM não aplicado: plano da tela PITCH
 - Linha do FM (230) sem contagem que caiba: V = 2 provisório (846,8 a ×2 com 12 eventos); calibração ×2 no M0 decide a linha e V; fontes possíveis: reserva 407, CLOUD 170, linhas ainda não feitas — 02-05/03-08 [M0]
 - Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-08 [M0]
+
+### Skill Audit (Phase 4, 04-05)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer, /rt-safety-reviewer, /embedded-systems | – | não exigidos: core/ e platform/ intocados; /embedded-systems opcional não usado (npiq bootou) |
 
 ### Skill Audit (Phase 4, 04-04)
 | Expected | Invoked | Notes |
@@ -200,13 +206,14 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-19
-Stopped at: 04-05 APPLY concluído
-Next action: /paul:unify 04-05; depois 04-06 CLOUD no motor e no app
-Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-05-PLAN.md
+Stopped at: 04-05 fechado (UNIFY)
+Next action: /paul:plan 04-06 (CLOUD no motor e no app, decisão do RAM code; make emu-smoke antes de fechar)
+Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-05-SUMMARY.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
 - 04-03 fechado: FM na track 1 (motor + app); RAM code 29 464 de 32 768 (sobram 3 304 B); NPIQ_RAM_FREE 18 432
-- 04-04 fechado: voz CLOUD no core/ (tabela, V = N = 2, renúncia 948,0), fora do motor; RAM code do CLOUD 5 416 B para a 04-05
+- 04-04 fechado: voz CLOUD no core/ (tabela, V = N = 2, renúncia 948,0), fora do motor; RAM code do CLOUD 5 416 B para a 04-06
+- 04-05 fechado: npiq.fwsc roda no fm1-emu (STAGE idêntico, som = host); make emu-smoke sem gate (docs/EMULATOR.md)
 - Git strategy: branch phase-1-recon
 
 ---
