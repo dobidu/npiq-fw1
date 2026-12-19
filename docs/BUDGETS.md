@@ -642,7 +642,8 @@ Parts (cycles a block of 256): FM `pitch_apply` 576, `pitch_take` 105, `fm_words
 XIP. `sizeof(npiq_engine)` on the target **20 196 B** of 24 576 (was 19 976); `sizeof(npiq_pattern)` 2 608 B (was
 2 544; docs/FLASH-MAP.md).
 
-The two figures over their lines go to the 04-07 checkpoint; `make cost` fails until Carlos decides them.
+**Decision (Carlos, 2026-12-19, the 04-07 checkpoint):** both accepted. `FM_POOL_WAIVER` 846.8 → **848.6**,
+`CLOUD_GLUE_MAX` 84.0 → **87.9**. No line in `core/budget.h` moves; the TRACK lines stay decided at M0.
 
 ### Calibration [M0]
 

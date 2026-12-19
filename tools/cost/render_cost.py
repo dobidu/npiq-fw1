@@ -64,15 +64,17 @@ _spec.loader.exec_module(cbd)
 
 # The FM pool at V = 2, 12 events a block, x2: 846.8 cycles/frame against NPIQ_CYC_FM 230. Carlos, 2026-12-18 (04-02
 # Task 5): the line stays at 230 until the M0 x2 calibration, V = 2 provisional, the risk recorded. The check fails
-# if the pool grows past this figure.
-FM_POOL_WAIVER = 846.8
+# if the pool grows past this figure. 846.8 -> 848.6 at the 04-07 checkpoint (Carlos, 2026-12-19): the RICOCHET
+# rise's cents and the MIDI 0..127 clamp in each note-on.
+FM_POOL_WAIVER = 848.6
 # The engine's FM code (fm_chunk + fm_begin + fm_live), x2, cycles/frame: the figure measured when it went in (04-03 Task 2),
 # accepted at the 04-03 checkpoint (Carlos, 2026-12-18). The check fails if it grows past it.
 FM_GLUE_MAX = 142.3
 # The engine's CLOUD code (cloud_chunk + cloud_begin + route_live + the pools_* dispatch), x2, cycles/frame: the
 # figure measured when it went in (plan 04-06 Task 1), accepted at the 04-06 checkpoint (Carlos, 2026-12-19). The
-# check fails if it grows past it.
-CLOUD_GLUE_MAX = 84.0
+# check fails if it grows past it. 84.0 -> 87.9 at the 04-07 checkpoint (Carlos, 2026-12-19): the PITCH block's
+# compare and apply and the voices' pitch words.
+CLOUD_GLUE_MAX = 87.9
 
 LINES = ("NPIQ_CYC_SEQ", "NPIQ_CYC_KIT", "NPIQ_CYC_MIX", "NPIQ_CYC_LIMITER")
 

@@ -218,3 +218,13 @@ emu-smoke: pass (a hint, not an acceptance criterion)
 
 `make test` rc 0 (gcc + clang; every golden unchanged, pitch_beat 66e60cb9 at 7 block patterns, 13 UI scenes),
 `make sanitize` rc 0, `make target` rc 0 (core symbols ok), `check_budget_doc` ok, `check_store_map` ok.
+
+## Task 4: checkpoint (human-verify)
+
+Carlos, 2026-12-19: "ouvi e vi, tudo ok". He listened to `build/demo-app/pitch_demo.wav`, looked at
+`build/ui/pitch-*-x3.png` and read the cost and RAM figures. **Approved**, the two figures over their lines included:
+- `FM_POOL_WAIVER` 846.8 → 848.6;
+- `CLOUD_GLUE_MAX` 84.0 → 87.9.
+
+Both are recorded in `tools/cost/render_cost.py` and `docs/BUDGETS.md`. `make cost` now exits 0 with no FAIL.
+`core/budget.h` is unchanged.

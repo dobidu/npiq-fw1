@@ -17,8 +17,8 @@ Until then, entries are by plan (see `.paul/phases/`).
     the block (TUNING, DRIFT, glide, unison; page 2 DRIFT rate and the vibrato), SEL + KNOB 1 the reference, SEL +
     LFO back to the patch's pitch;
   - new golden `pitch_beat`, four new UI scenes; every earlier golden and the 9 UI scenes unchanged;
-  - `make cost`: FM pool 848.6 (waiver 846.8) and the engine's CLOUD code 87.9 (84.0) over their lines, to the
-    checkpoint; RAM code 31 052 B of 32 768.
+  - `make cost`: FM pool 848.6 and the engine's CLOUD code 87.9, accepted at the checkpoint as the new waiver and
+    `CLOUD_GLUE_MAX`; RAM code 31 052 B of 32 768.
 - **04-06** The CLOUD TRACK in the engine and the app:
   - TRACK 2 plays the CLOUD pool (V = N = 2): the sequencer's notes with the FM's one-step gate, live notes from
     KEYS with key-ups; the FM and the CLOUD share one note routing (`route_*`, one event type `npiq_vev`);

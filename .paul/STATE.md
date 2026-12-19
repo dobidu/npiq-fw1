@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-07 criado + auditado (tela PITCH, desvio de PITCH por TRACK, RICOCHET rise), aguardando aprovação
-Status: PLAN created, ready for APPLY (audit habilitado)
-Last activity: 2026-12-19 — audit de 04-07-PLAN.md
+Plan: 04-07 aplicado (tela PITCH, desvio de PITCH por TRACK, RICOCHET rise), checkpoint aprovado
+Status: APPLY complete, ready for UNIFY
+Last activity: 2026-12-19 — apply de 04-07 (Tasks 1–4), checkpoint aprovado
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -32,12 +32,14 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [04-07: plano criado, aguardando aprovação]
+  ✓        ✓        ○     [04-07: aplicado, aguardando UNIFY]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-19 (Carlos, checkpoint 04-07): "ouvi e vi, tudo ok": pitch_demo.wav e cenas PITCH aprovadas; FM_POOL_WAIVER 846,8 → 848,6 (rise + clamp por note-on) e CLOUD_GLUE_MAX 84,0 → 87,9 (compare/apply do bloco PITCH + palavras) aceitos; core/budget.h sem mudança | Phase 4 | 04-07-EVIDENCE.md
+- 2026-12-19: 04-07 APPLY Tasks 1–3: bloco PITCH por TRACK (aplicado no início da chamada quando muda), RICOCHET rise em FM e CLOUD, palavras de pitch; golden pitch_beat 66e60cb9 (antigos iguais); tela PITCH páginas 1–2, 4 cenas novas (9 antigas iguais); app: LFO, KNOB 1–4, SEL+KNOB 1, SEL+LFO; pitch.txt 66/66; RAM code 31 052 B; emu-smoke pass; mutantes pitch 20/20 | Phase 4 | 04-07-EVIDENCE.md
 - 2026-12-19: Enterprise audit on 04-07-PLAN.md. Applied 3 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | bloco aplicado comparado no início da chamada (contador de aplicações), pior caso patch + pitch na mesma chamada, rise preso a MIDI 0..127 e quique legato no mono, TUNING na próxima nota e pmod na hora, palavra única para o ponto da banda 2, SEL + LFO volta ao patch, CLOUD em XIP com NPIQ_CLOUD_FAR, edição pelo caminho dos knobs, tamanho do padrão declarado
 - 2026-12-19 (Carlos): fase 4 segue em três planos, em ordem: 04-07 tela PITCH (desvio de PITCH por TRACK no padrão, RICOCHET rise) → 04-08 tela SOUND (patch salvo no padrão; mudar o formato salvo antes do M0 aprovado) → 04-09 fechamento (auditoria de aliasing, MTS SysEx entra aqui, transição) | Phase 4 | 04-07-PLAN.md
 - 2026-12-19: 04-06 UNIFY: CLOUD na track 2 concluído (8 ACs pass; AC-2 com D3 ordem de entrada, AC-4 com D4 stop só do sequenciador); D1–D9 registrados | Phase 4 | 04-06-SUMMARY.md
@@ -221,7 +223,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 Last session: 2026-12-19
 Stopped at: plano 04-07 criado
-Next action: /paul:apply 04-07-PLAN.md
+Next action: /paul:unify .paul/phases/04-fm-cloud-e-desvio-de-tom/04-07-PLAN.md
 Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-07-PLAN.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
