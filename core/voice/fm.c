@@ -173,7 +173,7 @@ static NPIQ_HOT void env_ramp(npiq_fm_opv *o, float s, uint32_t r)
     o->d = o->g * o->de;
 }
 
-void npiq_fm_voice_init(npiq_fm_voice *v, const npiq_fm_patch *p, uint32_t seed)
+NPIQ_HOT void npiq_fm_voice_init(npiq_fm_voice *v, const npiq_fm_patch *p, uint32_t seed)
 {
     npiq_pmod_cfg c = p->pmod;
     uint32_t k;
@@ -200,9 +200,9 @@ void npiq_fm_voice_init(npiq_fm_voice *v, const npiq_fm_patch *p, uint32_t seed)
 
 /* everything a note needs that depends on the patch alone, worked out once a patch (npiq_fm_init, npiq_fm_set_patch):
  * a note then costs a copy, a few multiplies an operator (velocity) and the pitch's own (plan 04-02, make cost) */
-static void band_table(npiq_fm_prep *d);
+static NPIQ_HOT void band_table(npiq_fm_prep *d);
 
-void npiq_fm_prepare(npiq_fm_prep *d, const npiq_fm_patch *p)
+NPIQ_HOT void npiq_fm_prepare(npiq_fm_prep *d, const npiq_fm_patch *p)
 {
     uint32_t k, alg = p->alg < NPIQ_FM_ALGS ? p->alg : 0u, fb = p->fb <= NPIQ_FM_FB_MAX ? p->fb : NPIQ_FM_FB_MAX;
     float vamp = level_amp(p->level <= NPIQ_FM_LEVEL_MAX ? p->level : NPIQ_FM_LEVEL_MAX);
@@ -266,7 +266,7 @@ static const uint8_t alg_mods[NPIQ_FM_ALGS][NPIQ_FM_OPS] = {
  * note is not followed). */
 #define BAND_LIMIT 0.45f
 
-static float band_of(uint32_t alg, uint32_t car, const float *f, const float *beta, float bfb, float s)
+static NPIQ_HOT float band_of(uint32_t alg, uint32_t car, const float *f, const float *beta, float bfb, float s)
 {
     float bw[NPIQ_FM_OPS], top = 0.0f;
     const uint8_t *m = alg_mods[alg];
@@ -284,7 +284,7 @@ static float band_of(uint32_t alg, uint32_t car, const float *f, const float *be
     return top;
 }
 
-static void band_table(npiq_fm_prep *d)
+static NPIQ_HOT void band_table(npiq_fm_prep *d)
 {
     const float to_rad = 6.2831853f / SINE_N;   /* a modulator's gain is its peak index in table units */
     float f[NPIQ_FM_OPS], beta[NPIQ_FM_OPS], bfb;
@@ -402,7 +402,7 @@ NPIQ_HOT void npiq_fm_voice_note(npiq_fm_voice *v, const npiq_fm_prep *d, uint32
     v->gate = 1;
 }
 
-float npiq_fm_env_now(const npiq_fm_voice *v, uint32_t k)
+NPIQ_HOT float npiq_fm_env_now(const npiq_fm_voice *v, uint32_t k)
 {
     const npiq_fm_opv *o = &v->op[k & (NPIQ_FM_OPS - 1u)];
     /* at a boundary the ramp has reached eb (the tick's work, at the next sample, starts from it) */
@@ -707,7 +707,7 @@ NPIQ_HOT NPIQ_NOINLINE void npiq_fm_voice_run(npiq_fm_voice *v, npiq_fm_scratch 
 
 /* ---- the pool -------------------------------------------------------------------------------------------- */
 
-void npiq_fm_init(npiq_fm *fm, uint32_t nv, const npiq_fm_patch *p, const npiq_tuning_bank *bank, uint32_t seed)
+NPIQ_HOT void npiq_fm_init(npiq_fm *fm, uint32_t nv, const npiq_fm_patch *p, const npiq_tuning_bank *bank, uint32_t seed)
 {
     uint32_t i;
     if (nv < 1u) nv = 1u;

@@ -39,7 +39,8 @@ void npiq_init_instrument(npiq_engine *e, uint32_t seed, uint32_t bpm100, const 
     npiq_seq_init(&e->seq, &e->pat[0], bpm100);
     npiq_kit_init(&e->kit, seed);
     npiq_kit_use(&e->kit, e->pat[0].kit);
-    npiq_fm_init(&e->fm, NPIQ_ENGINE_FM_VOICES, &npiq_fm_factory[NPIQ_FM_P_OFF], 0, seed);
+    /* the pool is RAM code on the FM-1 (its set-up with it: it shares the audio path's helpers) */
+    NPIQ_FAR(npiq_fm_init)(&e->fm, NPIQ_ENGINE_FM_VOICES, &npiq_fm_factory[NPIQ_FM_P_OFF], 0, seed);
     for (t = 0; t < NPIQ_TRACKS; t++)
         e->playhead[t] = NPIQ_PLAYHEAD_NONE;
     for (t = 0; t < NPIQ_VOICES; t++)

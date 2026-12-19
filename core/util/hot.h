@@ -8,6 +8,13 @@
 #define NPIQ_HOT
 #endif
 
+/* NPIQ_FAR(fn): set-up code (not RAM code) calling RAM code through a pointer the compiler cannot turn back into a
+ * direct call: on the FM-1 RAM and the flash are farther apart than a direct call reaches (fm1-base plat.h,
+ * PLAT_FAR). Plain on the host; the app's wrapper unit defines it as PLAT_FAR. */
+#ifndef NPIQ_FAR
+#define NPIQ_FAR(fn) (&(fn))
+#endif
+
 /* Small helpers that both the audio path and set-up code call are not RAM code: they are always inlined into their
  * caller, wherever that lives (fm1-base plat.h, PLAT_RAM_CODE: "a helper RAM code uses is always_inline"). */
 #define NPIQ_INLINE static inline __attribute__((always_inline))

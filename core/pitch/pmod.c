@@ -12,7 +12,7 @@
 #define SINCE_MAX   0xFFFFFF00u
 #define TWO_PI      6.2831853f
 
-int npiq_pmod_cfg_clamp(npiq_pmod_cfg *c)
+NPIQ_HOT int npiq_pmod_cfg_clamp(npiq_pmod_cfg *c)
 {
     int n = 0;
 #define CLAMP(f, lo, hi) do { if (c->f < (lo)) { c->f = (lo); n++; } else if (c->f > (hi)) { c->f = (hi); n++; } } while (0)
@@ -28,7 +28,7 @@ int npiq_pmod_cfg_clamp(npiq_pmod_cfg *c)
 
 /* sqrt(x) for x > 0, settings path only: an exponent-halving guess and four Newton steps (relative error < 1e-7
  * for the range used here). */
-static float sqrt_pos(float x)
+static NPIQ_HOT float sqrt_pos(float x)
 {
     union { float f; uint32_t u; } g;
     int i;
@@ -39,7 +39,7 @@ static float sqrt_pos(float x)
     return g.f;
 }
 
-void npiq_pmod_set(npiq_pmod *m, const npiq_pmod_cfg *cfg)
+NPIQ_HOT void npiq_pmod_set(npiq_pmod *m, const npiq_pmod_cfg *cfg)
 {
     npiq_pmod_cfg c = *cfg;
     float w, k, p;
@@ -61,7 +61,7 @@ void npiq_pmod_set(npiq_pmod *m, const npiq_pmod_cfg *cfg)
     m->g_samples = (float)c.glide_ms * 0.001f * FS;
 }
 
-void npiq_pmod_init(npiq_pmod *m, const npiq_pmod_cfg *c, float cents)
+NPIQ_HOT void npiq_pmod_init(npiq_pmod *m, const npiq_pmod_cfg *c, float cents)
 {
     npiq_pmod_set(m, c);
     npiq_rng_seed(&m->rng, c->seed);
@@ -80,7 +80,7 @@ void npiq_pmod_init(npiq_pmod *m, const npiq_pmod_cfg *c, float cents)
 }
 
 /* soft limit of the walk (RMS 0.5): 1.5 x - 0.5 x^3 on [-1, 1], +-1 outside. |result| <= 1, so |DRIFT| <= depth */
-static float soft1(float x)
+static NPIQ_HOT float soft1(float x)
 {
     if (x >= 1.0f)
         return 1.0f;
@@ -90,7 +90,7 @@ static float soft1(float x)
 }
 
 /* the control tick, run at a boundary (j == 0): b becomes the value at the next boundary */
-static void tick(npiq_pmod *m)
+static NPIQ_HOT void tick(npiq_pmod *m)
 {
     uint32_t since_b;
     float v = 0.0f;
@@ -129,7 +129,7 @@ static void tick(npiq_pmod *m)
     m->b = m->base + m->drift_b + v;
 }
 
-void npiq_pmod_note(npiq_pmod *m, float target, int legato)
+NPIQ_HOT void npiq_pmod_note(npiq_pmod *m, float target, int legato)
 {
     uint32_t r = (TICK - m->j) & (TICK - 1u);   /* samples to the next tick (0: it runs at the next sample) */
     int32_t n = 0;
@@ -170,7 +170,7 @@ void npiq_pmod_note(npiq_pmod *m, float target, int legato)
 }
 
 /* the sample counters after k samples of a tick */
-static void advance(npiq_pmod *m, uint32_t k)
+static NPIQ_HOT void advance(npiq_pmod *m, uint32_t k)
 {
     m->j = (m->j + k) & (TICK - 1u);
     m->since = m->since < SINCE_MAX - k ? m->since + k : SINCE_MAX;
@@ -226,7 +226,7 @@ void npiq_pmod_run_inc(npiq_pmod *m, uint32_t n, float *out)
 }
 
 /* the tick of npiq_pmod_hold: run_inc's, without the in-tick ratio (out of line: make cost counts it once a tick) */
-static NPIQ_NOINLINE void hold_tick(npiq_pmod *m)
+static NPIQ_HOT NPIQ_NOINLINE void hold_tick(npiq_pmod *m)
 {
     float ia = m->inc_b;
     tick(m);
@@ -234,7 +234,7 @@ static NPIQ_NOINLINE void hold_tick(npiq_pmod *m)
     m->inc = ia;
 }
 
-float npiq_pmod_hold(npiq_pmod *m, uint32_t k)
+NPIQ_HOT float npiq_pmod_hold(npiq_pmod *m, uint32_t k)
 {
     float inc;
     if (m->j == 0)

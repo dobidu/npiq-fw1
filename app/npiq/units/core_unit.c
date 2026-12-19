@@ -3,6 +3,7 @@
  * fm1-base's PLAT_RAM_CODE here (empty on the host), and core/ itself still includes no platform header. */
 #include "plat.h"
 #define NPIQ_HOT PLAT_RAM_CODE
+#define NPIQ_FAR(fn) PLAT_FAR(fn)
 #include "../../../core/engine.c"
 #include "../../../core/voice/probe.c"
 #include "../../../core/mix/out.c"

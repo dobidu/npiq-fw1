@@ -30,7 +30,7 @@ void npiq_tuning_bank_init(npiq_tuning_bank *b)
         o[i] = 0;
 }
 
-const npiq_tuning *npiq_tuning_get(const npiq_tuning_bank *b, uint32_t idx)
+NPIQ_HOT const npiq_tuning *npiq_tuning_get(const npiq_tuning_bank *b, uint32_t idx)
 {
     if (idx < NPIQ_TUNING_FACTORY)
         return &factory[idx];
@@ -62,7 +62,7 @@ int npiq_tuning_set_user(npiq_tuning_bank *b, uint32_t idx, const int16_t off[NP
     return changed;
 }
 
-float npiq_pitch_cents(const npiq_tuning *t, uint32_t ref, uint32_t note, float extra)
+NPIQ_HOT float npiq_pitch_cents(const npiq_tuning *t, uint32_t ref, uint32_t note, float extra)
 {
     uint32_t deg = (note % 12u + 12u - ref % 12u) % 12u;
     return (float)(100 * ((int32_t)note - 69)) + (float)t->off[deg] * 0.01f + extra;
@@ -72,7 +72,7 @@ float npiq_pitch_cents(const npiq_tuning *t, uint32_t ref, uint32_t note, float 
  * = 0.0099733333... */
 #define PITCH_A4_INC ((float)(440.0 * NPIQ_FS_DEN / NPIQ_FS_NUM))
 
-float npiq_pitch_inc(float cents)
+NPIQ_HOT float npiq_pitch_inc(float cents)
 {
     float inc = PITCH_A4_INC * npiq_exp2(cents * (1.0f / 1200.0f));
     if (inc < NPIQ_PITCH_INC_MIN)   /* never a denormal increment, whatever the cents (RT-03) */
