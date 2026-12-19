@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-04 criado, aguardando aprovação
+Plan: 04-04 criado + auditado, aguardando aprovação
 Status: PLAN created, ready for APPLY (audit habilitado)
-Last activity: 2026-12-18 — criado 04-04-PLAN.md (voz CLOUD)
+Last activity: 2026-12-19 — audit de 04-04-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -38,6 +38,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-19: Enterprise audit on 04-04-PLAN.md. Applied 4 must-have, 7 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | limiar de aliasing fixo antes de medir (SAR ≥ 60 dB, alias ≥ 70 dB abaixo, até nota 96), método perdedor só sai após o checkpoint (Task 4 nova), pior caso de custo definido, sem gancho de teste no core/, fase livre semeada, tan sem libm, sem subnormais, roubo de voz em release primeiro, velocity por tabela, glide por voz
 - 2026-12-18 (Carlos aprovou o rascunho): 04-04 = voz CLOUD no host (N osciladores limitados em banda em unísono com espalhamento em cents, DRIFT por oscilador, um SVF TPT por voz, envelopes lentos no tick), PolyBLEP vs tabela mip-map medidos e auditados, custo contra NPIQ_CYC_CLOUD 170, RAM code contra os 3 304 B restantes; motor/sequenciador/app na 04-05; checkpoint decide V, N e método | Phase 4 | 04-04-PLAN.md
 - 2026-12-18: 04-03 UNIFY: FM TRACK concluída (7 ACs pass; AC-4 com desvios D1 sem carry e D2 stop só do sequenciador); D1–D13 aceitos | Phase 4 | 04-03-SUMMARY.md
 - 2026-12-18 (Carlos): checkpoint de 04-03 → recomendações aceitas: NPIQ_RAM_RAMCODE 24 576 → 32 768 (NPIQ_RAM_FREE 26 624 → 18 432), FM_GLUE_MAX 142,3 aceito, patches e gate como construídos | Phase 4 | 04-03-EVIDENCE.md
@@ -186,7 +187,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 Last session: 2026-12-18
 Stopped at: plano 04-04 criado
-Next action: /paul:audit e depois /paul:apply .paul/phases/04-fm-cloud-e-desvio-de-tom/04-04-PLAN.md
+Next action: /paul:apply .paul/phases/04-fm-cloud-e-desvio-de-tom/04-04-PLAN.md
 Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-04-PLAN.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
