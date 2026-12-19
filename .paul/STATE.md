@@ -17,27 +17,28 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-06 (CLOUD no motor e no app) — APPLY completo, checkpoint decidido (xip)
-Status: APPLY complete, ready for UNIFY
-Last activity: 2026-12-19 — checkpoint de 04-06: xip, CLOUD_GLUE_MAX 84,0 aprovado
+Plan: 04-06 concluído (CLOUD no motor e no app); próximo plano da fase 4 a definir
+Status: Loop closed, ready for next PLAN
+Last activity: 2026-12-19 — UNIFY de 04-06
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
 - Phase 2: [████████░░] 80% (02-05 [M0])
 - Phase 3: [█████████░] 88% (7 de 8)
-- Phase 4: [██████░░░░] 5 planos feitos (04-01 a 04-05); total de planos a definir
+- Phase 4: [███████░░░] 6 planos feitos (04-01 a 04-06); total de planos a definir
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [04-06: APPLY completo, aguardando UNIFY]
+  ✓        ✓        ✓     [Loop completo — pronto para o próximo PLAN]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-19: 04-06 UNIFY: CLOUD na track 2 concluído (8 ACs pass; AC-2 com D3 ordem de entrada, AC-4 com D4 stop só do sequenciador); D1–D9 registrados | Phase 4 | 04-06-SUMMARY.md
 - 2026-12-19 (Carlos): checkpoint de 04-06 → xip: pool do CLOUD em XIP até o M0 (NPIQ_CLOUD_RAM 0; RAM code 29 568 de 32 768, nenhuma linha muda, NPIQ_RAM_FREE 18 432); CLOUD_GLUE_MAX 84,0 aprovado; render inteiro ×2 5 061,3 contra 4 496 fica para o M0 | Phase 4 | docs/BUDGETS.md "The CLOUD in the render"
 - 2026-12-19: 04-06 APPLY Tasks 1–2: roteamento único FM+CLOUD (route_*, npiq_vev), CLOUD na track 2, golden cloud_beat 4ce52326 (antigos iguais), KIT+SEQ 3 061,3, FM 138,9, pool CLOUD 930,3, código CLOUD 84,0; app com patches do CLOUD e KEYS na track 2; mutantes 17/17, 18/18, 20/20; emu-smoke pass; RAM code XIP 29 568 / RAM 36 032 | Phase 4 | 04-06-EVIDENCE.md
 - 2026-12-19: Enterprise audit on 04-06-PLAN.md. Applied 3 must-have, 4 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | linha do render inteiro ×2 contra o teto impressa (sem falhar), crescimento do motor no RAM code e NPIQ_FAR, semente e início do transporte definidos e testados, set_patch no custo, divisão das notas ao vivo, mutantes do FM re-apontados, app inicia CLOUD OFF
@@ -136,12 +137,20 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - id_prefix definitivo antes do primeiro lançamento público
 - Níveis mid/dim das teclas iguais no "leds" do simulador; níveis reais e brilho dos botões (glow 1) conferidos no aparelho — 03-08 [M0]
 - Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-08 [M0]
-- RAM code: 3 304 B livres após o FM (linha 32 768); o caminho de render do CLOUD mede 5 416 B (04-04): decidir na 04-06
+- RAM code: CLOUD em XIP até o M0 (29 568 de 32 768, sobram 3 200 B); falhas de cache do CLOUD em XIP e mover para RAM (NPIQ_CLOUD_RAM 1, linha subindo) decididas no M0
+- Render inteiro ×2 5 061,3 contra 4 496 (113 %): impresso pelo make cost, decidido no M0 com as linhas das TRACKS
+- npiq_fm_patch_clamp (XIP) chama npiq_pmod_cfg_clamp (RAM) direto: risco de alcance (como SEQ_RAM 2); NPIQ_FAR no próximo plano que tocar fm.c
 - CLOUD: pior caso 930,3 a ×2 (renúncia 948,0) contra NPIQ_CYC_CLOUD 170; V = N = 2 provisório (HANDOFF 5.1 pede 4 vozes) — M0
 - RT-03 (04-04): tabelas do CLOUD (53 KB) lidas da flash XIP; falhas de cache fora do modelo de custo — calibração [M0]
 - RICOCHET rise (cents) no FM não aplicado: plano da tela PITCH
 - Linha do FM (230) sem contagem que caiba: V = 2 provisório (846,8 a ×2 com 12 eventos); calibração ×2 no M0 decide a linha e V; fontes possíveis: reserva 407, CLOUD 170, linhas ainda não feitas — 02-05/03-08 [M0]
 - Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-08 [M0]
+
+### Skill Audit (Phase 4, 04-06)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer, /rt-safety-reviewer | ✓ | Task 1 (core/); RT aprovado com S3 (RT-06 corrigido, RT-07 render inteiro [M0]) |
+| /aliasing-auditor | – | nenhuma forma de onda nova; exigido no fechamento da fase 4 |
 
 ### Skill Audit (Phase 4, 04-05)
 | Expected | Invoked | Notes |
@@ -209,14 +218,15 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-19
-Stopped at: 04-06 APPLY completo, checkpoint decidido (xip)
-Next action: /paul:unify 04-06-PLAN.md
-Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-06-EVIDENCE.md
+Stopped at: 04-06 fechado (loop completo)
+Next action: /paul:plan para o próximo plano da fase 4 (definir com Carlos)
+Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-06-SUMMARY.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
 - 04-03 fechado: FM na track 1 (motor + app); RAM code 29 464 de 32 768 (sobram 3 304 B); NPIQ_RAM_FREE 18 432
 - 04-04 fechado: voz CLOUD no core/ (tabela, V = N = 2, renúncia 948,0), fora do motor; RAM code do CLOUD 5 416 B para a 04-06
 - 04-05 fechado: npiq.fwsc roda no fm1-emu (STAGE idêntico, som = host); make emu-smoke sem gate (docs/EMULATOR.md)
+- 04-06 fechado: CLOUD na track 2 (roteamento compartilhado com o FM), golden cloud_beat 4ce52326, CLOUD em XIP até o M0
 - Git strategy: branch phase-1-recon
 
 ---

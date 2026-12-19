@@ -18,17 +18,15 @@ phases = 8
 number = 4
 name = "FM, CLOUD e desvio de tom"
 status = "in_progress"
-plans_completed = 5
+plans_completed = 6
 
 [loop]
-position = "PLAN"
-plan = "04-06"
-plan_path = "phases/04-fm-cloud-e-desvio-de-tom/04-06-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 14
+total_plans = 15
 total_phases = 8
-last_activity = "2026-12-19T15:00:00-03:00"
+last_activity = "2026-12-19T22:00:00-03:00"
