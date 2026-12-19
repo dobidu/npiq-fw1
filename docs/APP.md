@@ -43,8 +43,10 @@ samples. `app_panic` calls `npiq_panic` (docs/CORE.md, "Panic"). On the FM-1:
   (`always_inline`), not RAM code. A RAM function called from flash code does not reach (the linker's
   "relocation truncated to fit").
 - **The build's check.** `tools/ramcode.py` confirms that the RAM code calls only RAM code: 17 304 B in
-  26 functions (03-03), of `NPIQ_RAM_RAMCODE` (24 576). Helpers that set-up code and the render both call
-  (`npiq_kit_use`, `npiq_kit_reseed`, the clock's clamp) are inline, for the same reason.
+  26 functions (03-03), of `NPIQ_RAM_RAMCODE` (24 576 then); 29 464 B in 89 functions with the FM (04-03), of
+  32 768 (the line moved at the 04-03 checkpoint). Helpers that set-up code and the render both call
+  (`npiq_kit_use`, `npiq_kit_reseed`, the clock's clamp) are inline, for the same reason. The FM pool's set-up is
+  RAM code itself (it shares the audio path's helpers); the engine's set-up reaches it through `NPIQ_FAR`.
 
 In the simulator the audio is core/'s render. `tests/check_app_sim.py audio` taps PLAY, records 10 s and compares
 them with `npiq_render --instrument`'s output. The simulator records 16 bits (`(int16_t)(s / 2^23 * 32767.0f)`)

@@ -194,3 +194,14 @@ The first run caught 15 of 18. The fixes:
 | D11 | (none) | `seq_own` removed | It was dead state, and the mutation run proved it. Behaviour and goldens are unchanged. |
 | D12 | (none) | KEYS: leaving KEYS releases held notes; a key-up waits when the frame is full | Without this, a note held while switching modes would stay stuck. |
 | D13 | "carry-over counter" in the mutation list | No carry exists (D1). The live cap and event bound mutants replace it. | — |
+
+## Task 4: checkpoint decision (Carlos, 2026-12-18)
+
+"aceito as recomendações, pode seguir":
+- **RAM code:** `NPIQ_RAM_RAMCODE` 24 576 → **32 768**, from the free packed RAM (`NPIQ_RAM_FREE` 26 624 → 18 432).
+  The FM stays RAM code (option a). 29 464 B now fit, with 3 304 B left.
+- **CPU:** `FM_GLUE_MAX` 142.3 (the engine's FM code, × 2) accepted; the pool stays on its 846.8 waiver; the FM line
+  (230) is still decided at the M0 calibration.
+- **Deviations D1–D13** accepted: no carry (3 live FM notes a call), stop releases only the sequencer's notes, patch
+  on SEL + ALGORITHM, markers on pmod.c / tuning.c, `NPIQ_FAR`, `seq_own` removed, KEYS key-ups.
+- **Patches and gate:** as built (one-step gate, levels lowered about 6 dB).

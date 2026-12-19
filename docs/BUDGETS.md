@@ -93,7 +93,7 @@ The FM-1 has 512 KiB of SRAM and no external RAM. fm1-base offers two layouts (`
 | `NPIQ_RAM_PLATFORM_DATA` | 27648 | .data/.bss | fm1-base README: template `--no-ble`, 27 KB RAM (October 2026), with `companion = true` as npiq will have it |
 | `NPIQ_RAM_PLATFORM_POOL` | 512 | pool | the template's 68 KB pool, less its 240 × 144 canvas (67.5 KiB, `device/gfx.c` `cv_px` in `.pool`) |
 | `NPIQ_RAM_UAC_DEEP` | 4096 | .bss | `FELUCCA_UAC_DEEP`'s 1 024-frame ring (`bsp/chip/usb.c`); counted in full on top of the template, whose own (shallower) ring is already in its 27 KB: errs high |
-| `NPIQ_RAM_RAMCODE` | 24576 | RAM code | the audio path as `PLAT_RAM_CODE`, out of the XIP cache's way (plat.h). Estimate; the build reports it |
+| `NPIQ_RAM_RAMCODE` | 32768 | RAM code | the audio path as `PLAT_RAM_CODE`, out of the XIP cache's way (plat.h). The build reports it. 24 576 until 04-03; + 8 192 for the FM TRACK (Carlos, 2026-12-18) |
 | `NPIQ_RAM_ENGINE_MAX` | 24576 | .bss | `npiq_engine`: voices, sequencer, effects' state (not their delay lines). 03-03: 12 392 B on the target (two patterns, sequencer, KIT, events, mix); a test fails above this |
 | `NPIQ_RAM_PROJECT` | 12288 | .bss | the working project (format estimate in docs/FLASH-MAP.md) |
 | `NPIQ_RAM_CANVAS` | 23040 | pool | `APP_CANVAS_PX` = 240 × 48 RGB565 (≤ 24 KiB, HANDOFF §4.8; a band is drawn in strips) |
@@ -101,9 +101,9 @@ The FM-1 has 512 KiB of SRAM and no external RAM. fm1-base offers two layouts (`
 | `NPIQ_RAM_ECHO` | 45056 | pool | 44 KiB: mono, 16-bit, Fs/2 = 1.02 s of echo |
 | `NPIQ_RAM_REVERB` | 16384 | pool | small FDN lines, 16-bit, Fs/2 |
 | `NPIQ_RAM_PACKED_SPARE` | 8192 | | kept by the build |
-| `NPIQ_RAM_USED` | 448512 | | sum |
+| `NPIQ_RAM_USED` | 456704 | | sum |
 | `NPIQ_RAM_PACKED_TOTAL` | 475136 | | 464 KiB |
-| `NPIQ_RAM_FREE` | 26624 | | 26 KiB left |
+| `NPIQ_RAM_FREE` | 18432 | | 18 KiB left (26 KiB before the RAM code line grew in 04-03) |
 
 Stacks, outside the 464 KiB (fm1-base defaults; `stack_check` checks them at build time):
 
@@ -484,10 +484,14 @@ counted in every block's worst case.
 |---|---|---|
 | the app's RAM code (`.app_ram`) | about 18.4 KiB | **29 464 B in 89 functions** |
 | against the RAM code line (24 576) | fits | **over by 4 888 B** |
+| against the line as moved (32 768) | | **fits, 3 304 B left** |
 | the FM's share | | about 10.5 KB (`npiq_fm_prepare` 1 918, `npiq_pmod_note` 564, `fm_chunk` 474 …) |
 
-The packed layout still has room: 114 484 B of 475 136 used, 360 652 free. **The line is not moved here.**
-This goes to the 04-03 checkpoint.
+The packed layout still has room: 114 484 B of 475 136 used, 360 652 free.
+
+**Decision (Carlos, 2026-12-18, the 04-03 checkpoint):** `NPIQ_RAM_RAMCODE` 24 576 → **32 768**, taken from the free
+packed RAM (`NPIQ_RAM_FREE` 26 624 → 18 432). The FM stays out of the XIP cache's way. `FM_GLUE_MAX` 142.3 is
+accepted as the engine's FM figure.
 
 `sizeof(npiq_engine)` on the target is **17 600 B** of 24 576: the pool is 3 312 B and its chunk buffer 1 024 B.
 
