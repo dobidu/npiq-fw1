@@ -495,6 +495,60 @@ accepted as the engine's FM figure.
 
 `sizeof(npiq_engine)` on the target is **17 600 B** of 24 576: the pool is 3 312 B and its chunk buffer 1 024 B.
 
+### The CLOUD voice (04-04, 2026-12-19)
+
+The CLOUD voice and pool ([CLOUD.md](CLOUD.md)) are costed by `tools/cost/cloud_cost.py`, part of `make cost`. It
+reports and does not gate: V, N and the method are the 04-04 checkpoint's. Every loop is in an out-of-line function,
+bounded by the voice's constants (`core/voice/cloud.h`, `core/pitch/pmod.h`). The KIT + SEQ path (3 060.9) and the
+FM part (989.1) are unchanged.
+
+**The parts (cycles, on the target build):**
+
+| part | cost |
+|---|---|
+| table saw kernel | 39 a call + 19–21 a sample |
+| table pulse kernel | 56 + 42–44 a sample |
+| PolyBLEP saw kernel | 36 + 28–30 a sample |
+| PolyBLEP pulse kernel | 42 + 54–56 a sample |
+| the filter (`npiq_cloud_svf_run`) | 63 + 20 a sample |
+| a tick: envelopes 108, filter coefficients 208, pitch modulation 220 | 536 |
+| a tick: DRIFT walks, oscillator steps | 105 + 50 (N − 1), 154 + 99 (N − 1) |
+| a crossfade's extra | 638 (882 before the cost round) |
+| an event (V = 4, a steal: pick, note, crossfade set-up) | 2 422 + 183 (N − 1) |
+
+**The worst case** (defined in the plan before measuring): V voices sounding at N oscillators, pulse, DRIFT on every
+oscillator, a filter update every tick, 12 events in the block, each a steal. Cycles a frame at × 2, against
+`NPIQ_CYC_CLOUD` = 170:
+
+| | N = 1 | N = 2 | N = 3 | N = 4 |
+|---|---|---|---|---|
+| table, V = 1 | 456.6 | 586.7 | 716.8 | 846.8 |
+| table, V = 2 | 705.0 | **948.0** | 1 191.0 | 1 433.9 |
+| table, V = 4 | 1 201.7 | 1 670.5 | 2 139.4 | 2 608.2 |
+| PolyBLEP, V = 2 | 746.9 | 1 031.7 | 1 316.6 | 1 601.4 |
+
+With no events the table pool costs 208.1 (V = 1, N = 1) up to 2 090.8 (V = 4, N = 4). One voice, one saw, no
+events: **160.0**, the only case under 170.
+
+**Nothing with V ≥ 2 and N ≥ 2 fits 170.** That is the plan's stop rule: the checkpoint gets the numbers.
+
+**The cost round (one, inside Task 2).** The crossfade's state moved into locals with one bound a call, bit for
+bit (the cloud hash and golden unchanged): a crossfade 882 → 638, V = 2, N = 2 at the worst case 974.7 → 948.0. The
+kernels were already lean (the table saw is 19 instructions a sample, the filter 20), so the rest is the work
+itself.
+
+**Where the cycles are** (V = 2, N = 2, table pulse, worst case, per frame at × 2): the 4 oscillators about 344
+(43 a sample each), the 2 filters 80, the ticks about 118, the render's own code about 84, the 12 steals 322.4
+(948.0 − 625.6, the same pool without events). The oscillators dominate; a saw instead of a pulse halves them.
+
+**RAM code.** The render, `npiq_cloud_set_patch` and `npiq_cloud_all_off` reach 36 of cloud.c's functions:
+**6 282 B of .text** with both methods' kernels (the 8 shared pitch functions, 1 326 B, are already RAM code for
+the FM). That is against the **3 304 B** left under `NPIQ_RAM_RAMCODE`. The app is not changed in this plan
+(`make app-device` stays at 29 464 B).
+
+**RAM.** `sizeof(npiq_cloud)` at V = 4, N = 4 is 2 288 B on the target, within the 6 976 B left in
+`NPIQ_RAM_ENGINE_MAX`. The saw tables are 53 084 B of rodata (XIP flash, not RAM).
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

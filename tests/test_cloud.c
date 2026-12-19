@@ -183,6 +183,22 @@ static void test_unison_pitch(void)
                             err);
                 }
     printf("     unison pitch: worst %.4f cents (tables 0-3 and a user table, notes 36..100)\n", worst);
+    /* the table for a step c: t = floor(-log2 c) - 1, in [0, NPIQ_CLOUD_TABLES - 1] (its range [2^-(t+2), 2^-(t+1))) */
+    for (ni = 0; ni < 128; ni += 5) {
+        npiq_cloud_patch p = plain(1, NPIQ_CLOUD_SAW);
+        npiq_cloud_event e = ev_on(0, ni, 127);
+        double c;
+        int t;
+        npiq_cloud_init(&cl, 1, &p, NULL, 7);
+        render(&cl, &e, 1, 40, 40, buf);
+        c = cl.v[0].o[0].c;
+        t = (int)floor(-log2(c)) - 1;
+        if (t < 0) t = 0;
+        if (t > (int)NPIQ_CLOUD_TABLES - 1) t = (int)NPIQ_CLOUD_TABLES - 1;
+        T_CHECK(cl.v[0].o[0].t == &npiq_cloud_saw_data[npiq_cloud_saw_off[t]] &&
+                cl.v[0].o[0].lf == (float)npiq_cloud_saw_len[t], "note %u (step %g): not table %d", ni, c, t);
+        T_CHECK(c <= NPIQ_PITCH_INC_MAX, "note %u: step %g over the clamp", ni, c);
+    }
     /* the voice's own oscillators: steps in the ratio 2^(spread / 1200) to the first's, centred on the note */
     {
         npiq_cloud_patch p = plain(4, NPIQ_CLOUD_SAW);
@@ -340,6 +356,18 @@ static void test_svf_response(void)
         }
     printf("     svf: worst %.5f dB from analytic over 5 cutoffs x 3 k; peak gain %.2f (%.1f dB)\n", worst, peak,
            20.0 * log10(peak));
+    /* the cutoff's clamp: [20 Hz, 0.45 Fs] */
+    {
+        npiq_cloud_svf a, b;
+        memset(&a, 0, sizeof a);
+        memset(&b, 0, sizeof b);
+        npiq_cloud_svf_set(&a, 0.6f, 1.0f);
+        npiq_cloud_svf_set(&b, NPIQ_PITCH_INC_MAX, 1.0f);
+        T_CHECK(a.a1 == b.a1 && a.a2 == b.a2 && a.a3 == b.a3, "top clamp");
+        npiq_cloud_svf_set(&a, 0.0f, 1.0f);
+        npiq_cloud_svf_set(&b, NPIQ_CLOUD_FC_MIN_HZ / ((float)NPIQ_FS_NUM / (float)NPIQ_FS_DEN), 1.0f);
+        T_CHECK(a.a1 == b.a1 && a.a2 == b.a2 && a.a3 == b.a3, "bottom clamp");
+    }
 }
 
 /* every float of a voice's state, checked: none subnormal or not finite */

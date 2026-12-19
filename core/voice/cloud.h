@@ -238,10 +238,12 @@ float npiq_cloud_env_now(const npiq_cloud_voice *v, uint32_t e);
 void npiq_cloud_init(npiq_cloud *cl, uint32_t nv, const npiq_cloud_patch *p, const npiq_tuning_bank *bank,
                      uint32_t seed);
 
-/* The band-limiting method (enum npiq_cloud_method), from the voices' next note (plan 04-04: until the checkpoint). */
+/* The band-limiting method (enum npiq_cloud_method), from the voices' next note (plan 04-04: until the checkpoint).
+ * Render context only, between renders, like the events and npiq_cloud_set_patch (RT-01). */
 void npiq_cloud_set_method(npiq_cloud *cl, uint32_t method);
 
-/* A new patch: voices take it at their next note, pitch modulation at once. Render context only, between renders. */
+/* A new patch: voices take it at their next note, pitch modulation at once. Render context only, between renders. It
+ * costs npiq_cloud_prepare (a few hundred cycles, not in make cost's worst case: the engine bounds how often, RT-02). */
 void npiq_cloud_set_patch(npiq_cloud *cl, const npiq_cloud_patch *p);
 
 /* Every voice stops, fading over NPIQ_CLOUD_XFADE samples. */
