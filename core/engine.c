@@ -39,6 +39,7 @@ void npiq_init_instrument(npiq_engine *e, uint32_t seed, uint32_t bpm100, const 
     npiq_seq_init(&e->seq, &e->pat[0], bpm100);
     npiq_kit_init(&e->kit, seed);
     npiq_kit_use(&e->kit, e->pat[0].kit);
+    npiq_fm_init(&e->fm, NPIQ_ENGINE_FM_VOICES, &npiq_fm_factory[NPIQ_FM_P_OFF], 0, seed);
     for (t = 0; t < NPIQ_TRACKS; t++)
         e->playhead[t] = NPIQ_PLAYHEAD_NONE;
     for (t = 0; t < NPIQ_VOICES; t++)
@@ -62,6 +63,48 @@ NPIQ_INLINE void take_pattern(npiq_engine *e)
     }
 }
 
+/* ---- the FM TRACK (plan 04-03; docs/CORE.md, "FM TRACK") ---- */
+
+NPIQ_INLINE uint32_t own_get(const uint32_t *m, uint32_t n) { return (m[(n >> 5) & 3u] >> (n & 31u)) & 1u; }
+NPIQ_INLINE void own_set(uint32_t *m, uint32_t n) { m[(n >> 5) & 3u] |= 1u << (n & 31u); }
+NPIQ_INLINE void own_clr(uint32_t *m, uint32_t n) { m[(n >> 5) & 3u] &= ~(1u << (n & 31u)); }
+
+/* the pending gate off of note n: its index, or NPIQ_ENGINE_FM_PENDING */
+NPIQ_INLINE uint32_t off_find(const npiq_engine *e, uint32_t n)
+{
+    uint32_t i;
+    for (i = 0; i < e->n_off; i++)
+        if (e->off_note[i] == n)
+            break;
+    return i;
+}
+
+NPIQ_INLINE void off_drop(npiq_engine *e, uint32_t i)
+{
+    uint32_t k;
+    for (k = i + 1u; k < e->n_off; k++) {   /* keeps the order (offs due at one sample stay in insertion order) */
+        e->off_left[k - 1u] = e->off_left[k];
+        e->off_note[k - 1u] = e->off_note[k];
+    }
+    e->n_off--;
+}
+
+/* a factory patch asked for by the UI: taken at a block start (RT-01, RT-02: at most once a block). A change of
+ * play mode stops every voice (npiq_fm_set_patch), so the owners and gates are forgotten with them */
+NPIQ_INLINE void take_fm_patch(npiq_engine *e)
+{
+    uint32_t want = e->fm_patch_req, k;
+    if (want >= NPIQ_FM_FACTORY || want == e->fm_patch)
+        return;
+    if (npiq_fm_factory[want].mode != npiq_fm_factory[e->fm_patch].mode) {
+        e->n_off = 0;
+        for (k = 0; k < 4u; k++)
+            e->seq_own[k] = e->live_own[k] = 0;
+    }
+    npiq_fm_set_patch(&e->fm, &npiq_fm_factory[want]);
+    e->fm_patch = want;
+}
+
 NPIQ_INLINE void take_transport(npiq_engine *e)
 {
     uint32_t want = e->play_req != 0u, t;
@@ -76,6 +119,12 @@ NPIQ_INLINE void take_transport(npiq_engine *e)
         npiq_seq_stop(&e->seq);
         for (t = 0; t < NPIQ_TRACKS; t++)
             e->playhead[t] = NPIQ_PLAYHEAD_NONE;
+        {   /* the sequencer's FM notes end now (released, as a gate ends); live ones sound on until their key-up.
+             * volatile: a loop of zero stores becomes a memset call (core/ links no libc); at most 4 */
+            volatile uint32_t *ol = e->off_left;
+            for (t = 0; t < e->n_off; t++)
+                ol[t] = 0;
+        }
     }
     e->playing = want;
 }
@@ -84,9 +133,13 @@ NPIQ_INLINE void take_transport(npiq_engine *e)
  * sound fades out over 32 samples */
 NPIQ_INLINE void take_panic(npiq_engine *e)
 {
-    uint32_t p = e->panic_req;
+    uint32_t p = e->panic_req, k;
     if (p != e->panic_ack) {
         npiq_kit_silence(&e->kit);
+        npiq_fm_all_off(&e->fm);           /* the FM pool fades out over the same 32 samples */
+        e->n_off = 0;
+        for (k = 0; k < 4u; k++)
+            e->seq_own[k] = e->live_own[k] = 0;
         e->note_tail = e->note_head;       /* notes pushed before the panic never sound */
         e->panic_ack = p;
     }
@@ -100,6 +153,7 @@ NPIQ_INLINE void take_notes(npiq_engine *e)
 {
     uint32_t head = e->note_head, tail = e->note_tail, used = 0, k, taken = 0;
     e->nlive = 0;
+    e->fm_nlive = 0;
     if (head == tail)
         return;
     NPIQ_BARRIER();                        /* the entries before the index that published them */
@@ -123,8 +177,21 @@ NPIQ_INLINE void take_notes(npiq_engine *e)
             e->nlive++;
             npiq_seq_cut_ball(&e->seq, inst);
             e->rico_k[inst] = 0;           /* the voice's last sound is this hit (its ball is cut) */
+        } else if (t == NPIQ_TRACK_FM) {   /* an FM note-on, or with velocity 0 a key-up (plan 04-03) */
+            npiq_fm_event *f;
+            if (e->fm_nlive >= NPIQ_ENGINE_FM_LIVE_MAX)
+                break;
+            f = &e->fm_live[e->fm_nlive];
+            f->offset = 0;
+            f->type = (uint8_t)(q->vel == 0u ? NPIQ_FM_EV_OFF : NPIQ_FM_EV_ON);
+            f->note = (uint8_t)(q->note & 127u);
+            f->vel = (uint8_t)(q->vel > 127u ? 127u : q->vel);
+            f->pad[0] = f->pad[1] = f->pad[2] = 0;
+            e->fm_nlive++;
         }
-        if (sh - e->stamp_tail >= NPIQ_NOTE_QUEUE) {
+        if (q->vel == 0u && t != NPIQ_TRACK_KIT) {
+            /* a key-up (TRACKS 1-3) records nothing: no stamp */
+        } else if (sh - e->stamp_tail >= NPIQ_NOTE_QUEUE) {
             e->stamp_lost = e->stamp_lost + 1u;
         } else {
             npiq_note_stamp *st = &e->stamp_q[sh & (NPIQ_NOTE_QUEUE - 1u)];
@@ -157,6 +224,109 @@ NPIQ_INLINE void take_notes(npiq_engine *e)
     }
     NPIQ_BARRIER();                        /* done reading the entries before handing them back */
     e->note_tail = tail;
+}
+
+/* put one FM event into the chunk's list (at most NPIQ_FM_EV_MAX: the bound holds by construction, NPIQ_ENGINE_FM_LIVE_MAX;
+ * past it only after a tempo jump, counted) */
+NPIQ_INLINE uint32_t fm_put(npiq_engine *e, uint32_t nf, uint32_t off, uint32_t type, uint32_t note, uint32_t vel)
+{
+    npiq_fm_event *f;
+    if (nf >= NPIQ_FM_EV_MAX) {
+        e->fm_dropped = e->fm_dropped + 1u;
+        return nf;
+    }
+    f = &e->fm_ev[nf];
+    f->offset = (uint16_t)off;
+    f->type = (uint8_t)type;
+    f->note = (uint8_t)note;
+    f->vel = (uint8_t)vel;
+    f->pad[0] = f->pad[1] = f->pad[2] = 0;
+    if (type == NPIQ_FM_EV_ON)
+        e->fm_notes = e->fm_notes + 1u;
+    return nf + 1u;
+}
+
+/* the gate offs due before sample `before` of this chunk (all of them: before = m), in time order (ties: the order
+ * they were set), each releasing its note if the sequencer still owns it */
+NPIQ_INLINE uint32_t fm_offs_until(npiq_engine *e, uint32_t nf, uint32_t before)
+{
+    for (;;) {
+        uint32_t i, best = NPIQ_ENGINE_FM_PENDING, n;
+        for (i = 0; i < e->n_off; i++)
+            if (e->off_left[i] < before && (best == NPIQ_ENGINE_FM_PENDING || e->off_left[i] < e->off_left[best]))
+                best = i;
+        if (best == NPIQ_ENGINE_FM_PENDING)
+            return nf;
+        n = e->off_note[best];
+        if (own_get(e->seq_own, n)) {
+            own_clr(e->seq_own, n);
+            nf = fm_put(e, nf, e->off_left[best], NPIQ_FM_EV_OFF, n, 0);
+        }
+        off_drop(e, best);
+    }
+}
+
+/* the FM TRACK's chunk: its events in time order into one npiq_fm_render call, added into mix (L and R).
+ * Order at one sample: a note-on before a gate off (a mono patch glides across back-to-back steps; plan 04-03). The
+ * live notes (first chunk only) come at offset 0, before the sequencer's. */
+NPIQ_INLINE void fm_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne)
+{
+    uint32_t nf = 0, k, i, gate = 0;
+    float *o = e->fm_out;
+
+    for (k = 0; k < e->fm_nlive; k++) {    /* live notes: ownership moves to live; a key-up releases only its own */
+        const npiq_fm_event *l = &e->fm_live[k];
+        uint32_t n = l->note;
+        if (l->type == NPIQ_FM_EV_ON) {
+            own_clr(e->seq_own, n);
+            i = off_find(e, n);
+            if (i < e->n_off)
+                off_drop(e, i);
+            own_set(e->live_own, n);
+            nf = fm_put(e, nf, 0, NPIQ_FM_EV_ON, n, l->vel);
+        } else if (own_get(e->live_own, n)) {
+            own_clr(e->live_own, n);
+            nf = fm_put(e, nf, 0, NPIQ_FM_EV_OFF, n, 0);
+        }
+    }
+    e->fm_nlive = 0;
+    for (k = 0; k < ne; k++) {             /* the sequencer's FM events, in their order (offsets non-decreasing) */
+        const npiq_event *ev = &e->ev[k];
+        uint32_t n = ev->note & 127u;
+        if (ev->track != NPIQ_TRACK_FM)
+            continue;
+        nf = fm_offs_until(e, nf, ev->offset);   /* offs strictly before the note (a tie: the note first)... */
+        if (own_get(e->live_own, n)) {     /* a live note held there: retrigger it, it stays live */
+            nf = fm_put(e, nf, ev->offset, NPIQ_FM_EV_ON, n, ev->vel);
+            continue;
+        }
+        if (gate == 0u)
+            gate = npiq_seq_gate(&e->seq, NPIQ_TRACK_FM);
+        i = off_find(e, n);                /* a retrigger: its old gate goes, the new one counts from here */
+        if (i < e->n_off)
+            off_drop(e, i);
+        nf = fm_put(e, nf, ev->offset, NPIQ_FM_EV_ON, n, ev->vel);
+        own_set(e->seq_own, n);
+        if (e->n_off < NPIQ_ENGINE_FM_PENDING) {
+            e->off_left[e->n_off] = ev->offset + gate;
+            e->off_note[e->n_off] = (uint8_t)n;
+            e->n_off++;
+        } else {                           /* no room: released at once (counted; the proof says it cannot happen) */
+            own_clr(e->seq_own, n);
+            nf = fm_put(e, nf, ev->offset, NPIQ_FM_EV_OFF, n, 0);
+            e->fm_offs_forced = e->fm_offs_forced + 1u;
+        }
+    }
+    nf = fm_offs_until(e, nf, m);          /* ...and the rest of this chunk's */
+    for (i = 0; i < e->n_off; i++)         /* the gates still pending count down a chunk */
+        e->off_left[i] -= m;
+    npiq_fm_render(&e->fm, e->fm_ev, nf, m, o);   /* o is all zeros here (init, then zeroed as it is used) */
+    for (i = 0; i < m; i++) {              /* the FM TRACK's mono sound into both channels, after the KIT's */
+        float y = o[i];
+        mix[2u * i] += y;
+        mix[2u * i + 1u] += y;
+        o[i] = 0.0f;
+    }
 }
 
 /* one chunk (m <= NPIQ_ENGINE_CHUNK) of the instrument: the events, the KIT cut at each one, the output stage */
@@ -250,6 +420,7 @@ NPIQ_INLINE void instrument_chunk(npiq_engine *e, int32_t *lr, uint32_t m, float
         VOICE_RUN(NPIQ_KIT_CLICK, npiq_kit_click)
 #undef VOICE_RUN
     }
+    fm_chunk(e, mix, m, ne);
     npiq_out_block(mix, lr, 2u * m, gain);
 }
 
@@ -264,6 +435,7 @@ NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t mast
         take_pattern(e);
         take_transport(e);
         take_panic(e);
+        take_fm_patch(e);
         take_notes(e);
         while (n > 0u) {
             uint32_t m = n < NPIQ_ENGINE_CHUNK ? n : NPIQ_ENGINE_CHUNK;
@@ -402,4 +574,9 @@ void npiq_panic(npiq_engine *e)
 void npiq_set_bpm(npiq_engine *e, uint32_t bpm100)
 {
     npiq_seq_set_bpm(&e->seq, bpm100);
+}
+
+void npiq_fm_patch_select(npiq_engine *e, uint32_t patch)
+{
+    e->fm_patch_req = patch;
 }

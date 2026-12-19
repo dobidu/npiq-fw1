@@ -369,6 +369,14 @@ uint32_t npiq_seq_half_step(uint32_t div, uint32_t bpm100)
     return (uint32_t)half_step(npiq_seq_ticks_per_step(div), c.inc);
 }
 
+typedef char npiq_seq_gate_fits[(384ull / 2u) * NPIQ_CLOCK_DEN + 30000ull * NPIQ_CLOCK_K < 4294967296ull ? 1 : -1];
+
+NPIQ_HOT uint32_t npiq_seq_gate(const npiq_seq *s, uint32_t t)
+{
+    uint32_t tps = ticks_per_step(s->pat->trk[t & 3u].div), inc = s->clock.inc;
+    return 2u * (((tps >> 1) * NPIQ_CLOCK_DEN + inc - 1u) / inc);   /* tps is even (npiq_div_ticks) */
+}
+
 /* schedule TRACK t's steps whose earliest time falls inside the next m samples */
 NPIQ_HOT static void schedule_track(npiq_seq *s, uint32_t t, uint32_t m)
 {

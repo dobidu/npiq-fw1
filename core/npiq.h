@@ -55,22 +55,29 @@ const npiq_pattern *npiq_edit_view(const npiq_engine *e);
 const npiq_pattern *npiq_live_pattern(const npiq_engine *e);
 
 /* The transport: 1 play, 0 stop (one word; taken at the next block start). Start: every TRACK at step 0, loop 0.
- * Stop: nothing more is emitted, sounding voices ring out. */
+ * Stop: nothing more is emitted, sounding voices ring out; the FM TRACK's sequenced notes are released (live ones sound
+ * until their key-up). */
 void npiq_transport(npiq_engine *e, uint32_t play);
 
 /* Silence now, from the main loop while the render may run (the platform's app_panic): the transport stops and every
- * KIT sound fades out over 32 samples, from the next block start. Nothing else changes (the patterns, the handover);
+ * KIT and FM sound fades out over 32 samples, from the next block start. Nothing else changes (the patterns, the handover);
  * safe at any time, unlike npiq_init_instrument, which must not run while the render can. */
 void npiq_panic(npiq_engine *e);
 
 /* ---- live notes (main loop): docs/CORE.md, "Live notes" ----
  * npiq_note_push: 0, or -1 when the queue is full (counted in note_full; nothing overwritten). The note plays at the
- * next render call's start: a KIT note as its instrument's hit (velocity 1..127), a TRACK 1-3 note silently (no voices
- * yet). npiq_note_taken: 1 and the oldest stamp not yet read, or 0. npiq_note_lost: stamps dropped (the UI did not read
+ * next render call's start: a KIT note as its instrument's hit (velocity 1..127; 0 plays at 1); an FM (TRACK 1) note
+ * on the FM pool, velocity 0 = its key-up (it releases only a note a live note-on started; plan 04-03); a TRACK 2-3
+ * note silently (no voices yet). A key-up gets no stamp. At most NPIQ_ENGINE_FM_LIVE_MAX FM notes a call: more wait
+ * for the next call, and so does every note pushed after them. npiq_note_taken: 1 and the oldest stamp not yet read, or 0. npiq_note_lost: stamps dropped (the UI did not read
  * them in time). */
 int npiq_note_push(npiq_engine *e, const npiq_note *n);
 int npiq_note_taken(npiq_engine *e, npiq_note_stamp *out);
 uint32_t npiq_note_lost(const npiq_engine *e);
+
+/* The FM TRACK's factory patch (enum npiq_fm_factory; one word, taken at the next block start; an unknown index is
+ * ignored). Voices take it at their next note; a change between poly and mono stops them (32-sample fade). */
+void npiq_fm_patch_select(npiq_engine *e, uint32_t patch);
 
 /* Tempo, BPM x 100 (one word; taken at the next block while playing, or at the next start). */
 void npiq_set_bpm(npiq_engine *e, uint32_t bpm100);

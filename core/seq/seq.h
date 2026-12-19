@@ -114,6 +114,12 @@ typedef struct npiq_where {
 } npiq_where;
 void npiq_seq_where(const npiq_seq *s, uint32_t t, npiq_where *w);
 
+/* An FM note's gate (plan 04-03): one step of TRACK t at the current tempo and divisor, in samples, rounded so it
+ * is never shorter than the gap between two of the TRACK's grid points (each grid point is rounded up to a sample:
+ * a gap is at most ceil(step)): 2 x ceil(half a step). Audio path; read right after npiq_seq_block, for the notes it
+ * just gave. */
+uint32_t npiq_seq_gate(const npiq_seq *s, uint32_t t);
+
 /* End voice v's ball (v as in NPIQ_VOICES): a hit from outside the sequencer (a live note) cuts it as a step's hit
  * does. */
 void npiq_seq_cut_ball(npiq_seq *s, uint32_t v);

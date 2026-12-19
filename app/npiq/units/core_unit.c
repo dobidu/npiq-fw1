@@ -11,3 +11,13 @@
 #include "../../../core/seq/seq.c"
 #include "../../../core/seq/demo.c"
 #include "../../../core/voice/kit.c"
+/* the FM TRACK (plan 04-03); fm.c and pmod.c define FS, TICK and TICK_INV for themselves, as kit.c defines FS */
+#undef FS
+#include "../../../core/pitch/tuning.c"
+#include "../../../core/pitch/pmod.c"
+#undef FS
+#undef TICK
+#undef TICK_INV
+#include "../../../core/voice/fm.c"
+#include "../../../core/voice/fm_sine.c"
+#include "../../../core/voice/fm_patches.c"
