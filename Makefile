@@ -34,6 +34,7 @@ GOLDEN_SHA := tests/golden/fixture.sha256
 GOLDEN_WAV := tests/golden/fixture.wav
 GOLDEN_LOG := tests/golden/README.md
 KIT_GOLDEN := tests/golden/kit_beat.sha256
+FM_GOLDEN := tests/golden/fm_beat.sha256
 SEED       := 0x6E706971
 PYTHON     := python3 -I
 
@@ -45,7 +46,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm
+.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm
 
 all: test
 
@@ -107,6 +108,8 @@ $(B)/pitch_demo: host/pitch_demo.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 
 $(B)/test_engine: tests/test_engine.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_engine.c $(CORE_OBJ) -o $@
+$(B)/test_engine_fm: tests/test_engine_fm.c tests/t.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_engine_fm.c $(CORE_OBJ) -o $@
 
 $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/seq_render.c $(SEQ_HOST) $(CORE_OBJ) -o $@
@@ -114,7 +117,7 @@ $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_engine $(B)/test_live $(B)/test_steps $(B)/test_keys
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_live $(B)/test_steps $(B)/test_keys
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
@@ -130,6 +133,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	$(B)/fm_demo $(B)/fm --short
 	$(PYTHON) tests/check_fm_wav.py $(B)/fm
 	$(B)/test_engine
+	$(B)/test_engine_fm
 	$(B)/test_live
 	$(B)/test_steps
 	$(B)/test_keys
@@ -144,6 +148,17 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 $(B)/npiq_render --instrument --seconds 10 --random-blocks --out $(B)/engine.wav || exit 1; \
 	 cmp -s $(B)/engine.wav $(B)/kit_beat.wav || { echo "FAIL engine (instrument) --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/engine.wav; echo "engine instrument mode = kit golden ($(HCC)): blocks 1 7 64 256 1000 4096 random"
+	$(B)/npiq_render --instrument --fm-patch 4 --seconds 10 --out $(B)/fm_beat.wav
+	@want=$$(cut -c1-64 $(FM_GOLDEN)); got=$$(sha256sum $(B)/fm_beat.wav | cut -c1-64); \
+	 if [ "$$got" = "$$want" ]; then echo "fm golden ok ($(HCC)): $$got"; \
+	 else echo "FAIL fm golden ($(HCC)): renderer $$got, golden $$want"; exit 1; fi
+	@for b in 1 7 64 128 1000; do \
+	   $(B)/npiq_render --instrument --fm-patch 4 --seconds 10 --block $$b --out $(B)/engine.wav || exit 1; \
+	   cmp -s $(B)/engine.wav $(B)/fm_beat.wav || { echo "FAIL engine (FM) --block $$b differs from the fm golden"; exit 1; }; \
+	 done; \
+	 $(B)/npiq_render --instrument --fm-patch 4 --seconds 10 --random-blocks --out $(B)/engine.wav || exit 1; \
+	 cmp -s $(B)/engine.wav $(B)/fm_beat.wav || { echo "FAIL engine (FM) --random-blocks differs"; exit 1; }; \
+	 rm -f $(B)/engine.wav; echo "fm golden at blocks 1 7 64 128 1000 random ($(HCC))"
 	$(B)/seq_render --scenario drag --seconds 30 --wav $(B)/onsets.wav --csv $(B)/onsets.csv
 	$(PYTHON) tests/check_onsets.py $(B)/onsets.wav 30
 	$(B)/seq_render --scenario rico --seconds 20 --wav $(B)/rico.wav --csv $(B)/rico.csv
@@ -168,7 +183,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_engine $(B)/test_live $(B)/test_steps $(B)/test_keys
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_engine $(B)/test_engine_fm $(B)/test_live $(B)/test_steps $(B)/test_keys
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_seq
@@ -176,6 +191,7 @@ sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_
 	$(B)/test_pitch
 	$(B)/test_fm
 	$(B)/test_engine
+	$(B)/test_engine_fm
 	$(B)/test_live
 	$(B)/test_steps
 	$(B)/test_keys
@@ -323,6 +339,21 @@ golden-kit:
 	 printf '%s  kit_beat scenario=beat seconds=10 rate=44118 block=256 kit_seed=0x6B697431\n' "$$new" > $(KIT_GOLDEN); \
 	 printf '| %s | kit %s | kit %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial kit golden)" >> $(GOLDEN_LOG); \
 	 echo "kit golden: $$old -> $$new"
+
+golden-fm:
+	@if [ -f $(FM_GOLDEN) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \
+	   echo "refusing: $(FM_GOLDEN) exists. Regenerate only on purpose: make golden-fm GOLDEN_UPDATE=1 REASON=\"why\""; exit 1; fi
+	@if [ -f $(FM_GOLDEN) ] && [ -z "$(REASON)" ]; then echo "refusing: REASON=\"...\" is required to replace a golden"; exit 1; fi
+	$(MAKE) --no-print-directory build/gcc/npiq_render HCC=gcc
+	$(MAKE) --no-print-directory build/clang/npiq_render HCC=clang
+	build/gcc/npiq_render --instrument --fm-patch 4 --seconds 10 --out build/gcc/fm_golden.wav
+	build/clang/npiq_render --instrument --fm-patch 4 --seconds 10 --out build/clang/fm_golden.wav
+	@cmp -s build/gcc/fm_golden.wav build/clang/fm_golden.wav || { echo "refusing: gcc and clang renders differ"; exit 1; }
+	@old=$$( [ -f $(FM_GOLDEN) ] && cut -c1-64 $(FM_GOLDEN) || echo none ); \
+	 new=$$(sha256sum build/gcc/fm_golden.wav | cut -c1-64); \
+	 printf '%s  fm_beat npiq_render --instrument --fm-patch 4 seconds=10 rate=44118 block=256 seed=0x6B697431\n' "$$new" > $(FM_GOLDEN); \
+	 printf '| %s | fm %s | fm %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial fm golden (plan 04-03))" >> $(GOLDEN_LOG); \
+	 echo "fm golden: $$old -> $$new"
 
 # the listening files for plan 03-02 (nothing touches the FM-1)
 demo-kit:

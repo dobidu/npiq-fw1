@@ -100,6 +100,7 @@ typedef struct npiq_engine {
     npiq_fm_event fm_ev[NPIQ_FM_EV_MAX];    /* a chunk's FM events, in offset order */
     npiq_fm_event fm_live[NPIQ_ENGINE_FM_LIVE_MAX];   /* this call's live FM notes, at the first chunk's offset 0 */
     uint32_t fm_nlive;
+    uint32_t fm_nev;                        /* the last chunk's count in fm_ev (tests read the list) */
     uint32_t off_left[NPIQ_ENGINE_FM_PENDING];   /* samples until each pending gate off (from the chunk's start) */
     uint8_t off_note[NPIQ_ENGINE_FM_PENDING];
     uint32_t n_off;

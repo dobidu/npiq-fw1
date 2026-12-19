@@ -320,6 +320,7 @@ NPIQ_INLINE void fm_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne)
     nf = fm_offs_until(e, nf, m);          /* ...and the rest of this chunk's */
     for (i = 0; i < e->n_off; i++)         /* the gates still pending count down a chunk */
         e->off_left[i] -= m;
+    e->fm_nev = nf;
     npiq_fm_render(&e->fm, e->fm_ev, nf, m, o);   /* o is all zeros here (init, then zeroed as it is used) */
     for (i = 0; i < m; i++) {              /* the FM TRACK's mono sound into both channels, after the KIT's */
         float y = o[i];
