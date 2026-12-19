@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-07 criado (tela PITCH, desvio de PITCH por TRACK, RICOCHET rise), aguardando aprovação
+Plan: 04-07 criado + auditado (tela PITCH, desvio de PITCH por TRACK, RICOCHET rise), aguardando aprovação
 Status: PLAN created, ready for APPLY (audit habilitado)
-Last activity: 2026-12-19 — criado 04-07-PLAN.md
+Last activity: 2026-12-19 — audit de 04-07-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -38,6 +38,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-19: Enterprise audit on 04-07-PLAN.md. Applied 3 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | bloco aplicado comparado no início da chamada (contador de aplicações), pior caso patch + pitch na mesma chamada, rise preso a MIDI 0..127 e quique legato no mono, TUNING na próxima nota e pmod na hora, palavra única para o ponto da banda 2, SEL + LFO volta ao patch, CLOUD em XIP com NPIQ_CLOUD_FAR, edição pelo caminho dos knobs, tamanho do padrão declarado
 - 2026-12-19 (Carlos): fase 4 segue em três planos, em ordem: 04-07 tela PITCH (desvio de PITCH por TRACK no padrão, RICOCHET rise) → 04-08 tela SOUND (patch salvo no padrão; mudar o formato salvo antes do M0 aprovado) → 04-09 fechamento (auditoria de aliasing, MTS SysEx entra aqui, transição) | Phase 4 | 04-07-PLAN.md
 - 2026-12-19: 04-06 UNIFY: CLOUD na track 2 concluído (8 ACs pass; AC-2 com D3 ordem de entrada, AC-4 com D4 stop só do sequenciador); D1–D9 registrados | Phase 4 | 04-06-SUMMARY.md
 - 2026-12-19 (Carlos): checkpoint de 04-06 → xip: pool do CLOUD em XIP até o M0 (NPIQ_CLOUD_RAM 0; RAM code 29 568 de 32 768, nenhuma linha muda, NPIQ_RAM_FREE 18 432); CLOUD_GLUE_MAX 84,0 aprovado; render inteiro ×2 5 061,3 contra 4 496 fica para o M0 | Phase 4 | docs/BUDGETS.md "The CLOUD in the render"
@@ -220,7 +221,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 Last session: 2026-12-19
 Stopped at: plano 04-07 criado
-Next action: /paul:audit 04-07-PLAN.md, depois /paul:apply
+Next action: /paul:apply 04-07-PLAN.md
 Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-07-PLAN.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
