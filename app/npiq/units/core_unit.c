@@ -5,7 +5,7 @@
 #define NPIQ_HOT PLAT_RAM_CODE
 #define NPIQ_FAR(fn) PLAT_FAR(fn)
 /* Where the CLOUD pool's code runs (plan 04-06): NPIQ_CLOUD_RAM 0 builds it in XIP, and the audio path calls it
- * through PLAT_FAR; 1 makes it RAM code like the KIT and the FM. The 04-06 checkpoint decides (docs/BUDGETS.md). */
+ * through PLAT_FAR; 1 makes it RAM code like the KIT and the FM. The 04-06 checkpoint chose XIP until M0 (docs/BUDGETS.md). */
 #ifndef NPIQ_CLOUD_RAM
 #define NPIQ_CLOUD_RAM 0
 #endif

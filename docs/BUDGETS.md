@@ -609,6 +609,13 @@ In XIP, `fm1.toml ram_code_allow` vouches for the two RAM functions that call in
 
 `sizeof(npiq_engine)` on the target is **19 976 B** of 24 576.
 
+**Decision (Carlos, 2026-12-19, the 04-06 checkpoint):**
+- **xip**: the CLOUD pool stays in XIP until M0 (`NPIQ_CLOUD_RAM` 0). No line moves: `NPIQ_RAM_RAMCODE` stays 32 768
+  and `NPIQ_RAM_FREE` stays 18 432. The M0 calibration measures the XIP cache's misses on the CLOUD; if they matter,
+  the pool moves to RAM code then (`NPIQ_CLOUD_RAM` 1, with the line raised).
+- `CLOUD_GLUE_MAX` **84.0** is accepted as the engine's CLOUD figure.
+- The whole render at × 2 (5 061.3 against 4 496) is left to M0, with the TRACK lines.
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

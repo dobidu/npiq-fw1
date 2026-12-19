@@ -48,7 +48,7 @@ samples. `app_panic` calls `npiq_panic` (docs/CORE.md, "Panic"). On the FM-1:
   (`npiq_kit_use`, `npiq_kit_reseed`, the clock's clamp) are inline, for the same reason. The FM pool's set-up is
   RAM code itself (it shares the audio path's helpers); the engine's set-up reaches it through `NPIQ_FAR`.
 - **The CLOUD pool (04-06).** `NPIQ_CLOUD_RAM` in `app/npiq/units/core_unit.c` says where its code runs. 0, the
-  build until the 04-06 checkpoint decides, puts it in XIP, and the calls between it and RAM code go through
+  build since the 04-06 checkpoint (XIP until M0), puts it in XIP, and the calls between it and RAM code go through
   `PLAT_FAR` (`NPIQ_CLOUD_FAR`, vouched for in `fm1.toml ram_code_allow`): 29 568 B of RAM code. 1 makes it RAM code:
   36 032 B, over the 32 768 line (docs/BUDGETS.md, "The CLOUD in the render").
 

@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-06 criado + auditado (CLOUD no motor e no app), aguardando aprovação
-Status: PLAN created, ready for APPLY (audit habilitado)
-Last activity: 2026-12-19 — audit de 04-06-PLAN.md
+Plan: 04-06 (CLOUD no motor e no app) — APPLY completo, checkpoint decidido (xip)
+Status: APPLY complete, ready for UNIFY
+Last activity: 2026-12-19 — checkpoint de 04-06: xip, CLOUD_GLUE_MAX 84,0 aprovado
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -32,12 +32,14 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [04-06: plano criado, aguardando aprovação]
+  ✓        ✓        ○     [04-06: APPLY completo, aguardando UNIFY]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-19 (Carlos): checkpoint de 04-06 → xip: pool do CLOUD em XIP até o M0 (NPIQ_CLOUD_RAM 0; RAM code 29 568 de 32 768, nenhuma linha muda, NPIQ_RAM_FREE 18 432); CLOUD_GLUE_MAX 84,0 aprovado; render inteiro ×2 5 061,3 contra 4 496 fica para o M0 | Phase 4 | docs/BUDGETS.md "The CLOUD in the render"
+- 2026-12-19: 04-06 APPLY Tasks 1–2: roteamento único FM+CLOUD (route_*, npiq_vev), CLOUD na track 2, golden cloud_beat 4ce52326 (antigos iguais), KIT+SEQ 3 061,3, FM 138,9, pool CLOUD 930,3, código CLOUD 84,0; app com patches do CLOUD e KEYS na track 2; mutantes 17/17, 18/18, 20/20; emu-smoke pass; RAM code XIP 29 568 / RAM 36 032 | Phase 4 | 04-06-EVIDENCE.md
 - 2026-12-19: Enterprise audit on 04-06-PLAN.md. Applied 3 must-have, 4 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | linha do render inteiro ×2 contra o teto impressa (sem falhar), crescimento do motor no RAM code e NPIQ_FAR, semente e início do transporte definidos e testados, set_patch no custo, divisão das notas ao vivo, mutantes do FM re-apontados, app inicia CLOUD OFF
 - 2026-12-19: 04-05 UNIFY: reconhecimento do fm1-emu concluído (5 ACs pass; D1–D3 sem impacto); make emu-smoke sem gate antes de fechar planos de app/ e platform/ | Phase 4 | 04-05-SUMMARY.md
 - 2026-12-19 (Carlos): checkpoint de 04-05 → (a): make emu-smoke fica, sem gate, rodado antes de fechar todo plano que mude app/ ou platform/ (resultado no EVIDENCE do plano; falha = achado para o checkpoint, não bloqueio) | Phase 4 | docs/EMULATOR.md
@@ -207,9 +209,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-19
-Stopped at: plano 04-06 criado e auditado
-Next action: /paul:apply 04-06-PLAN.md
-Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-06-PLAN.md
+Stopped at: 04-06 APPLY completo, checkpoint decidido (xip)
+Next action: /paul:unify 04-06-PLAN.md
+Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-06-EVIDENCE.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
 - 04-03 fechado: FM na track 1 (motor + app); RAM code 29 464 de 32 768 (sobram 3 304 B); NPIQ_RAM_FREE 18 432

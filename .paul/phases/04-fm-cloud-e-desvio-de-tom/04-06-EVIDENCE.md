@@ -277,3 +277,14 @@ plays with the CLOUD OFF, and the device build's far calls run.
 Deferred (not this plan's code): `npiq_fm_patch_clamp` (UI, XIP) calls `npiq_pmod_cfg_clamp` (RAM) directly. It
 links today, but it is the same reach hazard as SEQ_RAM 2. Proposed fix: `NPIQ_FAR` there too, in the next plan
 that touches fm.c.
+
+## Task 3: checkpoint decision (Carlos, 2026-12-19)
+
+**xip**, and `CLOUD_GLUE_MAX` 84.0 approved.
+- The CLOUD pool stays in XIP until M0 (`NPIQ_CLOUD_RAM` 0, the committed build): RAM code 29 568 B of 32 768.
+- No line in `core/budget.h` moves; `NPIQ_RAM_FREE` stays 18 432.
+- The whole render at × 2 (5 061.3 against 4 496) and the XIP cache's misses on the CLOUD are measured at M0; the
+  pool moves to RAM code then if they matter (`NPIQ_CLOUD_RAM` 1, with the line raised).
+
+Recorded in docs/BUDGETS.md ("The CLOUD in the render"), tools/cost/render_cost.py, core_unit.c, fm1.toml and
+.paul/STATE.md.

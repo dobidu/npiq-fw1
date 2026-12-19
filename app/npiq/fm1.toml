@@ -7,7 +7,7 @@ usb_product = "npiq FW-1"
 o2 = ["units/core_unit.c", "units/ui_unit.c"]   # core/ (the audio path, RAM code) and ui/, each one unit
 os = ["units/ui_unit.c"]       # ui/ is off the audio path: -Os on the device
 # RAM code that calls the CLOUD pool through PLAT_FAR while that pool is built in XIP (NPIQ_CLOUD_RAM 0,
-# app/npiq/units/core_unit.c; plan 04-06, the checkpoint decides). "?": RAM code with no such call once it is RAM code.
+# app/npiq/units/core_unit.c; the 04-06 checkpoint: XIP until M0). "?": RAM code with no such call once it is RAM code.
 ram_code_allow = ["cloud_begin?", "cloud_chunk?"]
 ram_layout = "packed"          # docs/BUDGETS.md: the fixed layout is 11 KiB short with a 256 KiB TAPE
 words = "words.tsv"

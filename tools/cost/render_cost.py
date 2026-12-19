@@ -70,8 +70,8 @@ FM_POOL_WAIVER = 846.8
 # accepted at the 04-03 checkpoint (Carlos, 2026-12-18). The check fails if it grows past it.
 FM_GLUE_MAX = 142.3
 # The engine's CLOUD code (cloud_chunk + cloud_begin + route_live + the pools_* dispatch), x2, cycles/frame: the
-# figure measured when it went in (plan 04-06 Task 1, 2026-12-19), provisional until Carlos approves it at the 04-06
-# checkpoint. The check fails if it grows past it.
+# figure measured when it went in (plan 04-06 Task 1), accepted at the 04-06 checkpoint (Carlos, 2026-12-19). The
+# check fails if it grows past it.
 CLOUD_GLUE_MAX = 84.0
 
 LINES = ("NPIQ_CYC_SEQ", "NPIQ_CYC_KIT", "NPIQ_CYC_MIX", "NPIQ_CYC_LIMITER")
