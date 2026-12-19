@@ -48,7 +48,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud
+.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud emu-smoke
 
 all: test
 
@@ -497,6 +497,22 @@ app-test:
 app-device:
 	$(FM1B_BUILD) $(APP_DIR)
 	@echo "built, NOT installed: installing waits for M0 (docs/M0-CHECKLIST.md)"
+
+# fm1-emu (docs/EMULATOR.md): boot npiq.fwsc in the emulator, PLAY for 10 s, compare the screen with
+# ui_render's STAGE and the sound with the host render. A hint: no other target calls it, and it
+# never fetches or builds the emulator (tools/emu/fm1emu.sh fetch / build do, by hand).
+EMU_KEYS := 2000:PLAY,2150:PLAY^,12150:PLAY,12300:PLAY^
+emu-smoke:
+	@tools/emu/fm1emu.sh bin >/dev/null
+	@$(MAKE) --no-print-directory build/gcc/ui_render build/gcc/npiq_render HCC=gcc
+	@test -f $(APP_DIR)/build/npiq.fwsc || { echo "no $(APP_DIR)/build/npiq.fwsc: make app-device"; exit 2; }
+	@mkdir -p build/emu build/app
+	build/gcc/ui_render --scene demo --out build/app/ref_demo.png
+	build/gcc/npiq_render --instrument --seconds 10 --out build/emu/host_instrument.wav
+	@rc=0; tools/emu/fm1emu.sh run $(APP_DIR)/build/npiq.fwsc build/emu/npiq 13000 '$(EMU_KEYS)' || rc=$$?; \
+	 if [ $$rc -eq 124 ]; then echo "emu-smoke: timeout"; exit 3; fi; \
+	 if [ $$rc -ne 0 ]; then echo "emu-smoke: fm1-live exit $$rc (build/emu/npiq/log.txt)"; exit 1; fi
+	$(PYTHON) tools/emu/check_emu_run.py build/emu/npiq build/app/ref_demo.png build/emu/host_instrument.wav --pre-ms 1900 --play-ms 2000
 
 font:
 	$(PYTHON) tools/font/gen_font.py $(FONT_SRC) > ui/font_npiq.h

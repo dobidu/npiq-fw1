@@ -43,6 +43,16 @@ These are not criteria, but Carlos should know them before deciding.
   trip, once, with Carlos present: install `app/hello`, check it boots, return with
   `full-restore --image <own dump>` (after `--plan-only` shows `head unchanged`), check V15. Step by step: `docs/M0-ROUNDTRIP.md`.
 
+## Hints, not criteria
+
+Things seen off the device that make a first install less blind. None of them is an acceptance criterion,
+none opens M0, none replaces a check above.
+
+- fm1-emu (plan 04-05, docs/EMULATOR.md): npiq.fwsc boots in the emulator, its STAGE is pixel-identical to
+  ui_render's before PLAY, and 10 s after PLAY is the host render (correlation 1.0000, within 1 LSB after the
+  master gain). Says nothing about cycles, cache, flash timing or the real panel. Evidence:
+  `.paul/phases/04-fm-cloud-e-desvio-de-tom/04-05-EVIDENCE.md`
+
 ## Decision
 
 | Date | Decision | By | Reason |
