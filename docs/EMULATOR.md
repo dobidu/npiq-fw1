@@ -27,6 +27,12 @@ make emu-smoke                # the run below
 The build needs Rust (cargo 1.99 here) and, because `fm1-live` links its live window and sound, the ALSA,
 X11, xkbcommon and Wayland development packages; the headless run uses none of them.
 
+## When to run it
+
+Before closing any plan that changes `app/` or `platform/` (Carlos, 2026-12-19): `make app-device`, then
+`make emu-smoke`, result in that plan's evidence. A failure is a finding for that plan's checkpoint, not a
+blocked build; nothing else gates on it.
+
 ## What make emu-smoke does
 
 1. Runs `fm1-live --fwsc app/npiq/build/npiq.fwsc --shot 13000 --record frames --lcd-only --flash flash.bin`

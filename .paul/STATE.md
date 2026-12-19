@@ -17,8 +17,8 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-05 APPLY Tasks 1–2 feitas; checkpoint (Task 3) aguardando Carlos
-Status: APPLY em andamento (checkpoint)
+Plan: 04-05 APPLY concluído, pronto para UNIFY
+Status: APPLY complete
 Last activity: 2026-12-19 — 04-05 Tasks 1–2 (fm1-emu)
 
 Progress:
@@ -32,12 +32,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [04-05: checkpoint Task 3]
+  ✓        ✓        ○     [04-05: APPLY feito, falta UNIFY]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-19 (Carlos): checkpoint de 04-05 → (a): make emu-smoke fica, sem gate, rodado antes de fechar todo plano que mude app/ ou platform/ (resultado no EVIDENCE do plano; falha = achado para o checkpoint, não bloqueio) | Phase 4 | docs/EMULATOR.md
 - 2026-12-19: 04-05 APPLY Tasks 1–2: fm1-emu pinado (6aa02258, Cargo.lock 6801cd6f), revisado (caminho --shot sem cpal/midir/janela/rede), build sem rede; hello boota; npiq boota em 160 ms, STAGE idêntico ao ui_render (0 de 57 600 pixels), áudio = render do host × 0,7715 (master) ±1 LSB, correlação 1,0000; FM1_STRICT igual, sem falha; make emu-smoke fora de todo gate | Phase 4 | 04-05-EVIDENCE.md
 - 2026-12-19: Enterprise audit on 04-05-PLAN.md. Applied 3 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | pin por sha (tag leve), crates de USB/MIDI/rede revisados, build e execuções sem rede (unshare -rn), run.txt por execução, limiares numéricos antes de rodar, tela antes do PLAY contra ref_demo, taxa do áudio lida
 - 2026-12-19: 04-04 UNIFY: voz CLOUD concluída (8 ACs pass; AC-6 pela regra de parada e decisão de Carlos; AC-7 acima da linha, adiado para 04-05); D1 (DRIFT por passeio com coeficientes do pmod) | Phase 4 | 04-04-SUMMARY.md
@@ -199,8 +200,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-19
-Stopped at: 04-05 checkpoint Task 3 (fm1-emu)
-Next action: Carlos decide emu-smoke (manter sem gate / só manual / largar); depois /paul:unify 04-05; depois 04-06 CLOUD no motor e no app
+Stopped at: 04-05 APPLY concluído
+Next action: /paul:unify 04-05; depois 04-06 CLOUD no motor e no app
 Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-05-PLAN.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
