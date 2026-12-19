@@ -365,6 +365,7 @@ demo-kit:
 demo-app: app-host
 	@rm -rf build/demo-app && mkdir -p build/demo-app
 	$(APP_SIM) $(APP_DIR)/tests/demo.txt build/demo-app > build/demo-app/run.log 2>&1 || { cat build/demo-app/run.log; exit 1; }
+	$(APP_SIM) $(APP_DIR)/tests/fm_demo.txt build/demo-app > build/demo-app/fm_run.log 2>&1 || { cat build/demo-app/fm_run.log; exit 1; }
 	@ls build/demo-app
 
 # STEPS for listening and looking (plan 03-04 checkpoint): play.wav, numbered shots, leds.txt
@@ -425,11 +426,13 @@ app-test:
 	$(MAKE) --no-print-directory app-host
 	$(MAKE) --no-print-directory build/gcc/npiq_render build/gcc/ui_render HCC=gcc
 	build/gcc/npiq_render --instrument --seconds 12 --out build/app/core.wav
+	build/gcc/npiq_render --instrument --fm-patch 4 --seconds 12 --out build/app/core_fm.wav
 	build/gcc/ui_render --scene demo --out build/app/ref_demo.png
-	@for s in stage audio controls steps keys time time2; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
-	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2"
+	@for s in stage audio controls steps keys time time2 fm; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
+	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm"
 	$(PYTHON) tests/check_app_sim.py png build/app/stage.png build/app/ref_demo.png
 	$(PYTHON) tests/check_app_sim.py audio build/app/audio.wav build/app/core.wav
+	$(PYTHON) tests/check_app_sim.py audio build/app/fm.wav build/app/core_fm.wav
 	$(PYTHON) tests/check_app_sim.py controls build/app
 	$(PYTHON) tests/check_app_sim.py steps build/app
 	$(PYTHON) tests/check_app_sim.py keys build/app

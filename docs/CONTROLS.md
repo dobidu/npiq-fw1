@@ -12,7 +12,7 @@ else arrives with the phase named.
 | PRESETS (bottom left) | **PITCH** DEVIATION of the focus TRACK (cents) | value kept (±50); no screen yet (phase 4) |
 | ALGORITHM (bottom right) | **SIGNAL** DEVIATION of the focus TRACK (WEAR %) | value kept (0–100); no screen yet (phase 5) |
 | SEL held + SELECT | choose the focus TRACK (the printed meaning) | yes |
-| SEL held + PRESETS / ALGORITHM | pattern / sound (the printed meaning) | PRESETS: phase 7. ALGORITHM: yes, the KIT's focus instrument for step entry and for TIME's knobs (kick … click); KNOB 1's column shows its number and name; on TIME the focus band follows its group |
+| SEL held + PRESETS / ALGORITHM | pattern / sound (the printed meaning) | PRESETS: phase 7. ALGORITHM: yes. With the focus on the KIT, the focus instrument for step entry and for TIME's knobs (kick … click); on TIME the focus band follows its group. With the focus on FM (plan 04-03), the FM TRACK's factory patch: off, bass, bell, lead, keys (wraps; taken at the next audio block, sounding notes go on). KNOB 1's column shows its number and name |
 | MASTER | volume, after the limiter | yes: the platform passes it to the render |
 | KNOB 1–4 on the STAGE | DRAG, JITTER, length, div of the focus TRACK | yes: they edit the pattern the render plays (JITTER 0–100 %, length 1–64, div 1/32 1/16T 1/16 1/8T 1/8 1/4); big digits, back to the label 800 ms after the last turn |
 | KNOB 1–4 on TIME, focus KIT | DRAG, JITTER, chance, RICOCHET count of the KIT's focus instrument | yes (plan 03-06): DRAG 1 ms a detent, held so the KIT TRACK's DRAG + the instrument's stays within half a step; JITTER 0–100 %, added to the TRACK's (the sum held at 100); chance 0–100 %, rolled after the step's own chance and condition; count 1–16, shown with no unit. Each instrument keeps its own values |
@@ -50,7 +50,7 @@ The encoders have no end stops, so there is no jump and no soft takeover. One de
 | Focus | Keys |
 |---|---|
 | KIT | white keys 1–8: kick, snare, closed hat, open hat, clap, low tom, high tom, click (SEL + ALGORITHM's order). The other keys play nothing |
-| TRACKS 1–3 | every key a note: key 1 is F3 (53) at octave 0, a semitone a key, OCT−/OCT+ ±12 (−2..+2). Sequenced and stamped; silent until phase 4 |
+| TRACKS 1–3 | every key a note: key 1 is F3 (53) at octave 0, a semitone a key, OCT−/OCT+ ±12 (−2..+2). Stamped. FM (TRACK 1) sounds while the key is held (plan 04-03): its release is a key-up for the note and TRACK it started, whatever the octave or focus is by then, and goes out even with REC or SEL down. Leaving KEYS (SEQ) releases every note still held. CLOUD and TAPE: silent until their plans |
 
 A note sounds at the start of the next audio block after the frame that read the key (the render takes the queue
 there, before the sequencer's events; a KIT note at offset 0 of the block). A full queue (16) drops the note and

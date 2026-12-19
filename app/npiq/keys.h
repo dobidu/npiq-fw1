@@ -3,7 +3,9 @@
  *
  * In KEYS the keys play the focus TRACK through core/'s live-note queue: on the KIT, white keys 1-8 are the 8
  * instruments (SEL + ALGORITHM's order), the other keys nothing; on TRACKS 1-3 every key is a note, F3 (53) at
- * octave 0, OCT-/OCT+ -2..+2 octaves. Velocity 100 until the device plan (D-vel). SEL held + OP1-OP4 picks the focus
+ * octave 0, OCT-/OCT+ -2..+2 octaves. Velocity 100 until the device plan (D-vel). On TRACKS 1-3 a key's release is
+ * a key-up (velocity 0) for the note and TRACK it started, whatever the octave or focus is by then (plan 04-03: the
+ * FM TRACK holds its notes until then). SEL held + OP1-OP4 picks the focus
  * TRACK (no note). A tap on REC (released within KEYS_REC_TAP_MS, no key pressed meanwhile) arms or disarms
  * recording; a longer hold, or one with a key, is the REC LAYER. While REC is down the keys play nothing.
  *
@@ -32,7 +34,10 @@ typedef struct keys_state {
     uint32_t rec_t0;         /* when REC went down, ms */
     uint32_t keys;           /* the keys as last seen (edges) */
     uint32_t next_id;        /* the id of the next note pushed */
+    uint32_t sounding;       /* keys whose note-on went out on TRACKS 1-3 and whose key-up has not */
+    uint8_t note_of[32], trk_of[32];   /* each sounding key's note and TRACK */
     uint32_t pushed, stamps, recorded_ops, not_recorded;   /* counters (app_expect) */
+    uint32_t released;       /* key-ups put out */
 } keys_state;
 
 void keys_init(keys_state *k);
@@ -40,10 +45,15 @@ void keys_init(keys_state *k);
 /* REC each frame: down (0/1), now in ms, the keys held. Returns 1 when this call toggled recording (a tap). */
 int keys_rec(keys_state *k, int rec_down, uint32_t now_ms, uint32_t keys);
 
-/* the keys each frame, in KEYS mode: the new presses, in key order, become notes for the focus TRACK in out (at most
- * max; returns how many). With sel_held, OP1-OP4 set *focus instead (no note). While REC is down: no note (the
- * LAYER). Every call updates the edges, so the first frame after a mode change plays nothing still held. */
+/* the keys each frame, in KEYS mode, into out (at most max; returns how many): first a key-up for each sounding key
+ * no longer held (always, REC and SEL down included; one that does not fit goes out at the next call), then the new
+ * presses, in key order, as notes for the focus TRACK. With sel_held, OP1-OP4 set *focus instead (no note). While REC
+ * is down: no new note (the LAYER). Every call updates the edges, so the first frame after a mode change plays nothing
+ * still held. */
 uint32_t keys_press(keys_state *k, uint32_t keys, int sel_held, uint8_t *focus, npiq_note *out, uint32_t max);
+
+/* a key-up for every sounding key (leaving KEYS: nothing is left held), at most max; returns how many */
+uint32_t keys_release(keys_state *k, npiq_note *out, uint32_t max);
 
 /* forget the keys held (switching to STEPS and back: nothing held then sounds) */
 void keys_sync(keys_state *k, uint32_t keys);

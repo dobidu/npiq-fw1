@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The FM TRACK (plan 04-03, docs/CONTROLS.md "FM"). SEL + ALGORITHM with the focus on FM picks a factory patch (the
+# printed "sound"); PLAY plays the demo beat with it. tests/check_app_sim.py audio compares the 10 s recorded with
+# core/'s render (npiq_render --instrument --fm-patch 4). In KEYS a key on FM holds its note until the key is up;
+# leaving KEYS releases every note still held.
+master 4096
+wait 1500
+expect fm_patch 0
+# SEL + SELECT: the focus to FM; SEL + ALGORITHM one back from off: keys (4)
+press SEL
+turn SELECT 1
+release SEL
+expect focus 1
+press SEL
+turn ALGO -1
+release SEL
+wait 50
+expect fm_patch 4
+shot fm_patch.png
+tap PLAY
+wav fm.wav
+wait 10000
+wavstop
+expect play 1
+expect dropped 0
+tap PLAY
+wait 500
+expect play 0
+expect fm_held 0
+# KEYS on FM: a key down holds a voice, its key-up releases it
+tap SEQ
+expect keysmode 1
+key w0 down
+wait 50
+expect fm_held 1
+wait 1000
+expect fm_held 1
+key w0 up
+wait 50
+expect fm_held 0
+expect keyups 1
+# two keys, then back to STEPS with them held: both released
+key w2 down
+key w4 down
+wait 50
+expect fm_held 2
+tap SEQ
+wait 50
+expect keysmode 0
+expect fm_held 0
+expect keyups 3
+key w2 up
+key w4 up
+wait 50
+expect keyups 3
+expect notes_full 0
+expect lost 0

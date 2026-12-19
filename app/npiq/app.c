@@ -115,6 +115,8 @@ static uint32_t full_seen, full_until;   /* a refused 17th lock: "full" in KNOB 
 
 /* KEYS mode (keys.c, plan 03-05): the notes go to core/'s live-note queue; armed, their stamps come back as edits */
 static keys_state ks;
+/* the FM patch names in ui/strings.h follow enum npiq_fm_factory */
+typedef char fm_patch_names_fit[(UI_S_FMP_KEYS - UI_S_FMP_OFF + 1 == NPIQ_FM_FACTORY) ? 1 : -1];
 static uint32_t notes_full;              /* pushes refused: core/'s queue was full (nothing waits: the note is dropped) */
 static npiq_note_stamp rec_last;         /* the last stamp recorded (host checks: rec_*) */
 
@@ -598,6 +600,11 @@ static void input(void)
             show_edit(2, ks.octave, UI_S_OCT);
         }
     } else {
+        npiq_note ups[STEPS_PAGE];       /* leaving KEYS: every held note gets its key-up (plan 04-03) */
+        uint32_t i, n = keys_release(&ks, ups, STEPS_PAGE);
+        for (i = 0; i < n; i++)
+            if (npiq_note_push(&eng, &ups[i]) != 0)
+                notes_full++;
         keys_sync(&ks, keys);            /* back in KEYS, a key still held from STEPS plays nothing */
     }
     /* STEPS (steps.c): the keys, OCT-/OCT+ and the black keys */
@@ -633,7 +640,12 @@ static void input(void)
             pitch[f] = (int16_t)clampi(pitch[f] + e, -50, 50);
     }
     if ((e = plat_enc(EN_ALGO)) != 0) {
-        if (sel) {                       /* SEL + ALGORITHM: the printed "sound", the KIT's focus instrument */
+        if (sel && f == NPIQ_TRACK_FM) { /* SEL + ALGORITHM on FM: the printed "sound", a factory patch (plan 04-03) */
+            uint32_t p = (eng.fm_patch_req + (uint32_t)(e % (int)NPIQ_FM_FACTORY + (int)NPIQ_FM_FACTORY)) %
+                         NPIQ_FM_FACTORY;
+            npiq_fm_patch_select(&eng, p);
+            show_edit(0, (int)p, UI_S_FMP_OFF + (int)p);
+        } else if (sel) {                /* SEL + ALGORITHM: the printed "sound", the KIT's focus instrument */
             steps_inst(&st, e);
             show_edit(0, st.inst + 1, UI_S_KICK + st.inst);
             steps_changed();             /* on TIME: the focus band moves to the instrument's group */
@@ -911,6 +923,17 @@ int app_expect(const char *what, int *got)
         *got = (int)npiq_note_lost(&eng);
     else if (!strcmp(what, "live_hits"))
         *got = (int)eng.live_hits;
+    else if (!strcmp(what, "fm_patch"))  /* plan 04-03: the FM patch the render took, its notes, the keys' key-ups */
+        *got = (int)eng.fm_patch;
+    else if (!strcmp(what, "fm_notes"))
+        *got = (int)eng.fm_notes;
+    else if (!strcmp(what, "keyups"))
+        *got = (int)ks.released;
+    else if (!strcmp(what, "fm_held")) {  /* the FM voices holding a note (gate on): host tests only */
+        uint32_t v;
+        for (*got = 0, v = 0; v < eng.fm.nv; v++)
+            *got += eng.fm.v[v].on && eng.fm.v[v].gate;
+    }
     else if (!strcmp(what, "frames"))
         *got = ui.frames;
     else if (!strcmp(what, "rec_pos"))

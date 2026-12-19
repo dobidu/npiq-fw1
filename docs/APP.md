@@ -90,6 +90,10 @@ words: about 2.8 KiB. No allocation; `core/` and `sizeof(npiq_engine)` are uncha
 
 `keys.c` is pure C, like `steps.c`: the octave, the armed flag, REC's tap/hold timing and the key edges. In KEYS the
 frame's new presses become `npiq_note`s, pushed with `npiq_note_push` (a full queue drops the note: `notes_full`).
+Since 04-03 a key on TRACKS 1–3 is remembered (its note and TRACK, `keys_state.sounding`) until its release, which
+puts out a key-up (velocity 0) first in the frame; one that does not fit goes out at the next frame, and its key
+plays no new note meanwhile. Leaving KEYS, `keys_release` puts out every one still held (`keyups`). SEL + ALGORITHM
+with the focus on FM writes the factory patch with `npiq_fm_patch_select` (`fm_patch`).
 Each frame, before the handover, the app reads every stamp (`npiq_note_taken`); armed and playing, each becomes a
 `STEPS_OP_RECORD` edit in STEPS' queue, so it is applied, previewed and deferred exactly like a step entered by hand
 (the preview property in `tests/test_steps.c` includes recorded notes). The lock uses the stamp's half step, so a
@@ -198,6 +202,7 @@ not have. The stack depth will be measured on the device instead (02-05 [M0]).
 | `rec_pos`, `rec_dev`, `rec_kit`, `rec_lock`, `rec_want`, `rec_err` | the last note recorded: its step; DEVIATION in samples; the step's KIT bits and time lock as shown; the lock its stamp asks for; \|its instrument's last hit DEVIATION − `rec_dev`\| |
 | `frames` | `app_frame` calls |
 | `screen` | 0 STAGE, 1 TIME (plan 03-06) |
+| `fm_patch`, `fm_notes`, `keyups`, `fm_held` | plan 04-03: the FM patch the render took; FM note-ons it put out; the keys' key-ups; FM voices holding a note |
 | `idrag`, `ijitter`, `ichance`, `irico` | the KIT's focus instrument as the knobs left it: DRAG (ms), JITTER %, chance %, RICOCHET count |
 | `tchance`, `trico` | the focus TRACK's chance % and RICOCHET count |
 | `band_focus`, `band_dim0`..`band_dim3` | TIME's focus band (−1 on the STAGE); 1 for a band wholly past the TRACK's length |

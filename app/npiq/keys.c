@@ -47,12 +47,38 @@ static int black_of(uint32_t key)
     return -1;
 }
 
+/* key-ups for the sounding keys in mask, into out from n (at most max in all); returns the new n */
+static uint32_t key_ups(keys_state *k, uint32_t mask, npiq_note *out, uint32_t n, uint32_t max)
+{
+    uint32_t key;
+    for (key = 0; key < 32u && n < max; key++) {
+        npiq_note *o;
+        if (!(mask >> key & 1u))
+            continue;
+        o = &out[n++];
+        o->track = k->trk_of[key];
+        o->inst = 0;
+        o->note = k->note_of[key];
+        o->vel = 0;
+        o->id = k->next_id++;
+        k->sounding &= ~(1u << key);
+        k->released++;
+    }
+    return n;
+}
+
+uint32_t keys_release(keys_state *k, npiq_note *out, uint32_t max)
+{
+    return key_ups(k, k->sounding, out, 0, max);
+}
+
 uint32_t keys_press(keys_state *k, uint32_t keys, int sel_held, uint8_t *focus, npiq_note *out, uint32_t max)
 {
-    uint32_t pressed = keys & ~k->keys, n = 0, key;
+    uint32_t pressed = keys & ~k->keys, n, key;
+    n = key_ups(k, k->sounding & ~keys, out, 0, max);
     k->keys = keys;
     if (k->rec_down)
-        return 0;
+        return n;
     for (key = 0; key < 32u && pressed; key++, pressed >>= 1) {
         int w, b;
         npiq_note *o;
@@ -66,6 +92,8 @@ uint32_t keys_press(keys_state *k, uint32_t keys, int sel_held, uint8_t *focus, 
         }
         if (n >= max)
             break;
+        if (k->sounding >> key & 1u)
+            continue;                    /* its key-up has not gone out yet (a full frame): no new note on it */
         o = &out[n];
         o->track = *focus;
         o->vel = KEYS_VEL;
@@ -79,6 +107,9 @@ uint32_t keys_press(keys_state *k, uint32_t keys, int sel_held, uint8_t *focus, 
             int32_t note = (int32_t)KEYS_NOTE_BASE + (int32_t)key + 12 * k->octave;
             o->inst = 0;
             o->note = (uint8_t)(note < 0 ? 0 : (note > 127 ? 127 : note));
+            k->sounding |= 1u << key;    /* its key-up goes to this note and TRACK */
+            k->note_of[key] = o->note;
+            k->trk_of[key] = o->track;
         }
         o->id = k->next_id++;
         k->pushed++;

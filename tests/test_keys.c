@@ -61,9 +61,53 @@ static void test_map(void)
     keys_press(&k, 0, 0, &focus, out, 32);
     n = keys_press(&k, 1u << BK[STEPS_B_OP1], 0, &focus, out, 32);   /* OP1 without SEL on FM: a note */
     T_CHECK(n == 1u && focus == 1u && out[0].note == (uint8_t)(53 + BK[STEPS_B_OP1] + 24), "OP1 on FM: %u notes", n);
-    /* switching modes: keys_sync forgets what is held */
+    /* switching modes: keys_release puts out the held note's key-up, keys_sync forgets what is held */
+    n = keys_release(&k, out, 32);
+    T_CHECK(n == 1u && out[0].vel == 0u && out[0].track == 1u && out[0].note == (uint8_t)(53 + BK[STEPS_B_OP1] + 24),
+            "leaving KEYS: %u key-ups", n);
     keys_sync(&k, 1u);
     T_CHECK(keys_press(&k, 1u, 0, &focus, out, 32) == 0u, "a key held across a mode change played");
+    keys_press(&k, 0, 0, &focus, out, 32);
+}
+
+/* ---- plan 04-03: key-ups on TRACKS 1-3 ---- */
+static void test_key_ups(void)
+{
+    keys_state k;
+    npiq_note out[32];
+    uint8_t focus = NPIQ_TRACK_FM;
+    uint32_t n;
+    keys_init(&k);
+    n = keys_press(&k, 1u << WK[0], 0, &focus, out, 32);
+    T_CHECK(n == 1u && out[0].vel == KEYS_VEL && out[0].note == 53u + WK[0], "FM key-down: %u", n);
+    T_CHECK(keys_press(&k, 1u << WK[0], 0, &focus, out, 32) == 0u, "held: no key-up");
+    /* the octave and the focus change while it is held: the key-up still names the note and TRACK it started */
+    (void)keys_octave(&k, 1);
+    focus = 2;
+    n = keys_press(&k, 0, 0, &focus, out, 32);
+    T_CHECK(n == 1u && out[0].vel == 0u && out[0].note == 53u + WK[0] && out[0].track == 1u && k.released == 1u,
+            "key-up: %u notes, note %u track %u vel %u", n, out[0].note, out[0].track, out[0].vel);
+    T_CHECK(keys_press(&k, 0, 0, &focus, out, 32) == 0u, "a second key-up");
+    /* a key-up goes out with REC and SEL down (no new note there) */
+    (void)keys_press(&k, 1u << WK[1], 0, &focus, out, 32);
+    (void)keys_rec(&k, 1, 0, 1u << WK[1]);
+    n = keys_press(&k, 1u << WK[2], 1, &focus, out, 32);
+    T_CHECK(n == 1u && out[0].vel == 0u && out[0].track == 2u, "REC + SEL down: %u notes", n);
+    (void)keys_rec(&k, 0, 1000, 1u << WK[2]);
+    n = keys_press(&k, 0, 0, &focus, out, 32);
+    T_CHECK(n == 0u, "the key pressed under REC got a key-up (%u)", n);
+    /* the KIT has no key-up */
+    focus = NPIQ_TRACK_KIT;
+    (void)keys_press(&k, 1u << WK[0], 0, &focus, out, 32);
+    T_CHECK(keys_press(&k, 0, 0, &focus, out, 32) == 0u, "a KIT key-up");
+    /* more key-ups than fit: the rest at the next call, before any new note */
+    focus = NPIQ_TRACK_FM;
+    (void)keys_press(&k, (1u << WK[0]) | (1u << WK[1]) | (1u << WK[2]), 0, &focus, out, 32);
+    n = keys_press(&k, 1u << WK[3], 0, &focus, out, 2);
+    T_CHECK(n == 2u && out[0].vel == 0u && out[1].vel == 0u, "a full frame: %u", n);
+    n = keys_press(&k, 1u << WK[3], 0, &focus, out, 2);
+    T_CHECK(n == 1u && out[0].vel == 0u && k.sounding == 0u, "the last key-up waited: %u, sounding %x", n,
+            (unsigned)k.sounding);
 }
 
 /* ---- AC-4: REC tap vs hold ---- */
@@ -362,6 +406,7 @@ static void test_record_lock_nearest(void)
 int main(void)
 {
     T_RUN(test_map);
+    T_RUN(test_key_ups);
     T_RUN(test_rec);
     T_RUN(test_leds);
     T_RUN(test_stamp);

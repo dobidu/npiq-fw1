@@ -7,6 +7,20 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 4 — FM, CLOUD and PITCH deviation (host, before M1)
 
+- **04-03** The FM TRACK in the engine and the app:
+  - TRACK 1 plays the FM pool (2 voices, provisional until M0): the sequencer's notes with a one-step gate (DRAG,
+    JITTER and RICOCHET included; a mono patch glides over back-to-back steps), live notes from KEYS with key-ups,
+    notes the keys hold never cut by the sequencer's gates;
+  - factory patches (`core/voice/fm_patches.c`): off (the default, silent), bass, bell, lead, keys; SEL + ALGORITHM
+    with the focus on FM picks one;
+  - stop releases the sequencer's FM notes, panic fades the pool with the KIT;
+  - `tests/test_engine_fm.c` checks every FM event against the sequencer's own; new golden `fm_beat`; the KIT and
+    core goldens unchanged;
+  - `make cost`: the FM part composed from the engine's constants (pool 846.8 at x2, the 04-02 waiver; the engine's
+    FM code 142.3), the KIT + SEQ path at 3 060.9 of 3 063;
+  - the FM's audio path is RAM code on the FM-1: the app builds for the device (not installed), 29 464 B of RAM code
+    against the 24 576 line (to the checkpoint);
+  - `tests/mutate_engine_fm.py`: 18 of 18 mutants caught.
 - **04-02** The FM voice (`core/voice/fm.{h,c}`, no engine plays it yet):
   - 4 sine operators in 8 algorithms, feedback on operator 4, an envelope per operator on the 32-sample tick with
     sample-exact onset, pitch from the pitch core (TUNING, DRIFT, glide, vibrato);
