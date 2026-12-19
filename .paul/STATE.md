@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-03 criado + auditado, aguardando aprovação
-Status: PLAN created, ready for APPLY (audit habilitado)
-Last activity: 2026-12-18 — audit de 04-03-PLAN.md
+Plan: 04-03 APPLY Tasks 1–3 feitas; parado no checkpoint (Task 4)
+Status: APPLY em andamento: checkpoint:decision com Carlos
+Last activity: 2026-12-18 — 04-03 Tasks 1–3 (FM no motor, custo, RAM code, app)
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -32,12 +32,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [04-03: plano criado, aguardando aprovação]
+  ✓        ◐        ○     [04-03: Tasks 1–3 feitas, checkpoint Task 4]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-18: 04-03 APPLY Tasks 1–3: FM na track 1 (gate de um passo, notas ao vivo com soltura, posse por gate pendente + live_own, sem carry: 3 notas FM ao vivo por chamada), golden fm_beat 0e87274d (antigos iguais), make cost: KIT+SEQ 3 060,9/3 063, pool 846,8 (renúncia), código FM do motor 142,3 (provisório); RAM code 29 464 B > 24 576 (checkpoint); 18/18 mutações; app: patch em SEL+ALGORITHM, KEYS com soltura; desvios D1–D13 | Phase 4 | 04-03-EVIDENCE.md
 - 2026-12-18: Enterprise audit on 04-03-PLAN.md. Applied 4 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | ordem na mesma amostra (ON antes do OFF), gate tomado no início, tabela de offs limitada, dono da nota (sequenciador/ao vivo), stop/panic/troca, carry contado, goldens antigos nunca regenerados, limite e renúncia numa só fonte, contadores
 - 2026-12-18 (Carlos aprovou o rascunho): 04-03 = FM no motor (track 1: eventos do sequenciador + notas ao vivo com vel 0 = soltura), gate de um passo, V = 2, patches de fábrica, golden fm_beat novo (goldens antigos iguais: patch padrão mudo), custo do FM impresso à parte com a renúncia de 846,8, RAM code medido (se não couber, checkpoint); sem CLOUD/telas PITCH e SOUND | Phase 4 | 04-03-PLAN.md
 - 2026-12-18: 04-02 UNIFY: voz FM concluída (10 ACs pass; AC-10 com regra de parada não atingida, 846,8 a ×2); D1–D16 confirmados | Phase 4 | 04-02-SUMMARY.md
@@ -173,8 +174,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-18
-Stopped at: plano 04-03 criado
-Next action: aprovar e /paul:apply .paul/phases/04-fm-cloud-e-desvio-de-tom/04-03-PLAN.md
+Stopped at: 04-03 checkpoint Task 4 (ouvir build/demo-app/fm_patches.wav; decidir RAM code 29 464 > 24 576, FM_GLUE_MAX 142,3, patches, gate)
+Next action: decisão de Carlos no checkpoint; depois /paul:unify .paul/phases/04-fm-cloud-e-desvio-de-tom/04-03-PLAN.md
 Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-03-PLAN.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
