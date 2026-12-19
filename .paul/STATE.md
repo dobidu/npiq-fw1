@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-05 concluído (UNIFY)
-Status: Ready for next PLAN
-Last activity: 2026-12-19 — UNIFY de 04-05-PLAN.md
+Plan: 04-06 criado (CLOUD no motor e no app), aguardando aprovação
+Status: PLAN created, ready for APPLY (audit habilitado)
+Last activity: 2026-12-19 — criado 04-06-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -32,7 +32,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [04-05 fechado — pronto para o próximo PLAN]
+  ✓        ○        ○     [04-06: plano criado, aguardando aprovação]
 ```
 
 ## Accumulated Context
@@ -206,9 +206,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-19
-Stopped at: 04-05 fechado (UNIFY)
-Next action: /paul:plan 04-06 (CLOUD no motor e no app, decisão do RAM code; make emu-smoke antes de fechar)
-Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-05-SUMMARY.md
+Stopped at: plano 04-06 criado
+Next action: revisar 04-06-PLAN.md; /paul:audit (habilitado) ou /paul:apply
+Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-06-PLAN.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
 - 04-03 fechado: FM na track 1 (motor + app); RAM code 29 464 de 32 768 (sobram 3 304 B); NPIQ_RAM_FREE 18 432
