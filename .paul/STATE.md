@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-03 complete (3 de 4 planos conhecidos; CLOUD a planejar)
-Status: Loop fechado, pronto para o próximo PLAN
-Last activity: 2026-12-18 — 04-03 UNIFY (SUMMARY criado)
+Plan: 04-04 criado, aguardando aprovação
+Status: PLAN created, ready for APPLY (audit habilitado)
+Last activity: 2026-12-18 — criado 04-04-PLAN.md (voz CLOUD)
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -32,12 +32,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop completo - pronto para o próximo PLAN]
+  ✓        ○        ○     [04-04: plano criado, aguardando aprovação]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-18 (Carlos aprovou o rascunho): 04-04 = voz CLOUD no host (N osciladores limitados em banda em unísono com espalhamento em cents, DRIFT por oscilador, um SVF TPT por voz, envelopes lentos no tick), PolyBLEP vs tabela mip-map medidos e auditados, custo contra NPIQ_CYC_CLOUD 170, RAM code contra os 3 304 B restantes; motor/sequenciador/app na 04-05; checkpoint decide V, N e método | Phase 4 | 04-04-PLAN.md
 - 2026-12-18: 04-03 UNIFY: FM TRACK concluída (7 ACs pass; AC-4 com desvios D1 sem carry e D2 stop só do sequenciador); D1–D13 aceitos | Phase 4 | 04-03-SUMMARY.md
 - 2026-12-18 (Carlos): checkpoint de 04-03 → recomendações aceitas: NPIQ_RAM_RAMCODE 24 576 → 32 768 (NPIQ_RAM_FREE 26 624 → 18 432), FM_GLUE_MAX 142,3 aceito, patches e gate como construídos | Phase 4 | 04-03-EVIDENCE.md
 - 2026-12-18: 04-03 APPLY Tasks 1–3: FM na track 1 (gate de um passo, notas ao vivo com soltura, posse por gate pendente + live_own, sem carry: 3 notas FM ao vivo por chamada), golden fm_beat 0e87274d (antigos iguais), make cost: KIT+SEQ 3 060,9/3 063, pool 846,8 (renúncia), código FM do motor 142,3 (provisório); RAM code 29 464 B > 24 576 (checkpoint); 18/18 mutações; app: patch em SEL+ALGORITHM, KEYS com soltura; desvios D1–D13 | Phase 4 | 04-03-EVIDENCE.md
@@ -184,9 +185,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-18
-Stopped at: 04-03 UNIFY concluído
-Next action: /paul:plan para 04-04 (CLOUD no host; medir o caminho de áudio contra os 3 304 B de RAM code que sobram)
-Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-03-SUMMARY.md
+Stopped at: plano 04-04 criado
+Next action: /paul:audit e depois /paul:apply .paul/phases/04-fm-cloud-e-desvio-de-tom/04-04-PLAN.md
+Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-04-PLAN.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
 - 04-03 fechado: FM na track 1 (motor + app); RAM code 29 464 de 32 768 (sobram 3 304 B); NPIQ_RAM_FREE 18 432

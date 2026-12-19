@@ -145,7 +145,8 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 04-01: núcleo de PITCH: TUNING (8 de fábrica, 4 autorais como 12-TET até Carlos definir, 8 de usuário), nota → frequência, DRIFT, glide, vibrato; demo com seno de teste — concluído 2026-12-14 (18,0 ciclos/quadro e 100 B por voz)
 - [x] 04-02: voz FM de 4 operadores (8 algoritmos, feedback, envelopes no tick, poly + mono-legato), custo por voz, auditoria de aliasing — concluído 2026-12-18 (243,0 ciclos/quadro ×2 por voz; linha 230 mantida até o M0, V = 2 provisório)
 - [x] 04-03: FM no motor, sequenciador e app (track 1 soa; V = 2; patches de fábrica; golden fm_beat; custo e RAM code declarados) — concluído 2026-12-18 (linha de RAM code 24 576 → 32 768; código FM do motor 142,3 a ×2)
-- (a seguir, a confirmar) CLOUD com unísono; telas PITCH e SOUND; MTS SysEx; auditoria de aliasing; **[M0]** custo e escuta no aparelho
+- [ ] 04-04: voz CLOUD (unísono limitado em banda, DRIFT por oscilador, SVF, envelopes lentos), custo, auditoria de aliasing; V e N no checkpoint
+- (a seguir, a confirmar) 04-05 CLOUD no motor e no app; telas PITCH e SOUND; MTS SysEx; **[M0]** custo e escuta no aparelho
 
 ### Phase 5: Desvio de sinal (HANDOFF 04)
 
