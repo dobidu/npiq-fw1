@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-05 criado (reconhecimento do fm1-emu), aguardando aprovação
+Plan: 04-05 criado + auditado (reconhecimento do fm1-emu), aguardando aprovação
 Status: PLAN created, ready for APPLY (audit habilitado)
-Last activity: 2026-12-19 — criado 04-05-PLAN.md
+Last activity: 2026-12-19 — audit de 04-05-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -38,6 +38,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-19: Enterprise audit on 04-05-PLAN.md. Applied 3 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | pin por sha (tag leve), crates de USB/MIDI/rede revisados, build e execuções sem rede (unshare -rn), run.txt por execução, limiares numéricos antes de rodar, tela antes do PLAY contra ref_demo, taxa do áudio lida
 - 2026-12-19: 04-04 UNIFY: voz CLOUD concluída (8 ACs pass; AC-6 pela regra de parada e decisão de Carlos; AC-7 acima da linha, adiado para 04-05); D1 (DRIFT por passeio com coeficientes do pmod) | Phase 4 | 04-04-SUMMARY.md
 - 2026-12-19 (Carlos): próximo passo depois da 04-04 = plano curto de reconhecimento do fm1-emu (joakimeriksson, MIT): clonar, revisar, compilar fm1-live, bootar o .fwsc do npiq, tela e áudio; make emu-smoke sem gate; só indício, nunca critério de aceite nem substituto do M0 | Phase 4 | conversa
 - 2026-12-19 (Carlos): checkpoint de 04-04 → "aprovado": método por tabela (PolyBLEP removido: falha o aliasing, 9 de 13 notas, e custa mais); V = N = 2 provisório até a calibração no M0 (como o FM); pior caso do pool 948,0 a ×2 vira renúncia (CLOUD_POOL_WAIVER, make cost falha se crescer), NPIQ_CYC_CLOUD 170 decidido no M0, nenhuma linha do budget.h muda; RAM code (5 416 B contra 3 304 B livres) decidido na 04-05 | Phase 4 | 04-04-EVIDENCE.md
