@@ -17,6 +17,10 @@ else arrives with the phase named.
 | KNOB 1–4 on the STAGE | DRAG, JITTER, length, div of the focus TRACK | yes: they edit the pattern the render plays (JITTER 0–100 %, length 1–64, div 1/32 1/16T 1/16 1/8T 1/8 1/4); big digits, back to the label 800 ms after the last turn |
 | KNOB 1–4 on TIME, focus KIT | DRAG, JITTER, chance, RICOCHET count of the KIT's focus instrument | yes (plan 03-06): DRAG 1 ms a detent, held so the KIT TRACK's DRAG + the instrument's stays within half a step; JITTER 0–100 %, added to the TRACK's (the sum held at 100); chance 0–100 %, rolled after the step's own chance and condition; count 1–16, shown with no unit. Each instrument keeps its own values |
 | KNOB 1–4 on TIME, focus FM / CLOUD / TAPE | DRAG, JITTER, chance, RICOCHET count of the TRACK | yes: DRAG and JITTER as on the STAGE; chance 0–100 % for every note of the TRACK; count 1–16 |
+| KNOB 1–4 on PITCH, page 1 (focus FM / CLOUD) | TUNING, DRIFT, glide, unison of the focus TRACK | yes (plan 04-07): TUNING steps through the 16 tables (12-TET, just, pyth, mean, auth1–4, user1–8; wraps); DRIFT 0–100 cents, 1 a detent; glide 0–10 s (5 ms a detent below 100 ms, 20 below 1 s, then 100); unison 0–100 cents, the CLOUD's spread (`-` on FM, no effect). The first turn copies the patch's values into the TRACK's PITCH block (own); while the TRACK plays its patch's pitch each column shows the patch's value, marked `patch`. Heard from each voice's next note (TUNING, unison) or at once (DRIFT, glide, vibrato) |
+| SEL held + KNOB 1 on PITCH | the TUNING's reference pitch class (C … B), wraps | yes (plan 04-07) |
+| KNOB 1–4 on PITCH, page 2 | DRIFT rate, vibrato depth, vibrato rate, vibrato delay | yes (plan 04-07): DRIFT rate 0.05–10 Hz (0.05 a detent below 1 Hz, 0.1 below 5, then 0.5); vibrato depth 0–100 cents; vibrato rate 0.1–12 Hz (0.1 a detent below 3 Hz, then 0.5); vibrato delay 0–5 s (10 ms a detent below 500 ms, then 50) |
+| KNOB 1–4 on PITCH, focus KIT / TAPE | nothing (no pitch) | yes |
 | KNOB 1–4 on TIME page 2 | grav, bounce, count, decay of the focus voice's RICOCHET ball (the KIT's focus instrument, or the TRACK) | yes (plan 03-07): grav 1–100, 1 a detent, shown with no unit (the ruler carries the ms: the first gap is 2 000 / grav ms); bounce 1–95 %; count 1–16, the same value as page 1's KNOB 4; decay 0–100 %. The figure follows at once; each voice keeps its own values. rise and inverted are shown, not edited (PITCH, phase 4; phase 7) |
 | a white key held (STEPS) + SELECT or KNOB 1 | the step's **time lock**, 1 ms per detent | yes: that step alone moves (every instrument on it, on the KIT); DRAG + lock is held to ±half a step, so the knob stops where the sound stops; 0 removes the lock; a 17th lock on a TRACK is refused ("full" for 800 ms) |
 | a white key held (STEPS) + KNOB 2 | the step's **chance**, 1 % per detent, 0–100 | yes: the dot's fill follows (full, half, hollow) |
@@ -31,7 +35,8 @@ The encoders have no end stops, so there is no jump and no soft takeover. One de
 |---|---|---|
 | HOME | STAGE; hold for help | yes (plan 03-06): back to the STAGE, as it was. Help: phase 7 |
 | ENV | TIME of the focus TRACK | yes: opens page 1 (plan 03-06); ENV again turns the page, 1 ↔ 2: page 2 is the RICOCHET figure (plan 03-07). Lit while TIME is open; HOME, then ENV, opens page 1 again |
-| LFO / FX / EDIT | PITCH / SIGNAL / SOUND of the focus TRACK | phases 4–6 |
+| LFO | PITCH of the focus TRACK | yes (plan 04-07): opens page 1 (the 12 pitch classes); LFO again turns the page, 1 ↔ 2 (page 2: the DRIFT figure); lit while PITCH is open; HOME back to the STAGE, ENV to TIME. **SEL + LFO** on PITCH: the focus TRACK back to its patch's pitch (own 0) |
+| FX / EDIT | SIGNAL / SOUND of the focus TRACK | phases 5–6 |
 | GLO | SETUP | phase 7 |
 | PLAY | start / stop the pattern | yes: from step 0; a stop lets the sounds ring out |
 | SEQ | toggles KEYS / STEPS | yes: lit in STEPS; the app boots in STEPS |

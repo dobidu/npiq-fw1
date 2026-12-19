@@ -616,6 +616,34 @@ In XIP, `fm1.toml ram_code_allow` vouches for the two RAM functions that call in
 - `CLOUD_GLUE_MAX` **84.0** is accepted as the engine's CLOUD figure.
 - The whole render at × 2 (5 061.3 against 4 496) is left to M0, with the TRACK lines.
 
+### PITCH per TRACK in the render (04-07, 2026-12-19)
+
+The engine compares each pitched TRACK's PITCH block with the one in force at every call's start and applies a
+changed one (docs/CORE.md, "PITCH per TRACK"); a RICOCHET rise rides in each note event; the voices' pitch words are
+written once a call. `make cost` counts all of it at × 2, the call's start at its worst: a patch change and the
+block's apply on the same TRACK in the same call, plus the compare on every path.
+
+| | cycles/frame | line |
+|---|---|---|
+| KIT + SEQ | **3 060.5** | 3 063 (was 3 061.3) |
+| the engine's FM code (+ `pitch_take`, `pitch_apply` in the patch change, `fm_words`) | **141.3** | `FM_GLUE_MAX` 142.3 (was 138.9) |
+| of which, a patch change with the PITCH apply | 68.2 | |
+| the FM pool | **848.6** | waiver 846.8: **over by 1.8** (the note's cents: the rise added and the result clamped to MIDI 0..127, a few instructions a note-on) |
+| the CLOUD pool | 931.6 | waiver 948.0 |
+| the engine's CLOUD code (+ the compare, `cl_pitch_apply` in the patch change, `cloud_words`, `pools_words`) | **87.9** | `CLOUD_GLUE_MAX` 84.0: **over by 3.9** |
+| of which, a patch change with the PITCH apply | 13.2 | |
+| **the whole instrument render** | **5 069.9** | 4 496: 113 %, over (reported, not a gate) |
+
+Parts (cycles a block of 256): FM `pitch_apply` 576, `pitch_take` 105, `fm_words` 137; CLOUD `cl_pitch_apply` 666,
+`cloud_words` 217, the `pools_*` dispatchers' own code 110 (with `pools_words`).
+
+**RAM code (`make app-device`, built and not installed).** `.app_ram` **31 052 B** in 103 functions of 32 768
+(1 716 left; was 29 568): the compare, the apply, the words, the rise in the note path. The CLOUD pool is still in
+XIP. `sizeof(npiq_engine)` on the target **20 196 B** of 24 576 (was 19 976); `sizeof(npiq_pattern)` 2 608 B (was
+2 544; docs/FLASH-MAP.md).
+
+The two figures over their lines go to the 04-07 checkpoint; `make cost` fails until Carlos decides them.
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

@@ -166,7 +166,7 @@ int main(int argc, char **argv)
         bpm100 = pitch_until(t == 1u ? fm_over : cloud_two);
         live_stage_init(&m, &pe.pat[pe.live], bpm100);
         m.play = 1;
-        live_pitch(&pe.pat[pe.live].trk[t].pitch, t, pe.pitch_word[t == 2u], pe.pitch_drift[t == 2u], page, &m);
+        live_pitch(&pe.pat[pe.live].trk[t].pitch, pe.fm.bank, t, pe.pitch_word[t == 2u], pe.pitch_drift[t == 2u], page, &m);
         k = 0;
     } else if ((k = ui_fixture_find(scene)) < 0 || ui_fixture(k, &m) != 0) {
         fprintf(stderr, "ui_render: unknown scene %s\n", scene);

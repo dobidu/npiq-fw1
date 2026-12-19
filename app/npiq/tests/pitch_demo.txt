@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# make demo-app (plan 04-07 checkpoint): the demo beat with the FM on keys and the CLOUD on warm, for listening and
+# looking at the PITCH screen. Not a test. Writes pitch_demo.wav: the FM through each TUNING table (4 s each, the
+# reference on C), then the CLOUD's DRIFT from 0 to 100 cents, then a RICOCHET with rise on the FM (a host fixture:
+# no control edits rise before phase 7). Shots pitch-demo-*.png.
+master 4096
+wait 1000
+press SEL
+turn SELECT 1
+release SEL
+press SEL
+turn ALGO -1
+release SEL
+press SEL
+turn SELECT 1
+release SEL
+press SEL
+turn ALGO 1
+release SEL
+press SEL
+turn SELECT -1
+release SEL
+tap LFO
+wav pitch_demo.wav
+tap PLAY
+# FM: 12-TET, just, pythagorean, meantone, then the four authored tables
+wait 4000
+shot pitch-demo-1-12tet.png
+spin K1 1
+wait 4000
+shot pitch-demo-2-just.png
+spin K1 1
+wait 4000
+shot pitch-demo-3-pyth.png
+spin K1 1
+wait 4000
+shot pitch-demo-4-mean.png
+spin K1 1
+wait 4000
+shot pitch-demo-5-auth1.png
+spin K1 1
+wait 4000
+spin K1 1
+wait 4000
+spin K1 1
+wait 4000
+shot pitch-demo-6-auth4.png
+# back to just, with a slow wide DRIFT and a vibrato after 300 ms
+spin K1 -6
+spin K2 25
+tap LFO
+spin K2 15
+spin K4 30
+wait 6000
+shot pitch-demo-7-fm-page2.png
+tap LFO
+# the CLOUD: DRIFT 0 -> 100 cents over 10 s
+press SEL
+turn SELECT 1
+release SEL
+spin K2 -8
+wait 2000
+spin K2 25
+wait 2500
+spin K2 25
+wait 2500
+spin K2 25
+wait 2500
+shot pitch-demo-8-cloud.png
+spin K2 25
+tap LFO
+wait 2500
+shot pitch-demo-9-cloud-page2.png
+# the FM's RICOCHET steps with rise (fixture: inverted, +120 cents)
+tap LFO
+spin K2 -100
+press SEL
+turn SELECT -1
+release SEL
+expect rico_fixture 0
+wait 6000
+shot pitch-demo-10-fm-rise.png
+wavstop
+tap PLAY
+wait 500

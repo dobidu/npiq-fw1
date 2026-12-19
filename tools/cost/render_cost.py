@@ -103,7 +103,7 @@ def compose(funcs, a):
     fixed = dict({"npiq_seq_block": s, "npiq_out_block": o}, **a_of)
     cb = {c.split("=")[0]: int(c.split("=")[1]) for c in a.call_bound}
     # the FM and CLOUD TRACKS: composed on their own (route_part)
-    fixed.update(pools_chunk=0, pools_begin=0, pools_live=0)
+    fixed.update(pools_chunk=0, pools_begin=0, pools_live=0, pools_words=0)
     r, rows, classes = tc.per_block_cost(funcs, "npiq_render", bounds(a.render_trips), trips, fixed, cb)
     frames = sum((k_of[f] - a_of[f]) * n for f, n in kinds.items())
     return dict(S=s, O=o, K=k_of, A=a_of, KIT=kit, R=r, frames=frames, fixed=fixed, voices=voices,
@@ -156,10 +156,18 @@ def fm_part(funcs, k, block):
     pm = fmc.path(funcs, "npiq_pmod_set")
     kill = fmc.path(funcs, "npiq_fm_voice_kill")
     c["OFF"] = fmc.one(funcs, "npiq_fm_all_off", ["%d" % v], {"npiq_fm_voice_kill": kill})
-    c["SET"] = fmc.one(funcs, "npiq_fm_set_patch", ["%d" % v, "%d" % v],
+    # plan 04-07: the PITCH block's apply (V voices' npiq_pmod_set), inside a patch change or on its own; the per-call
+    # compare (pitch_take) is on every path
+    c["PA"] = fmc.one(funcs, "pitch_apply", ["%d" % v], {"npiq_pmod_set": pm})
+    c["SET"] = fmc.one(funcs, "npiq_fm_set_patch", ["%d" % v],
                        {"npiq_fm_prepare": c["PREP"], "npiq_pmod_set": pm, "npiq_fm_all_off": c["OFF"],
-                        "npiq_fm_voice_kill": kill})
-    c["BEGIN"] = fmc.path(funcs, "fm_begin", {"npiq_fm_set_patch": c["SET"], "npiq_fm_all_off": c["OFF"]})
+                        "npiq_fm_voice_kill": kill, "pitch_apply": c["PA"]})
+    c["TAKE"] = fmc.path(funcs, "pitch_take")
+    c["BEGIN"] = fmc.path(funcs, "fm_begin", {"npiq_fm_set_patch": c["SET"], "npiq_fm_all_off": c["OFF"],
+                                              "npiq_fm_set_pitch": fmc.path(funcs, "npiq_fm_set_pitch",
+                                                                            {"pitch_apply": c["PA"]}),
+                                              "pitch_take": c["TAKE"]})
+    c["WORDS"] = fmc.path(funcs, "fm_words")   # its loop over the V voices is unrolled by the compiler
     c["P"] = fmc.compose(funcs, block, k["NPIQ_FM_EV_MAX"], v)["P"][k["NPIQ_FM_EV_MAX"]]
     return c
 
@@ -175,13 +183,21 @@ def cloud_part(funcs, k, block, core):
     c["PREP"] = fmc.path(funcs, "npiq_cloud_prepare")
     pm = fmc.path(funcs, "npiq_pmod_set")
     c["OFF"] = fmc.one(funcs, "npiq_cloud_all_off", ["%d" % v])
-    c["SET"] = fmc.one(funcs, "npiq_cloud_set_patch", ["%d" % v],
-                       {"npiq_cloud_prepare": c["PREP"], "npiq_pmod_set": pm})
-    c["BEGIN"] = fmc.path(funcs, "cloud_begin", {"npiq_cloud_set_patch": c["SET"], "npiq_cloud_all_off": c["OFF"]})
+    # plan 04-07: the PITCH block's apply (the spread re-prepared, V voices' npiq_pmod_set), inside a patch change or
+    # on its own, the per-call compare on every path, and the words at a call's end
+    c["PA"] = fmc.one(funcs, "cl_pitch_apply", ["%d" % v], {"npiq_pmod_set": pm})
+    c["SET"] = fmc.path(funcs, "npiq_cloud_set_patch",   # its voice loop moved into cl_pitch_apply (plan 04-07)
+                        {"npiq_cloud_prepare": c["PREP"], "npiq_pmod_set": pm, "cl_pitch_apply": c["PA"]})
+    c["BEGIN"] = fmc.path(funcs, "cloud_begin", {"npiq_cloud_set_patch": c["SET"], "npiq_cloud_all_off": c["OFF"],
+                                                 "npiq_cloud_set_pitch": fmc.path(funcs, "npiq_cloud_set_pitch",
+                                                                                  {"cl_pitch_apply": c["PA"]}),
+                                                 "pitch_take": fmc.path(funcs, "pitch_take")})
+    c["WORDS"] = fmc.one(funcs, "cloud_words", ["%d" % v, "@%d" % (2 * v)])
     # the two calls that put both pools behind one call of the render each: their own code is the CLOUD's
     c["POOLS"] = (fmc.path(funcs, "pools_chunk", {"fm_chunk": 0, "cloud_chunk": 0}) +
                   fmc.path(funcs, "pools_begin", {"fm_begin": 0, "cloud_begin": 0}) +
-                  (k["NPIQ_ENGINE_CLOUD_LIVE_MAX"] + 1) * fmc.path(funcs, "pools_live", {"route_live": 0}))
+                  (k["NPIQ_ENGINE_CLOUD_LIVE_MAX"] + 1) * fmc.path(funcs, "pools_live", {"route_live": 0}) +
+                  fmc.path(funcs, "pools_words", {"fm_words": 0, "cloud_words": 0}))
     ck = clc.constants(core)
     parts = clc.parts(funcs, ck, block)
     c["P"] = clc.compose(funcs, ck, parts, block, v, ck["NPIQ_CLOUD_OSC_MAX"], ("tab", "pulse"), ev)["P"]
@@ -288,13 +304,16 @@ def main(argv=None):
     print(f"  CH    fm_chunk (RC, MX; the pool's render fixed at 0) {f['CH']:8d}")
     print(f"  PREP  npiq_fm_prepare                                 {f['PREP']:8d}")
     print(f"  SET   npiq_fm_set_patch (PREP, {v} voices)               {f['SET']:8d}")
-    print(f"  BEGIN fm_begin, costliest path (a patch change)       {f['BEGIN']:8d}")
+    print(f"  PA    pitch_apply (the PITCH block, {v} voices)            {f['PA']:8d}")
+    print(f"  TAKE  pitch_take (the per-call compare and copy)       {f['TAKE']:8d}")
+    print(f"  BEGIN fm_begin, costliest path (patch + PITCH apply)  {f['BEGIN']:8d}")
+    print(f"  WORDS fm_words (the voices' pitch words, a call)      {f['WORDS']:8d}")
     print(f"  LIVE  route_live x {k['NPIQ_ENGINE_FM_LIVE_MAX'] + 1}                                    {f['LIVE']:8d}")
     print(f"  P     the pool (tools/cost/fm_cost.py)                {f['P']:8d}")
     pool = f["P"] / a.block * factor
-    glue = (f["CH"] + f["BEGIN"] + f["LIVE"]) / a.block * factor
+    glue = (f["CH"] + f["BEGIN"] + f["LIVE"] + f["WORDS"]) / a.block * factor
     print(f"pool:            {pool:7.1f} cycles/frame x{factor}; waiver {FM_POOL_WAIVER} (Carlos 2026-12-18)")
-    print(f"engine FM code:  {glue:7.1f} cycles/frame x{factor} (CH + BEGIN + LIVE); "
+    print(f"engine FM code:  {glue:7.1f} cycles/frame x{factor} (CH + BEGIN + LIVE + WORDS); "
           f"of which a patch change {f['BEGIN'] / a.block * factor:.1f}; "
           f"recorded {FM_GLUE_MAX if FM_GLUE_MAX is not None else 'none yet'}")
     print(f"FM TRACK:        {pool + glue:7.1f} cycles/frame x{factor} = {100.0 * (pool + glue) / lim:.0f} % of "
@@ -323,14 +342,16 @@ def main(argv=None):
     print(f"  CH    cloud_chunk (RC, MX; the pool's render fixed)   {g['CH']:8d}")
     print(f"  PREP  npiq_cloud_prepare                              {g['PREP']:8d}")
     print(f"  SET   npiq_cloud_set_patch (PREP, {g['V']} voices)            {g['SET']:8d}")
-    print(f"  BEGIN cloud_begin, costliest path (a patch change)    {g['BEGIN']:8d}")
+    print(f"  PA    cl_pitch_apply (the PITCH block, {g['V']} voices)       {g['PA']:8d}")
+    print(f"  BEGIN cloud_begin, costliest path (patch + PITCH)     {g['BEGIN']:8d}")
+    print(f"  WORDS cloud_words (the voices' pitch words, a call)   {g['WORDS']:8d}")
     print(f"  LIVE  route_live x {k['NPIQ_ENGINE_CLOUD_LIVE_MAX'] + 1}                                 {g['LIVE']:8d}")
-    print(f"  POOLS pools_chunk + pools_begin + pools_live x {k['NPIQ_ENGINE_CLOUD_LIVE_MAX'] + 1}, own code {g['POOLS']:8d}")
+    print(f"  POOLS pools_chunk + pools_begin + pools_live x {k['NPIQ_ENGINE_CLOUD_LIVE_MAX'] + 1} + pools_words, own code {g['POOLS']:8d}")
     print(f"  P     the pool (tools/cost/cloud_cost.py)             {g['P']:8d}")
     cpool = g["P"] / a.block * factor
-    cglue = (g["CH"] + g["BEGIN"] + g["LIVE"] + g["POOLS"]) / a.block * factor
+    cglue = (g["CH"] + g["BEGIN"] + g["LIVE"] + g["POOLS"] + g["WORDS"]) / a.block * factor
     print(f"pool:            {cpool:7.1f} cycles/frame x{factor}; waiver {clc.CLOUD_POOL_WAIVER} (Carlos 2026-12-19)")
-    print(f"engine CLOUD code: {cglue:5.1f} cycles/frame x{factor} (CH + BEGIN + LIVE + POOLS); "
+    print(f"engine CLOUD code: {cglue:5.1f} cycles/frame x{factor} (CH + BEGIN + LIVE + POOLS + WORDS); "
           f"of which a patch change {g['BEGIN'] / a.block * factor:.1f}; "
           f"recorded {CLOUD_GLUE_MAX if CLOUD_GLUE_MAX is not None else 'none yet'}")
     print(f"CLOUD TRACK:     {cpool + cglue:7.1f} cycles/frame x{factor} = {100.0 * (cpool + cglue) / lim_c:.0f} % of "

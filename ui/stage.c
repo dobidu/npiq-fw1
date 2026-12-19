@@ -407,8 +407,8 @@ static void pitch_lane_band(const ui_stage *m, int t, ui_band *b)
     uint16_t c = focus ? ui_track_colour[pt->track % UI_TRACKS] : ui_dim(ui_track_colour[pt->track % UI_TRACKS]);
     char num[4];
 
-    if (pt->empty) {
-        if (t == 1)
+    if (pt->empty) {                     /* one label: band 2 on page 1 (page 2: the figure's band 1 has it) */
+        if (t == 1 && m->page != 2)
             ui_text(b, UI_LANE_X0 + 4, b->y0 + 14, UI_TEXT_LABEL, ui_str(UI_S_NONE), UI_C_TEXT, UI_C_BLACK, UI_W - 1);
         return;
     }

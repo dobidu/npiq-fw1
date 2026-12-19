@@ -372,6 +372,44 @@ def time2(d):
           "ENV lit in TIME")
 
 
+def pitch(d, ref):
+    """PITCH (plan 04-07): no red; band 1 (the TUNING: just, reference C, FM) equal to host/ui_render's pitch-fm scene,
+    pixel for pixel; the four knob columns labelled on FM and CLOUD; the CLOUD's page 2 draws the DRIFT figure in its
+    colour in bands 1-2; on the KIT nothing right of the labels in bands 1, 3 and 4 and no knob label"""
+    fails = []
+    WHITE, FMC, CLC = (to565((255, 255, 255)), to565(csp.c565(0x00E5FF)), to565(csp.c565(0xFF2BD6)))
+    RED = to565(csp.RED)
+    shots = ("pitch_patch.png", "pitch_fm.png", "pitch_fm_play.png", "pitch2_fm.png", "pitch_cloud.png",
+             "pitch2_cloud.png", "pitch_kit.png", "pitch_stage.png")
+    img = {n: [[to565(c) for c in row] for row in csp.read_png(os.path.join(d, n))] for n in shots}
+    refimg = [[to565(c) for c in row] for row in csp.read_png(ref)]
+    for n in shots:
+        red = sum(1 for y in range(240) for x in range(240) if img[n][y][x] == RED)
+        if red:
+            fails.append(f"{n}: {red} red pixels")
+    diff = sum(1 for y in range(40, 80) for x in range(240) if img["pitch_fm.png"][y][x] != refimg[y][x])
+    if diff:
+        fails.append(f"pitch_fm.png: band 1 (the TUNING) differs from the pitch-fm scene in {diff} pixels")
+    for n in ("pitch_patch.png", "pitch_fm.png", "pitch2_fm.png", "pitch_cloud.png", "pitch2_cloud.png"):
+        for k in range(4):
+            if not any(img[n][y][x] == WHITE for y in range(2, 14) for x in range(60 * k, 60 * k + 56)):
+                fails.append(f"{n}: KNOB {k + 1} has no label")
+    lit = sum(1 for y in range(40, 120) for x in range(csp.LANE_X0, 240) if img["pitch2_cloud.png"][y][x] == CLC)
+    if lit < 60:
+        fails.append(f"pitch2_cloud.png: the DRIFT figure has {lit} px of the CLOUD's colour")
+    kit = img["pitch_kit.png"]          # (page 2 when shot: the one label in band 1)
+    ink = [sum(1 for y in range(40 * b, 40 * b + 40) for x in range(csp.LANE_X0 if b else 0, 240)
+               if kit[y][x] != kit[0][239]) for b in range(5)]
+    if ink[0] or sum(1 for n in ink[1:] if n) != 1:
+        fails.append(f"pitch_kit.png: ink per band 0-4 {ink}: want the knob row empty and one label")
+    for f in fails:
+        print("FAIL " + f)
+    if fails:
+        sys.exit(1)
+    print("pitch ok: no red; band 1 equal to the pitch-fm scene; knob labels on FM and CLOUD; the DRIFT figure on page "
+          "2; the KIT empty")
+
+
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "png":
         png(sys.argv[2], sys.argv[3])
@@ -387,8 +425,10 @@ def main():
         time(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "time2":
         time2(sys.argv[2])
+    elif len(sys.argv) == 4 and sys.argv[1] == "pitch":
+        pitch(sys.argv[2], sys.argv[3])
     else:
-        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR | keys DIR | time DIR | time2 DIR")
+        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR | keys DIR | time DIR | time2 DIR | pitch DIR REF.png")
 
 
 if __name__ == "__main__":

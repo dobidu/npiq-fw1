@@ -6,6 +6,7 @@
 
 #include <stdint.h>
 #include "../../core/seq/seq.h"
+#include "../../core/pitch/tuning.h"
 #include "../../ui/stage.h"
 
 /* One step of TRACK t at bpm100, in tenths of ms (rounded). */
@@ -57,11 +58,12 @@ void live_stage_init(ui_stage *m, const npiq_pattern *p, uint32_t bpm100);
 /* The PITCH screen (plan 04-07, docs/UI.md) of TRACK t, page 1 or 2, from:
  * - shown: the PITCH settings in force as the knobs show them: the TRACK's block when it owns the pitch, else the
  *   patch's values with own = 0 (live_pitch_patch), which marks the columns "patch";
+ * - bank: the engine's TUNING bank (the user tables);
  * - word, drift: the render's pitch_word and pitch_drift for t (core/engine.h), one per voice.
  * Band 1 the TUNING's offsets per class (table and reference from shown), bands 2-4 each sounding voice at its class:
  * the whole DEVIATION, DRIFT alone, and the rest (whole - TUNING offset - DRIFT: glide + vibrato + rise). KIT and TAPE
  * (no pitch): empty. Sets screen, page, focus and the knob labels; the status fields are left alone. */
-void live_pitch(const npiq_track_pitch *shown, uint32_t t, const volatile uint32_t *word,
+void live_pitch(const npiq_track_pitch *shown, const npiq_tuning_bank *bank, uint32_t t, const volatile uint32_t *word,
                 const volatile int32_t *drift, uint32_t page, ui_stage *m);
 
 /* The patch's pitch settings as a PITCH block (own = 0): the FM's factory patch fm_patch for t = 1, the CLOUD's

@@ -66,7 +66,7 @@
     X(DRIFT,    "drift")                   \
     X(MOD,      "mod")                     \
     X(GLIDE,    "glide")                   \
-    X(SPREAD,   "spread")                  \
+    X(UNISON,   "unison")                  \
     X(RATE,     "rate")                    \
     X(VIB,      "vib")                     \
     X(VRATE,    "vrate")                   \

@@ -159,6 +159,28 @@ goldens check block size 1. `expect rico_fixture 0` makes the focus voice invert
 handover. No control edits rise (PITCH, phase 4) or the direction (phase 7) yet, and `time2.txt` and
 `make demo-rico` need such a ball. Neither exists on the device.
 
+## PITCH (plan 04-07)
+
+LFO opens PITCH (`UI_SCREEN_PITCH`, `ui.ppage` 1), LFO again turns its page; HOME and ENV leave it as from TIME. Each
+frame on PITCH `follow_render` reads the focus TRACK's two pitch words and two DRIFT words once (core/'s
+`pitch_word`, `pitch_drift`, written at the end of each render call); a change redraws the bands that show them
+(page 1: bands 2–4; page 2: 1–4). When anything of bands 0–4 is dirty it builds the whole view once with
+`live_pitch` (docs/UI.md) from the PITCH settings the knobs show (`cur_pitch`) and those words; `lane_build` does
+nothing on PITCH.
+
+KNOB 1–4 go to `pitch_knob`. A PITCH edit is not a delta: the whole block the knobs show is kept in
+`want.pblk[2]` (FM, CLOUD) with `want.pset[2]`, so the first turn on a TRACK that plays its patch's pitch copies the
+patch's values (`live_pitch_patch`, from the requested factory patch) and sets own 1; SEL + LFO keeps the block with
+own 0. The handover writes it with `npiq_pattern_pitch_set` (core/ clamps) in the same publish as the STAGE's deltas;
+while a publish is pending it waits in `want` like them. The render applies a changed block at its next call
+(docs/CORE.md, "PITCH per TRACK").
+
+On the device `live_pitch` reads the TUNING table through `NPIQ_FAR(npiq_tuning_get)`: the UI unit is XIP code and
+`npiq_tuning_get` RAM code (`app/npiq/units/ui_unit.c` defines `NPIQ_FAR` as `PLAT_FAR`).
+
+**RAM added**: `want` + 36 B (two 16-byte blocks, two flags), `ui` + 24 B (page, the words seen, the buttons lit),
+`ui_stage` 3 198 → 3 266 B (`ui_pitch`, 68 B). The canvas is unchanged.
+
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and
@@ -183,6 +205,11 @@ image and SRAM size. `stack_check` is not on yet: in the pinned fm1-base it need
 not have. The stack depth will be measured on the device instead (02-05 [M0]).
 
 ## `app_expect` (host only)
+
+PITCH (plan 04-07) adds `ppage`, `pitch_own` / `table` / `ref` / `depth` / `glide` / `spread` / `rate` / `vrate` /
+`vib` / `delay` / `pending` (what the knobs show), `pat_own` / `pat_table` / `pat_depth` (the pattern's block),
+`pw_on0..1`, `pw_note0..1`, `pw_dev0..1`, `pw_drift0..1` (the render's words), `pitch_applies`, `pv_*` (the view),
+`lit_lfo` and `lit_env`. `app/npiq/tests/pitch.txt` uses them.
 
 | Name | Value |
 |---|---|

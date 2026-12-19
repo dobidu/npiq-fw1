@@ -1,0 +1,171 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The PITCH screen (plan 04-07, docs/CONTROLS.md "PITCH"). LFO opens it for the focus TRACK, LFO again turns its page,
+# HOME / ENV leave it. KNOB 1-4 edit the focus TRACK's PITCH block through the STAGE knobs' path: the first turn copies
+# the patch's values (own 1), the block is published at the next handover; SEL + KNOB 1 the TUNING reference; SEL + LFO
+# back to the patch's pitch (own 0). The render's pitch words reach the view.
+master 4096
+wait 1000
+# FM on keys (4), the CLOUD on warm (1)
+press SEL
+turn SELECT 1
+release SEL
+press SEL
+turn ALGO -1
+release SEL
+press SEL
+turn SELECT 1
+release SEL
+press SEL
+turn ALGO 1
+release SEL
+press SEL
+turn SELECT -1
+release SEL
+wait 50
+expect focus 1
+expect fm_patch 4
+expect cloud_patch 1
+# LFO: PITCH page 1, the patch's values shown and marked
+tap LFO
+wait 100
+expect screen 2
+expect ppage 1
+expect lit_lfo 1
+expect lit_env 0
+expect pat_own 0
+expect pitch_own 0
+expect pitch_depth 15
+expect pitch_table 0
+expect pv_patch 1
+shot pitch_patch.png
+# KNOB 1: TUNING 12-TET -> just; one frame later the block is in the pattern (own 1, the patch's DRIFT copied)
+spin K1 1
+wait 30
+expect pitch_pending 0
+expect pat_own 1
+expect pat_table 1
+expect pat_depth 15
+expect pitch_table 1
+expect pv_patch 0
+# SEL + KNOB 1: the reference to D
+press SEL
+spin K1 2
+release SEL
+wait 30
+expect pitch_ref 2
+spin K1 -2
+wait 30
+expect pitch_ref 2
+expect pitch_table 15
+spin K1 2
+wait 30
+expect pitch_table 1
+press SEL
+spin K1 -2
+release SEL
+wait 30
+expect pitch_ref 0
+# DRIFT 15 -> 40, glide 0 -> 60 ms; KNOB 4 on FM does nothing
+spin K2 25
+spin K3 12
+spin K4 5
+wait 1000
+expect pitch_depth 40
+expect pitch_glide 60
+expect pitch_spread 0
+expect edit -1
+shot pitch_fm.png
+# play: the FM voices' words come back, the view follows them
+tap PLAY
+wait 3000
+expect play 1
+expect pitch_applies >0
+expect pw_drift0 >-401
+expect pw_drift0 <401
+shot pitch_fm_play.png
+# an edit during play lands within one handover
+spin K2 -40
+wait 30
+expect pat_depth 0
+expect pitch_depth 0
+# page 2: DRIFT rate, vibrato depth, rate and delay
+tap LFO
+wait 100
+expect ppage 2
+spin K1 3
+spin K2 10
+spin K3 5
+spin K4 20
+wait 30
+expect pitch_rate 45
+expect pitch_vib 10
+expect pitch_vrate 800
+expect pitch_delay 200
+shot pitch2_fm.png
+# LFO again: page 1; SEL + LFO: back to the patch's pitch, its values in the columns
+tap LFO
+wait 100
+expect ppage 1
+press SEL
+tap LFO
+release SEL
+wait 30
+expect pat_own 0
+expect pitch_own 0
+expect pitch_depth 15
+expect pitch_table 0
+expect pv_patch 1
+expect ppage 1
+# the CLOUD: DRIFT and unison (spread)
+press SEL
+turn SELECT 1
+release SEL
+wait 100
+expect focus 2
+expect pitch_own 0
+expect pitch_depth 8
+expect pitch_spread 18
+spin K2 22
+spin K4 12
+wait 1000
+expect pat_own 1
+expect pitch_depth 30
+expect pitch_spread 30
+shot pitch_cloud.png
+tap LFO
+wait 1000
+expect ppage 2
+shot pitch2_cloud.png
+# the KIT: no pitch, the knobs do nothing
+press SEL
+turn SELECT -2
+release SEL
+wait 100
+expect focus 0
+spin K1 3
+wait 100
+expect edit -1
+shot pitch_kit.png
+# HOME: the STAGE back with its labels; ENV: TIME; LFO from TIME: PITCH page 1
+tap HOME
+wait 200
+expect screen 0
+expect ppage 0
+expect lit_lfo 0
+expect focus 0
+tap ENV
+wait 100
+expect screen 1
+expect lit_env 1
+tap LFO
+wait 100
+expect screen 2
+expect ppage 1
+tap HOME
+wait 200
+tap PLAY
+wait 200
+expect play 0
+expect dropped 0
+expect bands_max <3
+shot pitch_stage.png

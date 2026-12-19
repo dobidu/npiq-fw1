@@ -298,14 +298,14 @@ static void knob(ui_pitch *pt, ui_stage *m, int i, uint32_t label, uint32_t fmt,
     pt->knum[i] = 0;
 }
 
-void live_pitch(const npiq_track_pitch *shown, uint32_t t, const volatile uint32_t *word,
+void live_pitch(const npiq_track_pitch *shown, const npiq_tuning_bank *bank, uint32_t t, const volatile uint32_t *word,
                 const volatile int32_t *drift, uint32_t page, ui_stage *m)
 {
     static const uint8_t table_name[NPIQ_TUNING_FACTORY] = { UI_S_T_12TET, UI_S_T_JUST, UI_S_T_PYTH, UI_S_T_MEAN,
                                                              UI_S_T_AUTH, UI_S_T_AUTH, UI_S_T_AUTH, UI_S_T_AUTH };
     ui_pitch *pt = &m->pitch;
     uint32_t k, tb = shown->table % NPIQ_TUNINGS, name, num;
-    const npiq_tuning *tun = npiq_tuning_get(0, tb);
+    const npiq_tuning *tun = NPIQ_FAR(npiq_tuning_get)(bank, tb);
     static const ui_pitch zero;
     *pt = zero;
     m->screen = UI_SCREEN_PITCH;
@@ -350,8 +350,8 @@ void live_pitch(const npiq_track_pitch *shown, uint32_t t, const volatile uint32
         knob(pt, m, 1, UI_S_DRIFT, UI_KF_INT, shown->drift_depth, UI_S_CT);
         knob(pt, m, 2, UI_S_GLIDE, UI_KF_TIME, shown->glide_ms, UI_KNOB_BLANK);
         if (t == NPIQ_TRACK_CLOUD)
-            knob(pt, m, 3, UI_S_SPREAD, UI_KF_INT, shown->spread, UI_S_CT);
+            knob(pt, m, 3, UI_S_UNISON, UI_KF_INT, shown->spread, UI_S_CT);
         else
-            knob(pt, m, 3, UI_S_SPREAD, UI_KF_NAME, 0, UI_S_DASH);
+            knob(pt, m, 3, UI_S_UNISON, UI_KF_NAME, 0, UI_S_DASH);
     }
 }

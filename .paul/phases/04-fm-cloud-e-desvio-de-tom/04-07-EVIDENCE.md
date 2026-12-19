@@ -129,3 +129,92 @@ RT-09 [S3] `pitch_word` / `pitch_drift` — the two words of a voice are not one
 Black boxes: none. Every function reached has source in `core/`.
 
 **Verdict:** approved with S3 (RT-08 fixed, RT-09 documented).
+
+## Task 2: the PITCH screen (`ui/`)
+
+Commit 5789ffa, then two drawing changes folded into Task 3 (KNOB 4's label `unison` as AC-4 names it; on an empty
+TRACK page 2 shows its one label in the figure's band only).
+
+- `UI_SCREEN_PITCH`, the view model `ui_pitch` (68 B) in `ui_stage` (3 266 B on the host); `ui_pitch_x`,
+  `ui_pitch_px` (LENS ±50 cents, sharp up, over-range flag); page 1 `pitch_lane_band`, page 2 `drift_fig_band`, the
+  knob row `pitch_knob_band`. 29 new strings in `ui/strings.h` (`make ui-rules` ok).
+- `live_pitch` / `live_pitch_patch` in `app/npiq/live.c` build the view from the settings in force and the render's
+  words. `host/ui_render --scene pitch-*` runs the engine itself on the PITCH demo until a set moment.
+- `tests/test_ui.c` `test_pitch`: each class's dot to 1 px against its cents, the clip and mark past ±50 cents
+  (±50.0 not over, ±50.1 over), band 2 lit only at the sounding voices' classes, the empty TRACK's one label.
+  131 checks, 0 failed.
+
+| Scene | sha256 (first 16) |
+|---|---|
+| pitch-fm | e34bcfb416cca89a |
+| pitch-cloud | e2ee4ef000ee6cbb |
+| pitch2-cloud | 94d43dba20930725 |
+| pitch-kit | d716fc0770d41cc8 |
+
+UI golden `ui.sha256`: bf1fef1bf48c4b4e → f3c25fa20590466b (scenes appended) → 56c2e34d1c7ec1de (unison label);
+both with REASON in `tests/golden/README.md`. **The 9 old scene hashes are unchanged** (diffed line by line against
+the file before 04-07). gcc = clang: `ui golden ok (gcc): 13 scenes`, `ui golden ok (clang): 13 scenes`.
+
+Screen RAM: the canvas stays `NPIQ_RAM_CANVAS` 23 040 B (≤ 24 KiB); no framebuffer.
+
+## Task 3: the app, cost, docs, emu-smoke
+
+### The app
+
+- LFO opens PITCH, LFO again turns the page, HOME / ENV leave it; LFO lit on PITCH (`lit_lfo`), ENV not.
+- KNOB 1–4 → `pitch_knob`: the whole block in `want.pblk[2]` / `want.pset[2]`, written by the handover with
+  `npiq_pattern_pitch_set`, in the same publish as the STAGE's deltas (waits on a PENDING publish like them).
+  First turn copies the requested patch's values (own 1); SEL + KNOB 1 the reference; SEL + LFO own 0.
+- The view: the focus TRACK's words read once a frame in `follow_render`; a change redraws bands 2–4 (page 2: 1–4);
+  `live_pitch` once a frame when bands 0–4 are dirty. A focus change on PITCH redraws the knob row too (found by the
+  `pitch` check: the KIT showed the CLOUD's labels).
+- `app/npiq/tests/pitch.txt`: 66 expects, 0 failed. Among them: the patch's values shown and marked (`pitch_depth
+  15`, `pv_patch 1`), one KNOB 1 detent → in the pattern within one handover (`pat_own 1`, `pat_table 1`,
+  `pat_depth 15` copied), the reference and the table wrap, an edit during play lands within one handover (`spin K2
+  -40` → `pat_depth 0` 30 ms later), page 2's four knobs, SEL + LFO → `pat_own 0` and the patch's values back, CLOUD
+  DRIFT and unison, KIT no-op, `pitch_applies 7` while playing, `bands_max < 3`.
+- `tests/check_app_sim.py pitch`: no red; band 1 of the FM shot (just, reference C) equal to `ui_render --scene
+  pitch-fm` pixel for pixel; labels on FM and CLOUD; the DRIFT figure on page 2; the KIT one label, knob row empty.
+- Every earlier script unchanged and passing (`simulator scripts ok: stage audio controls steps keys time time2 fm
+  cloud pitch`).
+- `make demo-app` → `build/demo-app/pitch_demo.wav` 56.6 s, peak −11.7 dBFS, and `pitch-demo-*.png`.
+
+### Cost (`make cost`, × 2, cycles/frame)
+
+| | now | line |
+|---|---|---|
+| KIT + SEQ | 3 060.5 | 3 063 |
+| engine FM code (worst call start: patch + PITCH apply, + compare, + words) | 141.3 | `FM_GLUE_MAX` 142.3 |
+| FM pool | **848.6** | waiver 846.8 — **over by 1.8** |
+| CLOUD pool | 931.6 | waiver 948.0 |
+| engine CLOUD code (same worst case, + words, + `pools_words`) | **87.9** | `CLOUD_GLUE_MAX` 84.0 — **over by 3.9** |
+| whole render | 5 069.9 | 4 496 (printed, not a gate) |
+
+`make cost` exits 1 on the two FAIL lines. They are not hidden and no line was moved: both go to the checkpoint.
+`tools/cost/render_cost.py` now counts `pitch_take`, `pitch_apply` / `cl_pitch_apply` (inside the patch change and on
+their own), `fm_words` / `cloud_words` and `pools_words` (fixed at 0 in R like the other `pools_*`).
+
+### Device build and RAM (`make app-device`, built, **not installed**)
+
+- First build failed twice on reach, both fixed:
+  - `npiq_vpitch_cfg` emitted out of line (`static inline` not inlined by clang 4.0.1 -Os) → `vpitch.h` helpers are
+    `NPIQ_INLINE` (always_inline), as `core/util/hot.h` asks of helpers both sides call.
+  - `live_pitch` (XIP) called `npiq_tuning_get` (RAM) directly → `NPIQ_FAR(npiq_tuning_get)`, with
+    `app/npiq/units/ui_unit.c` defining `NPIQ_FAR` as `PLAT_FAR`.
+- `.app_ram` **31 052 B** in 103 functions of `NPIQ_RAM_RAMCODE` 32 768 (1 716 left; 04-06: 29 568). CLOUD in XIP.
+- `sizeof(npiq_engine)` target 20 196 ≤ 24 576; `sizeof(npiq_pattern)` 2 608.
+
+### emu-smoke (a hint, not acceptance; offline under `unshare -rn`)
+
+```
+boot: first non-blank frame at 160 ms
+screen at 1900 ms vs ref_demo.png: identical (0 of 57600 pixels differ)
+screen at 11500 ms (playing): 7 colours, 210 pixels changed since 1900 ms
+audio vs host_instrument.wav (44118 Hz, RMS -31.0 dBFS): correlation 1.0000 at lag 1965 samples (44.5 ms)
+emu-smoke: pass (a hint, not an acceptance criterion)
+```
+
+### Suite
+
+`make test` rc 0 (gcc + clang; every golden unchanged, pitch_beat 66e60cb9 at 7 block patterns, 13 UI scenes),
+`make sanitize` rc 0, `make target` rc 0 (core symbols ok), `check_budget_doc` ok, `check_store_map` ok.

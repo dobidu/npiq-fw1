@@ -103,6 +103,10 @@ static struct {
      * irico / trico, shared with page 1 */
     int igrav[NPIQ_KIT_INSTR], ibounce[NPIQ_KIT_INSTR], idecay[NPIQ_KIT_INSTR];
     int tgrav[UI_TRACKS], tbounce[UI_TRACKS], tdecay[UI_TRACKS];
+    /* PITCH (plan 04-07): the FM's (0) and the CLOUD's (1) PITCH block as the knobs left it, whole (not a delta: the
+     * first turn copies the patch's values and sets own = 1, SEL + LFO sets own = 0); pset: waiting for the handover */
+    npiq_track_pitch pblk[NPIQ_PITCHED];
+    uint8_t pset[NPIQ_PITCHED];
     int any;
 } want;
 
@@ -143,6 +147,10 @@ static struct {
     uint8_t tpage;                       /* TIME's page: 1 the LANES, 2 the RICOCHET figure (plan 03-07) */
     int8_t mark;                         /* page 2: the focus voice's last bounce, read once a frame; -1 none */
     uint32_t mark_moves;                 /* the marker's redraws (host checks: expect marksince) */
+    uint8_t ppage;                       /* PITCH's page: 1 the pitch classes, 2 the DRIFT figure (plan 04-07) */
+    uint32_t pw_seen[NPIQ_PW_VOICES];    /* PITCH: the focus TRACK's pitch words last drawn */
+    int32_t pd_seen[NPIQ_PW_VOICES];
+    uint32_t lit;                        /* the buttons last lit (host checks: lit_env, lit_lfo) */
 } ui;
 
 static int clampi(int v, int lo, int hi)
@@ -186,6 +194,8 @@ static void steps_changed(void)
 static void lane_build(int t)
 {
     const npiq_pattern *p = shown();
+    if (ui.m.screen == UI_SCREEN_PITCH)  /* PITCH: built whole once a frame (pitch_build) */
+        return;
     if (ui.m.screen == UI_SCREEN_TIME) {   /* TIME: the four bands are the focus TRACK opened (live_time) */
         uint32_t f = ui.m.focus, sp = st.mode == STEPS_MODE_STEPS ? st.page : LIVE_NO_PAGE;
         if (ui.tpage == 2u)              /* page 2: the focus voice's ball, its LANE, its velocity (live_rico) */
@@ -271,6 +281,97 @@ static void rico_take(npiq_rico *r, int *grav, int *bounce, int *decay)
     *grav = *bounce = *decay = 0;
 }
 
+/* PITCH (plan 04-07): the pitched TRACK's slot (FM 0, CLOUD 1), or -1 */
+static int pslot(int t)
+{
+    return t == (int)NPIQ_TRACK_FM ? 0 : t == (int)NPIQ_TRACK_CLOUD ? 1 : -1;
+}
+
+/* the PITCH settings of pitched TRACK t as the knobs show them: what waits for the handover, else the pattern's block
+ * when it owns the pitch, else the requested patch's values (own = 0) */
+static void cur_pitch(int t, npiq_track_pitch *out)
+{
+    int s = pslot(t);
+    if (want.pset[s]) {
+        *out = want.pblk[s];
+        return;
+    }
+    *out = view()->trk[t].pitch;
+    if (!out->own)
+        live_pitch_patch((uint32_t)t, eng.fm_patch_req, eng.cloud_patch_req, out);
+}
+
+static int step_of(int v, int lo_step, int mid, int mid_step, int hi, int hi_step)
+{
+    return v < mid ? lo_step : v < hi ? mid_step : hi_step;
+}
+
+/* one knob turned e detents on PITCH for pitched TRACK t (sel: SEL held). Page 1: TUNING table (SEL: its reference),
+ * DRIFT depth (1 ct), glide (5 / 20 / 100 ms), unison (the CLOUD's spread, 1 ct; nothing on FM); page 2: DRIFT rate
+ * (0.05 / 0.1 / 0.5 Hz), vibrato depth (1 ct), vibrato rate (0.1 / 0.5 Hz), vibrato delay (10 / 50 ms). The first turn
+ * copies the patch's values (own = 1); the block waits for the handover like the STAGE's deltas (knob()) */
+static void pitch_knob(int k, int t, int sel, int e)
+{
+    npiq_track_pitch b;
+    int s = pslot(t), v = 0, unit = UI_KNOB_BLANK;
+    if (s < 0 || (k == 3 && ui.ppage == 1u && t != (int)NPIQ_TRACK_CLOUD))
+        return;
+    cur_pitch(t, &b);
+    b.own = 1;
+    if (ui.ppage == 2u) {
+        if (k == 0) {
+            int st_ = step_of(b.drift_rate, 5, 100, 10, 500, 50);
+            v = b.drift_rate = (uint16_t)clampi(b.drift_rate + st_ * e, (int)NPIQ_PMOD_DRIFT_RATE_MIN,
+                                                (int)NPIQ_PMOD_DRIFT_RATE_MAX);
+        } else if (k == 1) {
+            v = b.vib_depth = (uint8_t)clampi(b.vib_depth + e, 0, (int)NPIQ_PMOD_VIB_DEPTH_MAX);
+            unit = UI_S_CT;
+        } else if (k == 2) {
+            int st_ = step_of(b.vib_rate, 10, 300, 10, 300, 50);
+            v = b.vib_rate = (uint16_t)clampi(b.vib_rate + st_ * e, (int)NPIQ_PMOD_VIB_RATE_MIN,
+                                              (int)NPIQ_PMOD_VIB_RATE_MAX);
+        } else {
+            int st_ = step_of(b.vib_delay_ms, 10, 500, 50, 500, 50);
+            v = b.vib_delay_ms = (uint16_t)clampi(b.vib_delay_ms + st_ * e, 0, (int)NPIQ_PMOD_VIB_DELAY_MAX);
+            unit = UI_S_MS;
+        }
+    } else if (k == 0 && sel) {
+        v = b.ref = (uint8_t)(((int)b.ref + e % 12 + 12) % 12);
+        unit = UI_S_REF;
+    } else if (k == 0) {
+        v = b.table = (uint8_t)(((int)b.table + e % (int)NPIQ_TUNINGS + (int)NPIQ_TUNINGS) % (int)NPIQ_TUNINGS);
+    } else if (k == 1) {
+        v = b.drift_depth = (uint8_t)clampi(b.drift_depth + e, 0, (int)NPIQ_PMOD_DRIFT_DEPTH_MAX);
+        unit = UI_S_CT;
+    } else if (k == 2) {
+        int st_ = step_of(b.glide_ms, 5, 100, 20, 1000, 100);
+        v = b.glide_ms = (uint16_t)clampi(b.glide_ms + st_ * e, 0, (int)NPIQ_PMOD_GLIDE_MAX);
+        unit = UI_S_MS;
+    } else {
+        v = b.spread = (uint8_t)clampi(b.spread + e, 0, (int)NPIQ_PITCH_SPREAD_MAX);
+        unit = UI_S_CT;
+    }
+    want.pblk[s] = b;
+    want.pset[s] = 1;
+    want.any = 1;
+    show_edit(k, v, unit);               /* on PITCH: the column turned is drawn in the TRACK colour */
+    ui.dirty |= 0x1Fu;                   /* the values and the bands follow at once (the shown block) */
+}
+
+/* SEL + LFO on PITCH: the focus TRACK back to its patch's pitch (own = 0) */
+static void pitch_to_patch(int t)
+{
+    int s = pslot(t);
+    if (s < 0)
+        return;
+    cur_pitch(t, &want.pblk[s]);
+    want.pblk[s].own = 0;
+    want.pset[s] = 1;
+    want.any = 1;
+    ui.m.edit = -1;
+    ui.dirty |= 0x1Fu;
+}
+
 #ifdef PLAT_HOST
 /* host fixture (expect rico_fixture): the focus voice made inverted with rise +120 ct at the next handover. No control
  * edits rise (PITCH, phase 4) or dir (phase 7) yet; the checks and the demo need such a ball. Not on the device */
@@ -323,6 +424,11 @@ static void handover(void)
         want.idrag10[t] = want.ijitter[t] = want.ichance[t] = want.irico[t] = 0;
         rico_take(&w->kit_rico[t], &want.igrav[t], &want.ibounce[t], &want.idecay[t]);
     }
+    for (t = 0; t < (int)NPIQ_PITCHED; t++)        /* PITCH (plan 04-07): the whole block, clamped by core/ */
+        if (want.pset[t]) {
+            (void)npiq_pattern_pitch_set(w, t ? NPIQ_TRACK_CLOUD : NPIQ_TRACK_FM, &want.pblk[t]);
+            want.pset[t] = 0;
+        }
 #ifdef PLAT_HOST
     if (fixture_voice >= 0) {
         npiq_rico *rr = fixture_voice < (int)NPIQ_KIT_INSTR ? &w->kit_rico[fixture_voice]
@@ -468,7 +574,8 @@ static void time_knob(int k, int f, int i, int e)
 }
 
 /* ENV opens TIME for the focus TRACK on page 1, HOME brings the STAGE back (plan 03-06); ENV in TIME turns the page,
- * 1 <-> 2 (plan 03-07). Every band is redrawn, two a frame */
+ * 1 <-> 2 (plan 03-07). LFO opens PITCH on page 1, LFO again turns its page (plan 04-07). Every band is redrawn, two
+ * a frame */
 static void set_screen(int screen)
 {
     if (ui.m.screen == (uint8_t)screen) {
@@ -477,10 +584,15 @@ static void set_screen(int screen)
             ui.mark = -1;                /* read again at this frame (follow_render) */
             ui.m.edit = -1;
             ui.dirty |= 0x3Fu;
+        } else if (screen == UI_SCREEN_PITCH) {
+            ui.ppage = (uint8_t)(ui.ppage == 2u ? 1u : 2u);
+            ui.m.edit = -1;
+            ui.dirty |= 0x3Fu;
         }
         return;
     }
     ui.tpage = 1;                        /* TIME opens on page 1; the STAGE forgets the page */
+    ui.ppage = 1;
     ui.mark = -1;
     ui.m.screen = (uint8_t)screen;
     ui.m.step_ms10 = live_step_ms10(view(), ui.m.focus, bpm100);
@@ -495,6 +607,10 @@ static void set_focus(int f)
     steps_cancel_hold(&st);
     steps_fit(&st, (uint32_t)cur_length(f));
     lanes_all();                         /* every LANE: focus, dimming and the LENS text move */
+    if (ui.m.screen == UI_SCREEN_PITCH) {
+        ui.m.edit = -1;
+        ui.dirty |= 1u;                  /* PITCH: the knob row is the focus TRACK's too */
+    }
 }
 
 /* a white key is held in STEPS: knob LOCK (SELECT, KNOB 1) or CHANCE (KNOB 2) turned e detents. Returns 1 if the held
@@ -533,7 +649,7 @@ static void labels(void)
     }
     if (full_until && plat_ms() >= full_until)
         full_until = 0;
-    for (i = 0; i < 4; i++)
+    for (i = 0; i < 4 && ui.m.screen != UI_SCREEN_PITCH; i++)   /* PITCH: live_pitch sets its own */
         if (ui.m.knob_label[i] != want_l[i]) {
             ui.m.knob_label[i] = want_l[i];
             ui.dirty |= 1u;
@@ -552,12 +668,14 @@ static void labels(void)
 static void lights(uint32_t btn)
 {
     uint32_t b = btn | (eng.playing ? 1u << B_PLAY : 0u) | (st.mode == STEPS_MODE_STEPS ? 1u << B_SEQ : 0u) |
-                 (ks.armed ? 1u << B_REC : 0u) | (ui.m.screen == UI_SCREEN_TIME ? 1u << B_ENV : 0u);
+                 (ks.armed ? 1u << B_REC : 0u) | (ui.m.screen == UI_SCREEN_TIME ? 1u << B_ENV : 0u) |
+                 (ui.m.screen == UI_SCREEN_PITCH ? 1u << B_LFO : 0u);
     if (st.mode == STEPS_MODE_STEPS)
         steps_leds(&st, shown(), ui.m.focus, eng.playhead[ui.m.focus], &ui.led_bright, &ui.led_mid, &ui.led_dim);
     else
         keys_leds(&ks, plat_keys(), ui.m.focus, eng.playing ? eng.playhead[ui.m.focus] : NPIQ_PLAYHEAD_NONE,
                   &ui.led_bright, &ui.led_mid, &ui.led_dim);
+    ui.lit = b;
     plat_lights(b, ui.led_bright, ~b & ((1u << NB) - 1u), ui.led_dim, 1);
     plat_lights_mid(0, ui.led_mid);
 }
@@ -578,6 +696,13 @@ static void input(void)
         set_screen(UI_SCREEN_TIME);
     if (down >> B_HOME & 1u)
         set_screen(UI_SCREEN_STAGE);
+    /* LFO: PITCH (plan 04-07); SEL + LFO on PITCH: the focus TRACK back to its patch's pitch */
+    if (down >> B_LFO & 1u) {
+        if (sel && ui.m.screen == UI_SCREEN_PITCH)
+            pitch_to_patch(f);
+        else
+            set_screen(UI_SCREEN_PITCH);
+    }
 
     /* SEQ toggles KEYS / STEPS. REC: a tap arms recording (keys.c), a hold is the LAYER (REC + a key in STEPS clears a
      * lock; in KEYS the keys play nothing while REC is down) */
@@ -677,6 +802,8 @@ static void input(void)
         }
         if (ui.m.screen == UI_SCREEN_TIME)
             time_knob(k, ui.m.focus, st.inst, e);
+        else if (ui.m.screen == UI_SCREEN_PITCH)
+            pitch_knob(k, ui.m.focus, sel, e);
         else
             knob(k, ui.m.focus, e);
     }
@@ -812,6 +939,31 @@ static void follow_render(void)
             ui.mark_moves++;
         }
     }
+    if (ui.m.screen == UI_SCREEN_PITCH) {
+        /* PITCH (plan 04-07): the focus TRACK's pitch words, one read a frame; a change redraws the bands that show
+         * them (page 1: 2-4; page 2: 1-4) */
+        int s = pslot(ui.m.focus), j, moved = 0;
+        for (j = 0; s >= 0 && j < (int)NPIQ_PW_VOICES; j++) {
+            uint32_t w = eng.pitch_word[s][j];
+            int32_t d = eng.pitch_drift[s][j];
+            if (w != ui.pw_seen[j] || d != ui.pd_seen[j]) {
+                ui.pw_seen[j] = w;
+                ui.pd_seen[j] = d;
+                moved = 1;
+            }
+        }
+        if (moved)
+            ui.dirty |= ui.ppage == 2u ? 0x1Eu : 0x1Cu;
+        if (ui.dirty & 0x1Fu) {
+            npiq_track_pitch b;
+            static const npiq_track_pitch none;
+            if (s >= 0)
+                cur_pitch(ui.m.focus, &b);
+            else
+                b = none;
+            live_pitch(&b, eng.fm.bank, ui.m.focus, ui.pw_seen, ui.pd_seen, ui.ppage, &ui.m);
+        }
+    }
     if ((uint8_t)eng.playing != ui.seen_play) {
         ui.seen_play = (uint8_t)eng.playing;
         ui.m.play = ui.seen_play;
@@ -883,7 +1035,14 @@ void app_file_changed(uint32_t obj)
  *   takes a snapshot of the marker's redraws, marksince counts them since; "expect render_hold 0" stops the render
  *   taking anything (silence: a publish stays PENDING), "expect render_go 0" lets it go on; "expect
  *   rico_fixture 0" makes the focus voice inverted with rise +120 ct at the next handover (a host fixture: no
- *   control edits rise or dir before phases 4 / 7) */
+ *   control edits rise or dir before phases 4 / 7)
+ *   PITCH (plan 04-07): ppage (0 off PITCH, else its page); the focus TRACK's PITCH as the knobs show it: pitch_own,
+ *   pitch_table, pitch_ref, pitch_depth (ct), pitch_glide (ms), pitch_spread (ct), pitch_rate, pitch_vrate (hundredths
+ *   of a Hz), pitch_vib (ct), pitch_delay (ms); the pattern's own block: pat_own, pat_table, pat_depth; pitch_pending
+ *   (1: a block waits for the handover); the render's words for the focus TRACK: pw_on0..1, pw_note0..1, pw_dev0..1
+ *   (tenths of a cent), pw_drift0..1 (tenths); pitch_applies (core/'s count); the view: pv_on0..1, pv_class0..1,
+ *   pv_dev0..1 (what PITCH draws), pv_patch (the "patch" mark), pv_label0..3 (knob labels, enum ui_str_id); lit_lfo,
+ *   lit_env (1: the button's light on) */
 /* the focus voice's ball on the pattern as shown, and its first gap in samples (bounce 1 at the hit + this) */
 static uint32_t fig_gaps(uint32_t g[NPIQ_RICO_COUNT_MAX], int32_t *gap1)
 {
@@ -993,6 +1152,50 @@ int app_expect(const char *what, int *got)
         *got = cur_ichance(st.inst);
     else if (!strcmp(what, "irico"))
         *got = cur_irico(st.inst);
+    else if (!strcmp(what, "lit_lfo") || !strcmp(what, "lit_env"))
+        *got = (int)(ui.lit >> (what[5] == 'f' ? B_LFO : B_ENV) & 1u);
+    else if (!strcmp(what, "ppage"))
+        *got = ui.m.screen == UI_SCREEN_PITCH ? ui.ppage : 0;
+    else if (!strncmp(what, "pitch_", 6) && pslot(f) >= 0 && strcmp(what, "pitch_applies")) {
+        npiq_track_pitch b;
+        const char *w = what + 6;
+        cur_pitch(f, &b);
+        if (!strcmp(w, "own")) *got = b.own;
+        else if (!strcmp(w, "table")) *got = b.table;
+        else if (!strcmp(w, "ref")) *got = b.ref;
+        else if (!strcmp(w, "depth")) *got = b.drift_depth;
+        else if (!strcmp(w, "glide")) *got = b.glide_ms;
+        else if (!strcmp(w, "spread")) *got = b.spread;
+        else if (!strcmp(w, "rate")) *got = b.drift_rate;
+        else if (!strcmp(w, "vrate")) *got = b.vib_rate;
+        else if (!strcmp(w, "vib")) *got = b.vib_depth;
+        else if (!strcmp(w, "delay")) *got = b.vib_delay_ms;
+        else if (!strcmp(w, "pending")) *got = want.pset[pslot(f)];
+        else return 0;
+    } else if (!strcmp(what, "pitch_applies"))
+        *got = (int)eng.pitch_applies;
+    else if (!strcmp(what, "pat_own") || !strcmp(what, "pat_table") || !strcmp(what, "pat_depth")) {
+        const npiq_track_pitch *b = &view()->trk[f].pitch;
+        *got = what[4] == 'o' ? b->own : what[4] == 't' ? b->table : b->drift_depth;
+    } else if (!strncmp(what, "pw_", 3) && pslot(f) >= 0 && (what[strlen(what) - 1] == '0' || what[strlen(what) - 1] == '1')) {
+        int j = what[strlen(what) - 1] - '0';
+        uint32_t w = eng.pitch_word[pslot(f)][j];
+        if (!strncmp(what, "pw_on", 5)) *got = (w & NPIQ_PW_ON) != 0u;
+        else if (!strncmp(what, "pw_note", 7)) *got = (int)(w & 127u);
+        else if (!strncmp(what, "pw_dev", 6)) *got = (int)npiq_pw_dev10(w);
+        else if (!strncmp(what, "pw_drift", 8)) *got = (int)eng.pitch_drift[pslot(f)][j];
+        else return 0;
+    } else if (!strncmp(what, "pv_", 3) && ui.m.screen == UI_SCREEN_PITCH) {
+        int j = what[strlen(what) - 1] - '0';
+        if (!strcmp(what, "pv_patch")) *got = ui.m.pitch.patch;
+        else if (j < 0 || j > 3) return 0;
+        else if (!strncmp(what, "pv_label", 8)) *got = ui.m.knob_label[j];
+        else if (j > 1) return 0;
+        else if (!strncmp(what, "pv_on", 5)) *got = ui.m.pitch.v_on[j];
+        else if (!strncmp(what, "pv_class", 8)) *got = ui.m.pitch.v_class[j];
+        else if (!strncmp(what, "pv_dev", 6)) *got = ui.m.pitch.v_dev10[j];
+        else return 0;
+    }
     else if (!strcmp(what, "tpage"))
         *got = ui.m.screen == UI_SCREEN_TIME ? ui.tpage : 0;
     else if (!strcmp(what, "igrav"))

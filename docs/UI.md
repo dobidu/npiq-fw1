@@ -117,7 +117,7 @@ pitch class, C to B, 16 px a class (`ui_pitch_x`); the ZERO-LINE is 12-TET; the 
 - **Band 3, drift:** DRIFT alone, per voice.
 - **Band 4, mod:** the rest: whole DEVIATION − TUNING offset − DRIFT (glide, vibrato, RICOCHET rise).
 - **Over-range:** past ±50 cents the dot is hollow at the LENS edge with a 3-px bar each side of it.
-- **Knobs:** tuning (the table's name), drift (ct), glide (ms), spread (ct on CLOUD; `-` on FM). While the TRACK
+- **Knobs:** tuning (the table's name), drift (ct), glide (ms), unison (the CLOUD's spread, ct; `-` on FM). While the TRACK
   plays its patch's pitch (`own = 0`) the values are the patch's and `patch` is written under each column in GRID
   grey; the column being turned is drawn in the TRACK colour.
 - **KIT and TAPE:** no pitch: band 2 says `none`, every other band and the knob row empty.

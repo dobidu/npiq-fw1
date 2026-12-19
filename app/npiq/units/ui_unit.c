@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* npiq FW-1 - ui/ as one unit of the app (fm1.toml o2, -Os on the device), with live.c: the LANES from the pattern
  * (host/ui_render --demo draws the boot screen the same way), and steps.c: STEPS mode (the keyboard writes the pattern), keys.c: KEYS mode and real-time recording. */
+#include "plat.h"
+/* live.c's calls into core/'s RAM code (npiq_tuning_get, plan 04-07) go through PLAT_FAR: this unit is XIP code */
+#define NPIQ_FAR(fn) PLAT_FAR(fn)
 #include "../../../ui/strings.c"
 #include "../../../ui/draw.c"
 #include "../../../ui/font.c"

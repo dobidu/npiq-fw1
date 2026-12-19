@@ -7,6 +7,18 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 4 — FM, CLOUD and PITCH deviation (host, before M1)
 
+- **04-07** PITCH per TRACK and the PITCH screen:
+  - each pattern TRACK has a PITCH block (TUNING table and reference, DRIFT, glide, vibrato, the CLOUD's unison
+    spread; own 0 plays the patch's pitch); the engine applies a changed block at the next call, over the patch;
+  - the RICOCHET rise sounds on FM and CLOUD (cents carried in each note event, the pitch held to MIDI 0..127);
+  - the render writes each pitched voice's pitch words for the UI once a call;
+  - the PITCH screen (LFO): page 1, four LANES over the 12 pitch classes (TUNING, each voice's whole DEVIATION,
+    DRIFT, glide + vibrato + rise; LENS ±50 cents with an over-range mark); page 2, the DRIFT figure; KNOB 1–4 edit
+    the block (TUNING, DRIFT, glide, unison; page 2 DRIFT rate and the vibrato), SEL + KNOB 1 the reference, SEL +
+    LFO back to the patch's pitch;
+  - new golden `pitch_beat`, four new UI scenes; every earlier golden and the 9 UI scenes unchanged;
+  - `make cost`: FM pool 848.6 (waiver 846.8) and the engine's CLOUD code 87.9 (84.0) over their lines, to the
+    checkpoint; RAM code 31 052 B of 32 768.
 - **04-06** The CLOUD TRACK in the engine and the app:
   - TRACK 2 plays the CLOUD pool (V = N = 2): the sequencer's notes with the FM's one-step gate, live notes from
     KEYS with key-ups; the FM and the CLOUD share one note routing (`route_*`, one event type `npiq_vev`);
