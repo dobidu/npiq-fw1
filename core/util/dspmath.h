@@ -49,6 +49,24 @@ NPIQ_INLINE float npiq_exp2(float x)
                  + f * 0.00133336f)))));
 }
 
+/* tan(pi x) for x in [0, 0.49] (clamped): the TPT filter's prewarp (plan 04-04, core/voice/cloud.c, once a tick).
+ * sin and cos of t = pi x by their Taylor series to t^13 and t^14, in nested form, then one division. The first terms
+ * left out are t^15 / 15! < 5e-10 and t^16 / 16! < 5e-11 at t = 0.49 pi; float rounding dominates: relative error
+ * < 1e-5 over the range (cos is 0.031 at the top), tested against libm (tests/test_cloud.c). */
+NPIQ_INLINE float npiq_tan_pi(float x)
+{
+    float t, t2, s, c;
+    if (x < 0.0f) x = 0.0f;
+    if (x > 0.49f) x = 0.49f;
+    t = 3.14159265f * x;
+    t2 = t * t;
+    s = t * (1.0f - t2 * (1.0f / 6.0f) * (1.0f - t2 * (1.0f / 20.0f) * (1.0f - t2 * (1.0f / 42.0f)
+            * (1.0f - t2 * (1.0f / 72.0f) * (1.0f - t2 * (1.0f / 110.0f) * (1.0f - t2 * (1.0f / 156.0f)))))));
+    c = 1.0f - t2 * 0.5f * (1.0f - t2 * (1.0f / 12.0f) * (1.0f - t2 * (1.0f / 30.0f) * (1.0f - t2 * (1.0f / 56.0f)
+            * (1.0f - t2 * (1.0f / 90.0f) * (1.0f - t2 * (1.0f / 132.0f) * (1.0f - t2 * (1.0f / 182.0f)))))));
+    return s / c;
+}
+
 /* the per-sample factor of an exponential decay that falls 60 dB in `samples` (>= 1): 2^(-log2(1000) / samples) */
 NPIQ_INLINE float npiq_decay60(float samples)
 {

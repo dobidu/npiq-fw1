@@ -9,6 +9,7 @@
 #   make golden-ui  regenerate tests/golden/ui/ (same protection)
 #   make demo-pitch the pitch core heard through a sine probe (build/pitch/, plan 04-01)
 #   make demo-fm    the FM voice through its pool (build/fm/, plan 04-02)
+#   make demo-cloud the CLOUD voice through its pool (build/cloud/, plan 04-04)
 #   make app-test   the npiq app (app/npiq) in fm1-base's host simulator: audio, STAGE and controls (part of make test)
 #   make app-device the npiq firmware package for the FM-1 (build only: installing waits for M0, docs/M0-CHECKLIST.md)
 #   make font       regenerate ui/font_npiq.h from ui/font/*.txt
@@ -19,7 +20,7 @@ CFLAGS_HOST := -std=c99 -pedantic -Wall -Wextra -Werror -O2 -ffp-contract=off
 SAN_FLAGS   := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all
 
 CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/seq/demo.c core/voice/kit.c core/voice/fm.c core/voice/fm_sine.c core/voice/fm_patches.c \
-            core/pitch/tuning.c core/pitch/pmod.c
+            core/pitch/tuning.c core/pitch/pmod.c core/voice/cloud.c core/voice/cloud_saw.c core/voice/cloud_patches.c
 CORE_HDR := $(wildcard core/*.h core/*/*.h)
 HOST_SRC := host/wav.c
 UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c
@@ -35,6 +36,7 @@ GOLDEN_WAV := tests/golden/fixture.wav
 GOLDEN_LOG := tests/golden/README.md
 KIT_GOLDEN := tests/golden/kit_beat.sha256
 FM_GOLDEN := tests/golden/fm_beat.sha256
+CLOUD_GOLDEN := tests/golden/cloud_demo.sha256
 SEED       := 0x6E706971
 PYTHON     := python3 -I
 
@@ -46,7 +48,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm
+.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud
 
 all: test
 
@@ -97,6 +99,12 @@ $(B)/test_pitch: tests/test_pitch.c tests/t.h $(CORE_OBJ)
 $(B)/test_fm: tests/test_fm.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_fm.c $(CORE_OBJ) -lm -o $@
 
+$(B)/test_cloud: tests/test_cloud.c tests/t.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_cloud.c $(CORE_OBJ) -lm -o $@
+
+$(B)/cloud_demo: host/cloud_demo.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/cloud_demo.c $(HOST_SRC) $(CORE_OBJ) -lm -o $@
+
 $(B)/fm_tone: host/fm_tone.c $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/fm_tone.c $(CORE_OBJ) -o $@
 
@@ -117,7 +125,7 @@ $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_live $(B)/test_steps $(B)/test_keys
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_live $(B)/test_steps $(B)/test_keys
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
@@ -132,6 +140,13 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	@mkdir -p $(B)/fm
 	$(B)/fm_demo $(B)/fm --short
 	$(PYTHON) tests/check_fm_wav.py $(B)/fm
+	$(B)/test_cloud $(B)/cloud.hash
+	@mkdir -p $(B)/cloud
+	$(B)/cloud_demo $(B)/cloud --short
+	$(PYTHON) tests/check_cloud_wav.py $(B)/cloud
+	@want=$$(cut -c1-64 $(CLOUD_GOLDEN)); got=$$(sha256sum $(B)/cloud/golden.wav | cut -c1-64); \
+	 if [ "$$got" = "$$want" ]; then echo "cloud golden ok ($(HCC)): $$got"; \
+	 else echo "FAIL cloud golden ($(HCC)): renderer $$got, golden $$want"; exit 1; fi
 	$(B)/test_engine
 	$(B)/test_engine_fm
 	$(B)/test_live
@@ -183,13 +198,14 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_engine $(B)/test_engine_fm $(B)/test_live $(B)/test_steps $(B)/test_keys
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_live $(B)/test_steps $(B)/test_keys
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_seq
 	$(B)/test_kit
 	$(B)/test_pitch
 	$(B)/test_fm
+	$(B)/test_cloud
 	$(B)/test_engine
 	$(B)/test_engine_fm
 	$(B)/test_live
@@ -202,6 +218,14 @@ alias-fm:
 	$(PYTHON) tools/alias/fm_aliasing.py build/gcc/fm_tone --out build/gcc/fm_alias.txt
 	$(PYTHON) tools/alias/fm_aliasing.py build/gcc/fm_tone --bandlimit --out build/gcc/fm_alias_capped.txt
 
+# the CLOUD voice's aliasing, both band-limiting methods (plan 04-04; numpy; not part of make test)
+alias-cloud:
+	$(MAKE) --no-print-directory build/gcc/cloud_tone HCC=gcc
+	$(PYTHON) tools/alias/cloud_aliasing.py build/gcc/cloud_tone --out build/gcc/cloud_alias.txt
+
+$(B)/cloud_tone: host/cloud_tone.c $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/cloud_tone.c $(CORE_OBJ) -o $@
+
 # ---- top-level targets ------------------------------------------------------------------------------
 test:
 	$(MAKE) --no-print-directory check-one HCC=gcc
@@ -211,6 +235,8 @@ test:
 	 else echo "FAIL gcc and clang differ: $$(cat build/gcc/fixture.sha256) vs $$(cat build/clang/fixture.sha256)"; exit 1; fi
 	@if cmp -s build/gcc/fm.hash build/clang/fm.hash; then echo "fm: gcc and clang agree: $$(cat build/gcc/fm.hash)"; \
 	 else echo "FAIL fm: gcc and clang differ: $$(cat build/gcc/fm.hash) vs $$(cat build/clang/fm.hash)"; exit 1; fi
+	@if cmp -s build/gcc/cloud.hash build/clang/cloud.hash; then echo "cloud: gcc and clang agree: $$(cat build/gcc/cloud.hash)"; \
+	 else echo "FAIL cloud: gcc and clang differ: $$(cat build/gcc/cloud.hash) vs $$(cat build/clang/cloud.hash)"; exit 1; fi
 	$(PYTHON) tools/cost/check_budget_doc.py core/budget.h docs/BUDGETS.md
 	$(PYTHON) tools/cost/check_budget_doc.py --self-test core/budget.h docs/BUDGETS.md
 	$(PYTHON) -m unittest discover -s tools/cost -p 'test_*.py' -q
@@ -260,6 +286,7 @@ target: $(TARGET_OBJ) build/target/sizeof_engine.o $(TARGET_UI_OBJ)
 	     END { s = ""; tot = 0; for (k in t) { s = s " " k "=" t[k]; tot += t[k] } printf "    %-28s %6d %s\n", o, tot, s }'; done
 	@echo "sizeof(npiq_engine) on target: $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_engine_size_probe/ { print $$2 }') ))"
 	@echo "sizeof(npiq_pmod) on target: $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_pmod_size_probe/ { print $$2 }') )); sizeof(npiq_tuning_bank): $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_tuning_bank_size_probe/ { print $$2 }') )); tuning.o rodata: $$($(TARGET_OBJDUMP) -h build/target/core/pitch/tuning.o | awk '$$2 ~ /^[.]rodata/ { t += strtonum("0x" $$3) } END { print t + 0 }')"
+	@echo "sizeof(npiq_cloud_voice) on target: $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_cloud_voice_size_probe/ { print $$2 }') )); sizeof(npiq_cloud): $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_cloud_size_probe/ { print $$2 }') )); cloud.o text/rodata: $$($(TARGET_OBJDUMP) -h build/target/core/voice/cloud.o | awk '$$2 ~ /^[.](text|rodata)/ { printf "%s=%d ", $$2, strtonum("0x" $$3) }'); cloud_saw.o rodata: $$($(TARGET_OBJDUMP) -h build/target/core/voice/cloud_saw.o | awk '$$2 ~ /^[.]rodata/ { t += strtonum("0x" $$3) } END { print t + 0 }')"
 	@echo "sizeof(npiq_fm_voice) on target: $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_fm_voice_size_probe/ { print $$2 }') )); sizeof(npiq_fm): $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_fm_size_probe/ { print $$2 }') )); fm.o text/rodata: $$($(TARGET_OBJDUMP) -h build/target/core/voice/fm.o | awk '$$2 ~ /^[.](text|rodata)/ { printf "%s=%d ", $$2, strtonum("0x" $$3) }')"
 
 # core/'s target objects linked into one ELF so every call names its target (no libraries: core/ needs none)
@@ -355,6 +382,22 @@ golden-fm:
 	 printf '| %s | fm %s | fm %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial fm golden (plan 04-03))" >> $(GOLDEN_LOG); \
 	 echo "fm golden: $$old -> $$new"
 
+golden-cloud:
+	@if [ -f $(CLOUD_GOLDEN) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \
+	   echo "refusing: $(CLOUD_GOLDEN) exists. Regenerate only on purpose: make golden-cloud GOLDEN_UPDATE=1 REASON=\"why\""; exit 1; fi
+	@if [ -f $(CLOUD_GOLDEN) ] && [ -z "$(REASON)" ]; then echo "refusing: REASON=\"...\" is required to replace a golden"; exit 1; fi
+	$(MAKE) --no-print-directory build/gcc/cloud_demo HCC=gcc
+	$(MAKE) --no-print-directory build/clang/cloud_demo HCC=clang
+	@mkdir -p build/gcc/cloud_golden build/clang/cloud_golden
+	build/gcc/cloud_demo build/gcc/cloud_golden --short
+	build/clang/cloud_demo build/clang/cloud_golden --short
+	@cmp -s build/gcc/cloud_golden/golden.wav build/clang/cloud_golden/golden.wav || { echo "refusing: gcc and clang renders differ"; exit 1; }
+	@old=$$( [ -f $(CLOUD_GOLDEN) ] && cut -c1-64 $(CLOUD_GOLDEN) || echo none ); \
+	 new=$$(sha256sum build/gcc/cloud_golden/golden.wav | cut -c1-64); \
+	 printf '%s  cloud_demo golden.wav (host/cloud_demo) seconds=10 rate=44118 block=256 seed=0x636C6F75\n' "$$new" > $(CLOUD_GOLDEN); \
+	 printf '| %s | cloud %s | cloud %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial cloud golden (plan 04-04))" >> $(GOLDEN_LOG); \
+	 echo "cloud golden: $$old -> $$new"
+
 # the listening files for plan 03-02 (nothing touches the FM-1)
 demo-kit:
 	$(MAKE) --no-print-directory build/gcc/seq_render HCC=gcc
@@ -404,6 +447,14 @@ demo-fm:
 	build/gcc/fm_demo build/fm
 	$(PYTHON) tests/check_fm_wav.py build/fm
 	@ls build/fm
+
+# plan 04-04: the CLOUD voice through its pool: chords, spread, DRIFT, filter sweep, slow envelopes, glide (build/cloud/)
+demo-cloud:
+	$(MAKE) --no-print-directory build/gcc/cloud_demo HCC=gcc
+	@mkdir -p build/cloud
+	build/gcc/cloud_demo build/cloud
+	$(PYTHON) tests/check_cloud_wav.py build/cloud
+	@ls build/cloud
 
 demo-rico: app-host
 	@rm -rf build/app/rico && mkdir -p build/app/rico

@@ -26,3 +26,9 @@ const unsigned char npiq_tuning_bank_size_probe[sizeof(npiq_tuning_bank)] = { 0 
 typedef char fm_pool_fits[(sizeof(npiq_fm) <= 4096u) ? 1 : -1];
 const unsigned char npiq_fm_voice_size_probe[sizeof(npiq_fm_voice)] = { 0 };
 const unsigned char npiq_fm_size_probe[sizeof(npiq_fm)] = { 0 };
+
+/* plan 04-04: the CLOUD voice and its pool; the pool fits the engine's room left after 04-03 (24 576 - 17 600 B) */
+#include "../core/voice/cloud.h"
+typedef char cloud_pool_fits[(sizeof(npiq_cloud) <= 6976u) ? 1 : -1];
+const unsigned char npiq_cloud_voice_size_probe[sizeof(npiq_cloud_voice)] = { 0 };
+const unsigned char npiq_cloud_size_probe[sizeof(npiq_cloud)] = { 0 };
