@@ -25,6 +25,23 @@
 # block. It must fit NPIQ_CYC_SEQ + NPIQ_CYC_KIT + NPIQ_CYC_MIX + NPIQ_CYC_LIMITER times the uncertainty factor; the
 # KIT line alone NPIQ_CYC_KIT. The probe (the 02-01 test signal) is estimated on the same function with
 # --probe-trips against NPIQ_CYC_CEILING.
+#
+# The FM TRACK (plan 04-03; docs/BUDGETS.md "FM in the render"). The engine's FM code is out of line, one loop a
+# function (core/engine.c), so in R its calls (fm_begin, fm_live, fm_chunk) are fixed at 0, and the FM part
+# is composed on its own from the engine's constants (core/engine.h, core/voice/fm.h: read here, never retyped):
+#
+#   OF, OD   off_find (PENDING), off_drop (PENDING - 1), a call
+#   OU       fm_offs_until a call: PENDING + 1 rounds, PENDING scans each; off_drop fixed
+#   SN       fm_seq_note's costliest path (OU, OF, OD fixed)
+#   CH       fm_chunk for one chunk: live notes (LIVE_MAX), the event scan (NPIQ_ENGINE_EV_MAX, SN at most SEQ_MAX
+#            times), gates counting down (PENDING), the mix (block); npiq_fm_render fixed at 0
+#   PREP     npiq_fm_prepare (the band cap's table: 4 operators, 17 steps, the graph's edges)
+#   BEGIN    fm_begin's costliest path: npiq_fm_set_patch (PREP, V voices) or a panic's npiq_fm_all_off
+#   LIVE     fm_live (a key's FM note into the chunk's list), LIVE_MAX + 1 calls a block (the last one full)
+#   P        the pool, V = NPIQ_ENGINE_FM_VOICES sounding, E = NPIQ_FM_EV_MAX events (tools/cost/fm_cost.py)
+#
+# FM = P + CH + BEGIN + LIVE. The pool is checked against FM_POOL_WAIVER (below); the engine's FM code against
+# FM_GLUE_MAX. NPIQ_CYC_FM is over in both (the line is decided at the M0 calibration).
 import argparse
 import importlib.util
 import os
@@ -35,6 +52,20 @@ _here = os.path.dirname(os.path.abspath(__file__))
 _spec = importlib.util.spec_from_file_location("target_cost", os.path.join(_here, "target_cost.py"))
 tc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(tc)
+_spec = importlib.util.spec_from_file_location("fm_cost", os.path.join(_here, "fm_cost.py"))
+fmc = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(fmc)
+_spec = importlib.util.spec_from_file_location("check_budget_doc", os.path.join(_here, "check_budget_doc.py"))
+cbd = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(cbd)
+
+# The FM pool at V = 2, 12 events a block, x2: 846.8 cycles/frame against NPIQ_CYC_FM 230. Carlos, 2026-12-18 (04-02
+# Task 5): the line stays at 230 until the M0 x2 calibration, V = 2 provisional, the risk recorded. The check fails
+# if the pool grows past this figure.
+FM_POOL_WAIVER = 846.8
+# The engine's FM code (fm_chunk + fm_begin + fm_live), x2, cycles/frame: the figure measured when it went in (04-03 Task 2),
+# taken to the 04-03 checkpoint (provisional until Carlos decides there). The check fails if it grows past it.
+FM_GLUE_MAX = 145.6
 
 LINES = ("NPIQ_CYC_SEQ", "NPIQ_CYC_KIT", "NPIQ_CYC_MIX", "NPIQ_CYC_LIMITER")
 
@@ -64,10 +95,52 @@ def compose(funcs, a):
     kit = sum(k_of[f] * n for f, n in kinds.items())
     fixed = dict({"npiq_seq_block": s, "npiq_out_block": o}, **a_of)
     cb = {c.split("=")[0]: int(c.split("=")[1]) for c in a.call_bound}
+    fixed.update(fm_chunk=0, fm_begin=0, fm_live=0)   # the FM TRACK: composed on its own (fm_part)
     r, rows, classes = tc.per_block_cost(funcs, "npiq_render", bounds(a.render_trips), trips, fixed, cb)
     frames = sum((k_of[f] - a_of[f]) * n for f, n in kinds.items())
     return dict(S=s, O=o, K=k_of, A=a_of, KIT=kit, R=r, frames=frames, fixed=fixed, voices=voices,
                 kinds=kinds), rows, classes
+
+
+def engine_constants(core):
+    """The engine's FM constants, from its headers (never a second literal)."""
+    paths = []
+    for d, _, fs in os.walk(core):
+        paths += [os.path.join(d, f) for f in sorted(fs) if f.endswith(".h")]
+    raw = cbd.read_defines(sorted(paths))
+    names = ["NPIQ_ENGINE_FM_VOICES", "NPIQ_ENGINE_FM_PENDING", "NPIQ_ENGINE_FM_SEQ_MAX", "NPIQ_ENGINE_FM_LIVE_MAX",
+             "NPIQ_ENGINE_EV_MAX", "NPIQ_FM_EV_MAX", "NPIQ_FM_OPS", "NPIQ_FM_BAND_STEPS"]
+    return {n: cbd.evaluate(n, raw) for n in names}
+
+
+def fm_part(funcs, k, block):
+    v, pend, ops = k["NPIQ_ENGINE_FM_VOICES"], k["NPIQ_ENGINE_FM_PENDING"], k["NPIQ_FM_OPS"]
+    steps = k["NPIQ_FM_BAND_STEPS"] + 1
+    edges = ops * (ops - 1) // 2
+    c = {}
+    c["OF"] = fmc.one(funcs, "off_find", ["%d" % pend])
+    c["OD"] = fmc.one(funcs, "off_drop", ["%d" % (pend - 1)])
+    c["OU"] = fmc.one(funcs, "fm_offs_until", ["%d" % (pend + 1), "@%d" % (pend * (pend + 1))], {"off_drop": c["OD"]})
+    helpers = {"fm_offs_until": c["OU"], "off_find": c["OF"], "off_drop": c["OD"]}
+    c["SN"] = fmc.path(funcs, "fm_seq_note", helpers)
+    c["CH"] = tc.per_block_cost(
+        funcs, "fm_chunk",
+        ["%d" % k["NPIQ_ENGINE_FM_LIVE_MAX"], "%d" % k["NPIQ_ENGINE_EV_MAX"], "%d" % pend, "%d" % block], {},
+        dict(helpers, fm_seq_note=c["SN"], npiq_fm_render=0), {"fm_seq_note": k["NPIQ_ENGINE_FM_SEQ_MAX"]})[0]
+    # npiq_fm_prepare: the operators, then the band table's steps, each with the graph (3 copies of its two loops
+    # in the disassembly, each counted whole: operators x steps, edges x steps)
+    c["PREP"] = fmc.one(funcs, "npiq_fm_prepare", ["%d" % ops, "%d" % steps] +
+                        ["@%d" % (ops * steps), "@%d" % (edges * steps)] * 3)
+    pm = fmc.path(funcs, "npiq_pmod_set")
+    kill = fmc.path(funcs, "npiq_fm_voice_kill")
+    c["OFF"] = fmc.one(funcs, "npiq_fm_all_off", ["%d" % v], {"npiq_fm_voice_kill": kill})
+    c["SET"] = fmc.one(funcs, "npiq_fm_set_patch", ["%d" % v, "%d" % v],
+                       {"npiq_fm_prepare": c["PREP"], "npiq_pmod_set": pm, "npiq_fm_all_off": c["OFF"],
+                        "npiq_fm_voice_kill": kill})
+    c["BEGIN"] = fmc.path(funcs, "fm_begin", {"npiq_fm_set_patch": c["SET"], "npiq_fm_all_off": c["OFF"]})
+    c["LIVE"] = (k["NPIQ_ENGINE_FM_LIVE_MAX"] + 1) * fmc.path(funcs, "fm_live")
+    c["P"] = fmc.compose(funcs, block, k["NPIQ_FM_EV_MAX"], v)["P"][k["NPIQ_FM_EV_MAX"]]
+    return c
 
 
 def main(argv=None):
@@ -85,6 +158,7 @@ def main(argv=None):
                     help="each call site of FUNC in npiq_render runs at most N times a block")
     ap.add_argument("--budget", default="core/budget.h")
     ap.add_argument("--block", type=int, default=256)
+    ap.add_argument("--core", default="core", help="where the engine's headers are (the FM constants)")
     a = ap.parse_args(argv)
 
     text = subprocess.run([a.objdump, "-d", "-mcpu=r3", a.elf], check=True, capture_output=True, text=True).stdout
@@ -146,6 +220,44 @@ def main(argv=None):
           f"{pp:.1f} cycles/frame; x{factor} = {100.0 * pp * factor / ceiling:.1f} % of the {ceiling}-cycle ceiling")
     if pp * factor > ceiling:
         print("FAIL probe over the ceiling")
+        ok = False
+
+    try:
+        k = engine_constants(a.core)
+        f = fm_part(funcs, k, a.block)
+    except (tc.CostError, KeyError, ValueError) as e:
+        print(f"FAIL FM part: {e}")
+        return 1
+    lim = budget["NPIQ_CYC_FM"]
+    v, ev = k["NPIQ_ENGINE_FM_VOICES"], k["NPIQ_FM_EV_MAX"]
+    print(f"\nthe FM TRACK, one block of {a.block} (V = {v}, {ev} events; constants from {a.core}/):")
+    print(f"  OF    off_find, a call                                {f['OF']:8d}")
+    print(f"  OD    off_drop, a call                                {f['OD']:8d}")
+    print(f"  OU    fm_offs_until, a call                           {f['OU']:8d}")
+    print(f"  SN    fm_seq_note, a call                             {f['SN']:8d}")
+    print(f"  CH    fm_chunk, a chunk (live {k['NPIQ_ENGINE_FM_LIVE_MAX']}, steps and bounces "
+          f"{k['NPIQ_ENGINE_FM_SEQ_MAX']}, gates {k['NPIQ_ENGINE_FM_PENDING']}) {f['CH']:8d}")
+    print(f"  PREP  npiq_fm_prepare                                 {f['PREP']:8d}")
+    print(f"  SET   npiq_fm_set_patch (PREP, {v} voices)               {f['SET']:8d}")
+    print(f"  BEGIN fm_begin, costliest path (a patch change)       {f['BEGIN']:8d}")
+    print(f"  LIVE  fm_live x {k['NPIQ_ENGINE_FM_LIVE_MAX'] + 1}                                    {f['LIVE']:8d}")
+    print(f"  P     the pool (tools/cost/fm_cost.py)                {f['P']:8d}")
+    pool = f["P"] / a.block * factor
+    glue = (f["CH"] + f["BEGIN"] + f["LIVE"]) / a.block * factor
+    print(f"pool:            {pool:7.1f} cycles/frame x{factor}; waiver {FM_POOL_WAIVER} (Carlos 2026-12-18)")
+    print(f"engine FM code:  {glue:7.1f} cycles/frame x{factor} (CH + BEGIN + LIVE); "
+          f"of which a patch change {f['BEGIN'] / a.block * factor:.1f}; "
+          f"recorded {FM_GLUE_MAX if FM_GLUE_MAX is not None else 'none yet'}")
+    print(f"FM TRACK:        {pool + glue:7.1f} cycles/frame x{factor} = {100.0 * (pool + glue) / lim:.0f} % of "
+          f"NPIQ_CYC_FM ({lim}): over line, decided at M0 (Carlos 2026-12-18)")
+    if pool > FM_POOL_WAIVER + 0.05:
+        print(f"FAIL the FM pool grew past its waiver ({pool:.1f} > {FM_POOL_WAIVER})")
+        ok = False
+    if FM_GLUE_MAX is None:
+        print("FAIL FM_GLUE_MAX is not recorded")
+        ok = False
+    elif glue > FM_GLUE_MAX + 0.05:
+        print(f"FAIL the engine's FM code grew past its recorded figure ({glue:.1f} > {FM_GLUE_MAX})")
         ok = False
     return 0 if ok else 1
 
