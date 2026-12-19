@@ -7,6 +7,19 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 4 — FM, CLOUD and PITCH deviation (host, before M1)
 
+- **04-06** The CLOUD TRACK in the engine and the app:
+  - TRACK 2 plays the CLOUD pool (V = N = 2): the sequencer's notes with the FM's one-step gate, live notes from
+    KEYS with key-ups; the FM and the CLOUD share one note routing (`route_*`, one event type `npiq_vev`);
+  - factory patches off (the default, silent), warm, glass, dark, breath; SEL + ALGORITHM with the focus on CLOUD
+    picks one; `host/render.c --cloud-patch`;
+  - stop releases the sequencer's CLOUD notes, panic fades the pool; the pool is seeded once, at init;
+  - `tests/test_engine_cloud.c` checks every CLOUD event against the sequencer's own; new golden `cloud_beat`; every
+    earlier golden unchanged;
+  - `make cost`: the CLOUD part (pool 930.3 of the 948.0 waiver, engine code 84.0) and the whole render at x2
+    (5 061.3 against 4 496, printed); KIT + SEQ 3 061.3 of 3 063, the FM's engine code 138.9;
+  - the app builds for the device (not installed) with the CLOUD pool in XIP (29 568 B of RAM code); as RAM code it
+    would be 36 032 B (to the checkpoint);
+  - `tests/mutate_engine_cloud.py`: 17 of 17 mutants caught; `mutate_engine_fm.py` re-pointed, 18 of 18.
 - **04-04** The CLOUD voice (`core/voice/cloud.{h,c}`, no engine plays it yet):
   - 1 or 2 band-limited saw or pulse oscillators in unison, spread in cents around TUNING's pitch, each with its
     own DRIFT walk; free-running phases (a patch flag resets them);

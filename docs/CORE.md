@@ -37,10 +37,10 @@ It rounds half away from zero and clamps again as an integer.
 2. **Transport** (once a call): `play_req` is a level. Start: every TRACK at step 0, loop 0, the KIT's noise
    reseeded (a start sounds the same every time). Stop: nothing more is emitted; queued hits and RICOCHET balls
    are dropped, sounding voices ring out; playheads `NPIQ_PLAYHEAD_NONE`.
-3. **Panic** (once a call): every KIT and FM sound fades out over 32 samples (`npiq_panic`, below); notes queued
+3. **Panic** (once a call): every KIT, FM and CLOUD sound fades out over 32 samples (`npiq_panic`, below); notes queued
    before it are dropped.
-   **FM patch** (once a call): a factory patch asked for with `npiq_fm_patch_select` is handed to the pool
-   ("FM TRACK", below).
+   **FM and CLOUD patches** (once a call): a factory patch asked for with `npiq_fm_patch_select` or
+   `npiq_cloud_patch_select` is handed to its pool ("FM TRACK", "CLOUD TRACK", below).
 4. **Live notes** (once a call, below): up to 8 are taken; each KIT note becomes a hit at offset 0 of the first
    chunk, put before the sequencer's events.
 5. **Chunks** of at most 256 frames (`NPIQ_ENGINE_CHUNK`): the sequencer's events for the chunk; the KIT's
@@ -49,8 +49,10 @@ It rounds half away from zero and clamps again as an integer.
    chokes it); the output stage puts the chunk out and zeroes the mix. Voice by voice in instrument order, each
    frame gets its voices added in the same order as one frame at a time, so the sound is the same bit for bit.
    Then the FM TRACK's events for the chunk go to one `npiq_fm_render` call, whose mono sound is added into both
-   channels ("FM TRACK", below).
-   The result is the same, bit for bit, in every block size (`tests/test_engine.c`, `tests/test_engine_fm.c`).
+   channels ("FM TRACK", below), and then the CLOUD TRACK's to one `npiq_cloud_render` call, added the same way
+   ("CLOUD TRACK", below).
+   The result is the same, bit for bit, in every block size (`tests/test_engine.c`, `tests/test_engine_fm.c`,
+   `tests/test_engine_cloud.c`).
 
 **Event bound.** At most 2 steps a TRACK fall in a chunk (the shortest step, 1/32 at 300 BPM, is 1 103 samples:
 static assert), so 2 × (8 KIT instruments + 3 other TRACKS) + 11 voices × 3 bounces + 8 live notes = **63**
@@ -85,8 +87,11 @@ chunk, written into `ev[]` before the sequencer's events. The counting sort is s
 a step's hit on the same voice at sample 0. It plays exactly as a step's hit would at that sample: the closed hat
 chokes the open hat, and the hit ends the voice's RICOCHET ball, as a step's hit does. A KIT note of velocity 0
 plays at 1. An FM note (TRACK 1) is a note-on at offset 0 of the first chunk, or with velocity 0 a key-up; at most
-`NPIQ_ENGINE_FM_LIVE_MAX` = 3 a call, the next one waits ("FM TRACK"). TRACK 2–3 notes are taken and stamped, with
-no sound (no voices yet). A key-up gets no stamp.
+`NPIQ_ENGINE_FM_LIVE_MAX` = 3 a call, the next one waits ("FM TRACK"). A CLOUD note (TRACK 2) likewise, on the
+CLOUD pool, at most `NPIQ_ENGINE_CLOUD_LIVE_MAX` = 3 a call ("CLOUD TRACK"). TRACK 3 notes are taken and stamped, with
+no sound (no voices yet). A key-up gets no stamp. Take order is push order: a note that must wait holds every note
+pushed after it, whatever its TRACK, until the next call (a burst of 8 FM + 8 CLOUD notes is taken in at most 6
+calls, none lost, each TRACK in order: `tests/test_engine_cloud.c`).
 
 **The stamp** says where the note fell, for real-time recording: the TRACK, the instrument or note, `playing`,
 and from `npiq_seq_where`:
@@ -142,7 +147,7 @@ playhead past the end to 0; a new divisor applies from the next step; DRAG is he
 
 The platform calls `app_panic` from the main loop while the render may still run (fm1-base stops the audio
 after it). `npiq_panic` lowers the transport and asks the render for silence; the render, at its next call, fades
-every KIT and FM sound over 32 samples (as the hat's choke). Nothing else changes. Re-initialising there instead would
+every KIT, FM and CLOUD sound over 32 samples (as the hat's choke). Nothing else changes. Re-initialising there instead would
 let the interrupt render a half-zeroed engine (RT review, 03-03).
 
 ## Pitch (plan 04-01)
@@ -219,16 +224,16 @@ keys' mask and the gates cleared.
 in the render"). On the FM-1 the pool, the pitch path and their set-up are RAM code; the engine's set-up reaches
 `npiq_fm_init` through `NPIQ_FAR` (core/util/hot.h).
 
-**Words the UI reads:** `fm_patch` (the patch in use), `fm_notes`, `fm_offs_forced`, `fm_dropped`, and the pool's
-`refused`, `stray`, `late`, `dropped`.
+**Words the UI reads:** `fm_patch` (the patch in use), `fm_r.notes`, `fm_r.offs_forced`, `fm_r.dropped` (the
+routing's counters, plan 04-06), and the pool's `refused`, `stray`, `late`, `dropped`.
 
 **Golden.** `tests/golden/fm_beat.sha256`: `npiq_render --instrument --fm-patch 4` (the demo beat with KEYS), equal
 at blocks 1, 7, 64, 128, 1000 and random; gcc and clang agree.
 
 ## CLOUD voice (plan 04-04)
 
-`core/voice/cloud.{h,c}`: the CLOUD TRACK's unison voice and its pool (up to 2 voices, the 04-04 checkpoint). No engine plays it yet (plan
-04-05); settings and numbers are in [CLOUD.md](CLOUD.md).
+`core/voice/cloud.{h,c}`: the CLOUD TRACK's unison voice and its pool (up to 2 voices, the 04-04 checkpoint). The
+engine plays it since 04-06 ("CLOUD TRACK", below); settings and numbers are in [CLOUD.md](CLOUD.md).
 
 Audio-path calls: `npiq_cloud_render` with its events, `npiq_cloud_set_patch`, `npiq_cloud_all_off`.
 `npiq_cloud_init`, `npiq_cloud_patch_init` and
@@ -246,6 +251,52 @@ From the RT review (04-04 EVIDENCE), the FM's two rules hold for the CLOUD:
   events (RT-01).
 - **The engine bounds how often `npiq_cloud_set_patch` runs**: it costs `npiq_cloud_prepare`; at most one a block
   (RT-02).
+
+## Note routing (plan 04-06)
+
+The FM and the CLOUD TRACK are routed by one piece of code (`route_*` in `core/engine.c`), each with its own
+`npiq_route` (`fm_r`, `cloud_r`): the chunk's events, the call's live notes, the pending gate offs, the keys' mask and
+the counters (`notes`, `offs_forced`, `dropped`). Both pools take the same event, `npiq_vev` (`core/voice/vev.h`;
+`npiq_fm_event` and `npiq_cloud_event` are that type) and at most the same number a call (static assert). Everything
+the "FM TRACK" section says about the gate, ownership, the pending table, the event bound, stop and panic is the
+routing's, and so holds for the CLOUD the same way. The two TRACKS' owners are separate: a note held on one is
+never touched by the other's gates or key-ups (`tests/test_engine_cloud.c`).
+
+## CLOUD TRACK (plan 04-06)
+
+TRACK 2 plays the CLOUD pool (`NPIQ_ENGINE_CLOUD_VOICES` = V = 2, N = 2 oscillators; provisional until the M0
+calibration, the 04-04 checkpoint).
+
+**Patch.** `npiq_cloud_patch_select(e, i)` asks for factory patch i (`core/voice/cloud_patches.h`: OFF, WARM, GLASS,
+DARK, BREATH). The render takes it at a call's start, at most once a call and only when it changed, so
+`npiq_cloud_set_patch` runs at most once a block (RT-02 of 04-04). An unknown index is ignored. Patch 0 (OFF) is
+silent (level 0): a pattern whose TRACK 2 steps are on sounds exactly as with them off until a patch is chosen (test),
+so every golden made before 04-06 is unchanged. Voices take a new patch at their next note: a change never cuts a
+sounding note. The patch is engine state, not pattern state.
+
+**Gate, ownership, pending gates, event bound.** As the FM's ("Note routing"): one step from the note's own sample,
+a note-on before a gate off at one sample, a RICOCHET bounce retriggers the step's note at its sample with its
+velocity (its rise is not applied yet: the PITCH screen plan), 2 steps + 3 bounces + 4 gate offs + 3 live notes =
+`NPIQ_CLOUD_EV_MAX` = 12 a chunk (static assert from the engine's constants).
+
+**Transport and panic.** As the FM's: a stop gives the sequencer's CLOUD notes their gate offs at the next chunk's
+sample 0 (they ring out with their release); live notes sound on until their key-up. Panic: `npiq_cloud_all_off`
+(32-sample fade), the keys' mask and the gates cleared.
+
+**Seed.** The pool is seeded once, at `npiq_init_instrument`, from the engine's seed. A transport start does not
+reseed it (as the FM's, unlike the KIT's noise): its phases and DRIFT walks run on across a stop and a start, so the
+CLOUD's drift is continuous. A fixed seed and the same play / stop script give the same output bit for bit (test).
+
+**Cost and RAM code.** Out of line, one loop a function; the CLOUD's own calls (`pools_begin`, `pools_chunk`,
+`pools_live`) are counted as the CLOUD's code, so the KIT + SEQ figure carries none of it (docs/BUDGETS.md, "The CLOUD
+in the render"). The engine's set-up reaches `npiq_cloud_init` through `NPIQ_FAR`.
+
+**Words the UI reads:** `cloud_patch` (the patch in use), `cloud_r.notes`, `cloud_r.offs_forced`,
+`cloud_r.dropped`, and the pool's `refused`, `stray`, `late`, `stolen`.
+
+**Golden.** `tests/golden/cloud_beat.sha256`: `npiq_render --instrument --fm-patch 4 --cloud-patch 1` (the demo beat
+with KEYS on the FM and WARM on the CLOUD), equal at blocks 1, 7, 64, 128, 256, 1000 and random; gcc and clang
+agree.
 
 ## Rules for every file in core/
 

@@ -10,6 +10,8 @@
 #include "seq/seq.h"
 #include "voice/fm.h"
 #include "voice/fm_patches.h"
+#include "voice/cloud.h"
+#include "voice/cloud_patches.h"
 
 /* Live notes (docs/CORE.md, "Live notes"): the UI queues them, the render takes them at a call start and plays them at
  * its offset 0, at most NPIQ_NOTE_PER_CALL a call and one per KIT voice (a later one waits for the next call, and so
@@ -66,21 +68,61 @@ enum npiq_mode { NPIQ_MODE_PROBE, NPIQ_MODE_INSTRUMENT };
  * (Carlos, 2026-12-18; the FM costs more than its line, NPIQ_CYC_FM). */
 #define NPIQ_TRACK_FM 1u
 #define NPIQ_ENGINE_FM_VOICES 2u
+/* The CLOUD TRACK (plan 04-06, docs/CORE.md "CLOUD TRACK"). Voices: V = N = 2, provisional until the M0 calibration
+ * (Carlos, 04-04 checkpoint; the CLOUD costs more than its line, NPIQ_CYC_CLOUD). */
+#define NPIQ_TRACK_CLOUD 2u
+#define NPIQ_ENGINE_CLOUD_VOICES NPIQ_CLOUD_VOICES_MAX
+
+/* Note routing (plan 04-06, docs/CORE.md "Note routing"): the FM and the CLOUD TRACK each have one npiq_route, and
+ * one piece of code routes both (the same gate, order, pending offs, ownership). Both pools take npiq_vev events and
+ * at most the same number a call: */
+#define NPIQ_ENGINE_ROUTE_EV_MAX NPIQ_FM_EV_MAX
+typedef char npiq_engine_route_ev_same[NPIQ_FM_EV_MAX == NPIQ_CLOUD_EV_MAX ? 1 : -1];
 /* A note's gate off waits in a table of this many (one entry a sounding sequenced note). Proof that 3 suffice: a
  * step's note sounds from at least its grid - half a step to at most its grid + half a step + its gate (one step,
  * rounded up by under 2 samples), so it is pending in a window of about two steps; grid points are about a step
  * apart, so at most 3 steps' notes overlap any instant. One spare; a full table releases the newest note at once
- * (fm_offs_forced). */
+ * (offs_forced). */
 #define NPIQ_ENGINE_FM_PENDING 4u
-/* FM events a chunk from the sequencer: its 2 steps and its ball's bounces (as NPIQ_ENGINE_VOICE_EV_MAX) */
+#define NPIQ_ENGINE_CLOUD_PENDING NPIQ_ENGINE_FM_PENDING
+/* a TRACK's events a chunk from the sequencer: its 2 steps and its ball's bounces (as NPIQ_ENGINE_VOICE_EV_MAX) */
 #define NPIQ_ENGINE_FM_SEQ_MAX (NPIQ_ENGINE_STEPS_PER_CHUNK + NPIQ_ENGINE_BOUNCES_PER_CHUNK)
-/* live FM notes (on and off) a call: what is left of NPIQ_FM_EV_MAX after the sequencer's events and the pending
- * offs, so one npiq_fm_render call a chunk always holds every event at its own sample (no carry, nothing late); a
+#define NPIQ_ENGINE_CLOUD_SEQ_MAX NPIQ_ENGINE_FM_SEQ_MAX
+/* live notes (on and off) a call: what is left of the pool's event bound after the sequencer's events and the
+ * pending offs, so one render call a chunk always holds every event at its own sample (no carry, nothing late); a
  * live note past it waits for the next call, as a KIT note on a busy voice does */
 #define NPIQ_ENGINE_FM_LIVE_MAX (NPIQ_FM_EV_MAX - NPIQ_ENGINE_FM_SEQ_MAX - NPIQ_ENGINE_FM_PENDING)
+#define NPIQ_ENGINE_CLOUD_LIVE_MAX (NPIQ_CLOUD_EV_MAX - NPIQ_ENGINE_CLOUD_SEQ_MAX - NPIQ_ENGINE_CLOUD_PENDING)
 typedef char npiq_engine_fm_live_fits[NPIQ_ENGINE_FM_LIVE_MAX >= 1u &&
                                       NPIQ_ENGINE_FM_LIVE_MAX <= NPIQ_FM_EV_MAX ? 1 : -1];
-typedef char npiq_engine_fm_chunk_fits[NPIQ_ENGINE_CHUNK <= 65535u ? 1 : -1];   /* npiq_fm_event.offset */
+typedef char npiq_engine_cloud_live_fits[NPIQ_ENGINE_CLOUD_LIVE_MAX >= 1u &&
+                                         NPIQ_ENGINE_CLOUD_LIVE_MAX <= NPIQ_CLOUD_EV_MAX ? 1 : -1];
+/* the CLOUD's bound by construction: live + sequencer + pending = its pool's NPIQ_CLOUD_EV_MAX (plan 04-06 AC-4) */
+typedef char npiq_engine_cloud_ev_bound[NPIQ_ENGINE_CLOUD_LIVE_MAX + NPIQ_ENGINE_CLOUD_SEQ_MAX +
+                                        NPIQ_ENGINE_CLOUD_PENDING == NPIQ_CLOUD_EV_MAX ? 1 : -1];
+typedef char npiq_engine_route_live_same[NPIQ_ENGINE_FM_LIVE_MAX == NPIQ_ENGINE_CLOUD_LIVE_MAX ? 1 : -1];
+typedef char npiq_engine_fm_chunk_fits[NPIQ_ENGINE_CHUNK <= 65535u ? 1 : -1];   /* npiq_vev.offset */
+
+/* One TRACK's routing: its chunk's events, this call's live notes, the sequencer's pending gate offs and the notes
+ * a key holds. The render's own (the counters are read by the UI). */
+typedef struct npiq_route {
+    uint32_t n_off;
+    uint32_t off_left[NPIQ_ENGINE_FM_PENDING];   /* samples until each pending gate off (from the chunk's start) */
+    uint8_t off_note[NPIQ_ENGINE_FM_PENDING];
+    uint32_t live_own[4];                   /* the notes a key holds (bit = note): a key-up releases only these.
+                                             * The sequencer holds a note while its gate is pending (off_note) */
+    uint32_t nlive;
+    uint32_t nev;                           /* the last chunk's count in ev (tests read the list) */
+    const npiq_seq *seq;                    /* the gate's source (set at init) */
+    uint32_t track;                         /* NPIQ_TRACK_FM or NPIQ_TRACK_CLOUD (set at init) */
+    volatile uint32_t notes;                /* note-ons given to the pool since init (sequencer and live) */
+    volatile uint32_t offs_forced;          /* gate offs applied at once: the pending table was full (should stay 0) */
+    volatile uint32_t dropped;              /* events past the pool's bound in a chunk (only after a tempo jump;
+                                             * should stay 0) */
+    npiq_vev ev[NPIQ_ENGINE_ROUTE_EV_MAX];  /* a chunk's events, in offset order */
+    npiq_vev live[NPIQ_ENGINE_FM_LIVE_MAX]; /* this call's live notes, at the first chunk's offset 0 */
+    float out[NPIQ_ENGINE_CHUNK];           /* a chunk of the pool's (mono) sound, added into mix */
+} npiq_route;
 
 /* the playhead word of a TRACK while stopped (or before its first step) */
 #define NPIQ_PLAYHEAD_NONE 0xFFu
@@ -96,23 +138,19 @@ typedef struct npiq_engine {
     float mix[2u * NPIQ_ENGINE_CHUNK];   /* a chunk's KIT sound; zeroed as it is put out */
     /* the FM TRACK (plan 04-03): the render's own */
     npiq_fm fm;
-    float fm_out[NPIQ_ENGINE_CHUNK];        /* a chunk of the FM pool's (mono) sound, added into mix */
-    npiq_fm_event fm_ev[NPIQ_FM_EV_MAX];    /* a chunk's FM events, in offset order */
-    npiq_fm_event fm_live[NPIQ_ENGINE_FM_LIVE_MAX];   /* this call's live FM notes, at the first chunk's offset 0 */
-    uint32_t fm_nlive;
-    uint32_t fm_nev;                        /* the last chunk's count in fm_ev (tests read the list) */
-    uint32_t off_left[NPIQ_ENGINE_FM_PENDING];   /* samples until each pending gate off (from the chunk's start) */
-    uint8_t off_note[NPIQ_ENGINE_FM_PENDING];
-    uint32_t n_off;
-    uint32_t live_own[4];                   /* the FM notes a key holds (bit = note): a key-up releases only these.
-                                             * The sequencer holds a note while its gate is pending (off_note) */
-    uint32_t fm_patch;                      /* the factory patch the pool plays */
+    npiq_route fm_r;
+    uint32_t fm_patch;                      /* the factory patch the FM pool plays */
+    /* the CLOUD TRACK (plan 04-06): the render's own */
+    npiq_cloud cloud;
+    npiq_route cloud_r;
+    uint32_t cloud_patch;                   /* the factory patch the CLOUD pool plays */
 
     /* written by the UI only, read by the render at a block start */
     volatile uint32_t published;   /* publishes so far */
     volatile uint32_t play_req;    /* the wanted transport state: 0 stopped, 1 playing (a level, not an edge) */
     volatile uint32_t panic_req;   /* panics asked for so far (npiq_panic) */
     volatile uint32_t fm_patch_req;   /* the FM TRACK's factory patch (enum npiq_fm_factory), taken at a block start */
+    volatile uint32_t cloud_patch_req;   /* the CLOUD TRACK's factory patch (enum npiq_cloud_factory), likewise */
     /* written by the render only, read by the UI */
     volatile uint32_t ack;         /* the last publish taken */
     volatile uint32_t panic_ack;   /* the last panic taken */
@@ -141,10 +179,6 @@ typedef struct npiq_engine {
     volatile uint32_t stamp_tail;  /* written by the UI only */
     volatile uint32_t stamp_lost;  /* stamps the render could not hand back (the ring full): their notes still sound */
     volatile uint32_t live_hits;   /* live KIT notes played since init */
-    volatile uint32_t fm_notes;    /* FM note-ons given to the pool since init (sequencer and live) */
-    volatile uint32_t fm_offs_forced;   /* gate offs applied at once: the pending table was full (should stay 0) */
-    volatile uint32_t fm_dropped;  /* FM events past NPIQ_FM_EV_MAX in a chunk (only after a tempo jump; should
-                                    * stay 0) */
     /* the render's own: how many live KIT hits this call's first chunk carries (in ev[0..nlive), before the
      * sequencer's events) */
     uint32_t nlive;

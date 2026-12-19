@@ -55,6 +55,9 @@ _spec.loader.exec_module(tc)
 _spec = importlib.util.spec_from_file_location("fm_cost", os.path.join(_here, "fm_cost.py"))
 fmc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(fmc)
+_spec = importlib.util.spec_from_file_location("cloud_cost", os.path.join(_here, "cloud_cost.py"))
+clc = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(clc)
 _spec = importlib.util.spec_from_file_location("check_budget_doc", os.path.join(_here, "check_budget_doc.py"))
 cbd = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cbd)
@@ -66,6 +69,10 @@ FM_POOL_WAIVER = 846.8
 # The engine's FM code (fm_chunk + fm_begin + fm_live), x2, cycles/frame: the figure measured when it went in (04-03 Task 2),
 # accepted at the 04-03 checkpoint (Carlos, 2026-12-18). The check fails if it grows past it.
 FM_GLUE_MAX = 142.3
+# The engine's CLOUD code (cloud_chunk + cloud_begin + route_live + the pools_* dispatch), x2, cycles/frame: the
+# figure measured when it went in (plan 04-06 Task 1, 2026-12-19), provisional until Carlos approves it at the 04-06
+# checkpoint. The check fails if it grows past it.
+CLOUD_GLUE_MAX = 84.0
 
 LINES = ("NPIQ_CYC_SEQ", "NPIQ_CYC_KIT", "NPIQ_CYC_MIX", "NPIQ_CYC_LIMITER")
 
@@ -95,7 +102,8 @@ def compose(funcs, a):
     kit = sum(k_of[f] * n for f, n in kinds.items())
     fixed = dict({"npiq_seq_block": s, "npiq_out_block": o}, **a_of)
     cb = {c.split("=")[0]: int(c.split("=")[1]) for c in a.call_bound}
-    fixed.update(fm_chunk=0, fm_begin=0, fm_live=0)   # the FM TRACK: composed on its own (fm_part)
+    # the FM and CLOUD TRACKS: composed on their own (route_part)
+    fixed.update(pools_chunk=0, pools_begin=0, pools_live=0)
     r, rows, classes = tc.per_block_cost(funcs, "npiq_render", bounds(a.render_trips), trips, fixed, cb)
     frames = sum((k_of[f] - a_of[f]) * n for f, n in kinds.items())
     return dict(S=s, O=o, K=k_of, A=a_of, KIT=kit, R=r, frames=frames, fixed=fixed, voices=voices,
@@ -109,24 +117,38 @@ def engine_constants(core):
         paths += [os.path.join(d, f) for f in sorted(fs) if f.endswith(".h")]
     raw = cbd.read_defines(sorted(paths))
     names = ["NPIQ_ENGINE_FM_VOICES", "NPIQ_ENGINE_FM_PENDING", "NPIQ_ENGINE_FM_SEQ_MAX", "NPIQ_ENGINE_FM_LIVE_MAX",
-             "NPIQ_ENGINE_EV_MAX", "NPIQ_FM_EV_MAX", "NPIQ_FM_OPS", "NPIQ_FM_BAND_STEPS"]
+             "NPIQ_ENGINE_EV_MAX", "NPIQ_FM_EV_MAX", "NPIQ_FM_OPS", "NPIQ_FM_BAND_STEPS",
+             "NPIQ_ENGINE_CLOUD_VOICES", "NPIQ_ENGINE_CLOUD_PENDING", "NPIQ_ENGINE_CLOUD_SEQ_MAX",
+             "NPIQ_ENGINE_CLOUD_LIVE_MAX", "NPIQ_CLOUD_OSC_MAX"]
     return {n: cbd.evaluate(n, raw) for n in names}
 
 
-def fm_part(funcs, k, block):
-    v, pend, ops = k["NPIQ_ENGINE_FM_VOICES"], k["NPIQ_ENGINE_FM_PENDING"], k["NPIQ_FM_OPS"]
-    steps = k["NPIQ_FM_BAND_STEPS"] + 1
-    edges = ops * (ops - 1) // 2
+def route_common(funcs, k, block, pre, render):
+    """The shared routing (core/engine.c, plan 04-06) for one TRACK: its parts, with the TRACK's own bounds (pre =
+    "FM" or "CLOUD": NPIQ_ENGINE_<pre>_PENDING, _SEQ_MAX, _LIVE_MAX) and its chunk function (render fixed at 0)."""
+    pend, seq, live = (k["NPIQ_ENGINE_%s_%s" % (pre, x)] for x in ("PENDING", "SEQ_MAX", "LIVE_MAX"))
     c = {}
     c["OF"] = fmc.one(funcs, "off_find", ["%d" % pend])
     c["OD"] = fmc.one(funcs, "off_drop", ["%d" % (pend - 1)])
-    c["OU"] = fmc.one(funcs, "fm_offs_until", ["%d" % (pend + 1), "@%d" % (pend * (pend + 1))], {"off_drop": c["OD"]})
-    helpers = {"fm_offs_until": c["OU"], "off_find": c["OF"], "off_drop": c["OD"]}
-    c["SN"] = fmc.path(funcs, "fm_seq_note", helpers)
-    c["CH"] = tc.per_block_cost(
-        funcs, "fm_chunk",
-        ["%d" % k["NPIQ_ENGINE_FM_LIVE_MAX"], "%d" % k["NPIQ_ENGINE_EV_MAX"], "%d" % pend, "%d" % block], {},
-        dict(helpers, fm_seq_note=c["SN"], npiq_fm_render=0), {"fm_seq_note": k["NPIQ_ENGINE_FM_SEQ_MAX"]})[0]
+    c["OU"] = fmc.one(funcs, "route_offs_until", ["%d" % (pend + 1), "@%d" % (pend * (pend + 1))],
+                      {"off_drop": c["OD"]})
+    helpers = {"route_offs_until": c["OU"], "off_find": c["OF"], "off_drop": c["OD"]}
+    c["SN"] = fmc.path(funcs, "route_seq_note", helpers)
+    c["RC"] = tc.per_block_cost(
+        funcs, "route_chunk", ["%d" % live, "%d" % k["NPIQ_ENGINE_EV_MAX"], "%d" % pend], {},
+        dict(helpers, route_seq_note=c["SN"]), {"route_seq_note": seq})[0]
+    c["MX"] = fmc.one(funcs, "route_mix", ["%d" % block])
+    chunk = "fm_chunk" if pre == "FM" else "cloud_chunk"
+    c["CH"] = fmc.path(funcs, chunk, {"route_chunk": c["RC"], "route_mix": c["MX"], render: 0})
+    c["LIVE"] = (live + 1) * fmc.path(funcs, "route_live")
+    return c
+
+
+def fm_part(funcs, k, block):
+    v, ops = k["NPIQ_ENGINE_FM_VOICES"], k["NPIQ_FM_OPS"]
+    steps = k["NPIQ_FM_BAND_STEPS"] + 1
+    edges = ops * (ops - 1) // 2
+    c = route_common(funcs, k, block, "FM", "npiq_fm_render")
     # npiq_fm_prepare: the operators, then the band table's steps, each with the graph (3 copies of its two loops
     # in the disassembly, each counted whole: operators x steps, edges x steps)
     c["PREP"] = fmc.one(funcs, "npiq_fm_prepare", ["%d" % ops, "%d" % steps] +
@@ -138,8 +160,32 @@ def fm_part(funcs, k, block):
                        {"npiq_fm_prepare": c["PREP"], "npiq_pmod_set": pm, "npiq_fm_all_off": c["OFF"],
                         "npiq_fm_voice_kill": kill})
     c["BEGIN"] = fmc.path(funcs, "fm_begin", {"npiq_fm_set_patch": c["SET"], "npiq_fm_all_off": c["OFF"]})
-    c["LIVE"] = (k["NPIQ_ENGINE_FM_LIVE_MAX"] + 1) * fmc.path(funcs, "fm_live")
     c["P"] = fmc.compose(funcs, block, k["NPIQ_FM_EV_MAX"], v)["P"][k["NPIQ_FM_EV_MAX"]]
+    return c
+
+
+def cloud_part(funcs, k, block, core):
+    """The CLOUD TRACK (plan 04-06): the shared routing with the CLOUD's bounds, its begin path (a patch change:
+    npiq_cloud_set_patch with npiq_cloud_prepare, or a panic's npiq_cloud_all_off) and its pool at the engine's own
+    voice count and event bound (live + sequencer + pending, read from core/engine.h)."""
+    v = k["NPIQ_ENGINE_CLOUD_VOICES"]
+    ev = k["NPIQ_ENGINE_CLOUD_LIVE_MAX"] + k["NPIQ_ENGINE_CLOUD_SEQ_MAX"] + k["NPIQ_ENGINE_CLOUD_PENDING"]
+    c = route_common(funcs, k, block, "CLOUD", "npiq_cloud_render")
+    # npiq_cloud_prepare: its loop over NPIQ_CLOUD_OSC_MAX (2) is unrolled by the compiler: its costliest path
+    c["PREP"] = fmc.path(funcs, "npiq_cloud_prepare")
+    pm = fmc.path(funcs, "npiq_pmod_set")
+    c["OFF"] = fmc.one(funcs, "npiq_cloud_all_off", ["%d" % v])
+    c["SET"] = fmc.one(funcs, "npiq_cloud_set_patch", ["%d" % v],
+                       {"npiq_cloud_prepare": c["PREP"], "npiq_pmod_set": pm})
+    c["BEGIN"] = fmc.path(funcs, "cloud_begin", {"npiq_cloud_set_patch": c["SET"], "npiq_cloud_all_off": c["OFF"]})
+    # the two calls that put both pools behind one call of the render each: their own code is the CLOUD's
+    c["POOLS"] = (fmc.path(funcs, "pools_chunk", {"fm_chunk": 0, "cloud_chunk": 0}) +
+                  fmc.path(funcs, "pools_begin", {"fm_begin": 0, "cloud_begin": 0}) +
+                  (k["NPIQ_ENGINE_CLOUD_LIVE_MAX"] + 1) * fmc.path(funcs, "pools_live", {"route_live": 0}))
+    ck = clc.constants(core)
+    parts = clc.parts(funcs, ck, block)
+    c["P"] = clc.compose(funcs, ck, parts, block, v, ck["NPIQ_CLOUD_OSC_MAX"], ("tab", "pulse"), ev)["P"]
+    c["V"], c["E"] = v, ev
     return c
 
 
@@ -194,6 +240,7 @@ def main(argv=None):
     total = c["R"] + c["frames"]
     lim = sum(budget[x] for x in LINES)
     per = total / a.block
+    render_per = per
     print(f"\n  S  npiq_seq_block, one block                  {c['S']:8d}")
     print(f"  O  npiq_out_block, one block                  {c['O']:8d}")
     print(f"  R  npiq_render, S, O and each A fixed         {c['R']:8d}")
@@ -233,14 +280,16 @@ def main(argv=None):
     print(f"\nthe FM TRACK, one block of {a.block} (V = {v}, {ev} events; constants from {a.core}/):")
     print(f"  OF    off_find, a call                                {f['OF']:8d}")
     print(f"  OD    off_drop, a call                                {f['OD']:8d}")
-    print(f"  OU    fm_offs_until, a call                           {f['OU']:8d}")
-    print(f"  SN    fm_seq_note, a call                             {f['SN']:8d}")
-    print(f"  CH    fm_chunk, a chunk (live {k['NPIQ_ENGINE_FM_LIVE_MAX']}, steps and bounces "
-          f"{k['NPIQ_ENGINE_FM_SEQ_MAX']}, gates {k['NPIQ_ENGINE_FM_PENDING']}) {f['CH']:8d}")
+    print(f"  OU    route_offs_until, a call                        {f['OU']:8d}")
+    print(f"  SN    route_seq_note, a call                          {f['SN']:8d}")
+    print(f"  RC    route_chunk, a chunk (live {k['NPIQ_ENGINE_FM_LIVE_MAX']}, steps and bounces "
+          f"{k['NPIQ_ENGINE_FM_SEQ_MAX']}, gates {k['NPIQ_ENGINE_FM_PENDING']}) {f['RC']:8d}")
+    print(f"  MX    route_mix, a chunk                              {f['MX']:8d}")
+    print(f"  CH    fm_chunk (RC, MX; the pool's render fixed at 0) {f['CH']:8d}")
     print(f"  PREP  npiq_fm_prepare                                 {f['PREP']:8d}")
     print(f"  SET   npiq_fm_set_patch (PREP, {v} voices)               {f['SET']:8d}")
     print(f"  BEGIN fm_begin, costliest path (a patch change)       {f['BEGIN']:8d}")
-    print(f"  LIVE  fm_live x {k['NPIQ_ENGINE_FM_LIVE_MAX'] + 1}                                    {f['LIVE']:8d}")
+    print(f"  LIVE  route_live x {k['NPIQ_ENGINE_FM_LIVE_MAX'] + 1}                                    {f['LIVE']:8d}")
     print(f"  P     the pool (tools/cost/fm_cost.py)                {f['P']:8d}")
     pool = f["P"] / a.block * factor
     glue = (f["CH"] + f["BEGIN"] + f["LIVE"]) / a.block * factor
@@ -259,6 +308,52 @@ def main(argv=None):
     elif glue > FM_GLUE_MAX + 0.05:
         print(f"FAIL the engine's FM code grew past its recorded figure ({glue:.1f} > {FM_GLUE_MAX})")
         ok = False
+
+    try:
+        g = cloud_part(funcs, k, a.block, a.core)
+    except (tc.CostError, fmc.tc.CostError, clc.tc.CostError, KeyError, ValueError, OSError) as e:
+        print(f"FAIL CLOUD part: {e}")
+        return 1
+    lim_c = budget["NPIQ_CYC_CLOUD"]
+    print(f"\nthe CLOUD TRACK, one block of {a.block} (V = N = {g['V']}, {g['E']} events = live "
+          f"{k['NPIQ_ENGINE_CLOUD_LIVE_MAX']} + steps and bounces {k['NPIQ_ENGINE_CLOUD_SEQ_MAX']} + gates "
+          f"{k['NPIQ_ENGINE_CLOUD_PENDING']}; constants from {a.core}/; the routing is the FM's code, plan 04-06):")
+    print(f"  RC    route_chunk, a chunk                            {g['RC']:8d}")
+    print(f"  MX    route_mix, a chunk                              {g['MX']:8d}")
+    print(f"  CH    cloud_chunk (RC, MX; the pool's render fixed)   {g['CH']:8d}")
+    print(f"  PREP  npiq_cloud_prepare                              {g['PREP']:8d}")
+    print(f"  SET   npiq_cloud_set_patch (PREP, {g['V']} voices)            {g['SET']:8d}")
+    print(f"  BEGIN cloud_begin, costliest path (a patch change)    {g['BEGIN']:8d}")
+    print(f"  LIVE  route_live x {k['NPIQ_ENGINE_CLOUD_LIVE_MAX'] + 1}                                 {g['LIVE']:8d}")
+    print(f"  POOLS pools_chunk + pools_begin + pools_live x {k['NPIQ_ENGINE_CLOUD_LIVE_MAX'] + 1}, own code {g['POOLS']:8d}")
+    print(f"  P     the pool (tools/cost/cloud_cost.py)             {g['P']:8d}")
+    cpool = g["P"] / a.block * factor
+    cglue = (g["CH"] + g["BEGIN"] + g["LIVE"] + g["POOLS"]) / a.block * factor
+    print(f"pool:            {cpool:7.1f} cycles/frame x{factor}; waiver {clc.CLOUD_POOL_WAIVER} (Carlos 2026-12-19)")
+    print(f"engine CLOUD code: {cglue:5.1f} cycles/frame x{factor} (CH + BEGIN + LIVE + POOLS); "
+          f"of which a patch change {g['BEGIN'] / a.block * factor:.1f}; "
+          f"recorded {CLOUD_GLUE_MAX if CLOUD_GLUE_MAX is not None else 'none yet'}")
+    print(f"CLOUD TRACK:     {cpool + cglue:7.1f} cycles/frame x{factor} = {100.0 * (cpool + cglue) / lim_c:.0f} % of "
+          f"NPIQ_CYC_CLOUD ({lim_c}): over line, decided at M0 (Carlos 2026-12-19)")
+    if cpool > clc.CLOUD_POOL_WAIVER + 0.05:
+        print(f"FAIL the CLOUD pool grew past its waiver ({cpool:.1f} > {clc.CLOUD_POOL_WAIVER})")
+        ok = False
+    if CLOUD_GLUE_MAX is None:
+        print("FAIL CLOUD_GLUE_MAX is not recorded")
+        ok = False
+    elif cglue > CLOUD_GLUE_MAX + 0.05:
+        print(f"FAIL the engine's CLOUD code grew past its recorded figure ({cglue:.1f} > {CLOUD_GLUE_MAX})")
+        ok = False
+
+    # The whole instrument render (plan 04-06 AC-6): every part at x2 against what the ceiling leaves after the
+    # platform. Printed, never failing: the FM and CLOUD parts are over their lines by Carlos's waivers, decided at
+    # the M0 calibration; this line keeps their sum in sight.
+    kit_seq = render_per * factor
+    whole = kit_seq + pool + glue + cpool + cglue
+    room = budget["NPIQ_CYC_CEILING"] - budget["NPIQ_CYC_PLATFORM"]
+    print(f"\nwhole instrument render x{factor}: KIT + SEQ {kit_seq:.1f} + FM {pool + glue:.1f} + CLOUD "
+          f"{cpool + cglue:.1f} = {whole:.1f} cycles/frame against NPIQ_CYC_CEILING - NPIQ_CYC_PLATFORM = {room} "
+          f"({100.0 * whole / room:.0f} %){': over' if whole > room else ''} (reported, not a gate: M0 decides)")
     return 0 if ok else 1
 
 

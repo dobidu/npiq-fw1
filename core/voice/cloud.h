@@ -17,6 +17,7 @@
 #define NPIQ_CLOUD_H
 
 #include <stdint.h>
+#include "vev.h"
 #include "../pitch/pmod.h"
 #include "../pitch/tuning.h"
 
@@ -175,15 +176,9 @@ typedef struct npiq_cloud_scratch {
     float z[NPIQ_PMOD_TICK];
 } npiq_cloud_scratch;
 
-enum npiq_cloud_ev_type { NPIQ_CLOUD_EV_ON, NPIQ_CLOUD_EV_OFF, NPIQ_CLOUD_EV_ALL_OFF };
+enum npiq_cloud_ev_type { NPIQ_CLOUD_EV_ON = NPIQ_VEV_ON, NPIQ_CLOUD_EV_OFF = NPIQ_VEV_OFF, NPIQ_CLOUD_EV_ALL_OFF = NPIQ_VEV_ALL_OFF };
 
-typedef struct npiq_cloud_event {
-    uint16_t offset;       /* sample in the render call, in order */
-    uint8_t type;          /* enum npiq_cloud_ev_type */
-    uint8_t note;          /* 0..127 */
-    uint8_t vel;           /* 1..127 (note-on) */
-    uint8_t pad[3];
-} npiq_cloud_event;
+typedef npiq_vev npiq_cloud_event;   /* core/voice/vev.h: one event type for both pools (plan 04-06) */
 
 typedef struct npiq_cloud {
     npiq_cloud_voice v[NPIQ_CLOUD_VOICES_MAX];

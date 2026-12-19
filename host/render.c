@@ -11,7 +11,9 @@
  * --instrument  instrument mode: the demo beat (core/seq/demo.c) playing from the first sample; the seed defaults
  *            to 0x6B697431 ("kit1"), the KIT golden's, so at unity the output is host/seq_render's "beat" audio
  * --fm-patch instrument mode: the FM TRACK's factory patch (enum npiq_fm_factory; default 0, silent); 4 with the
- *            demo beat is the FM golden (tests/golden/fm_beat.sha256, plan 04-03) */
+ *            demo beat is the FM golden (tests/golden/fm_beat.sha256, plan 04-03)
+ * --cloud-patch instrument mode: the CLOUD TRACK's factory patch (enum npiq_cloud_factory; default 0, silent); 1
+ *            with --fm-patch 4 and the demo beat is the CLOUD golden (tests/golden/cloud_beat.sha256, plan 04-06) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -40,13 +42,14 @@ static int parse_u32(const char *s, uint32_t *out)
 static int usage(void)
 {
     fprintf(stderr, "usage: npiq_render --out F.wav [--seed S] [--seconds T] "
-                    "[--block N | --random-blocks] [--master Q] [--instrument [--fm-patch P]]\n");
+                    "[--block N | --random-blocks] [--master Q] [--instrument [--fm-patch P] [--cloud-patch P]]\n");
     return 2;
 }
 
 int main(int argc, char **argv)
 {
     uint32_t seed = NPIQ_RNG_DEFAULT_SEED, seconds = 10u, block = 256u, master = NPIQ_MASTER_UNITY, fm_patch = 0u;
+    uint32_t cloud_patch = 0u;
     int random_blocks = 0, instrument = 0, seed_given = 0, i;
     const char *out = NULL;
     uint32_t frames, done = 0u;
@@ -65,6 +68,9 @@ int main(int argc, char **argv)
         else if (strcmp(a, "--seconds") == 0) { if (!parse_u32(v, &seconds)) return usage(); }
         else if (strcmp(a, "--block") == 0) { if (!parse_u32(v, &block)) return usage(); }
         else if (strcmp(a, "--master") == 0) { if (!parse_u32(v, &master)) return usage(); }
+        else if (strcmp(a, "--cloud-patch") == 0) {
+            if (!parse_u32(v, &cloud_patch) || cloud_patch >= NPIQ_CLOUD_FACTORY) return usage();
+        }
         else if (strcmp(a, "--fm-patch") == 0) {
             if (!parse_u32(v, &fm_patch) || fm_patch >= NPIQ_FM_FACTORY) return usage();
         }
@@ -93,6 +99,7 @@ int main(int argc, char **argv)
             seed = 0x6B697431u;
         npiq_init_instrument(&eng, seed, bpm100, &demo);
         npiq_fm_patch_select(&eng, fm_patch);
+        npiq_cloud_patch_select(&eng, cloud_patch);
         npiq_transport(&eng, 1u);
     } else {
         npiq_init(&eng, seed);

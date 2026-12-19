@@ -72,7 +72,7 @@ int npiq_cloud_patch_clamp(npiq_cloud_patch *p)
     HI(phase_reset, 1u);
 #undef HI
 #undef LO
-    return n + npiq_pmod_cfg_clamp(&p->pmod);
+    return n + NPIQ_FAR(npiq_pmod_cfg_clamp)(&p->pmod);
 }
 
 NPIQ_HOT float npiq_cloud_spread(uint32_t n, uint32_t i, float s)
@@ -339,7 +339,7 @@ static NPIQ_HOT void cl_voice_init(npiq_cloud_voice *v, const npiq_cloud_patch *
     }
     v->f.ic1 = v->f.ic2 = 0.0f;
     npiq_cloud_svf_set(&v->f, 0.45f, 2.0f);
-    npiq_pmod_init(&v->pm, &c, 0.0f);
+    NPIQ_CLOUD_FAR(npiq_pmod_init)(&v->pm, &c, 0.0f);
     v->g = v->m = v->dm = 0.0f;
     v->fc = v->fe = 0.0f;
     v->k = 2.0f;
@@ -369,7 +369,7 @@ static NPIQ_HOT NPIQ_NOINLINE void cl_voice_note(npiq_cloud_voice *v, const npiq
         v->mix = 0.0f;
         v->xn = NPIQ_CLOUD_XFADE;
     }
-    npiq_pmod_note(&v->pm, cents, (int)v->played);
+    NPIQ_CLOUD_FAR(npiq_pmod_note)(&v->pm, cents, (int)v->played);
     v->n = d->n;
     v->kind = d->wave;
     v->w = d->w;
@@ -491,7 +491,7 @@ static NPIQ_HOT NPIQ_NOINLINE void cl_osc_steps(npiq_cloud_voice *v, float inc)
  * value now x its reach, in cents; coefficients once a tick */
 static NPIQ_HOT NPIQ_NOINLINE void cl_flt_tick(npiq_cloud_voice *v)
 {
-    npiq_cloud_svf_set(&v->f, npiq_pitch_inc(v->fc + v->fe * v->ef.e0), v->k);
+    npiq_cloud_svf_set(&v->f, NPIQ_CLOUD_FAR(npiq_pitch_inc)(v->fc + v->fe * v->ef.e0), v->k);
 }
 
 /* ---- the oscillators, one at a time ----------------------------------------------------------------------------
@@ -634,7 +634,7 @@ static NPIQ_HOT NPIQ_NOINLINE void cl_voice_run(npiq_cloud_voice *v, npiq_cloud_
         }
         /* the note's pitch once a tick (npiq_pmod_hold), the oscillators' steps and the filter from the tick's first
          * sample or the note's: no cut of the render moves them */
-        inc = npiq_pmod_hold(&v->pm, k);
+        inc = NPIQ_CLOUD_FAR(npiq_pmod_hold)(&v->pm, k);
         if (j == 0u || v->fresh) {
             cl_osc_steps(v, inc);
             cl_flt_tick(v);
@@ -652,7 +652,7 @@ static NPIQ_HOT NPIQ_NOINLINE void cl_voice_run(npiq_cloud_voice *v, npiq_cloud_
 
 /* ---- the pool -------------------------------------------------------------------------------------------- */
 
-void npiq_cloud_init(npiq_cloud *cl, uint32_t nv, const npiq_cloud_patch *p, const npiq_tuning_bank *bank,
+NPIQ_HOT void npiq_cloud_init(npiq_cloud *cl, uint32_t nv, const npiq_cloud_patch *p, const npiq_tuning_bank *bank,
                      uint32_t seed)
 {
     uint32_t i;
@@ -689,7 +689,7 @@ NPIQ_HOT void npiq_cloud_set_patch(npiq_cloud *cl, const npiq_cloud_patch *p)
     cl->patch = p;
     npiq_cloud_prepare(&cl->prep, p);
     for (i = 0; i < cl->nv; i++) {
-        npiq_pmod_set(&cl->v[i].pm, &c);
+        NPIQ_CLOUD_FAR(npiq_pmod_set)(&cl->v[i].pm, &c);
         cl->v[i].depth = cl->prep.depth;   /* DRIFT acts at once, as the rest of the pitch modulation */
     }
 }
@@ -697,7 +697,7 @@ NPIQ_HOT void npiq_cloud_set_patch(npiq_cloud *cl, const npiq_cloud_patch *p)
 static NPIQ_HOT float cl_note_cents(const npiq_cloud *cl, uint32_t note)
 {
     const npiq_cloud_patch *p = cl->patch;
-    return npiq_pitch_cents(npiq_tuning_get(cl->bank, p->table), p->ref, note, 0.0f);
+    return NPIQ_CLOUD_FAR(npiq_pitch_cents)(NPIQ_CLOUD_FAR(npiq_tuning_get)(cl->bank, p->table), p->ref, note, 0.0f);
 }
 
 /* The voice for a note-on: the one already playing the note; else an idle one; else the quietest in release (by its

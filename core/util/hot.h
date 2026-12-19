@@ -15,6 +15,13 @@
 #define NPIQ_FAR(fn) (&(fn))
 #endif
 
+/* NPIQ_CLOUD_FAR(fn): the audio path's calls into the CLOUD pool. A plain call by default. The app's wrapper unit
+ * makes it PLAT_FAR while the CLOUD pool is built in XIP (plan 04-06: where its code runs waits for the checkpoint),
+ * so no direct call joins RAM code and XIP. */
+#ifndef NPIQ_CLOUD_FAR
+#define NPIQ_CLOUD_FAR(fn) fn
+#endif
+
 /* Small helpers that both the audio path and set-up code call are not RAM code: they are always inlined into their
  * caller, wherever that lives (fm1-base plat.h, PLAT_RAM_CODE: "a helper RAM code uses is always_inline"). */
 #define NPIQ_INLINE static inline __attribute__((always_inline))

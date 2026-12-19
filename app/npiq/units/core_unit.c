@@ -4,6 +4,14 @@
 #include "plat.h"
 #define NPIQ_HOT PLAT_RAM_CODE
 #define NPIQ_FAR(fn) PLAT_FAR(fn)
+/* Where the CLOUD pool's code runs (plan 04-06): NPIQ_CLOUD_RAM 0 builds it in XIP, and the audio path calls it
+ * through PLAT_FAR; 1 makes it RAM code like the KIT and the FM. The 04-06 checkpoint decides (docs/BUDGETS.md). */
+#ifndef NPIQ_CLOUD_RAM
+#define NPIQ_CLOUD_RAM 0
+#endif
+#if !NPIQ_CLOUD_RAM
+#define NPIQ_CLOUD_FAR(fn) PLAT_FAR(fn)
+#endif
 #include "../../../core/engine.c"
 #include "../../../core/voice/probe.c"
 #include "../../../core/mix/out.c"
@@ -22,3 +30,20 @@
 #include "../../../core/voice/fm.c"
 #include "../../../core/voice/fm_sine.c"
 #include "../../../core/voice/fm_patches.c"
+/* the CLOUD TRACK (plan 04-06); cloud.c defines the same file-local names as fm.c */
+#undef FS
+#undef TICK
+#undef TICK_INV
+#undef LOG2_M60
+#undef FLOOR_M60
+#undef XF_STEP
+#undef FLUSH
+#undef HI
+#undef LO
+#if !NPIQ_CLOUD_RAM
+#undef NPIQ_HOT
+#define NPIQ_HOT
+#endif
+#include "../../../core/voice/cloud.c"
+#include "../../../core/voice/cloud_saw.c"
+#include "../../../core/voice/cloud_patches.c"

@@ -47,6 +47,10 @@ samples. `app_panic` calls `npiq_panic` (docs/CORE.md, "Panic"). On the FM-1:
   32 768 (the line moved at the 04-03 checkpoint). Helpers that set-up code and the render both call
   (`npiq_kit_use`, `npiq_kit_reseed`, the clock's clamp) are inline, for the same reason. The FM pool's set-up is
   RAM code itself (it shares the audio path's helpers); the engine's set-up reaches it through `NPIQ_FAR`.
+- **The CLOUD pool (04-06).** `NPIQ_CLOUD_RAM` in `app/npiq/units/core_unit.c` says where its code runs. 0, the
+  build until the 04-06 checkpoint decides, puts it in XIP, and the calls between it and RAM code go through
+  `PLAT_FAR` (`NPIQ_CLOUD_FAR`, vouched for in `fm1.toml ram_code_allow`): 29 568 B of RAM code. 1 makes it RAM code:
+  36 032 B, over the 32 768 line (docs/BUDGETS.md, "The CLOUD in the render").
 
 In the simulator the audio is core/'s render. `tests/check_app_sim.py audio` taps PLAY, records 10 s and compares
 them with `npiq_render --instrument`'s output. The simulator records 16 bits (`(int16_t)(s / 2^23 * 32767.0f)`)
@@ -95,7 +99,8 @@ frame's new presses become `npiq_note`s, pushed with `npiq_note_push` (a full qu
 Since 04-03 a key on TRACKS 1–3 is remembered (its note and TRACK, `keys_state.sounding`) until its release, which
 puts out a key-up (velocity 0) first in the frame; one that does not fit goes out at the next frame, and its key
 plays no new note meanwhile. Leaving KEYS, `keys_release` puts out every one still held (`keyups`). SEL + ALGORITHM
-with the focus on FM writes the factory patch with `npiq_fm_patch_select` (`fm_patch`).
+with the focus on FM writes the factory patch with `npiq_fm_patch_select` (`fm_patch`); with the focus on CLOUD
+(04-06), `npiq_cloud_patch_select` (`cloud_patch`). A key on CLOUD sounds on the CLOUD pool the same way.
 Each frame, before the handover, the app reads every stamp (`npiq_note_taken`); armed and playing, each becomes a
 `STEPS_OP_RECORD` edit in STEPS' queue, so it is applied, previewed and deferred exactly like a step entered by hand
 (the preview property in `tests/test_steps.c` includes recorded notes). The lock uses the stamp's half step, so a
@@ -205,6 +210,7 @@ not have. The stack depth will be measured on the device instead (02-05 [M0]).
 | `frames` | `app_frame` calls |
 | `screen` | 0 STAGE, 1 TIME (plan 03-06) |
 | `fm_patch`, `fm_notes`, `keyups`, `fm_held` | plan 04-03: the FM patch the render took; FM note-ons it put out; the keys' key-ups; FM voices holding a note |
+| `cloud_patch`, `cloud_notes`, `cloud_held` | plan 04-06: the same for the CLOUD TRACK |
 | `idrag`, `ijitter`, `ichance`, `irico` | the KIT's focus instrument as the knobs left it: DRAG (ms), JITTER %, chance %, RICOCHET count |
 | `tchance`, `trico` | the focus TRACK's chance % and RICOCHET count |
 | `band_focus`, `band_dim0`..`band_dim3` | TIME's focus band (−1 on the STAGE); 1 for a band wholly past the TRACK's length |

@@ -5,7 +5,8 @@ DRIFT. Their sum goes through one resonant low-pass (a TPT state-variable filter
 envelope run on the 32-sample control tick. HANDOFF 5.1 ("detuned oscillators in unison with DRIFT per voice +
 filter; long attack and release") and 5.3 ("detuned unison on CLOUD, spread in cents").
 
-No engine plays it yet: the engine plan (04-05) wires it to the CLOUD TRACK. The pitch comes from the pitch core
+The engine plays it on the CLOUD TRACK since plan 04-06 (docs/CORE.md, "CLOUD TRACK": routing shared with the FM,
+patch choice, gate, seed). The pitch comes from the pitch core
 ([PITCH.md](PITCH.md)): one `npiq_pmod` a voice for the note (TUNING, glide, vibrato), and one DRIFT walk an
 oscillator.
 
@@ -161,10 +162,10 @@ gcc = clang.
 
 ## Cost and RAM
 
-See [BUDGETS.md](BUDGETS.md), "The CLOUD voice (04-04)".
+See [BUDGETS.md](BUDGETS.md), "The CLOUD voice (04-04)" and "The CLOUD in the render (04-06)".
 
-`sizeof(npiq_cloud)` at V = 2, N = 2 is **1 148 B** on the target (a voice 372 B), within the 6 976 B left in the
-engine.
+`sizeof(npiq_cloud)` at V = 2, N = 2 is **1 148 B** on the target (a voice 372 B). With it and its routing in the
+engine, `sizeof(npiq_engine)` is 19 976 B on the target (`NPIQ_RAM_ENGINE_MAX` 24 576).
 
 ## Tests and goldens
 
@@ -174,3 +175,6 @@ engine.
 - `tests/check_cloud_wav.py`: peaks and pitch probes (worst 0.004 cents).
 - Golden `tests/golden/cloud_demo.sha256` (10 s), re-recorded once at the checkpoint (03313963…).
 - `tests/mutate_cloud.py`: 20 of 20 mutants caught.
+- In the engine (plan 04-06): `tests/test_engine_cloud.c` (events against the sequencer's reference, gate and
+  handover, ownership, FM and CLOUD owners apart, live burst, stop, panic, patch, seed); golden
+  `tests/golden/cloud_beat.sha256` (4ce52326…); `tests/mutate_engine_cloud.py`: 17 of 17 mutants caught.

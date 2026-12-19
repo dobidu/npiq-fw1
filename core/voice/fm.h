@@ -14,6 +14,7 @@
 #define NPIQ_FM_H
 
 #include <stdint.h>
+#include "vev.h"
 #include "../pitch/pmod.h"
 #include "../pitch/tuning.h"
 
@@ -151,15 +152,9 @@ typedef struct npiq_fm_scratch {
     float y[NPIQ_PMOD_TICK];
 } npiq_fm_scratch;
 
-enum npiq_fm_ev_type { NPIQ_FM_EV_ON, NPIQ_FM_EV_OFF, NPIQ_FM_EV_ALL_OFF };
+enum npiq_fm_ev_type { NPIQ_FM_EV_ON = NPIQ_VEV_ON, NPIQ_FM_EV_OFF = NPIQ_VEV_OFF, NPIQ_FM_EV_ALL_OFF = NPIQ_VEV_ALL_OFF };
 
-typedef struct npiq_fm_event {
-    uint16_t offset;       /* sample in the render call, in order */
-    uint8_t type;          /* enum npiq_fm_ev_type */
-    uint8_t note;          /* 0..127 */
-    uint8_t vel;           /* 1..127 (note-on) */
-    uint8_t pad[3];
-} npiq_fm_event;
+typedef npiq_vev npiq_fm_event;   /* core/voice/vev.h: one event type for both pools (plan 04-06) */
 
 typedef struct npiq_fm {
     npiq_fm_voice v[NPIQ_FM_VOICES_MAX];

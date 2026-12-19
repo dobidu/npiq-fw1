@@ -716,7 +716,7 @@ static void test_size(void)
     printf("     sizeof: engine %u (pattern %u x 2, seq %u, kit %u, events %u, FM pool %u + its chunk %u), host\n",
            (unsigned)sizeof(npiq_engine), (unsigned)sizeof(npiq_pattern), (unsigned)sizeof(npiq_seq),
            (unsigned)sizeof(npiq_kit), (unsigned)(sizeof(npiq_event) * NPIQ_ENGINE_EV_MAX), (unsigned)sizeof(npiq_fm),
-           (unsigned)sizeof(((npiq_engine *)0)->fm_out));
+           (unsigned)sizeof(((npiq_engine *)0)->fm_r.out));
 }
 
 
@@ -888,10 +888,11 @@ static void test_live_order(void)
     T_CHECK(n == 4u && ids[0] == 1u && ids[1] == 2u && ids[2] == 3u && ids[3] == 4u, "stamps out of order (%u)", n);
     T_CHECK(st.playing == 0u, "stopped, yet a stamp says playing");
     /* the bound: 16 queued, the 17th refused and counted, nothing overwritten */
-    /* (TRACK 2: the FM TRACK takes at most NPIQ_ENGINE_FM_LIVE_MAX a call since plan 04-03, test_engine_fm) */
+    /* (TRACK 3, still silent: the FM and CLOUD TRACKS take at most NPIQ_ENGINE_FM_LIVE_MAX a call since plans 04-03
+     * and 04-06, test_engine_fm and test_engine_cloud) */
     for (i = 0; i < NPIQ_NOTE_QUEUE; i++)
-        T_CHECK(push(&E1, 2, 0, 100u + i) == 0, "push %u refused", i);
-    T_CHECK(push(&E1, 2, 0, 999u) == -1 && E1.note_full == 1u, "the 17th note was taken");
+        T_CHECK(push(&E1, 3, 0, 100u + i) == 0, "push %u refused", i);
+    T_CHECK(push(&E1, 3, 0, 999u) == -1 && E1.note_full == 1u, "the 17th note was taken");
     render(&E1, LA, 256u, 256u);               /* at most NPIQ_NOTE_PER_CALL a call */
     T_CHECK(E1.note_head - E1.note_tail == NPIQ_NOTE_QUEUE - NPIQ_NOTE_PER_CALL, "%u left after one call",
             (unsigned)(E1.note_head - E1.note_tail));
@@ -902,8 +903,8 @@ static void test_live_order(void)
             npiq_note_lost(&E1));
     /* stamps not read: the oldest 16 are kept, the rest counted lost (the notes still taken) */
     for (i = 0; i < 24u; i++) {
-        if (push(&E1, 2, 0, 200u + i) != 0)
-            render(&E1, LA, 64u, 64u), (void)push(&E1, 2, 0, 200u + i);
+        if (push(&E1, 3, 0, 200u + i) != 0)
+            render(&E1, LA, 64u, 64u), (void)push(&E1, 3, 0, 200u + i);
     }
     render(&E1, LA, 64u, 64u);
     render(&E1, LA, 64u, 64u);

@@ -36,6 +36,9 @@ GOLDEN_WAV := tests/golden/fixture.wav
 GOLDEN_LOG := tests/golden/README.md
 KIT_GOLDEN := tests/golden/kit_beat.sha256
 FM_GOLDEN := tests/golden/fm_beat.sha256
+CLOUD_BEAT_GOLDEN := tests/golden/cloud_beat.sha256
+# the CLOUD golden's render (plan 04-06): the demo beat, FM patch 4, CLOUD patch 1 (WARM)
+CLOUD_BEAT_ARGS := --instrument --fm-patch 4 --cloud-patch 1 --seconds 10
 CLOUD_GOLDEN := tests/golden/cloud_demo.sha256
 SEED       := 0x6E706971
 PYTHON     := python3 -I
@@ -48,7 +51,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud emu-smoke
+.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud emu-smoke
 
 all: test
 
@@ -118,6 +121,8 @@ $(B)/test_engine: tests/test_engine.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_engine.c $(CORE_OBJ) -o $@
 $(B)/test_engine_fm: tests/test_engine_fm.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_engine_fm.c $(CORE_OBJ) -o $@
+$(B)/test_engine_cloud: tests/test_engine_cloud.c tests/t.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_engine_cloud.c $(CORE_OBJ) -o $@
 
 $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/seq_render.c $(SEQ_HOST) $(CORE_OBJ) -o $@
@@ -125,7 +130,7 @@ $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_live $(B)/test_steps $(B)/test_keys
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_live $(B)/test_steps $(B)/test_keys
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
@@ -149,6 +154,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 else echo "FAIL cloud golden ($(HCC)): renderer $$got, golden $$want"; exit 1; fi
 	$(B)/test_engine
 	$(B)/test_engine_fm
+	$(B)/test_engine_cloud
 	$(B)/test_live
 	$(B)/test_steps
 	$(B)/test_keys
@@ -174,6 +180,17 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 $(B)/npiq_render --instrument --fm-patch 4 --seconds 10 --random-blocks --out $(B)/engine.wav || exit 1; \
 	 cmp -s $(B)/engine.wav $(B)/fm_beat.wav || { echo "FAIL engine (FM) --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/engine.wav; echo "fm golden at blocks 1 7 64 128 1000 random ($(HCC))"
+	$(B)/npiq_render $(CLOUD_BEAT_ARGS) --out $(B)/cloud_beat.wav
+	@want=$$(cut -c1-64 $(CLOUD_BEAT_GOLDEN)); got=$$(sha256sum $(B)/cloud_beat.wav | cut -c1-64); \
+	 if [ "$$got" = "$$want" ]; then echo "cloud_beat golden ok ($(HCC)): $$got"; \
+	 else echo "FAIL cloud_beat golden ($(HCC)): renderer $$got, golden $$want"; exit 1; fi
+	@for b in 1 7 64 128 256 1000; do \
+	   $(B)/npiq_render $(CLOUD_BEAT_ARGS) --block $$b --out $(B)/engine.wav || exit 1; \
+	   cmp -s $(B)/engine.wav $(B)/cloud_beat.wav || { echo "FAIL engine (CLOUD) --block $$b differs from the cloud_beat golden"; exit 1; }; \
+	 done; \
+	 $(B)/npiq_render $(CLOUD_BEAT_ARGS) --random-blocks --out $(B)/engine.wav || exit 1; \
+	 cmp -s $(B)/engine.wav $(B)/cloud_beat.wav || { echo "FAIL engine (CLOUD) --random-blocks differs"; exit 1; }; \
+	 rm -f $(B)/engine.wav; echo "cloud_beat golden at blocks 1 7 64 128 256 1000 random ($(HCC))"
 	$(B)/seq_render --scenario drag --seconds 30 --wav $(B)/onsets.wav --csv $(B)/onsets.csv
 	$(PYTHON) tests/check_onsets.py $(B)/onsets.wav 30
 	$(B)/seq_render --scenario rico --seconds 20 --wav $(B)/rico.wav --csv $(B)/rico.csv
@@ -198,7 +215,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_live $(B)/test_steps $(B)/test_keys
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_live $(B)/test_steps $(B)/test_keys
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_seq
@@ -208,6 +225,7 @@ sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_
 	$(B)/test_cloud
 	$(B)/test_engine
 	$(B)/test_engine_fm
+	$(B)/test_engine_cloud
 	$(B)/test_live
 	$(B)/test_steps
 	$(B)/test_keys
@@ -385,6 +403,21 @@ golden-fm:
 	 printf '| %s | fm %s | fm %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial fm golden (plan 04-03))" >> $(GOLDEN_LOG); \
 	 echo "fm golden: $$old -> $$new"
 
+golden-cloud-beat:
+	@if [ -f $(CLOUD_BEAT_GOLDEN) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \
+	   echo "refusing: $(CLOUD_BEAT_GOLDEN) exists. Regenerate only on purpose: make golden-cloud-beat GOLDEN_UPDATE=1 REASON=\"why\""; exit 1; fi
+	@if [ -f $(CLOUD_BEAT_GOLDEN) ] && [ -z "$(REASON)" ]; then echo "refusing: REASON=\"...\" is required to replace a golden"; exit 1; fi
+	$(MAKE) --no-print-directory build/gcc/npiq_render HCC=gcc
+	$(MAKE) --no-print-directory build/clang/npiq_render HCC=clang
+	build/gcc/npiq_render $(CLOUD_BEAT_ARGS) --out build/gcc/cloud_beat_golden.wav
+	build/clang/npiq_render $(CLOUD_BEAT_ARGS) --out build/clang/cloud_beat_golden.wav
+	@cmp -s build/gcc/cloud_beat_golden.wav build/clang/cloud_beat_golden.wav || { echo "refusing: gcc and clang renders differ"; exit 1; }
+	@old=$$( [ -f $(CLOUD_BEAT_GOLDEN) ] && cut -c1-64 $(CLOUD_BEAT_GOLDEN) || echo none ); \
+	 new=$$(sha256sum build/gcc/cloud_beat_golden.wav | cut -c1-64); \
+	 printf '%s  cloud_beat npiq_render $(CLOUD_BEAT_ARGS) rate=44118 block=256 seed=0x6B697431\n' "$$new" > $(CLOUD_BEAT_GOLDEN); \
+	 printf '| %s | cloud_beat %s | cloud_beat %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial cloud_beat golden (plan 04-06))" >> $(GOLDEN_LOG); \
+	 echo "cloud_beat golden: $$old -> $$new"
+
 golden-cloud:
 	@if [ -f $(CLOUD_GOLDEN) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \
 	   echo "refusing: $(CLOUD_GOLDEN) exists. Regenerate only on purpose: make golden-cloud GOLDEN_UPDATE=1 REASON=\"why\""; exit 1; fi
@@ -412,6 +445,7 @@ demo-app: app-host
 	@rm -rf build/demo-app && mkdir -p build/demo-app
 	$(APP_SIM) $(APP_DIR)/tests/demo.txt build/demo-app > build/demo-app/run.log 2>&1 || { cat build/demo-app/run.log; exit 1; }
 	$(APP_SIM) $(APP_DIR)/tests/fm_demo.txt build/demo-app > build/demo-app/fm_run.log 2>&1 || { cat build/demo-app/fm_run.log; exit 1; }
+	$(APP_SIM) $(APP_DIR)/tests/cloud_demo.txt build/demo-app > build/demo-app/cloud_run.log 2>&1 || { cat build/demo-app/cloud_run.log; exit 1; }
 	@ls build/demo-app
 
 # STEPS for listening and looking (plan 03-04 checkpoint): play.wav, numbered shots, leds.txt
@@ -481,12 +515,14 @@ app-test:
 	$(MAKE) --no-print-directory build/gcc/npiq_render build/gcc/ui_render HCC=gcc
 	build/gcc/npiq_render --instrument --seconds 12 --out build/app/core.wav
 	build/gcc/npiq_render --instrument --fm-patch 4 --seconds 12 --out build/app/core_fm.wav
+	build/gcc/npiq_render --instrument --fm-patch 4 --cloud-patch 1 --seconds 12 --out build/app/core_cloud.wav
 	build/gcc/ui_render --scene demo --out build/app/ref_demo.png
-	@for s in stage audio controls steps keys time time2 fm; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
-	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm"
+	@for s in stage audio controls steps keys time time2 fm cloud; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
+	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud"
 	$(PYTHON) tests/check_app_sim.py png build/app/stage.png build/app/ref_demo.png
 	$(PYTHON) tests/check_app_sim.py audio build/app/audio.wav build/app/core.wav
 	$(PYTHON) tests/check_app_sim.py audio build/app/fm.wav build/app/core_fm.wav
+	$(PYTHON) tests/check_app_sim.py audio build/app/cloud.wav build/app/core_cloud.wav
 	$(PYTHON) tests/check_app_sim.py controls build/app
 	$(PYTHON) tests/check_app_sim.py steps build/app
 	$(PYTHON) tests/check_app_sim.py keys build/app

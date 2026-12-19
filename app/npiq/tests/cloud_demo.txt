@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# make demo-app (plan 04-06 checkpoint): the demo beat with the FM on keys and the CLOUD TRACK, for listening. Not a
+# test. Writes cloud_patches.wav: 6 s of each CLOUD factory patch in turn (warm, glass, dark, breath; SEL + ALGORITHM
+# with the focus on CLOUD), then the CLOUD's DRAG and JITTER turned up, then a few notes played on the keys over the
+# beat.
+master 4096
+wait 1000
+press SEL
+turn SELECT 1
+release SEL
+press SEL
+turn ALGO -1
+release SEL
+press SEL
+turn SELECT 1
+release SEL
+wav cloud_patches.wav
+tap PLAY
+press SEL
+turn ALGO 1
+release SEL
+wait 6000
+shot cloud-1-warm.png
+press SEL
+turn ALGO 1
+release SEL
+wait 6000
+shot cloud-2-glass.png
+press SEL
+turn ALGO 1
+release SEL
+wait 6000
+shot cloud-3-dark.png
+press SEL
+turn ALGO 1
+release SEL
+wait 6000
+shot cloud-4-breath.png
+# back to warm; DRAG +30 ms and JITTER 40 % on CLOUD (KNOB 1 is DRAG on the STAGE; KNOB 2 JITTER)
+press SEL
+turn ALGO 2
+release SEL
+spin K1 30
+spin K2 40
+wait 6000
+shot cloud-5-drag-jitter.png
+# KEYS over the beat: a held chord, then a short phrase
+tap SEQ
+key w0 down
+key w4 down
+key w7 down
+wait 2500
+key w0 up
+key w4 up
+key w7 up
+tapkey w0
+wait 300
+tapkey w2
+wait 300
+tapkey w4
+wait 300
+tapkey w7
+wait 2000
+tap PLAY
+wait 3000
+wavstop

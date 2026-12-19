@@ -117,6 +117,8 @@ static uint32_t full_seen, full_until;   /* a refused 17th lock: "full" in KNOB 
 static keys_state ks;
 /* the FM patch names in ui/strings.h follow enum npiq_fm_factory */
 typedef char fm_patch_names_fit[(UI_S_FMP_KEYS - UI_S_FMP_OFF + 1 == NPIQ_FM_FACTORY) ? 1 : -1];
+/* the CLOUD patch names follow enum npiq_cloud_factory (plan 04-06) */
+typedef char cloud_patch_names_fit[(UI_S_CLP_BREATH - UI_S_CLP_OFF + 1 == NPIQ_CLOUD_FACTORY) ? 1 : -1];
 static uint32_t notes_full;              /* pushes refused: core/'s queue was full (nothing waits: the note is dropped) */
 static npiq_note_stamp rec_last;         /* the last stamp recorded (host checks: rec_*) */
 
@@ -645,6 +647,11 @@ static void input(void)
                          NPIQ_FM_FACTORY;
             npiq_fm_patch_select(&eng, p);
             show_edit(0, (int)p, UI_S_FMP_OFF + (int)p);
+        } else if (sel && f == NPIQ_TRACK_CLOUD) { /* SEL + ALGORITHM on CLOUD: its factory patch (plan 04-06) */
+            uint32_t p = (eng.cloud_patch_req + (uint32_t)(e % (int)NPIQ_CLOUD_FACTORY + (int)NPIQ_CLOUD_FACTORY)) %
+                         NPIQ_CLOUD_FACTORY;
+            npiq_cloud_patch_select(&eng, p);
+            show_edit(0, (int)p, UI_S_CLP_OFF + (int)p);
         } else if (sel) {                /* SEL + ALGORITHM: the printed "sound", the KIT's focus instrument */
             steps_inst(&st, e);
             show_edit(0, st.inst + 1, UI_S_KICK + st.inst);
@@ -926,7 +933,16 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "fm_patch"))  /* plan 04-03: the FM patch the render took, its notes, the keys' key-ups */
         *got = (int)eng.fm_patch;
     else if (!strcmp(what, "fm_notes"))
-        *got = (int)eng.fm_notes;
+        *got = (int)eng.fm_r.notes;
+    else if (!strcmp(what, "cloud_patch"))  /* plan 04-06: the CLOUD patch the render took, its notes */
+        *got = (int)eng.cloud_patch;
+    else if (!strcmp(what, "cloud_notes"))
+        *got = (int)eng.cloud_r.notes;
+    else if (!strcmp(what, "cloud_held")) {  /* the CLOUD voices holding a note (gate on): host tests only */
+        uint32_t v;
+        for (*got = 0, v = 0; v < eng.cloud.nv; v++)
+            *got += eng.cloud.v[v].on && eng.cloud.v[v].gate;
+    }
     else if (!strcmp(what, "keyups"))
         *got = (int)ks.released;
     else if (!strcmp(what, "fm_held")) {  /* the FM voices holding a note (gate on): host tests only */

@@ -55,7 +55,12 @@
     X(FMP_BASS, "bass")                    \
     X(FMP_BELL, "bell")                    \
     X(FMP_LEAD, "lead")                    \
-    X(FMP_KEYS, "keys")
+    X(FMP_KEYS, "keys")                    \
+    X(CLP_OFF,  "off")                     \
+    X(CLP_WARM, "warm")                    \
+    X(CLP_GLASS, "glass")                  \
+    X(CLP_DARK, "dark")                    \
+    X(CLP_BREATH, "breath")
 
 #define UI_STR_ENUM_(id, text) UI_S_##id,
 enum ui_str_id { UI_STRING_TABLE(UI_STR_ENUM_) UI_S_COUNT };

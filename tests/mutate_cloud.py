@@ -41,7 +41,8 @@ M = [
      "        cl_env_ramp(o, 0.0f, r);"),
     ("mix gain for 2 oscillators", "{ 1.0f, 0.70710678f }", "{ 1.0f, 0.5f }"),
     ("DRIFT walk not soft-limited", "        o->d = depth * cl_soft1(o->y2);", "        o->d = depth * o->y2 * 2.0f;"),
-    ("filter envelope ignored", "npiq_pitch_inc(v->fc + v->fe * v->ef.e0)", "npiq_pitch_inc(v->fc)"),
+    ("filter envelope ignored", "NPIQ_CLOUD_FAR(npiq_pitch_inc)(v->fc + v->fe * v->ef.e0)",
+     "NPIQ_CLOUD_FAR(npiq_pitch_inc)(v->fc)"),
     ("pulse width ignored", "#define PULSE_Q q = p + w;", "#define PULSE_Q q = p + 0.5f;"),
 ]
 orig = open(F).read()

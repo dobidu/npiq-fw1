@@ -564,6 +564,51 @@ voices, not 4, and the step loop has one branch); with no events 615.9; one voic
 of the render path **5 416 B** in 32 functions (against 3 304 B left: to 04-05). `sizeof(npiq_cloud)` 1 148 B (a voice
 372 B); cloud.o .text 6 528 B.
 
+### The CLOUD in the render (04-06, 2026-12-19)
+
+The engine plays the CLOUD pool on TRACK 2 (docs/CORE.md, "CLOUD TRACK"). The FM and the CLOUD share one routing
+(`route_*`). `make cost` prints, at × 2:
+
+| | cycles/frame | line |
+|---|---|---|
+| KIT + SEQ | **3 061.3** | 3 063 (was 3 060.9: register allocation in `npiq_render`, within the line) |
+| the engine's FM code | **138.9** | `FM_GLUE_MAX` 142.3 (lower: the shared routing's state is laid out small fields first) |
+| the FM pool | 846.8 | waiver 846.8 |
+| the CLOUD pool, at the engine's event bound | **930.3** | waiver 948.0 |
+| the engine's CLOUD code | **84.0** | `CLOUD_GLUE_MAX` 84.0, provisional until the 04-06 checkpoint |
+| of which, a patch change (`npiq_cloud_prepare`) | 11.1 | counted in every block, as the FM's |
+| **the whole instrument render** | **5 061.3** | `NPIQ_CYC_CEILING − NPIQ_CYC_PLATFORM` = 4 496: **113 %, over** |
+
+How the CLOUD code figure is made:
+- It is the chunk path (route + pool call + mix), the call's start (stop, panic, patch), the live take, and the
+  three `pools_*` dispatchers' own code.
+- Those dispatchers keep the CLOUD's calls out of `npiq_render`, so the KIT + SEQ figure carries none of them.
+
+The whole-render line is printed, not a gate. Each TRACK's line (`NPIQ_CYC_FM` 230, `NPIQ_CYC_CLOUD` 170) is
+already over and decided at M0, so the sum is too. The M0 calibration replaces the × 2 factor, and the line is
+decided there.
+
+**RAM code (`make app-device`, built and not installed).** The app's wrapper unit has one switch,
+`NPIQ_CLOUD_RAM`:
+- 0 builds the CLOUD pool in XIP. The audio path calls it through `PLAT_FAR`, and it calls the pitch core (RAM
+  code) through `PLAT_FAR` (`NPIQ_CLOUD_FAR`).
+- 1 makes the pool RAM code, like the KIT and the FM.
+
+On the host and in `build/target` the calls stay plain, so the cost figures and the hashes are the same either
+way.
+
+| `.app_ram` | bytes | against 32 768 |
+|---|---|---|
+| before (04-03 to 04-05) | 29 464 in 89 functions | 3 304 left |
+| CLOUD in XIP (`NPIQ_CLOUD_RAM` 0, the build as committed) | **29 568** in 96 functions | **fits, 3 200 left** (the engine's growth: +104 B) |
+| CLOUD as RAM code (`NPIQ_CLOUD_RAM` 1) | **36 032** in 131 functions | **over by 3 264 B** |
+
+In XIP, `fm1.toml ram_code_allow` vouches for the two RAM functions that call into the pool, `cloud_begin` and
+`cloud_chunk`. The XIP figure has no cost of its own in the model: the calls through a pointer are a few cycles a
+32-sample tick, and the XIP cache misses are what M0 measures.
+
+`sizeof(npiq_engine)` on the target is **19 976 B** of 24 576.
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

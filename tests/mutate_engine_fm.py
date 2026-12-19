@@ -17,35 +17,37 @@ H = os.path.join(ROOT, "core/engine.h")
 Q = os.path.join(ROOT, "core/seq/seq.c")
 CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/util/fixed.c", "core/clock/clock.c",
         "core/seq/seq.c", "core/seq/demo.c", "core/voice/kit.c", "core/voice/fm.c", "core/voice/fm_sine.c",
-        "core/voice/fm_patches.c", "core/pitch/tuning.c", "core/pitch/pmod.c"]
-# (name, text, mutant[, file]): the file defaults to core/engine.c
+        "core/voice/fm_patches.c", "core/pitch/tuning.c", "core/pitch/pmod.c", "core/voice/cloud.c",
+        "core/voice/cloud_saw.c", "core/voice/cloud_patches.c"]
+# (name, text, mutant[, file]): the file defaults to core/engine.c. Plan 04-06 moved the FM's routing into code shared
+# with the CLOUD (route_*): the patterns were re-pointed to it, the same 18 mutants, each still caught here.
 M = [
     ("gate half a step", "    return 2u * (((tps >> 1) * NPIQ_CLOCK_DEN + inc - 1u) / inc);",
      "    return (((tps >> 1) * NPIQ_CLOCK_DEN + inc - 1u) / inc);", Q),
     ("gate rounds down", "    return 2u * (((tps >> 1) * NPIQ_CLOCK_DEN + inc - 1u) / inc);",
      "    return 2u * (((tps >> 1) * NPIQ_CLOCK_DEN) / inc);", Q),
-    ("tie: off before the note", "    nf = fm_offs_until(e, nf, ev->offset);",
-     "    nf = fm_offs_until(e, nf, ev->offset + 1u);"),
-    ("key-up becomes a note-on", "f->type = (uint8_t)(q->vel == 0u ? NPIQ_FM_EV_OFF : NPIQ_FM_EV_ON);",
-     "f->type = (uint8_t)NPIQ_FM_EV_ON;"),
+    ("tie: off before the note", "    nf = route_offs_until(r, nf, ev->offset);",
+     "    nf = route_offs_until(r, nf, ev->offset + 1u);"),
+    ("key-up becomes a note-on", "f->type = (uint8_t)(q->vel == 0u ? NPIQ_VEV_OFF : NPIQ_VEV_ON);",
+     "f->type = (uint8_t)NPIQ_VEV_ON;"),
     ("unknown patch taken", "    if (want >= NPIQ_FM_FACTORY || want == e->fm_patch)",
      "    if (want == e->fm_patch)"),
-    ("mode change keeps owners", "    if (npiq_fm_factory[want].mode != npiq_fm_factory[e->fm_patch].mode)\n        fm_forget(e);",
+    ("mode change keeps owners", "    if (npiq_fm_factory[want].mode != npiq_fm_factory[e->fm_patch].mode)\n        route_forget(&e->fm_r);",
      "    (void)0;"),
-    ("event bound 4", "    if (nf >= NPIQ_FM_EV_MAX) {", "    if (nf >= 4u) {"),
-    ("track filter: every pitched TRACK", "        if (e->ev[k].track == NPIQ_TRACK_FM)",
-     "        if (e->ev[k].track != NPIQ_TRACK_KIT)"),
-    ("live key-down not owned", "            own_set(e->live_own, n);\n", "\n"),
-    ("key-up releases any note", "        } else if (own_get(e->live_own, n)) {", "        } else if (1) {"),
-    ("stop releases nothing", "        e->off_left[0] = e->off_left[1] = e->off_left[2] = e->off_left[3] = 0;", "        (void)0;"),
-    ("panic leaves the pool", "        npiq_fm_all_off(&e->fm);\n        fm_forget(e);", "        fm_forget(e);"),
-    ("pending table of 2", "#define NPIQ_ENGINE_FM_PENDING 4u", "#define NPIQ_ENGINE_FM_PENDING 2u", H),
-    ("gates count down short", "        e->off_left[i] -= m;", "        e->off_left[i] -= m - 1u;"),
-    ("retrigger keeps the old gate", "    i = off_find(e, n);                    /* a retrigger",
+    ("event bound 4", "    if (nf >= NPIQ_ENGINE_ROUTE_EV_MAX) {", "    if (nf >= 4u) {"),
+    ("track filter: every pitched TRACK", "        if (evs[k].track == t)",
+     "        if (evs[k].track != NPIQ_TRACK_KIT)"),
+    ("live key-down not owned", "            own_set(r->live_own, n);\n", "\n"),
+    ("key-up releases any note", "        } else if (own_get(r->live_own, n)) {", "        } else if (1) {"),
+    ("stop releases nothing", "    r->off_left[0] = r->off_left[1] = r->off_left[2] = r->off_left[3] = 0;", "    (void)r;"),
+    ("panic leaves the pool", "        npiq_fm_all_off(&e->fm);\n        route_forget(&e->fm_r);", "        route_forget(&e->fm_r);"),
+    ("pending table of 2", "    if (r->n_off < NPIQ_ENGINE_FM_PENDING) {", "    if (r->n_off < 2u) {"),
+    ("gates count down short", "        r->off_left[i] -= m;", "        r->off_left[i] -= m - 1u;"),
+    ("retrigger keeps the old gate", "    i = off_find(r, n);                    /* a retrigger",
      "    i = NPIQ_ENGINE_FM_PENDING;            /* a retrigger"),
-    ("live cap one more", "    if (e->fm_nlive >= NPIQ_ENGINE_FM_LIVE_MAX)", "    if (e->fm_nlive > NPIQ_ENGINE_FM_LIVE_MAX)"),
+    ("live cap one more", "    if (r->nlive >= NPIQ_ENGINE_FM_LIVE_MAX)", "    if (r->nlive > NPIQ_ENGINE_FM_LIVE_MAX)"),
     ("FM into the left channel only", "        mix[2u * i + 1u] += y;\n", "\n"),
-    ("live retrigger takes the note", "    if (own_get(e->live_own, n))           /* a live note held there",
+    ("live retrigger takes the note", "    if (own_get(r->live_own, n))           /* a live note held there",
      "    if (0)                                 /* a live note held there"),
 ]
 
@@ -62,8 +64,8 @@ try:
         name, a, b = m[:3]
         f = m[3] if len(m) > 3 else E
         orig = origs[f]
-        if orig.count(a) != 1:
-            print(f"SKIP {name}: pattern found {orig.count(a)} times")
+        if orig.count(a) != 1:             # a pattern that no longer applies is the script's error, not a pass
+            print(f"ERROR {name}: pattern found {orig.count(a)} times")
             continue
         open(f, "w").write(orig.replace(a, b, 1))
         cc = ["gcc", "-std=c99", "-O2", "-ffp-contract=off"]
@@ -73,7 +75,7 @@ try:
                             capture_output=True, text=True)
         open(f, "w").write(orig)
         if r1.returncode or r2.returncode:
-            print(f"BUILD {name}: {(r1.stderr or r2.stderr)[:200]}")
+            print(f"ERROR {name}: does not build: {(r1.stderr or r2.stderr)[:200]}")
             continue
         t = subprocess.run([S + "/t"], cwd=ROOT, capture_output=True, text=True, timeout=900)
         g = subprocess.run([S + "/r", "--instrument", "--fm-patch", "4", "--seconds", "10", "--out", S + "/fm.wav"],
