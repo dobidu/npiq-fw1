@@ -17,7 +17,7 @@ oscillator.
 | tune | −1 200..+1 200 | cents, on every oscillator |
 | wave | saw, pulse | |
 | width | 5..95 % | pulse width |
-| osc | 1..4 | oscillators a voice |
+| osc | 1..2 | oscillators a voice (`NPIQ_CLOUD_OSC_MAX`: 2 by cost, the 04-04 checkpoint) |
 | spread | 0..100 | cents, the whole spread |
 | cutoff | 0..127 | as a MIDI note's pitch (69 = 440 Hz) |
 | reso | 0..99 | k = 1 / Q from 2 (no peak) down to 0.05 (Q 20, +26 dB at the cutoff) |
@@ -32,7 +32,8 @@ oscillator.
 `npiq_cloud_patch_clamp` brings every field into range and returns how many it changed. `npiq_cloud_patch_init`
 writes the default patch: one saw, filter open, level 99, no envelope times but a 300 ms release, no DRIFT.
 
-**Factory patches** (`core/voice/cloud_patches.c`): OFF (the default at level 0, silent), WARM, GLASS, DARK, BREATH.
+**Factory patches** (`core/voice/cloud_patches.c`): OFF (the default at level 0, silent), WARM, GLASS, DARK, BREATH,
+each with 2 oscillators (WARM had 3 and DARK 4 before the checkpoint).
 They are a starting point; Carlos tunes them by ear.
 
 ## Unison
@@ -56,13 +57,13 @@ unison pitch. Oscillator seeds come from the voice seed (`seed ^ 0x9E3779B9·(i+
 This is deviation D1 of plan 04-04: a walk reusing pmod's coefficients instead of a full `npiq_pmod` an oscillator
 (the glide and vibrato are the note's, and four full pmods a voice would cost four ticks).
 
-Measured over 10 s at 30 cents, rate 3 Hz (`test_drift`): peak 30.00 of 30 cents, RMS 17.49, and every pair of
-oscillators' walks correlated at |r| ≤ 0.155. The threshold is 0.35: the walks must be independent, not identical.
+Measured over 10 s at 30 cents, rate 3 Hz (`test_drift`): peak 30.00 of 30 cents, RMS 18.05, and the two
+oscillators' walks correlated at r = −0.075 (with 4 oscillators, before the checkpoint: every pair |r| ≤ 0.155). The threshold is 0.35: the walks must be independent, not identical.
 
 ## Band-limited oscillators
 
-Two methods were built behind an internal switch (`npiq_cloud_set_method`) and measured against each other
-(plan 04-04 AC-3).
+Two methods were built behind an internal switch and measured against each other (plan 04-04 AC-3). The table won;
+PolyBLEP was removed from core/ at the checkpoint (Carlos, 2026-12-19). Its numbers stay here.
 
 **Table ("mip-map").** 9 octave-spaced tables of a band-limited saw in rodata. Table t holds the saw's first
 K_t = ⌊(1 − 16 000/Fs)·2^(t+1)⌋ harmonics (1, 2, 5, 10, 20, 40, 81, 163, 326) and serves phase steps in
@@ -70,7 +71,8 @@ K_t = ⌊(1 − 16 000/Fs)·2^(t+1)⌋ harmonics (1, 2, 5, 10, 20, 40, 81, 163, 
 stays below Fs − 16 kHz at the top of its range, so any alias folds above 16 kHz. The lengths are 64 to 4 096 points,
 read with linear interpolation. Pulse = saw(p) − saw(p + w).
 
-**PolyBLEP.** A naive saw with the 2-point polynomial correction at each wrap; pulse the same way, from two saws.
+**PolyBLEP (removed).** A naive saw with the 2-point polynomial correction at each wrap; pulse the same way, from two
+saws.
 
 **Rodata.** The tables are 13 257 floats, **53 028 B** (53 084 B with their offsets), against the app slot's
 ≈ 581 KB. On the FM-1 they are read from XIP flash, so cache misses are not in the cost model; the M0 calibration
@@ -78,7 +80,8 @@ checks them.
 
 ### Aliasing
 
-`make alias-cloud` (`host/cloud_tone.c` renders the voice itself; `tools/alias/cloud_aliasing.py` analyses it).
+`make alias-cloud` (`host/cloud_tone.c` renders the voice itself; `tools/alias/cloud_aliasing.py` analyses it and
+fails if the threshold fails). The PolyBLEP rows are from the same script before the removal.
 Blackman-Harris window over 65 536 samples. Bins within 6 of a harmonic are harmonic; the rest of 20 Hz–16 kHz is
 alias.
 
@@ -102,8 +105,8 @@ Reported beyond the threshold:
   256 is 0.17 dB, the same as PolyBLEP's, which has no switches.
 
 **The choice rule** (the cheapest method that passes): only the table passes, and it is also the cheaper (below).
-The table method wins. PolyBLEP stays behind the switch until Carlos confirms at the 04-04 checkpoint; then it is
-removed from core/.
+The table method wins; Carlos confirmed it at the 04-04 checkpoint and PolyBLEP was removed. The table's figures are
+the same after the removal.
 
 ## Filter
 
@@ -119,7 +122,8 @@ Measured (`test_svf_response`, `test_svf_bounded`):
   0.01 dB, including the tan error);
 - at Q 20 the peak gain is 20.00 (26.0 dB);
 - 60 s of noise at Q 20 peaks at 8.6; 60 s of silence after it leaves the state at exact 0, none subnormal;
-- 4 voices at Q 20 for 60 s peak at 19.91, then exact silence with no subnormal state.
+- 2 voices at Q 20 for 60 s peak at 12.86, then exact silence with no subnormal state (4 voices, before the
+  checkpoint: 19.91).
 
 State below 1e-20 is flushed to 0 once a tick (the KIT's rule), not per sample, because FTZ on the pi32v2 is
 unverified.
@@ -137,7 +141,8 @@ Glide is per voice: a voice glides from its own last note with pmod's glide time
 
 ## The pool
 
-Up to 4 voices (`NPIQ_CLOUD_VOICES_MAX`); the count in use is set at init (the 04-04 checkpoint).
+Up to 2 voices (`NPIQ_CLOUD_VOICES_MAX`; HANDOFF 5.1 asks 4): Carlos, the 04-04 checkpoint, provisional until the M0
+calibration. The count in use is set at init.
 
 A note-on takes, in order:
 1. a voice already on the same note;
@@ -158,14 +163,14 @@ gcc = clang.
 
 See [BUDGETS.md](BUDGETS.md), "The CLOUD voice (04-04)".
 
-`sizeof(npiq_cloud)` at V = 4, N = 4 is **2 288 B** on the target (a voice 468 B), within the 6 976 B left in the
+`sizeof(npiq_cloud)` at V = 2, N = 2 is **1 148 B** on the target (a voice 372 B), within the 6 976 B left in the
 engine.
 
 ## Tests and goldens
 
-- `tests/test_cloud.c`: 1 061 081 checks; writes the cloud hash 1ef39b7c, equal on gcc and clang.
+- `tests/test_cloud.c`: 532 876 checks; writes the cloud hash 981c5389, equal on gcc and clang.
 - `host/cloud_demo.c`, `make demo-cloud`: chords per waveform, a spread sweep, DRIFT 0 vs 30, a filter sweep with
-  resonance, slow attack and release, a glide, the two methods side by side.
+  resonance, slow attack and release, a glide, saws on C5, C6, C7.
 - `tests/check_cloud_wav.py`: peaks and pitch probes (worst 0.004 cents).
-- Golden `tests/golden/cloud_demo.sha256` (10 s).
+- Golden `tests/golden/cloud_demo.sha256` (10 s), re-recorded once at the checkpoint (03313963…).
 - `tests/mutate_cloud.py`: 20 of 20 mutants caught.

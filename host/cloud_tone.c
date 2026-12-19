@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* npiq FW-1 - one steady CLOUD tone as raw float32 (host only; plan 04-04 aliasing audit, tools/alias/cloud_aliasing.py).
  *
- *   cloud_tone OUT.f32 METHOD WAVE WIDTH NOTE TUNE [CUTOFF RESO [GLIDE_TO GLIDE_MS]]
+ *   cloud_tone OUT.f32 WAVE WIDTH NOTE TUNE [CUTOFF RESO [GLIDE_TO GLIDE_MS]]
  *
- * METHOD 0 table, 1 PolyBLEP; WAVE 0 saw, 1 pulse; WIDTH 5..95 %; NOTE 0..127; TUNE cents (-1200..1200); CUTOFF 0..127
+ * WAVE 0 saw, 1 pulse; WIDTH 5..95 %; NOTE 0..127; TUNE cents (-1200..1200); CUTOFF 0..127
  * (default 127, the filter open), RESO 0..99. One oscillator, no DRIFT, no vibrato, sustain full, velocity 127.
  * Writes 1.5 s after a 0.1 s settle. With GLIDE_TO: a second note GLIDE_TO at 0.1 s gliding over GLIDE_MS (the voice
  * glides from its own last note), and 3 s are written from that note on. */
@@ -21,29 +21,28 @@ int main(int argc, char **argv)
     npiq_cloud_event e;
     uint32_t n, skip, total, glide_to = 0;
     FILE *f;
-    if (argc < 7) {
-        fprintf(stderr, "usage: cloud_tone OUT.f32 METHOD WAVE WIDTH NOTE TUNE [CUTOFF RESO [GLIDE_TO GLIDE_MS]]\n");
+    if (argc < 6) {
+        fprintf(stderr, "usage: cloud_tone OUT.f32 WAVE WIDTH NOTE TUNE [CUTOFF RESO [GLIDE_TO GLIDE_MS]]\n");
         return 2;
     }
     npiq_cloud_patch_init(&p);
-    p.wave = (uint8_t)atoi(argv[3]);
-    p.width = (uint8_t)atoi(argv[4]);
-    p.tune = (int16_t)atoi(argv[6]);
-    p.cutoff = (uint8_t)(argc > 7 ? atoi(argv[7]) : 127);
-    p.reso = (uint8_t)(argc > 8 ? atoi(argv[8]) : 0);
+    p.wave = (uint8_t)atoi(argv[2]);
+    p.width = (uint8_t)atoi(argv[3]);
+    p.tune = (int16_t)atoi(argv[5]);
+    p.cutoff = (uint8_t)(argc > 6 ? atoi(argv[6]) : 127);
+    p.reso = (uint8_t)(argc > 7 ? atoi(argv[7]) : 0);
     p.pmod.drift_rate = 30;
     p.pmod.vib_rate = 450;
-    if (argc > 10) {
-        glide_to = (uint32_t)atoi(argv[9]);
-        p.pmod.glide_ms = (uint16_t)atoi(argv[10]);
+    if (argc > 9) {
+        glide_to = (uint32_t)atoi(argv[8]);
+        p.pmod.glide_ms = (uint16_t)atoi(argv[9]);
     }
     if (npiq_cloud_patch_clamp(&p))
         fprintf(stderr, "cloud_tone: settings clamped\n");
     npiq_cloud_init(&cl, 1, &p, NULL, 1);
-    npiq_cloud_set_method(&cl, (uint32_t)atoi(argv[2]));
     memset(&e, 0, sizeof e);
     e.type = NPIQ_CLOUD_EV_ON;
-    e.note = (uint8_t)atoi(argv[5]);
+    e.note = (uint8_t)atoi(argv[4]);
     e.vel = 127;
     f = fopen(argv[1], "wb");
     if (!f)

@@ -240,3 +240,46 @@ All after the Task 2 changes (2026-12-19):
 - `make cost`: KIT + SEQ 3 060.9, FM 989.1 unchanged; the CLOUD report as above.
 - `make app-device`: built, NOT installed; app RAM code 29 464 B in 89 functions, as in 04-03.
 - `make alias-cloud`, `python3 tests/mutate_cloud.py`: as above.
+
+## Task 3: checkpoint (Carlos, 2026-12-19)
+
+Presented: the aliasing table, the cost tables, the stop rule, RAM code 6 282 B against 3 304 B, sizes, the RT
+verdict, and three recommendations. **Carlos: "aprovado"**, all three:
+1. **Method: the table.** PolyBLEP removed from core/.
+2. **V = N = 2, provisional** until the M0 calibration, as the FM's. The pool's worst case at × 2, 948.0, is the
+   waiver: `make cost` fails if it grows. No line in core/budget.h moves; `NPIQ_CYC_CLOUD` 170 is decided at M0.
+3. **RAM code to 04-05**, when the app takes the CLOUD (this plan does not change the app).
+
+## Task 4: the decision applied
+
+Changes:
+- `core/voice/cloud.{h,c}`: the PolyBLEP kernels, `npiq_cloud_set_method`, the method field and `idt` removed;
+  `NPIQ_CLOUD_VOICES_MAX` and `NPIQ_CLOUD_OSC_MAX` 4 → 2; the mix-gain table to 2 entries.
+- `core/voice/cloud_patches.c`: WARM 3 → 2 oscillators, DARK 4 → 2 (spread and the rest unchanged).
+- `tests/test_cloud.c`: the method loops gone; sizes from the constants; `test_steal` rewritten for 2 voices (a
+  released voice before the oldest held; among released, the quieter; then the oldest held note; a repeated note its
+  own voice). The DRIFT correlation has one pair now (r = −0.075).
+- `host/cloud_demo.c`: methods.wav → high.wav (saws on C5, C6, C7); the golden without method switches.
+- `host/cloud_tone.c`, `tools/alias/cloud_aliasing.py`: table only; the script exits 1 if the threshold fails.
+- `tools/cost/cloud_cost.py`: table only; `CLOUD_POOL_WAIVER` 948.0, fails past it.
+- `tests/mutate_cloud.py`: the PolyBLEP mutant → "pulse is saw plus saw"; the mix-gain mutant for 2 entries.
+- Golden `cloud_demo` re-recorded once: `make golden-cloud GOLDEN_UPDATE=1 REASON="04-04 checkpoint: PolyBLEP
+  removed, V = N = 2 (Carlos 2026-12-19)"`: 13d70573… → **03313963aa9c0122…**, gcc = clang (README row added).
+
+Re-run after the removal:
+
+| | before the checkpoint | after |
+|---|---|---|
+| test_cloud | 1 061 081 checks, hash 1ef39b7c | **532 876 checks, 0 failed, hash 981c5389** (gcc = clang) |
+| aliasing, table | SAR ≥ 74.5 dB, AMAX ≤ −89.1 dB | identical, every row; threshold pass |
+| worst case V = N = 2, × 2 | 948.0 | **930.3** (≤ 948.0) |
+| no events, V = N = 2 | 625.6 | 615.9 |
+| RAM code of the render path | 6 282 B, 36 functions | **5 416 B, 32 functions** (to 04-05) |
+| sizeof(npiq_cloud), voice | 2 288, 468 B (V = N = 4) | **1 148, 372 B** |
+| cloud.o .text | 7 572 B | 6 528 B |
+| voice at Q 20, 60 s | 4 voices, peak 19.91 | 2 voices, peak 12.86; exact silence, no subnormal |
+| mutations | 20 of 20 | **20 of 20** (against the new golden) |
+| demo-cloud | 8 files | 8 files, probes worst 0.004 cents, 20 sound segments |
+
+The KIT + SEQ path 3 060.9 and the FM 989.1 are unchanged; the old goldens (d065e8d6, 8f882216, fm_beat 0e87274d, 9
+UI scenes) and the fm hash aeb52a04 unchanged, never regenerated.

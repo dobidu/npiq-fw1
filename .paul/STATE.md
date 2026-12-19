@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-04 criado + auditado, aguardando aprovação
-Status: PLAN created, ready for APPLY (audit habilitado)
-Last activity: 2026-12-19 — audit de 04-04-PLAN.md
+Plan: 04-04 aplicado (Tasks 1–4), checkpoint decidido
+Status: APPLY complete, ready for UNIFY
+Last activity: 2026-12-19 — APPLY de 04-04-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -32,12 +32,14 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [04-04: plano criado, aguardando aprovação]
+  ✓        ✓        ○     [04-04: APPLY completo, falta UNIFY]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-19 (Carlos): checkpoint de 04-04 → "aprovado": método por tabela (PolyBLEP removido: falha o aliasing, 9 de 13 notas, e custa mais); V = N = 2 provisório até a calibração no M0 (como o FM); pior caso do pool 948,0 a ×2 vira renúncia (CLOUD_POOL_WAIVER, make cost falha se crescer), NPIQ_CYC_CLOUD 170 decidido no M0, nenhuma linha do budget.h muda; RAM code (5 416 B contra 3 304 B livres) decidido na 04-05 | Phase 4 | 04-04-EVIDENCE.md
+- 2026-12-19: 04-04 APPLY Tasks 1–4: voz CLOUD (tabelas mip-map, SAR ≥ 74,5 dB; SVF TPT com tan sem libm; DRIFT por oscilador, D1), pool V = N = 2, pior caso 930,3 a ×2, golden cloud_demo 03313963 (regravado uma vez no checkpoint), hash 981c5389, 20/20 mutações, RT aprovado com S3 (RT-03 tabelas em XIP [M0]) | Phase 4 | 04-04-EVIDENCE.md
 - 2026-12-19: Enterprise audit on 04-04-PLAN.md. Applied 4 must-have, 7 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | limiar de aliasing fixo antes de medir (SAR ≥ 60 dB, alias ≥ 70 dB abaixo, até nota 96), método perdedor só sai após o checkpoint (Task 4 nova), pior caso de custo definido, sem gancho de teste no core/, fase livre semeada, tan sem libm, sem subnormais, roubo de voz em release primeiro, velocity por tabela, glide por voz
 - 2026-12-18 (Carlos aprovou o rascunho): 04-04 = voz CLOUD no host (N osciladores limitados em banda em unísono com espalhamento em cents, DRIFT por oscilador, um SVF TPT por voz, envelopes lentos no tick), PolyBLEP vs tabela mip-map medidos e auditados, custo contra NPIQ_CYC_CLOUD 170, RAM code contra os 3 304 B restantes; motor/sequenciador/app na 04-05; checkpoint decide V, N e método | Phase 4 | 04-04-PLAN.md
 - 2026-12-18: 04-03 UNIFY: FM TRACK concluída (7 ACs pass; AC-4 com desvios D1 sem carry e D2 stop só do sequenciador); D1–D13 aceitos | Phase 4 | 04-03-SUMMARY.md

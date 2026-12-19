@@ -17,3 +17,4 @@ rewrites them; `make golden` refuses to overwrite without `GOLDEN_UPDATE=1 REASO
 | 2026-12-14T00:43Z | ui 8201b1f6d0e709f4 | ui bf1fef1bf48c4b4e | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | 03-07 TIME page 2 (time2-kit, time2-fm added; the 7 earlier scenes unchanged) |
 | 2026-12-19T00:39Z | fm none | fm 0e87274d66e07f1ff8ac58f8e6e28b68e1748df8eaf6b09d42055920720ab8f5 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | initial fm golden (plan 04-03) |
 | 2026-12-19T14:01Z | cloud none | cloud 13d70573eb16be822ca72aff4b3bbf959a20cab0987e66f4dfb46716e39bdb7a | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | initial cloud golden (plan 04-04) |
+| 2026-12-19T15:12Z | cloud 13d70573eb16be822ca72aff4b3bbf959a20cab0987e66f4dfb46716e39bdb7a | cloud 03313963aa9c012230068af4ebd451a65a06775f5e9273e27a975b441c393a17 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | 04-04 checkpoint: PolyBLEP removed, V = N = 2 (Carlos 2026-12-19) |

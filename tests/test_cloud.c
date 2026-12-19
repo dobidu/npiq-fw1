@@ -153,13 +153,12 @@ static void test_unison_pitch(void)
     static npiq_tuning_bank bank;
     static const uint32_t notes[] = { 36, 48, 60, 67, 72, 84, 96 };
     int16_t off[NPIQ_TUNING_DEGREES] = { 0 };
-    uint32_t tbl, ni, i, method;
+    uint32_t tbl, ni, i;
     double worst = 0.0;
     npiq_tuning_bank_init(&bank);
     off[4] = 3700;   /* +37 cents on the 5th degree */
     T_CHECK(npiq_tuning_set_user(&bank, 8, off) == 0, "user table");
-    for (method = 0; method < 2; method++)
-        for (tbl = 0; tbl < 5; tbl++)
+    for (tbl = 0; tbl < 5; tbl++) {
             for (ni = 0; ni < sizeof notes / sizeof notes[0]; ni++)
                 for (i = 0; i < 4; i++) {
                     uint32_t table = tbl < 4 ? tbl : 8u, note = notes[ni] + (tbl == 4 ? 4u : 0u);
@@ -171,7 +170,6 @@ static void test_unison_pitch(void)
                     p.ref = 2;
                     p.tune = (int16_t)sp;
                     npiq_cloud_init(&cl, 1, &p, &bank, 7);
-                    npiq_cloud_set_method(&cl, method);
                     render(&cl, &e, 1, 30000, 256, buf);
                     want = 440.0 * pow(2.0, (npiq_pitch_cents(npiq_tuning_get(&bank, table), 2, note, 0.0f) + sp)
                                                 / 1200.0);
@@ -179,9 +177,9 @@ static void test_unison_pitch(void)
                     err = fabs(1200.0 * log2(got / want));
                     if (err > worst)
                         worst = err;
-                    T_CHECK(err <= 1.0, "method %u table %u note %u osc %u: %.3f cents off", method, table, note, i,
-                            err);
+                    T_CHECK(err <= 1.0, "table %u note %u osc %u: %.3f cents off", table, note, i, err);
                 }
+    }
     printf("     unison pitch: worst %.4f cents (tables 0-3 and a user table, notes 36..100)\n", worst);
     /* the table for a step c: t = floor(-log2 c) - 1, in [0, NPIQ_CLOUD_TABLES - 1] (its range [2^-(t+2), 2^-(t+1))) */
     for (ni = 0; ni < 128; ni += 5) {
@@ -201,17 +199,17 @@ static void test_unison_pitch(void)
     }
     /* the voice's own oscillators: steps in the ratio 2^(spread / 1200) to the first's, centred on the note */
     {
-        npiq_cloud_patch p = plain(4, NPIQ_CLOUD_SAW);
+        npiq_cloud_patch p = plain(NPIQ_CLOUD_OSC_MAX, NPIQ_CLOUD_SAW);
         npiq_cloud_event e = ev_on(0, 60, 127);
         float c0;
         p.spread = 60;
         npiq_cloud_init(&cl, 1, &p, NULL, 7);
         render(&cl, &e, 1, 64, 64, buf);
         c0 = npiq_pitch_inc(npiq_pitch_cents(npiq_tuning_get(NULL, 0), 0, 60, 0.0f));
-        for (i = 0; i < 4; i++) {
+        for (i = 0; i < NPIQ_CLOUD_OSC_MAX; i++) {
             double r = (double)cl.v[0].o[i].c / (double)c0;
             double cents = 1200.0 * log2(r);
-            T_CHECK(fabs(cents - npiq_cloud_spread(4, i, 60.0f)) < 0.01, "osc %u at %.4f cents", i, cents);
+            T_CHECK(fabs(cents - npiq_cloud_spread(NPIQ_CLOUD_OSC_MAX, i, 60.0f)) < 0.01, "osc %u at %.4f cents", i, cents);
         }
     }
 }
@@ -249,7 +247,7 @@ static void test_drift(void)
 {
     static npiq_cloud cl;
     static float d[NPIQ_CLOUD_OSC_MAX][14000];
-    npiq_cloud_patch p = plain(4, NPIQ_CLOUD_SAW);
+    npiq_cloud_patch p = plain(NPIQ_CLOUD_OSC_MAX, NPIQ_CLOUD_SAW);
     npiq_cloud_event e = ev_on(0, 60, 100);
     uint32_t t, i, j, nt = 0;
     double worst = 0.0, rms = 0.0;
@@ -261,7 +259,7 @@ static void test_drift(void)
     for (t = 0; t < 13786; t++) {   /* 10 s of ticks */
         memset(buf, 0, 32 * sizeof *buf);
         npiq_cloud_render(&cl, NULL, 0, 32, buf);
-        for (i = 0; i < 4; i++) {
+        for (i = 0; i < NPIQ_CLOUD_OSC_MAX; i++) {
             d[i][nt] = cl.v[0].o[i].d;
             if (fabsf(d[i][nt]) > worst)
                 worst = fabsf(d[i][nt]);
@@ -269,12 +267,12 @@ static void test_drift(void)
         }
         nt++;
     }
-    rms = sqrt(rms / (4.0 * nt));
+    rms = sqrt(rms / ((double)NPIQ_CLOUD_OSC_MAX * nt));
     T_CHECK(worst <= 30.0, "|DRIFT| %.3f over its depth 30", worst);
     T_CHECK(rms > 6.0 && rms < 24.0, "DRIFT RMS %.2f (the walk's 0.5 x depth = 15)", rms);
     /* pairwise correlation: independent walks, |r| < 0.35 over 30 corner periods (written in docs/CLOUD.md) */
-    for (i = 0; i < 4; i++)
-        for (j = i + 1; j < 4; j++) {
+    for (i = 0; i < NPIQ_CLOUD_OSC_MAX; i++)
+        for (j = i + 1; j < NPIQ_CLOUD_OSC_MAX; j++) {
             double sa = 0, sb = 0, sab = 0, saa = 0, sbb = 0, r;
             for (t = 0; t < nt; t++) {
                 sa += d[i][t]; sb += d[j][t];
@@ -305,8 +303,9 @@ static void test_drift(void)
         q.pmod.drift_depth = 0;
         npiq_cloud_init(&cl, 1, &q, NULL, 21);
         render(&cl, &e, 1, 44100, 256, buf);
-        for (i = 0; i < 4; i++)
-            T_CHECK(cl.v[0].o[i].d == 0.0f && cl.v[0].o[i].r == npiq_exp2(npiq_cloud_spread(4, i, 20.0f) / 1200.0f),
+        for (i = 0; i < NPIQ_CLOUD_OSC_MAX; i++)
+            T_CHECK(cl.v[0].o[i].d == 0.0f &&
+                    cl.v[0].o[i].r == npiq_exp2(npiq_cloud_spread(NPIQ_CLOUD_OSC_MAX, i, 20.0f) / 1200.0f),
                     "osc %u: DRIFT %g, ratio %g", i, cl.v[0].o[i].d, cl.v[0].o[i].r);
     }
 }
@@ -374,17 +373,23 @@ static void test_svf_response(void)
 static int voice_state_ok(const npiq_cloud_voice *v)
 {
     const float x[] = { v->ea.e0, v->ea.de, v->ea.eb, v->ef.e0, v->ef.de, v->ef.eb, v->f.ic1, v->f.ic2, v->f.a1,
-                        v->f.a2, v->f.a3, v->m, v->dm, v->last, v->tail, v->mix, v->o[0].p, v->o[0].y1, v->o[0].y2,
-                        v->o[0].d, v->o[1].y1, v->o[1].y2, v->o[2].y1, v->o[2].y2, v->o[3].y1, v->o[3].y2 };
+                        v->f.a2, v->f.a3, v->m, v->dm, v->last, v->tail, v->mix };
     uint32_t i;
     for (i = 0; i < sizeof x / sizeof x[0]; i++)
         if (fpclassify(x[i]) == FP_SUBNORMAL || !isfinite(x[i]))
             return 0;
+    for (i = 0; i < NPIQ_CLOUD_OSC_MAX; i++) {
+        const float y[] = { v->o[i].p, v->o[i].c, v->o[i].d, v->o[i].y1, v->o[i].y2, v->o[i].r };
+        uint32_t j;
+        for (j = 0; j < sizeof y / sizeof y[0]; j++)
+            if (fpclassify(y[j]) == FP_SUBNORMAL || !isfinite(y[j]))
+                return 0;
+    }
     return 1;
 }
 
 /* At maximum resonance: 60 s of noise through the filter stays bounded; then 60 s of silence leaves no subnormal state
- * (checked every tick), the filter alone and in a voice (4 voices of pulses, their release, then silence) */
+ * (checked every tick), the filter alone and in a voice (every voice of pulses, their release, then silence) */
 static void test_svf_bounded(void)
 {
     static npiq_cloud cl;
@@ -421,8 +426,8 @@ static void test_svf_bounded(void)
     printf("     svf at Q 20: 60 s of noise, peak %.1f; 60 s of silence, state 0, none subnormal\n", peak);
     /* the voice: 4 voices of resonant pulses with DRIFT and a moving filter for 60 s, released, 60 s of silence */
     {
-        npiq_cloud_patch p = plain(4, NPIQ_CLOUD_PULSE);
-        npiq_cloud_event e[4];
+        npiq_cloud_patch p = plain(NPIQ_CLOUD_OSC_MAX, NPIQ_CLOUD_PULSE);
+        npiq_cloud_event e[NPIQ_CLOUD_VOICES_MAX];
         uint32_t v;
         p.spread = 30;
         p.reso = NPIQ_CLOUD_RESO_MAX;
@@ -432,53 +437,52 @@ static void test_svf_bounded(void)
         p.amp.attack = 500; p.amp.release = 10000;
         p.pmod.drift_depth = 40;
         p.pmod.drift_rate = 200;
-        npiq_cloud_init(&cl, 4, &p, NULL, 9);
-        for (i = 0; i < 4; i++)
+        npiq_cloud_init(&cl, NPIQ_CLOUD_VOICES_MAX, &p, NULL, 9);
+        for (i = 0; i < NPIQ_CLOUD_VOICES_MAX; i++)
             e[i] = ev_on(i, 36u + 7u * i, 127);
         bad = 0;
         peak = 0.0;
         for (t = 0; t < 2u * 82720u; t++) {
             uint32_t ne = 0;
-            npiq_cloud_event o[4];
+            npiq_cloud_event o[NPIQ_CLOUD_VOICES_MAX];
             if (t == 82720u)
-                for (i = 0; i < 4; i++)
+                for (i = 0; i < NPIQ_CLOUD_VOICES_MAX; i++)
                     o[ne++] = ev_off(i, 36u + 7u * i);
             memset(buf, 0, 32 * sizeof *buf);
-            npiq_cloud_render(&cl, t == 0 ? e : o, t == 0 ? 4u : ne, 32, buf);
+            npiq_cloud_render(&cl, t == 0 ? e : o, t == 0 ? NPIQ_CLOUD_VOICES_MAX : ne, 32, buf);
             for (i = 0; i < 32; i++) {
                 if (!isfinite(buf[i]))
                     bad++;
                 if (fabsf(buf[i]) > peak)
                     peak = fabsf(buf[i]);
             }
-            for (v = 0; v < 4; v++)
+            for (v = 0; v < NPIQ_CLOUD_VOICES_MAX; v++)
                 if (!voice_state_ok(&cl.v[v]))
                     bad++;
         }
         T_CHECK(bad == 0, "voice: %u non-finite or subnormal (sample or state word)", bad);
-        for (v = 0; v < 4; v++)
+        for (v = 0; v < NPIQ_CLOUD_VOICES_MAX; v++)
             T_CHECK(!cl.v[v].on && cl.v[v].f.ic1 == 0.0f && cl.v[v].f.ic2 == 0.0f && cl.v[v].m == 0.0f,
                     "voice %u not at rest after its release", v);
         for (i = 0; i < 32; i++)
             T_CHECK(buf[i] == 0.0f, "silence not exact");
-        printf("     voice at Q 20, 4 voices: 60 s peak %.2f, then exact silence, no subnormal state\n", peak);
+        printf("     voice at Q 20, %u voices: 60 s peak %.2f, then exact silence, no subnormal state\n",
+               NPIQ_CLOUD_VOICES_MAX, peak);
     }
 }
 
-/* attack 0: the first non-zero sample is the note's own (every offset in a block, both methods) */
+/* attack 0: the first non-zero sample is the note's own (every offset in a block) */
 static void test_onset(void)
 {
     static npiq_cloud cl;
-    uint32_t off, method;
-    for (method = 0; method < 2; method++)
-        for (off = 0; off < 256; off += 13) {
+    uint32_t off;
+    for (off = 0; off < 256; off += 13) {
             npiq_cloud_patch p = plain(2, NPIQ_CLOUD_SAW);
             npiq_cloud_event e = ev_on(off, 64, 100);
             uint32_t i, first = 999;
             p.phase_reset = 1;
             p.amp.attack = 0;
             npiq_cloud_init(&cl, 1, &p, NULL, 1);
-            npiq_cloud_set_method(&cl, method);
             memset(buf, 0, 512 * sizeof *buf);
             npiq_cloud_render(&cl, NULL, 0, 100, buf);   /* the tick phase moves on: notes land mid-tick */
             memset(buf, 0, 512 * sizeof *buf);
@@ -488,7 +492,7 @@ static void test_onset(void)
                     first = i;
                     break;
                 }
-            T_CHECK(first == off, "method %u: note at %u, first sound at %u", method, off, first);
+            T_CHECK(first == off, "note at %u, first sound at %u", off, first);
         }
 }
 
@@ -541,19 +545,19 @@ static void test_declick(void)
 static void test_phase(void)
 {
     static npiq_cloud cl;
-    npiq_cloud_patch p = plain(3, NPIQ_CLOUD_SAW);
+    npiq_cloud_patch p = plain(NPIQ_CLOUD_OSC_MAX, NPIQ_CLOUD_SAW);
     npiq_cloud_event e = ev_on(0, 60, 100);
-    float before[3];
+    float before[NPIQ_CLOUD_OSC_MAX];
     uint32_t i, k;
     npiq_cloud_init(&cl, 1, &p, NULL, 12);
-    T_CHECK(cl.v[0].o[0].p != cl.v[0].o[1].p && cl.v[0].o[1].p != cl.v[0].o[2].p, "start phases from the seed");
+    T_CHECK(cl.v[0].o[0].p != cl.v[0].o[1].p && cl.v[0].o[0].p != 0.0f, "start phases from the seed");
     render(&cl, &e, 1, 5000, 256, buf);
     for (k = 0; k < 2; k++) {
         e = ev_on(0, k ? 67u : 60u, 100);   /* a retrigger, then a steal (one voice) */
-        for (i = 0; i < 3; i++)
+        for (i = 0; i < NPIQ_CLOUD_OSC_MAX; i++)
             before[i] = cl.v[0].o[i].p;
         npiq_cloud_render(&cl, &e, 1, 1, buf);
-        for (i = 0; i < 3; i++) {
+        for (i = 0; i < NPIQ_CLOUD_OSC_MAX; i++) {
             float want = before[i] + cl.v[0].o[i].c;
             if (want >= 1.0f)
                 want -= 1.0f;
@@ -565,41 +569,53 @@ static void test_phase(void)
     npiq_cloud_set_patch(&cl, &p);
     e = ev_on(0, 62, 100);
     npiq_cloud_render(&cl, &e, 1, 1, buf);
-    for (i = 0; i < 3; i++)
+    for (i = 0; i < NPIQ_CLOUD_OSC_MAX; i++)
         T_CHECK(cl.v[0].o[i].p == cl.v[0].o[i].c, "phase_reset: osc %u at %g", i, cl.v[0].o[i].p);
 }
 
-/* stealing: the quietest voice in release first, then the oldest held note */
+/* stealing (NPIQ_CLOUD_VOICES_MAX = 2): a voice in release before the oldest held note; among released voices the
+ * quietest; with every voice held, the oldest note; a repeated note its own voice */
 static void test_steal(void)
 {
     static npiq_cloud cl;
     npiq_cloud_patch p = plain(1, NPIQ_CLOUD_SAW);
-    npiq_cloud_event e[4];
-    uint32_t i;
+    npiq_cloud_event e[2];
     p.amp.release = 4000;
-    npiq_cloud_init(&cl, 4, &p, NULL, 1);
-    for (i = 0; i < 4; i++)
-        e[i] = ev_on(i, 60u + i, 100);
-    render(&cl, e, 4, 1000, 256, buf);
-    e[0] = ev_off(0, 61);                        /* released first: quieter by the time of the steal */
+    /* v0 holds 60 (older), v1 released 61: a new note takes v1 */
+    npiq_cloud_init(&cl, 2, &p, NULL, 1);
+    e[0] = ev_on(0, 60, 100);
+    e[1] = ev_on(1, 61, 100);
+    render(&cl, e, 2, 1000, 256, buf);
+    e[0] = ev_off(0, 61);
+    render(&cl, e, 1, 1000, 256, buf);
+    e[0] = ev_on(0, 70, 100);
+    render(&cl, e, 1, 64, 64, buf);
+    T_CHECK(cl.v[1].note == 70 && cl.v[0].note == 60, "released before the oldest held: notes %u %u",
+            cl.v[0].note, cl.v[1].note);
+    /* both released, v1 (the younger note) first: it is the quieter, so it goes first */
+    npiq_cloud_init(&cl, 2, &p, NULL, 1);
+    e[0] = ev_on(0, 60, 100);
+    e[1] = ev_on(1, 61, 100);
+    render(&cl, e, 2, 1000, 256, buf);
+    e[0] = ev_off(0, 61);
     render(&cl, e, 1, 20000, 256, buf);
-    e[0] = ev_off(0, 62);
+    e[0] = ev_off(0, 60);
     render(&cl, e, 1, 100, 100, buf);
     e[0] = ev_on(0, 70, 100);
     render(&cl, e, 1, 64, 64, buf);
-    T_CHECK(cl.v[1].note == 70 && cl.v[2].note == 62, "the quietest released voice: notes %u %u %u %u",
-            cl.v[0].note, cl.v[1].note, cl.v[2].note, cl.v[3].note);
+    T_CHECK(cl.v[1].note == 70 && cl.v[0].note == 60, "the quietest released voice: notes %u %u", cl.v[0].note,
+            cl.v[1].note);
     e[0] = ev_on(0, 71, 100);                    /* takes the other released one */
     render(&cl, e, 1, 64, 64, buf);
-    T_CHECK(cl.v[2].note == 71, "the other released voice");
-    e[0] = ev_on(0, 72, 100);                    /* all held: the oldest note (60) */
+    T_CHECK(cl.v[0].note == 71, "the other released voice");
+    e[0] = ev_on(0, 72, 100);                    /* all held: the oldest note (70) */
     render(&cl, e, 1, 64, 64, buf);
-    T_CHECK(cl.v[0].note == 72, "the oldest held note: notes %u %u %u %u", cl.v[0].note, cl.v[1].note, cl.v[2].note,
-            cl.v[3].note);
+    T_CHECK(cl.v[1].note == 72 && cl.v[0].note == 71, "the oldest held note: notes %u %u", cl.v[0].note,
+            cl.v[1].note);
     T_CHECK(cl.stolen == 3, "stolen %u", cl.stolen);
     e[0] = ev_on(0, 72, 100);                    /* the same note again: its own voice */
     render(&cl, e, 1, 64, 64, buf);
-    T_CHECK(cl.v[0].note == 72 && cl.stolen == 3, "a repeated note takes its own voice");
+    T_CHECK(cl.v[1].note == 72 && cl.v[0].note == 71 && cl.stolen == 3, "a repeated note takes its own voice");
 }
 
 /* velocity through npiq_fm_vel: gain = level x 1 / sqrt(n) x vel^vs */
@@ -707,12 +723,11 @@ static void test_blocks(void)
     static tl_ev tl[80];
     static npiq_cloud cl;
     static const uint32_t sizes[] = { 1, 7, 64, 128, 1000, 0 };
-    uint32_t method, nv, wave, si;
-    for (method = 0; method < 2; method++)
-        for (wave = 0; wave < 2; wave++)
-            for (nv = 1; nv <= NPIQ_CLOUD_VOICES_MAX; nv += 3) {
-                npiq_cloud_patch p = plain(3, wave);
-                uint32_t ntl = timeline(tl, 5u + nv + 10u * wave + 100u * method), n;
+    uint32_t nv, wave, si;
+    for (wave = 0; wave < 2; wave++)
+            for (nv = 1; nv <= NPIQ_CLOUD_VOICES_MAX; nv++) {
+                npiq_cloud_patch p = plain(NPIQ_CLOUD_OSC_MAX, wave);
+                uint32_t ntl = timeline(tl, 5u + nv + 10u * wave), n;
                 p.spread = 25;
                 p.cutoff = 80;
                 p.reso = 60;
@@ -729,16 +744,14 @@ static void test_blocks(void)
                 n = tl[ntl - 1].at + 30000u;
                 if (n > MAXN) n = MAXN;
                 npiq_cloud_init(&cl, nv, &p, NULL, 77);
-                npiq_cloud_set_method(&cl, method);
                 render_timeline(&cl, tl, ntl, n, 256, 1, buf);
-                if (method == 0 && wave == 0 && nv == 1)
+                if (wave == 0 && nv == 1)
                     hash_out = hash_f(buf, n);
                 for (si = 0; si < 6; si++) {
                     npiq_cloud_init(&cl, nv, &p, NULL, 77);
-                    npiq_cloud_set_method(&cl, method);
                     render_timeline(&cl, tl, ntl, n, sizes[si], 3u + si, buf2);
-                    T_CHECK(memcmp(buf, buf2, n * sizeof *buf) == 0, "method %u wave %u voices %u size %u: differs",
-                            method, wave, nv, sizes[si]);
+                    T_CHECK(memcmp(buf, buf2, n * sizeof *buf) == 0, "wave %u voices %u size %u: differs", wave,
+                            nv, sizes[si]);
                 }
             }
 }
@@ -779,7 +792,7 @@ static void test_contract(void)
     npiq_cloud_render(&a, e, NPIQ_CLOUD_EV_MAX + 3, 50, buf);
     T_CHECK(a.refused == 3 && a.stray == NPIQ_CLOUD_EV_MAX, "beyond EV_MAX: refused %u stray %u", a.refused, a.stray);
     /* idle: adds nothing (the buffer keeps its values) */
-    npiq_cloud_init(&a, 4, &p, NULL, 1);
+    npiq_cloud_init(&a, NPIQ_CLOUD_VOICES_MAX, &p, NULL, 1);
     for (i = 0; i < 300; i++)
         buf[i] = (float)i;
     npiq_cloud_render(&a, NULL, 0, 300, buf);
@@ -811,19 +824,17 @@ static void test_patches(void)
     T_CHECK(q.osc == 1 && q.width == NPIQ_CLOUD_WIDTH_MIN, "clamp low");
 }
 
-/* both methods at the factory patches: finite, sounding, under full scale x 4 */
+/* the factory patches, 4 notes on the pool (steals included): finite, sounding, under full scale x 4 */
 static void test_factory_sound(void)
 {
     static npiq_cloud cl;
-    uint32_t i, m, j;
-    for (m = 0; m < 2; m++)
-        for (i = 1; i < NPIQ_CLOUD_FACTORY; i++) {
+    uint32_t i, j;
+    for (i = 1; i < NPIQ_CLOUD_FACTORY; i++) {
             npiq_cloud_event e[4];
             double pk = 0.0, rms = 0.0;
             for (j = 0; j < 4; j++)
                 e[j] = ev_on(j, 48u + 4u * j, 110);
-            npiq_cloud_init(&cl, 4, &npiq_cloud_factory[i], NULL, 3);
-            npiq_cloud_set_method(&cl, m);
+            npiq_cloud_init(&cl, NPIQ_CLOUD_VOICES_MAX, &npiq_cloud_factory[i], NULL, 3);
             render(&cl, e, 4, 132000, 256, buf);
             for (j = 0; j < 132000; j++) {
                 T_CHECK(isfinite(buf[j]), "not finite");
@@ -832,7 +843,7 @@ static void test_factory_sound(void)
                 rms += (double)buf[j] * buf[j];
             }
             rms = sqrt(rms / 132000.0);
-            T_CHECK(pk < 4.0 && rms > 0.01, "patch %u method %u: peak %.2f rms %.3f", i, m, pk, rms);
+            T_CHECK(pk < 4.0 && rms > 0.01, "patch %u: peak %.2f rms %.3f", i, pk, rms);
         }
 }
 

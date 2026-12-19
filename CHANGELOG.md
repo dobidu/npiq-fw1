@@ -8,15 +8,15 @@ Until then, entries are by plan (see `.paul/phases/`).
 ### Phase 4 — FM, CLOUD and PITCH deviation (host, before M1)
 
 - **04-04** The CLOUD voice (`core/voice/cloud.{h,c}`, no engine plays it yet):
-  - 1 to 4 band-limited saw or pulse oscillators in unison, spread in cents around TUNING's pitch, each with its
+  - 1 or 2 band-limited saw or pulse oscillators in unison, spread in cents around TUNING's pitch, each with its
     own DRIFT walk; free-running phases (a patch flag resets them);
   - one TPT state-variable low-pass a voice (cutoff, resonance up to Q 20, keytrack, filter envelope), the prewarp
     by `npiq_tan_pi` in `core/util/dspmath.h`;
   - amplitude and filter envelopes on the 32-sample tick, the FM's velocity curve, glide per voice;
-  - a pool of up to 4 voices: a voice in release is stolen first, a 32-sample crossfade on every steal;
+  - a pool of up to 2 voices (V = N = 2, provisional until M0): a voice in release is stolen first, a 32-sample crossfade on every steal;
   - two band-limiting methods measured (`make alias-cloud`): mip-mapped saw tables pass the aliasing threshold
-    (SAR ≥ 74.5 dB), PolyBLEP does not; the method and the voice count are the 04-04 checkpoint's;
-  - `make cost` reports the CLOUD (V = 2, N = 2 at the worst case: 948.0 against 170);
+    (SAR ≥ 74.5 dB), PolyBLEP does not and was removed at the checkpoint;
+  - `make cost` checks the CLOUD pool against its waiver (930.3 of 948.0 at x2; the line 170 decided at M0);
   - factory patches OFF, WARM, GLASS, DARK, BREATH; `make demo-cloud`; new golden `cloud_demo`; the other goldens
     unchanged;
   - `tests/mutate_cloud.py`: 20 of 20 mutants caught.

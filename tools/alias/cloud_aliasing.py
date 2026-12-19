@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-# npiq FW-1 - aliasing of the CLOUD voice's oscillators, both band-limiting methods (plan 04-04 AC-3; docs/CLOUD.md
+# npiq FW-1 - aliasing of the CLOUD voice's oscillators, the mip-mapped tables (plan 04-04 AC-3; docs/CLOUD.md
 # "Aliasing"). Host analysis only (numpy).
 #
 #   cloud_aliasing.py CLOUD_TONE [--out report.txt]
@@ -18,7 +18,9 @@
 #
 # Also: pulse widths 10 % and 90 %; the filter's resonance peak (cutoff on note 120 = 8.4 kHz, reso 99); the table
 # method's switches (a step 2 cents under and over each table's top: SAR both sides and the level jump); and a glide
-# across switches (the largest change of a 2 048-sample RMS between hops of 256 samples, both methods).
+# across switches (the largest change of a 2 048-sample RMS between hops of 256 samples).
+# PolyBLEP was measured with this script too and removed at the 04-04 checkpoint (04-04-EVIDENCE.md). Exits 1 if the
+# threshold fails.
 import argparse
 import os
 import subprocess
@@ -63,7 +65,7 @@ def measure(x, f0):
 
 def tone(exe, d, method, wave, width, note, tune, cutoff=127, reso=0, glide=None):
     path = os.path.join(d, "t.f32")
-    args = [exe, path, str(method), str(wave), str(width), str(note), str(tune), str(cutoff), str(reso)]
+    args = [exe, path, str(wave), str(width), str(note), str(tune), str(cutoff), str(reso)]
     if glide:
         args += [str(glide[0]), str(glide[1])]
     subprocess.run(args, check=True)
@@ -77,7 +79,8 @@ def f0_of(note, tune):
     return 440.0 * 2.0 ** ((note - 69) / 12.0 + tune / 1200.0)
 
 
-METHOD = ["table", "blep"]
+METHOD = ["table"]
+MS = (0,)
 WAVE = ["saw", "pulse"]
 
 
@@ -91,7 +94,7 @@ def main(argv=None):
     with tempfile.TemporaryDirectory() as d:
         lines.append(f"threshold: SAR >= {SAR_MIN} dB, AMAX <= {AMAX_MAX} dB (20 Hz..16 kHz), notes <= 96, filter open")
         lines.append("method wave  width note     f0 Hz   SAR dB  AMAX dB   A2k dB  verdict")
-        for m in (0, 1):
+        for m in MS:
             for w in (0, 1):
                 fails = 0
                 for note in range(24, 97, 6):
@@ -106,7 +109,7 @@ def main(argv=None):
                 worst[(m, w)] = worst[(m, w)] + (fails,)
         lines.append("")
         lines.append("pulse widths (the threshold applies to 50 %; these are reported)")
-        for m in (0, 1):
+        for m in MS:
             for width in (10, 90):
                 for note in (60, 84, 96):
                     sar, amax, a2k = measure(tone(a.tone, d, m, 1, width, note, 0), f0_of(note, 0))
@@ -114,7 +117,7 @@ def main(argv=None):
                                  f"{amax:8.1f} {a2k:8.1f}")
         lines.append("")
         lines.append("resonance peak: cutoff note 120 (8.4 kHz), reso 99 (Q 20)")
-        for m in (0, 1):
+        for m in MS:
             for w in (0, 1):
                 for note in (72, 84, 96):
                     sar, amax, a2k = measure(tone(a.tone, d, m, w, 50, note, 0, 120, 99), f0_of(note, 0))
@@ -143,7 +146,7 @@ def main(argv=None):
         lines.append("")
         lines.append("glide across switches: note 60 -> 108 over 2 s (5 table switches), saw; largest change of a "
                      "2048-sample RMS between hops of 256, dB")
-        for m in (0, 1):
+        for m in MS:
             x = tone(a.tone, d, m, 0, 50, 60, 0, 127, 0, (108, 2000))
             r = np.array([np.sqrt(np.mean(x[i:i + 2048] ** 2)) for i in range(0, len(x) - 2048, 256)])
             dj = np.abs(np.diff(20 * np.log10(r)))
@@ -152,15 +155,15 @@ def main(argv=None):
         for (m, w), (sar, amax, fails) in sorted(worst.items()):
             lines.append(f"summary {METHOD[m]:6s} {WAVE[w]:5s}: worst SAR {sar:.1f} dB, worst AMAX {amax:.1f} dB, "
                          f"{fails} of 13 notes fail the threshold")
-        passes = {m: all(worst[(m, w)][2] == 0 for w in (0, 1)) for m in (0, 1)}
-        lines.append("methods passing the threshold (saw and pulse 50 %, notes 24..96): "
-                     + (", ".join(METHOD[m] for m in (0, 1) if passes[m]) or "none"))
+        passes = {m: all(worst[(m, w)][2] == 0 for w in (0, 1)) for m in MS}
+        ok_all = all(passes.values())
+        lines.append(f"threshold (saw and pulse 50 %, notes 24..96): {'pass' if ok_all else 'FAIL'}")
     text = "\n".join(lines)
     print(text)
     if a.out:
         with open(a.out, "w") as f:
             f.write(text + "\n")
-    return 0
+    return 0 if ok_all else 1
 
 
 if __name__ == "__main__":

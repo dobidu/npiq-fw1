@@ -11,13 +11,13 @@
 # loop costs its costliest path. The bounds come from core/voice/cloud.h and core/pitch/pmod.h (read, never retyped):
 # NPIQ_CLOUD_VOICES_MAX, NPIQ_CLOUD_OSC_MAX, NPIQ_CLOUD_EV_MAX, NPIQ_CLOUD_XFADE, NPIQ_PMOD_TICK.
 #
-#   K(q)     an oscillator kernel of kind q (cl_{tab,blep}_{saw,pulse}_{set,add}): a call + a sample
+#   K(q)     an oscillator kernel of kind q (cl_tab_{saw,pulse}_{set,add}): a call + a sample
 #   OSC(n)   the n oscillators of a segment: cl_osc_all (its loop n - 1), cl_osc_set once and cl_osc_add n - 1 times,
 #            their kernels: a segment's fixed part + a sample's
 #   SVF      npiq_cloud_svf_run (filter + amplitude, one loop): a call + a sample
 #   ET       cl_env_tick (both envelopes): once a tick boundary
 #   DT(n)    cl_drift_tick, its loop over n oscillators: once a tick boundary
-#   OS(n)    cl_osc_steps, its loop over n oscillators (both methods' branches counted: an upper bound): once a tick
+#   OS(n)    cl_osc_steps, its loop over n oscillators (the table's choice): once a tick
 #            boundary, and once more after a note
 #   FT       cl_flt_tick (npiq_pitch_inc, npiq_cloud_svf_set with npiq_tan_pi): once a tick boundary, and after a note
 #   PMT, PH  npiq_pmod_hold's tick (hold_tick) and its own code, as in fm_cost.py
@@ -35,8 +35,10 @@
 #   P(V, N, E) = RN(@E) + E EVT + (E + 1) RA(V) + V (VR + E SEG)
 # with every voice sounding at N oscillators, the costlier wave of the method (pulse), DRIFT on every oscillator and
 # the filter's coefficients every tick. Skipping silent voices lowers the typical cost, never this one.
-# Reported against NPIQ_CYC_CLOUD times the uncertainty factor. V and N are the 04-04 checkpoint's: this prints what
-# fits, and fails only when the model cannot be built.
+# Reported against NPIQ_CYC_CLOUD times the uncertainty factor. The 04-04 checkpoint (Carlos, 2026-12-19) took the
+# table method (PolyBLEP was measured and removed), V = N = 2 provisional until the M0 calibration, and the worst case
+# P(2, 2, 12) at x2 as its waiver (CLOUD_POOL_WAIVER): this fails if the pool's worst case grows past it, as
+# render_cost.py does for the FM's.
 import argparse
 import importlib.util
 import os
@@ -49,7 +51,8 @@ _spec = importlib.util.spec_from_file_location("target_cost", os.path.join(_here
 tc = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(tc)
 
-METHODS = {"table": "tab", "blep": "blep"}
+METHODS = {"table": "tab"}
+CLOUD_POOL_WAIVER = 948.0   # cycles/frame x2, V = N = 2, 12 events (Carlos 2026-12-19, the 04-04 checkpoint)
 WAVES = ["saw", "pulse"]
 
 
@@ -241,11 +244,14 @@ def main(argv=None):
         print(f"FAIL RAM code: {err}")
         return 1
     print(f"\nRAM code (plan 04-04 AC-7): the render, set_patch and all_off reach {len(ownl)} of cloud.c's functions, "
-          f"{own} B of .text (both methods' kernels included); {len(shl)} shared ones, {sh} B, already RAM code for "
+          f"{own} B of .text; {len(shl)} shared ones, {sh} B, already RAM code for "
           f"the FM ({', '.join(shl)})")
-    one22 = {m: res[(m, "pulse", 2, 2, emax)]["P"] / b * factor for m in METHODS}
-    print("stop rule (plan 04-04 AC-6), V = 2, N = 2 at the worst case: "
-          + ", ".join(f"{m} {f:.1f}" for m, f in one22.items()) + f" against {lim} (no line moves here)")
+    pool = res[("table", "pulse", vmax, nmax, emax)]["P"] / b * factor
+    print(f"CLOUD pool:  {pool:7.1f} cycles/frame x{factor} (V = {vmax}, N = {nmax}, {emax} events); waiver "
+          f"{CLOUD_POOL_WAIVER} (Carlos 2026-12-19); NPIQ_CYC_CLOUD {lim}: over the line, decided at M0")
+    if pool > CLOUD_POOL_WAIVER + 0.05:
+        print(f"FAIL the CLOUD pool grew past its waiver ({pool:.1f} > {CLOUD_POOL_WAIVER})")
+        return 1
     return 0
 
 

@@ -20,8 +20,10 @@
 #include "../pitch/pmod.h"
 #include "../pitch/tuning.h"
 
-#define NPIQ_CLOUD_OSC_MAX     4u      /* oscillators a voice (the patch's osc, 1..4) */
-#define NPIQ_CLOUD_VOICES_MAX  4u      /* HANDOFF 5.1: 4; the count in use is set at init (plan 04-04 checkpoint) */
+#define NPIQ_CLOUD_OSC_MAX     2u      /* oscillators a voice (the patch's osc, 1..2): Carlos, 04-04 checkpoint,
+                                        * provisional until the M0 calibration (docs/BUDGETS.md) */
+#define NPIQ_CLOUD_VOICES_MAX  2u      /* HANDOFF 5.1 asks 4; 2 by cost (Carlos, 04-04 checkpoint, provisional until the
+                                        * M0 calibration); the count in use is set at init */
 #define NPIQ_CLOUD_SPREAD_MAX  100u    /* cents, the whole spread (oscillators from -S/2 to +S/2) */
 #define NPIQ_CLOUD_TUNE_MAX    1200    /* cents, either way */
 #define NPIQ_CLOUD_WIDTH_MIN   5u      /* pulse width, % */
@@ -47,7 +49,7 @@
  * FM's bound (NPIQ_FM_EV_MAX). make cost counts the render at this bound. */
 #define NPIQ_CLOUD_EV_MAX 12u
 
-/* The band-limited saw by table (the "mip-map" method, plan 04-04 AC-3): NPIQ_CLOUD_TABLES tables, one an octave of
+/* The band-limited saw by table (the "mip-map" method, chosen at the 04-04 checkpoint over PolyBLEP): NPIQ_CLOUD_TABLES tables, one an octave of
  * phase step. Table t holds the saw's first npiq_cloud_saw_k[t] harmonics and serves steps in [2^-(t+2), 2^-(t+1));
  * the last table also serves every lower step. Each has npiq_cloud_saw_len[t] + 1 points (the last repeats the first),
  * read with linear interpolation. Const: rodata, read from XIP flash on the device (cache misses are not in the cost
@@ -58,10 +60,6 @@ extern const float npiq_cloud_saw_data[NPIQ_CLOUD_SAW_FLOATS];   /* table t from
 extern const uint16_t npiq_cloud_saw_off[NPIQ_CLOUD_TABLES];
 extern const uint16_t npiq_cloud_saw_len[NPIQ_CLOUD_TABLES];
 extern const uint16_t npiq_cloud_saw_k[NPIQ_CLOUD_TABLES];
-
-/* The two band-limiting methods, measured against each other (plan 04-04 AC-3). Both stay until Carlos picks one at
- * the checkpoint; the other is then removed (Task 4). */
-enum npiq_cloud_method { NPIQ_CLOUD_TABLE, NPIQ_CLOUD_BLEP };
 
 enum npiq_cloud_wave { NPIQ_CLOUD_SAW, NPIQ_CLOUD_PULSE };
 
@@ -125,9 +123,8 @@ typedef struct npiq_cloud_osc {
     float d;               /* its DRIFT now, cents (|d| <= depth) */
     float y1, y2;          /* its DRIFT walk's two lowpasses (npiq_pmod's walk, docs/PITCH.md) */
     float r;               /* 2^((sc + d) / 1200): its step over the voice's, for the tick */
-    float lf;              /* table method: the table's length, as a float */
-    float idt;             /* PolyBLEP: 1 / c */
-    const float *t;        /* table method: the table for the tick */
+    float lf;              /* the table's length, as a float */
+    const float *t;        /* the table for the tick */
     npiq_rng rng;          /* its DRIFT walk's noise */
 } npiq_cloud_osc;
 
@@ -146,7 +143,7 @@ typedef struct npiq_cloud_voice {
     float tail, mix;       /* crossfade: the old sound's last value, the new sound's weight */
     uint32_t xn;           /* crossfade samples left (0: none) */
     uint32_t n;            /* oscillators sounding, 1..NPIQ_CLOUD_OSC_MAX */
-    uint32_t kind;         /* bit 0: pulse; bit 1: PolyBLEP (the pool's method) */
+    uint32_t kind;         /* bit 0: pulse */
     uint32_t on;           /* sounding (a fading tail alone does not count) */
     uint32_t gate;         /* the note is held */
     uint32_t played;       /* has had a note (a later note glides from its pitch) */
@@ -195,7 +192,6 @@ typedef struct npiq_cloud {
     npiq_cloud_prep prep;
     const npiq_tuning_bank *bank;   /* user tables; NULL: factory tables only */
     uint32_t nv;           /* voices in use, 1..NPIQ_CLOUD_VOICES_MAX */
-    uint32_t method;       /* enum npiq_cloud_method (until the 04-04 checkpoint) */
     uint32_t count;        /* notes started (stealing order) */
     /* counted, never silent */
     uint32_t refused;      /* note > 127, velocity 0 or > 127, offset >= n, unknown type, more than EV_MAX */
@@ -237,10 +233,6 @@ float npiq_cloud_env_now(const npiq_cloud_voice *v, uint32_t e);
  * oscillator: a fixed seed renders the same output, bit for bit. */
 void npiq_cloud_init(npiq_cloud *cl, uint32_t nv, const npiq_cloud_patch *p, const npiq_tuning_bank *bank,
                      uint32_t seed);
-
-/* The band-limiting method (enum npiq_cloud_method), from the voices' next note (plan 04-04: until the checkpoint).
- * Render context only, between renders, like the events and npiq_cloud_set_patch (RT-01). */
-void npiq_cloud_set_method(npiq_cloud *cl, uint32_t method);
 
 /* A new patch: voices take it at their next note, pitch modulation at once. Render context only, between renders. It
  * costs npiq_cloud_prepare (a few hundred cycles, not in make cost's worst case: the engine bounds how often, RT-02). */

@@ -497,10 +497,13 @@ accepted as the engine's FM figure.
 
 ### The CLOUD voice (04-04, 2026-12-19)
 
-The CLOUD voice and pool ([CLOUD.md](CLOUD.md)) are costed by `tools/cost/cloud_cost.py`, part of `make cost`. It
-reports and does not gate: V, N and the method are the 04-04 checkpoint's. Every loop is in an out-of-line function,
+The CLOUD voice and pool ([CLOUD.md](CLOUD.md)) are costed by `tools/cost/cloud_cost.py`, part of `make cost`. Every
+loop is in an out-of-line function,
 bounded by the voice's constants (`core/voice/cloud.h`, `core/pitch/pmod.h`). The KIT + SEQ path (3 060.9) and the
 FM part (989.1) are unchanged.
+
+The tables below are the measurement before the checkpoint (both methods, V and N up to 4); the decision and the
+figures after it follow ("Decision").
 
 **The parts (cycles, on the target build):**
 
@@ -548,6 +551,18 @@ the FM). That is against the **3 304 B** left under `NPIQ_RAM_RAMCODE`. The app 
 
 **RAM.** `sizeof(npiq_cloud)` at V = 4, N = 4 is 2 288 B on the target, within the 6 976 B left in
 `NPIQ_RAM_ENGINE_MAX`. The saw tables are 53 084 B of rodata (XIP flash, not RAM).
+
+**Decision (Carlos, 2026-12-19, the 04-04 checkpoint):**
+- the table method; PolyBLEP removed from core/ (it failed the aliasing threshold and costs more);
+- V = N = 2 (`NPIQ_CLOUD_VOICES_MAX`, `NPIQ_CLOUD_OSC_MAX`), provisional until the M0 calibration, as the FM's count;
+- the pool's worst case at × 2 is the waiver, **948.0** (`CLOUD_POOL_WAIVER` in `tools/cost/cloud_cost.py`):
+  `make cost` fails if it grows. `NPIQ_CYC_CLOUD` stays 170; the line is decided at M0;
+- RAM code is decided in 04-05, when the app takes the CLOUD.
+
+**After the decision** (one method, V = N = 2): the pool's worst case is **930.3** at × 2 (the voice pick searches 2
+voices, not 4, and the step loop has one branch); with no events 615.9; one voice, one saw, no events 157.5. RAM code
+of the render path **5 416 B** in 32 functions (against 3 304 B left: to 04-05). `sizeof(npiq_cloud)` 1 148 B (a voice
+372 B); cloud.o .text 6 528 B.
 
 ### Calibration [M0]
 

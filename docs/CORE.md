@@ -227,11 +227,11 @@ at blocks 1, 7, 64, 128, 1000 and random; gcc and clang agree.
 
 ## CLOUD voice (plan 04-04)
 
-`core/voice/cloud.{h,c}`: the CLOUD TRACK's unison voice and its pool (up to 4 voices). No engine plays it yet (plan
+`core/voice/cloud.{h,c}`: the CLOUD TRACK's unison voice and its pool (up to 2 voices, the 04-04 checkpoint). No engine plays it yet (plan
 04-05); settings and numbers are in [CLOUD.md](CLOUD.md).
 
-Audio-path calls: `npiq_cloud_render` with its events, `npiq_cloud_set_patch`, `npiq_cloud_all_off`,
-`npiq_cloud_set_method` (until the 04-04 checkpoint). `npiq_cloud_init`, `npiq_cloud_patch_init` and
+Audio-path calls: `npiq_cloud_render` with its events, `npiq_cloud_set_patch`, `npiq_cloud_all_off`.
+`npiq_cloud_init`, `npiq_cloud_patch_init` and
 `npiq_cloud_patch_clamp` are set-up and UI side.
 
 The render contract (the FM's):
@@ -242,7 +242,7 @@ The render contract (the FM's):
 - `out` must not point into the pool (`restrict`, as the FM's RT-03).
 
 From the RT review (04-04 EVIDENCE), the FM's two rules hold for the CLOUD:
-- **`npiq_cloud_set_patch` and `npiq_cloud_set_method` run in the render context only, between renders**, like the
+- **`npiq_cloud_set_patch` runs in the render context only, between renders**, like the
   events (RT-01).
 - **The engine bounds how often `npiq_cloud_set_patch` runs**: it costs `npiq_cloud_prepare`; at most one a block
   (RT-02).

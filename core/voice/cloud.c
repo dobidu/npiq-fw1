@@ -17,7 +17,7 @@
 
 /* the oscillators' sum is scaled by 1 / sqrt(n): n free-running oscillators add in power, so the level holds as n
  * changes (in phase they add in amplitude: n / sqrt(n) = sqrt(n) times one, plan 04-04 AC-1) */
-static const float cl_mix_gain[NPIQ_CLOUD_OSC_MAX] = { 1.0f, 0.70710678f, 0.57735027f, 0.5f };
+static const float cl_mix_gain[NPIQ_CLOUD_OSC_MAX] = { 1.0f, 0.70710678f };
 
 void npiq_cloud_patch_init(npiq_cloud_patch *p)
 {
@@ -323,7 +323,6 @@ static NPIQ_HOT void cl_voice_init(npiq_cloud_voice *v, const npiq_cloud_patch *
         o->c = o->sc = o->d = o->y1 = o->y2 = 0.0f;
         o->r = 1.0f;
         o->lf = (float)npiq_cloud_saw_len[0];
-        o->idt = 0.0f;
         o->t = &npiq_cloud_saw_data[npiq_cloud_saw_off[0]];
     }
     {
@@ -361,8 +360,7 @@ static NPIQ_HOT void cl_voice_init(npiq_cloud_voice *v, const npiq_cloud_patch *
 /* A note at `cents`, velocity 1..127, before the voice's next sample. The old sound (if any) fades out under the new
  * one; the oscillators' phases run on (unless the patch resets them); the filter's state carries on; the pitch glides
  * from the voice's own last pitch when the patch has a glide time (per voice, plan 04-04 AC-4). */
-static NPIQ_HOT NPIQ_NOINLINE void cl_voice_note(npiq_cloud_voice *v, const npiq_cloud_prep *d, uint32_t method,
-                                              uint32_t note, float cents, uint32_t vel)
+static NPIQ_HOT NPIQ_NOINLINE void cl_voice_note(npiq_cloud_voice *v, const npiq_cloud_prep *d, uint32_t note, float cents, uint32_t vel)
 {
     uint32_t r, i;
     float g = d->amp, vel1;
@@ -373,7 +371,7 @@ static NPIQ_HOT NPIQ_NOINLINE void cl_voice_note(npiq_cloud_voice *v, const npiq
     }
     npiq_pmod_note(&v->pm, cents, (int)v->played);
     v->n = d->n;
-    v->kind = d->wave | (method == NPIQ_CLOUD_BLEP ? 2u : 0u);
+    v->kind = d->wave;
     v->w = d->w;
     v->k = d->k;
     v->fc = d->fc + d->key * cents;
@@ -463,8 +461,7 @@ static NPIQ_HOT NPIQ_NOINLINE void cl_drift_tick(npiq_cloud_voice *v)
 }
 
 /* every oscillator's phase step for the tick (or from a note's sample): the voice's step times 2^((spread + tune +
- * DRIFT) / 1200), held for the tick, at most NPIQ_PITCH_INC_MAX; then the table for that step (table method), or its
- * inverse (PolyBLEP) */
+ * DRIFT) / 1200), held for the tick, at most NPIQ_PITCH_INC_MAX; then the table for that step */
 static NPIQ_HOT NPIQ_NOINLINE void cl_osc_steps(npiq_cloud_voice *v, float inc)
 {
     uint32_t i;
@@ -476,9 +473,7 @@ static NPIQ_HOT NPIQ_NOINLINE void cl_osc_steps(npiq_cloud_voice *v, float inc)
         if (c > NPIQ_PITCH_INC_MAX)
             c = NPIQ_PITCH_INC_MAX;
         o->c = c;
-        if (v->kind & 2u) {
-            o->idt = 1.0f / c;
-        } else {
+        {
             /* table t serves [2^-(t+2), 2^-(t+1)): t = -E - 2 for c = 1.m x 2^E, from the float's exponent */
             union { float f; uint32_t u; } b;
             int32_t t;
@@ -506,12 +501,7 @@ static NPIQ_HOT NPIQ_NOINLINE void cl_flt_tick(npiq_cloud_voice *v)
  *
  * Table: the band-limited saw at phase p, linear between the table's points. Pulse = saw(p) - saw(p + width): two
  * saws' steps of -2 apart by the width, so the pulse is band-limited too and has no DC (values -2w and 2 - 2w).
- * PolyBLEP: the naive saw 2p - 1 minus the two-sample polynomial residual of its step (Valimaki and Huovilainen,
- * "Antialiasing oscillators in subtractive synthesis", IEEE SPM 24(2), 2007; Valimaki, Pekonen and Nam, "Perceptually
- * informed synthesis of bandlimited classical waveforms using integrated polynomial interpolation", JASA 131(1), 2012):
- *   p < c:      x = p / c,        r = 2x - x^2 - 1
- *   p > 1 - c:  x = (p - 1) / c,  r = x^2 + 2x + 1
- * Pulse = blep saw(p) - blep saw(p + width), the same way. */
+ * PolyBLEP was measured against the tables and removed at the 04-04 checkpoint (docs/CLOUD.md, "Aliasing"). */
 
 NPIQ_INLINE float cl_tab_saw(const float *t, float lf, float p)
 {
@@ -521,26 +511,13 @@ NPIQ_INLINE float cl_tab_saw(const float *t, float lf, float p)
     return t[i] + f * (t[i + 1] - t[i]);
 }
 
-NPIQ_INLINE float cl_blep_saw(float p, float c, float idt)
-{
-    float y = 2.0f * p - 1.0f;
-    if (p < c) {
-        float x = p * idt;
-        y -= x + x - x * x - 1.0f;
-    } else if (p > 1.0f - c) {
-        float x = (p - 1.0f) * idt;
-        y -= x * x + x + x + 1.0f;
-    }
-    return y;
-}
-
 #define OSC_KERNEL(NAME, VALUE, STORE)                                                              \
     static NPIQ_HOT NPIQ_NOINLINE void NAME(npiq_cloud_osc *o, float w, float *restrict y, uint32_t k) \
     {                                                                                               \
         const float *t = o->t;                                                                      \
-        float p = o->p, c = o->c, lf = o->lf, idt = o->idt, z, q;                                   \
+        float p = o->p, c = o->c, lf = o->lf, z, q;                                                 \
         uint32_t i;                                                                                 \
-        (void)t; (void)lf; (void)idt; (void)w; (void)q;                                             \
+        (void)w; (void)q;                                                                           \
         for (i = 0; i < k; i++) {                                                                   \
             p += c;                                                                                 \
             if (p >= 1.0f)                                                                          \
@@ -556,29 +533,17 @@ OSC_KERNEL(cl_tab_saw_set, z = cl_tab_saw(t, lf, p), y[i] = z)
 OSC_KERNEL(cl_tab_saw_add, z = cl_tab_saw(t, lf, p), y[i] += z)
 OSC_KERNEL(cl_tab_pulse_set, PULSE_Q; z = cl_tab_saw(t, lf, p) - cl_tab_saw(t, lf, q), y[i] = z)
 OSC_KERNEL(cl_tab_pulse_add, PULSE_Q; z = cl_tab_saw(t, lf, p) - cl_tab_saw(t, lf, q), y[i] += z)
-OSC_KERNEL(cl_blep_saw_set, z = cl_blep_saw(p, c, idt), y[i] = z)
-OSC_KERNEL(cl_blep_saw_add, z = cl_blep_saw(p, c, idt), y[i] += z)
-OSC_KERNEL(cl_blep_pulse_set, PULSE_Q; z = cl_blep_saw(p, c, idt) - cl_blep_saw(q, c, idt), y[i] = z)
-OSC_KERNEL(cl_blep_pulse_add, PULSE_Q; z = cl_blep_saw(p, c, idt) - cl_blep_saw(q, c, idt), y[i] += z)
 #undef PULSE_Q
 
 /* the dispatch: bit tests, not a switch (a jump table, which make cost would count whole) */
 static NPIQ_HOT NPIQ_NOINLINE void cl_osc_set(npiq_cloud_osc *o, uint32_t kind, float w, float *restrict y, uint32_t k)
 {
-    if (kind & 2u) {
-        if (kind & 1u) cl_blep_pulse_set(o, w, y, k); else cl_blep_saw_set(o, w, y, k);
-    } else {
-        if (kind & 1u) cl_tab_pulse_set(o, w, y, k); else cl_tab_saw_set(o, w, y, k);
-    }
+    if (kind & 1u) cl_tab_pulse_set(o, w, y, k); else cl_tab_saw_set(o, w, y, k);
 }
 
 static NPIQ_HOT NPIQ_NOINLINE void cl_osc_add(npiq_cloud_osc *o, uint32_t kind, float w, float *restrict y, uint32_t k)
 {
-    if (kind & 2u) {
-        if (kind & 1u) cl_blep_pulse_add(o, w, y, k); else cl_blep_saw_add(o, w, y, k);
-    } else {
-        if (kind & 1u) cl_tab_pulse_add(o, w, y, k); else cl_tab_saw_add(o, w, y, k);
-    }
+    if (kind & 1u) cl_tab_pulse_add(o, w, y, k); else cl_tab_saw_add(o, w, y, k);
 }
 
 /* the voice's oscillators summed into y (k samples) */
@@ -704,15 +669,10 @@ void npiq_cloud_init(npiq_cloud *cl, uint32_t nv, const npiq_cloud_patch *p, con
     npiq_cloud_prepare(&cl->prep, p);
     cl->bank = bank;
     cl->nv = nv;
-    cl->method = NPIQ_CLOUD_TABLE;
     cl->count = 0;
     cl->refused = cl->stray = cl->late = cl->stolen = 0;
 }
 
-void npiq_cloud_set_method(npiq_cloud *cl, uint32_t method)
-{
-    cl->method = method == NPIQ_CLOUD_BLEP ? NPIQ_CLOUD_BLEP : NPIQ_CLOUD_TABLE;
-}
 
 NPIQ_HOT void npiq_cloud_all_off(npiq_cloud *cl)
 {
@@ -780,7 +740,7 @@ static NPIQ_HOT NPIQ_NOINLINE void cl_note_on(npiq_cloud *cl, uint32_t note, uin
     npiq_cloud_voice *v = cl_pick(cl, note);
     cl->count++;
     v->start = cl->count;
-    cl_voice_note(v, &cl->prep, cl->method, note, cl_note_cents(cl, note), vel);
+    cl_voice_note(v, &cl->prep, note, cl_note_cents(cl, note), vel);
 }
 
 static NPIQ_HOT NPIQ_NOINLINE void cl_note_off(npiq_cloud *cl, uint32_t note)

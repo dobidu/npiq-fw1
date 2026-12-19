@@ -308,7 +308,7 @@ cost: target build/target/cost.elf
 	@echo "--- the FM voice and pool (plan 04-02; the voice count is the 04-02 checkpoint's, so this reports, it does not gate):"
 	$(PYTHON) tools/cost/fm_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --events $(FM_EVENTS) --budget core/budget.h \
 	  > build/target/cost_fm.txt; s=$$?; cat build/target/cost_fm.txt; exit $$s
-	@echo "--- the CLOUD voice and pool (plan 04-04; V, N and the method are the 04-04 checkpoint's: this reports, it does not gate):"
+	@echo "--- the CLOUD voice and pool (plan 04-04; fails if the pool grows past its waiver, Carlos 2026-12-19):"
 	$(PYTHON) tools/cost/cloud_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --budget core/budget.h --core core \
 	  > build/target/cost_cloud.txt; s=$$?; cat build/target/cost_cloud.txt; exit $$s
 
