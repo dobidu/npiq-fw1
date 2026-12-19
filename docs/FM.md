@@ -113,6 +113,8 @@ events (note-on, note-off) are applied at their sample offsets. Nothing is dropp
 - a note-off for a note not held is counted in `stray`.
 
 `npiq_fm_set_patch` and the events run only in the render context, between renders (docs/CORE.md, "FM voice").
+In the engine (04-03) TRACK 1 feeds them: steps with a one-step gate, live notes and key-ups, a factory patch at
+most once a block (docs/CORE.md, "FM TRACK").
 
 ## The sine
 

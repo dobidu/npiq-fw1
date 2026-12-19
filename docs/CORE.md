@@ -37,8 +37,10 @@ It rounds half away from zero and clamps again as an integer.
 2. **Transport** (once a call): `play_req` is a level. Start: every TRACK at step 0, loop 0, the KIT's noise
    reseeded (a start sounds the same every time). Stop: nothing more is emitted; queued hits and RICOCHET balls
    are dropped, sounding voices ring out; playheads `NPIQ_PLAYHEAD_NONE`.
-3. **Panic** (once a call): every KIT sound fades out over 32 samples (`npiq_panic`, below); notes queued
+3. **Panic** (once a call): every KIT and FM sound fades out over 32 samples (`npiq_panic`, below); notes queued
    before it are dropped.
+   **FM patch** (once a call): a factory patch asked for with `npiq_fm_patch_select` is handed to the pool
+   ("FM TRACK", below).
 4. **Live notes** (once a call, below): up to 8 are taken; each KIT note becomes a hit at offset 0 of the first
    chunk, put before the sequencer's events.
 5. **Chunks** of at most 256 frames (`NPIQ_ENGINE_CHUNK`): the sequencer's events for the chunk; the KIT's
@@ -46,7 +48,9 @@ It rounds half away from zero and clamps again as an integer.
    instrument order renders up to each of its own hits, is hit, goes on (the open hat also stops where a closed hat
    chokes it); the output stage puts the chunk out and zeroes the mix. Voice by voice in instrument order, each
    frame gets its voices added in the same order as one frame at a time, so the sound is the same bit for bit.
-   The result is the same, bit for bit, in every block size (`tests/test_engine.c`).
+   Then the FM TRACK's events for the chunk go to one `npiq_fm_render` call, whose mono sound is added into both
+   channels ("FM TRACK", below).
+   The result is the same, bit for bit, in every block size (`tests/test_engine.c`, `tests/test_engine_fm.c`).
 
 **Event bound.** At most 2 steps a TRACK fall in a chunk (the shortest step, 1/32 at 300 BPM, is 1 103 samples:
 static assert), so 2 × (8 KIT instruments + 3 other TRACKS) + 11 voices × 3 bounces + 8 live notes = **63**
@@ -79,8 +83,10 @@ instrument are masked, the velocity clamped to 1..127, and the take stops after 
 the take: the notes after it wait too, so take order is push order. A KIT note is a hit at offset 0 of the first
 chunk, written into `ev[]` before the sequencer's events. The counting sort is stable, so a live hit comes before
 a step's hit on the same voice at sample 0. It plays exactly as a step's hit would at that sample: the closed hat
-chokes the open hat, and the hit ends the voice's RICOCHET ball, as a step's hit does. TRACK 1–3 notes are taken
-and stamped, with no sound (no voices yet).
+chokes the open hat, and the hit ends the voice's RICOCHET ball, as a step's hit does. A KIT note of velocity 0
+plays at 1. An FM note (TRACK 1) is a note-on at offset 0 of the first chunk, or with velocity 0 a key-up; at most
+`NPIQ_ENGINE_FM_LIVE_MAX` = 3 a call, the next one waits ("FM TRACK"). TRACK 2–3 notes are taken and stamped, with
+no sound (no voices yet). A key-up gets no stamp.
 
 **The stamp** says where the note fell, for real-time recording: the TRACK, the instrument or note, `playing`,
 and from `npiq_seq_where`:
@@ -136,7 +142,7 @@ playhead past the end to 0; a new divisor applies from the next step; DRAG is he
 
 The platform calls `app_panic` from the main loop while the render may still run (fm1-base stops the audio
 after it). `npiq_panic` lowers the transport and asks the render for silence; the render, at its next call, fades
-every KIT sound over 32 samples (as the hat's choke). Nothing else changes. Re-initialising there instead would
+every KIT and FM sound over 32 samples (as the hat's choke). Nothing else changes. Re-initialising there instead would
 let the interrupt render a half-zeroed engine (RT review, 03-03).
 
 ## Pitch (plan 04-01)
@@ -148,8 +154,8 @@ wraps.
 
 ## FM voice (plan 04-02)
 
-`core/voice/fm.{h,c}`: the FM TRACK's 4-operator voice and its pool (poly or mono-legato, up to 6 voices). It is
-not called by the engine yet; settings, graphs and numbers are in [FM.md](FM.md).
+`core/voice/fm.{h,c}`: the FM TRACK's 4-operator voice and its pool (poly or mono-legato, up to 6 voices). The
+engine plays it since 04-03 ("FM TRACK", below); settings, graphs and numbers are in [FM.md](FM.md).
 
 Audio-path calls:
 - `npiq_fm_render`, with its events;
@@ -166,7 +172,8 @@ The render contract:
 - `out` must not point into the pool. The operators write through `restrict` pointers into the pool's scratch and
   into `out` (04-02 EVIDENCE, RT-03).
 
-The default patch is `npiq_fm_patch_init`: every operator silent, the band cap on. 04-03 builds sounds from it.
+The default patch is `npiq_fm_patch_init`: every operator silent, the band cap on. 04-03's factory patches are in
+`core/voice/fm_patches.c`.
 
 Two rules from the RT review (04-02 EVIDENCE, RT-01 and RT-02) bind the engine plan:
 - **`npiq_fm_set_patch` runs in the render context only, between renders**, like the events. It rewrites the
@@ -174,6 +181,44 @@ Two rules from the RT review (04-02 EVIDENCE, RT-01 and RT-02) bind the engine p
   patterns ("Pattern handover").
 - **The engine bounds how often it runs.** `npiq_fm_set_patch` costs `npiq_fm_prepare`, a few thousand cycles;
   allow at most one a block, counted in the engine's cost.
+
+## FM TRACK (plan 04-03)
+
+TRACK 1 plays the FM pool (`NPIQ_ENGINE_FM_VOICES` = 2 voices, provisional until the M0 calibration).
+
+**Patch.** `npiq_fm_patch_select(e, i)` asks for factory patch i (`core/voice/fm_patches.h`: OFF, BASS, BELL,
+LEAD, KEYS). The render takes it at a call's start, at most once a call, so `npiq_fm_set_patch` runs at most once
+a block (RT-01, RT-02 of 04-02). An unknown index is ignored. Patch 0 (OFF) is `npiq_fm_patch_init`'s, every
+operator silent: a pattern whose TRACK 1 steps are on sounds nothing until a patch is chosen, so the demo beat's
+KIT golden is unchanged. Sounding notes go on across a patch change; a change of play mode (poly and mono) stops
+every voice, and the engine forgets its owners and gates with them. The patch is engine state, not pattern state.
+
+**Gate.** A step's note lasts one step from its own sample (DRAG, JITTER and RICOCHET included):
+`npiq_seq_gate` = 2 × ⌈half a step in samples⌉, at the tempo when the note starts. Never shorter than the grid
+gap, so back-to-back steps overlap by a sample or two and a mono patch glides. At one sample a note-on comes before
+a gate off. A step on a note that is still held restarts its gate.
+
+**Ownership.** Two 128-bit masks say who holds each note. A gate off releases a note only if the sequencer still
+owns it; a key-up only if a key owns it. A key-down takes a note over from the sequencer (its gate goes). A step
+on a note a key holds retriggers it, and it stays the key's.
+
+**Pending gates.** A table of `NPIQ_ENGINE_FM_PENDING` = 4. Three suffice: a gate lasts ⌈a step⌉ + 1 sample and
+at most 2 steps start in a chunk, each with at most 3 bounces sharing its note. If the table is full anyway the
+newest note is released at once and counted in `fm_offs_forced`.
+
+**Event bound.** Per chunk: 2 steps + 3 bounces + 4 gate offs + 3 live notes = 12 = `NPIQ_FM_EV_MAX`, so nothing
+carries to the next chunk. That is why live FM notes are capped at 3 a call (the 4th waits, as the take rule
+says). Past 12 (only after a tempo jump) an event is counted in `fm_dropped`.
+
+**Transport and panic.** Stop: the sequencer's FM notes get their gate offs at the next chunk's sample 0 (released,
+with their release tail); live notes sound on until their key-up. Panic: `npiq_fm_all_off` (32-sample fade), owners
+and gates cleared.
+
+**Words the UI reads:** `fm_patch` (the patch in use), `fm_notes`, `fm_offs_forced`, `fm_dropped`, and the pool's
+`refused`, `stray`, `late`, `dropped`.
+
+**Golden.** `tests/golden/fm_beat.sha256`: `npiq_render --instrument --fm-patch 4` (the demo beat with KEYS), equal
+at blocks 1, 7, 64, 128, 1000 and random; gcc and clang agree.
 
 ## Rules for every file in core/
 
