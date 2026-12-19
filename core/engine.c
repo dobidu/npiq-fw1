@@ -98,7 +98,6 @@ static NPIQ_HOT NPIQ_NOINLINE void off_drop(npiq_engine *e, uint32_t i)
 NPIQ_INLINE void fm_forget(npiq_engine *e)
 {
     e->n_off = 0;
-    e->seq_own[0] = e->seq_own[1] = e->seq_own[2] = e->seq_own[3] = 0;
     e->live_own[0] = e->live_own[1] = e->live_own[2] = e->live_own[3] = 0;
 }
 
@@ -268,7 +267,8 @@ NPIQ_INLINE uint32_t fm_put(npiq_engine *e, uint32_t nf, uint32_t off, uint32_t 
 }
 
 /* the gate offs due before sample `before` of this chunk (all of them: before = m), in time order (ties: the order
- * they were set), each releasing its note if the sequencer still owns it */
+ * they were set). A pending gate is the sequencer's hold on its note: a key-down on the note drops it (the note is the
+ * key's from then on), so every gate off here releases a note the sequencer still holds */
 static NPIQ_HOT NPIQ_NOINLINE uint32_t fm_offs_until(npiq_engine *e, uint32_t nf, uint32_t before)
 {
     for (;;) {
@@ -279,10 +279,7 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t fm_offs_until(npiq_engine *e, uint32_t nf
         if (best == NPIQ_ENGINE_FM_PENDING)
             return nf;
         n = e->off_note[best];
-        if (own_get(e->seq_own, n)) {
-            own_clr(e->seq_own, n);
-            nf = fm_put(e, nf, e->off_left[best], NPIQ_FM_EV_OFF, n, 0);
-        }
+        nf = fm_put(e, nf, e->off_left[best], NPIQ_FM_EV_OFF, n, 0);
         off_drop(e, best);
     }
 }
@@ -301,13 +298,11 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t fm_seq_note(npiq_engine *e, uint32_t nf, 
     if (i < e->n_off)
         off_drop(e, i);
     nf = fm_put(e, nf, ev->offset, NPIQ_FM_EV_ON, n, ev->vel);
-    own_set(e->seq_own, n);
     if (e->n_off < NPIQ_ENGINE_FM_PENDING) {
         e->off_left[e->n_off] = ev->offset + *gate;
         e->off_note[e->n_off] = (uint8_t)n;
         e->n_off++;
     } else {                               /* no room: released at once (counted; the proof says it cannot happen) */
-        own_clr(e->seq_own, n);
         nf = fm_put(e, nf, ev->offset, NPIQ_FM_EV_OFF, n, 0);
         e->fm_offs_forced = e->fm_offs_forced + 1u;
     }
@@ -326,7 +321,6 @@ static NPIQ_HOT NPIQ_NOINLINE void fm_chunk(npiq_engine *e, float *mix, uint32_t
         const npiq_fm_event *l = &e->fm_live[k];
         uint32_t n = l->note;
         if (l->type == NPIQ_FM_EV_ON) {
-            own_clr(e->seq_own, n);
             i = off_find(e, n);
             if (i < e->n_off)
                 off_drop(e, i);

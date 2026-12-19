@@ -104,8 +104,8 @@ typedef struct npiq_engine {
     uint32_t off_left[NPIQ_ENGINE_FM_PENDING];   /* samples until each pending gate off (from the chunk's start) */
     uint8_t off_note[NPIQ_ENGINE_FM_PENDING];
     uint32_t n_off;
-    uint32_t seq_own[4], live_own[4];       /* who started each sounding FM note (bit = note): a gate off releases
-                                             * only the sequencer's, a key-up only a live one */
+    uint32_t live_own[4];                   /* the FM notes a key holds (bit = note): a key-up releases only these.
+                                             * The sequencer holds a note while its gate is pending (off_note) */
     uint32_t fm_patch;                      /* the factory patch the pool plays */
 
     /* written by the UI only, read by the render at a block start */

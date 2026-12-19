@@ -438,6 +438,59 @@ This is the 04-02 checkpoint's decision. No line moves without Carlos.
 Sizes: `npiq_fm_voice` 436 B, `npiq_fm` 3 312 B (static bound 4 096), `fm.o` .text 7 300 B; rodata: sine table
 4 100 B, velocity table 512 B.
 
+### FM in the render (04-03, 2026-12-18)
+
+The engine plays the FM TRACK (docs/CORE.md, "FM TRACK"). Its code in `core/engine.c` is out of line, one loop a
+function, so `make cost` (`tools/cost/render_cost.py`) costs every part on its own. All bounds come from the
+engine's headers.
+
+**The KIT + SEQ path.** In R, the FM calls are fixed at 0. Only their call sites and the live-note branch stay in
+`take_notes`. R goes from 90 362 to 90 423. One block is 391 799 cycles = 1 530.5 a frame, and **× 2 = 3 060.9 of
+3 063** (it was 3 060.5). The FM's live branch first sat inline in `take_notes`, counted 8 times a call: that put
+the path at 3 063.9, so it moved out of line (`fm_live`).
+
+**The FM part, one 256-frame block (cycles):**
+
+| part | how | cycles |
+|---|---|---|
+| `off_find`, `off_drop` | 4 pending gates; a shift of at most 3 | 38, 61 a call |
+| `fm_offs_until` | 5 rounds, 4 scans each | 698 a call |
+| `fm_seq_note` | costliest path | 935 a call |
+| `fm_chunk` | live notes 3, event scan 63 (5 of them FM), gates 4, the mix 256 | 9 512 a chunk |
+| `npiq_fm_prepare` | 4 operators, the band table (17 steps × the graph) | 7 869 |
+| `fm_begin` | costliest path: a patch change (`npiq_fm_set_patch`: prepare + 2 voices) | 8 530 |
+| `fm_live` | 4 a call (the 4th finds the 3 taken) | 168 |
+| the pool, V = 2, 12 events | `tools/cost/fm_cost.py` | 108 395 |
+
+At × 2:
+- the pool is **846.8** a frame, the 04-02 waiver figure (`FM_POOL_WAIVER`);
+- the engine's FM code is **142.3** (`FM_GLUE_MAX`), of which 66.6 is a patch change in that block;
+- together **989.1 = 430 % of the FM line (230)**: over the line, decided at M0 (Carlos, 2026-12-18).
+
+`make cost` fails if either figure grows. `FM_GLUE_MAX` is the measured figure, provisional until the 04-03
+checkpoint.
+
+A patch change costs a whole `npiq_fm_prepare` in the render. The engine takes at most one a call, so 66.6 is
+counted in every block's worst case.
+
+**RAM code (`make app-device`, built and not installed).** The FM's audio path is now `PLAT_RAM_CODE` (NPIQ_HOT):
+- markers only in `fm.c`, `pmod.c` and `tuning.c`; the fm hash stays aeb52a04;
+- the pool's set-up chain moved too (`npiq_fm_init`, the voice's and the pitch's init), because it shares the
+  audio path's helpers;
+- the engine's set-up calls into it once through `NPIQ_FAR` (fm1-base `PLAT_FAR`): RAM and XIP sit farther apart
+  than a direct call reaches.
+
+| | before (03-07) | with the FM |
+|---|---|---|
+| the app's RAM code (`.app_ram`) | about 18.4 KiB | **29 592 B in 89 functions** |
+| against the RAM code line (24 576) | fits | **over by 5 016 B** |
+| the FM's share | | about 10.5 KB (`npiq_fm_prepare` 1 918, `npiq_pmod_note` 564, `fm_chunk` 474 …) |
+
+The packed layout still has room: 114 548 B of 475 136 used, 360 588 free. **The line is not moved here.**
+This goes to the 04-03 checkpoint.
+
+`sizeof(npiq_engine)` on the target is **17 616 B** of 24 576: the pool is 3 312 B and its chunk buffer 1 024 B.
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

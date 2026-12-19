@@ -65,7 +65,7 @@ _spec.loader.exec_module(cbd)
 FM_POOL_WAIVER = 846.8
 # The engine's FM code (fm_chunk + fm_begin + fm_live), x2, cycles/frame: the figure measured when it went in (04-03 Task 2),
 # taken to the 04-03 checkpoint (provisional until Carlos decides there). The check fails if it grows past it.
-FM_GLUE_MAX = 145.6
+FM_GLUE_MAX = 142.3
 
 LINES = ("NPIQ_CYC_SEQ", "NPIQ_CYC_KIT", "NPIQ_CYC_MIX", "NPIQ_CYC_LIMITER")
 

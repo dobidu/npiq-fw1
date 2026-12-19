@@ -143,6 +143,14 @@ static void random_fm_pattern(npiq_pattern *p, int rico)
         if (rico && rnd(3) == 0u)
             st->flags = NPIQ_STEP_RICOCHET;
     }
+    for (k = 0; k < 16u; k++) {            /* the other TRACKS play too: their events must never reach the pool */
+        p->trk[0].step[k].on = (uint8_t)(rnd(3) == 0u);
+        p->trk[0].step[k].kit = (uint8_t)(1u + rnd(255u));
+        p->trk[0].step[k].vel = 100;
+        p->trk[2].step[k].on = p->trk[3].step[k].on = (uint8_t)(rnd(2) == 0u);
+        p->trk[2].step[k].note = p->trk[3].step[k].note = notes[rnd(sizeof notes)];
+        p->trk[2].step[k].vel = p->trk[3].step[k].vel = 90;
+    }
     if (rico) {
         p->trk[1].rico.grav = (uint8_t)(10u + rnd(91));
         p->trk[1].rico.bounce = (uint8_t)(30u + rnd(66));
@@ -182,8 +190,8 @@ static void test_events_match_sequencer(void)
         T_CHECK(E.fm_offs_forced == 0u && E.fm_dropped == 0u && E.fm.refused == 0u,
                 "run %u: forced %u dropped %u refused %u", r, E.fm_offs_forced, E.fm_dropped, E.fm.refused);
     }
-    printf("     40 random FM patterns (DRAG, JITTER, RICOCHET, every divisor, 60..300 BPM): %u events equal to the "
-           "sequencer's reference\n", total);
+    printf("     40 random FM patterns (DRAG, JITTER, RICOCHET, every divisor, 60..300 BPM, the other TRACKS playing): "
+           "%u events equal to the sequencer's reference\n", total);
     T_CHECK(bad == 0u && total > 2000u, "%u runs differ, %u events", bad, total);
 }
 
@@ -271,8 +279,9 @@ static void test_live_and_ownership(void)
     run_log(&E, 1u, &t);
     T_CHECK(ngot == 0u, "a stray key-up reached the pool");
 
-    /* a held key, then the sequencer plays the same note: the gate does not release it; the key-up does */
-    P.trk[1].length = 1;
+    /* a held key, then the sequencer plays the same note: its gate ends (one step, the next 3 steps are off) and does
+     * not release it; the key-up does */
+    P.trk[1].length = 4;
     P.trk[1].step[0].on = 1;
     P.trk[1].step[0].note = 60;
     P.trk[1].step[0].vel = 90;
@@ -285,7 +294,8 @@ static void test_live_and_ownership(void)
     T_CHECK(voice_of(&E, 60) >= 0, "the sequencer's gate released a held live note");
     push(&E, 60, 0);
     run_log(&E, 1u, &t);
-    T_CHECK(voice_of(&E, 60) < 0 || E.seq_own[60 >> 5] == 0u, "the key-up did not release the live note");
+    T_CHECK(voice_of(&E, 60) < 0 || (E.n_off == 1u && E.off_note[0] == 60u),
+            "the key-up did not release the live note");
 
     /* a sequenced note, then a key-up for it: ignored (the sequencer owns it); then a key-down takes it over */
     npiq_init_instrument(&E, SEED, 6000u, &P);   /* slow: a long gate */
@@ -331,7 +341,7 @@ static void test_stop_panic_handover(void)
     npiq_transport(&E, 0u);
     ngot = 0;
     run_log(&E, 1u, &t);
-    T_CHECK(voice_of(&E, 60) < 0 && E.n_off == 0u && E.seq_own[1] == 0u, "stop left the sequenced note held");
+    T_CHECK(voice_of(&E, 60) < 0 && E.n_off == 0u, "stop left the sequenced note held");
     T_CHECK(ngot == 1u && got[0].type == NPIQ_FM_EV_OFF && got[0].t == t - CHUNK, "stop: %u events", ngot);
     T_CHECK(voice_of(&E, 72) >= 0, "stop released the held key");
 
@@ -359,7 +369,7 @@ static void test_stop_panic_handover(void)
     for (k = 0, idle = 1; k < E.fm.nv; k++)
         if (E.fm.v[k].on || E.fm.v[k].xn)
             idle = 0;
-    T_CHECK(idle && E.n_off == 0u && E.live_own[1] == 0u && E.seq_own[1] == 0u, "panic left FM sound or state");
+    T_CHECK(idle && E.n_off == 0u && E.live_own[1] == 0u, "panic left FM sound or state");
     for (k = CHUNK - 200u; k < CHUNK; k++)
         T_CHECK(buf[2u * k] == 0, "sound after the panic's fade at %u", k);
 }
@@ -389,7 +399,7 @@ static void test_worst_bound(void)
     P.trk[1].jitter = 100;
     P.trk[1].live = 1;
     P.trk[1].rico.grav = 100;
-    P.trk[1].rico.bounce = 95;
+    P.trk[1].rico.bounce = 35;             /* steep balls: bounces bunch up in a chunk */
     P.trk[1].rico.count = NPIQ_RICO_COUNT_MAX;
     for (k = 0; k < 64u; k++) {
         P.trk[1].step[k].on = 1;
@@ -401,19 +411,18 @@ static void test_worst_bound(void)
     npiq_fm_patch_select(&E, NPIQ_FM_P_KEYS);
     npiq_transport(&E, 1u);
     for (c = 0; c < 20000u; c++) {
-        if ((c & 1u) == 0u) {
-            push(&E, 80u + (c % 20u), 100);
-            push(&E, 80u + ((c + 7u) % 20u), 0);
-        }
+        for (k = 0; k < NPIQ_ENGINE_FM_LIVE_MAX; k++)   /* 3 keys a call: down on even calls, up on odd */
+            push(&E, 80u + k, (c & 1u) ? 0u : 100u);
         ngot = 0;
         run_log(&E, 1u, &t);
         if (E.fm_nev > worst) worst = E.fm_nev;
         while (npiq_note_taken(&E, &(npiq_note_stamp){ 0 }))
             ;
     }
-    printf("     worst case (1/32 at 300 BPM, JITTER 100 %%, RICOCHET 16 on every step, live notes): at most %u FM "
+    printf("     worst case (1/32 at 300 BPM, JITTER 100 %%, RICOCHET 16 on every step, 3 keys a call): at most %u FM "
            "events a chunk (bound %u), pending gates at most %u, forced %u, dropped %u\n", worst, NPIQ_FM_EV_MAX,
            NPIQ_ENGINE_FM_PENDING, E.fm_offs_forced, E.fm_dropped);
+    T_CHECK(worst >= 7u, "at most %u FM events a chunk: the test does not test the bound", worst);
     T_CHECK(worst <= NPIQ_FM_EV_MAX && E.fm_offs_forced == 0u && E.fm_dropped == 0u && E.fm.refused == 0u,
             "bound broken: worst %u forced %u dropped %u refused %u", worst, E.fm_offs_forced, E.fm_dropped,
             E.fm.refused);

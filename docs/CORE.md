@@ -198,9 +198,10 @@ every voice, and the engine forgets its owners and gates with them. The patch is
 gap, so back-to-back steps overlap by a sample or two and a mono patch glides. At one sample a note-on comes before
 a gate off. A step on a note that is still held restarts its gate.
 
-**Ownership.** Two 128-bit masks say who holds each note. A gate off releases a note only if the sequencer still
-owns it; a key-up only if a key owns it. A key-down takes a note over from the sequencer (its gate goes). A step
-on a note a key holds retriggers it, and it stays the key's.
+**Ownership.** The sequencer holds a note while its gate is pending; a 128-bit mask (`live_own`) says which notes
+a key holds. A key-up releases a note only if a key holds it. A key-down takes a note over from the sequencer (its
+pending gate goes), so a gate off always releases a note the sequencer still holds. A step on a note a key holds
+retriggers it, and it stays the key's (no gate).
 
 **Pending gates.** A table of `NPIQ_ENGINE_FM_PENDING` = 4. Three suffice: a gate lasts ⌈a step⌉ + 1 sample and
 at most 2 steps start in a chunk, each with at most 3 bounces sharing its note. If the table is full anyway the
@@ -211,8 +212,12 @@ carries to the next chunk. That is why live FM notes are capped at 3 a call (the
 says). Past 12 (only after a tempo jump) an event is counted in `fm_dropped`.
 
 **Transport and panic.** Stop: the sequencer's FM notes get their gate offs at the next chunk's sample 0 (released,
-with their release tail); live notes sound on until their key-up. Panic: `npiq_fm_all_off` (32-sample fade), owners
-and gates cleared.
+with their release tail); live notes sound on until their key-up. Panic: `npiq_fm_all_off` (32-sample fade), the
+keys' mask and the gates cleared.
+
+**Cost and RAM code.** Out of line, one loop a function, so `make cost` estimates each part (docs/BUDGETS.md, "FM
+in the render"). On the FM-1 the pool, the pitch path and their set-up are RAM code; the engine's set-up reaches
+`npiq_fm_init` through `NPIQ_FAR` (core/util/hot.h).
 
 **Words the UI reads:** `fm_patch` (the patch in use), `fm_notes`, `fm_offs_forced`, `fm_dropped`, and the pool's
 `refused`, `stray`, `late`, `dropped`.
