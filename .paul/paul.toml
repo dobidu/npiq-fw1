@@ -21,7 +21,9 @@ status = "in_progress"
 plans_completed = 6
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "04-07"
+plan_path = "phases/04-fm-cloud-e-desvio-de-tom/04-07-PLAN.md"
 
 [satellite]
 groom = true

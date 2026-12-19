@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-06 concluído (CLOUD no motor e no app); próximo plano da fase 4 a definir
-Status: Loop closed, ready for next PLAN
-Last activity: 2026-12-19 — UNIFY de 04-06
+Plan: 04-07 criado (tela PITCH, desvio de PITCH por TRACK, RICOCHET rise), aguardando aprovação
+Status: PLAN created, ready for APPLY (audit habilitado)
+Last activity: 2026-12-19 — criado 04-07-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -32,12 +32,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop completo — pronto para o próximo PLAN]
+  ✓        ○        ○     [04-07: plano criado, aguardando aprovação]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-19 (Carlos): fase 4 segue em três planos, em ordem: 04-07 tela PITCH (desvio de PITCH por TRACK no padrão, RICOCHET rise) → 04-08 tela SOUND (patch salvo no padrão; mudar o formato salvo antes do M0 aprovado) → 04-09 fechamento (auditoria de aliasing, MTS SysEx entra aqui, transição) | Phase 4 | 04-07-PLAN.md
 - 2026-12-19: 04-06 UNIFY: CLOUD na track 2 concluído (8 ACs pass; AC-2 com D3 ordem de entrada, AC-4 com D4 stop só do sequenciador); D1–D9 registrados | Phase 4 | 04-06-SUMMARY.md
 - 2026-12-19 (Carlos): checkpoint de 04-06 → xip: pool do CLOUD em XIP até o M0 (NPIQ_CLOUD_RAM 0; RAM code 29 568 de 32 768, nenhuma linha muda, NPIQ_RAM_FREE 18 432); CLOUD_GLUE_MAX 84,0 aprovado; render inteiro ×2 5 061,3 contra 4 496 fica para o M0 | Phase 4 | docs/BUDGETS.md "The CLOUD in the render"
 - 2026-12-19: 04-06 APPLY Tasks 1–2: roteamento único FM+CLOUD (route_*, npiq_vev), CLOUD na track 2, golden cloud_beat 4ce52326 (antigos iguais), KIT+SEQ 3 061,3, FM 138,9, pool CLOUD 930,3, código CLOUD 84,0; app com patches do CLOUD e KEYS na track 2; mutantes 17/17, 18/18, 20/20; emu-smoke pass; RAM code XIP 29 568 / RAM 36 032 | Phase 4 | 04-06-EVIDENCE.md
@@ -218,9 +219,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-19
-Stopped at: 04-06 fechado (loop completo)
-Next action: /paul:plan para o próximo plano da fase 4 (definir com Carlos)
-Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-06-SUMMARY.md
+Stopped at: plano 04-07 criado
+Next action: /paul:audit 04-07-PLAN.md, depois /paul:apply
+Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-07-PLAN.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
 - 04-03 fechado: FM na track 1 (motor + app); RAM code 29 464 de 32 768 (sobram 3 304 B); NPIQ_RAM_FREE 18 432
