@@ -32,3 +32,7 @@ const unsigned char npiq_fm_size_probe[sizeof(npiq_fm)] = { 0 };
 typedef char cloud_pool_fits[(sizeof(npiq_cloud) <= 6976u) ? 1 : -1];
 const unsigned char npiq_cloud_voice_size_probe[sizeof(npiq_cloud_voice)] = { 0 };
 const unsigned char npiq_cloud_size_probe[sizeof(npiq_cloud)] = { 0 };
+
+/* plan 04-07: the pattern with the PITCH blocks (4 x 16 B); a project file is 12 KiB (docs/FLASH-MAP.md) */
+typedef char pattern_fits_project[(sizeof(npiq_pattern) <= 12288u) ? 1 : -1];
+const unsigned char npiq_pattern_size_probe[sizeof(npiq_pattern)] = { 0 };

@@ -42,11 +42,14 @@ A project must fit a `plat_file` copy's room (n − 32-byte head). A store objec
 | Param-locks (step, parameter, value) | 512 | 4 | 2 048 |
 | Sounds: KIT 8 × 16, FM voice (DX7-size 128), CLOUD 32, TAPE 16, FX 64 | | | 368 |
 | SCENES A and B (three DEVIATIONS × 4 TRACKS + mutes) | 2 | 32 | 64 |
-| **Total** | | | **9 680** |
+| PITCH per TRACK (`npiq_track_pitch`: own, TUNING table and reference, DRIFT, glide, vibrato, spread; plan 04-07) | 4 | 16 | 64 |
+| **Total** | | | **9 744** |
 
 A step is 10 bytes: note, velocity, flags (on, RICOCHET), chance/condition, micro offset, length, and
 RICOCHET's grav, bounce, count, decay. A 12 KiB file (three sectors a copy) leaves 12 256 B of room:
-26 % above the estimate. The working copy in RAM is `NPIQ_RAM_PROJECT` = 12 288 B (docs/BUDGETS.md).
+26 % above the estimate. The pattern as built (`npiq_pattern`, 64 steps a TRACK, 16 locks a TRACK) is 2 608 B on
+the target since plan 04-07 (2 544 + the four PITCH blocks); `tests/sizeof_engine.c` fails the target build if it
+ever passes 12 288 B. The working copy in RAM is `NPIQ_RAM_PROJECT` = 12 288 B (docs/BUDGETS.md).
 
 Files need **`companion = true`** in npiq's `fm1.toml` (02-04): fm1-base compiles `plat_file_*` only
 with it (`device/unity.c` includes `companion.c` under `FM1B_COMPANION`). The template has it on, so its

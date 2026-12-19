@@ -18,6 +18,7 @@
 
 #include <stdint.h>
 #include "vev.h"
+#include "vpitch.h"
 #include "../pitch/pmod.h"
 #include "../pitch/tuning.h"
 
@@ -186,6 +187,8 @@ typedef struct npiq_cloud {
     const npiq_cloud_patch *patch;
     npiq_cloud_prep prep;
     const npiq_tuning_bank *bank;   /* user tables; NULL: factory tables only */
+    const npiq_track_pitch *tp;     /* the TRACK's PITCH block (plan 04-07), or NULL: the patch's pitch */
+    uint32_t table, ref;   /* the TUNING in force (the patch's, or the block's when it owns the pitch) */
     uint32_t nv;           /* voices in use, 1..NPIQ_CLOUD_VOICES_MAX */
     uint32_t count;        /* notes started (stealing order) */
     /* counted, never silent */
@@ -232,6 +235,12 @@ void npiq_cloud_init(npiq_cloud *cl, uint32_t nv, const npiq_cloud_patch *p, con
 /* A new patch: voices take it at their next note, pitch modulation at once. Render context only, between renders. It
  * costs npiq_cloud_prepare (a few hundred cycles, not in make cost's worst case: the engine bounds how often, RT-02). */
 void npiq_cloud_set_patch(npiq_cloud *cl, const npiq_cloud_patch *p);
+
+/* The TRACK's PITCH block (plan 04-07): tp (which must outlive the pool, or NULL) replaces the patch's TUNING, pitch
+ * modulation and unison spread while tp->own is 1, now and over every later patch (npiq_cloud_set_patch reads it).
+ * The TUNING and the spread act from each voice's next note, the pitch modulation and DRIFT at once. Render context
+ * only, as npiq_cloud_set_patch; the engine calls it only when the block changed. */
+void npiq_cloud_set_pitch(npiq_cloud *cl, const npiq_track_pitch *tp);
 
 /* Every voice stops, fading over NPIQ_CLOUD_XFADE samples. */
 void npiq_cloud_all_off(npiq_cloud *cl);

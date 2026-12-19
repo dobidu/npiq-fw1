@@ -113,9 +113,19 @@ static NPIQ_HOT void cl_prep_env(npiq_cloud_prep_env *o, const npiq_cloud_env_se
     o->fr = npiq_exp2(o->kr * (float)TICK);
 }
 
+typedef char cl_spread_max_same[NPIQ_PITCH_SPREAD_MAX == NPIQ_CLOUD_SPREAD_MAX ? 1 : -1];
+
+/* each oscillator's place: spread sp over n, plus the patch's tune (one source for the patch and the PITCH block) */
+static NPIQ_HOT void cl_prep_spread(npiq_cloud_prep *d, uint32_t n, float sp, int32_t tune)
+{
+    uint32_t i;
+    for (i = 0; i < NPIQ_CLOUD_OSC_MAX; i++)
+        d->sc[i] = (i < n ? npiq_cloud_spread(n, i, sp) : 0.0f) + (float)tune;
+}
+
 NPIQ_HOT void npiq_cloud_prepare(npiq_cloud_prep *d, const npiq_cloud_patch *p)
 {
-    uint32_t n = p->osc < 1u ? 1u : cl_lim(p->osc, NPIQ_CLOUD_OSC_MAX), i;
+    uint32_t n = p->osc < 1u ? 1u : cl_lim(p->osc, NPIQ_CLOUD_OSC_MAX);
     int32_t tune = p->tune, fenv = p->fenv;
     float sp = (float)cl_lim(p->spread, NPIQ_CLOUD_SPREAD_MAX);
     uint32_t w = p->width < NPIQ_CLOUD_WIDTH_MIN ? NPIQ_CLOUD_WIDTH_MIN : cl_lim(p->width, NPIQ_CLOUD_WIDTH_MAX);
@@ -125,8 +135,7 @@ NPIQ_HOT void npiq_cloud_prepare(npiq_cloud_prep *d, const npiq_cloud_patch *p)
     if (fenv < -NPIQ_CLOUD_FENV_MAX) fenv = -NPIQ_CLOUD_FENV_MAX;
     cl_prep_env(&d->ea, &p->amp);
     cl_prep_env(&d->ef, &p->flt);
-    for (i = 0; i < NPIQ_CLOUD_OSC_MAX; i++)
-        d->sc[i] = (i < n ? npiq_cloud_spread(n, i, sp) : 0.0f) + (float)tune;
+    cl_prep_spread(d, n, sp, tune);
     d->n = n;
     d->amp = cl_level_amp(cl_lim(p->level, NPIQ_CLOUD_LEVEL_MAX)) * cl_mix_gain[n - 1u];
     d->fc = ((float)cl_lim(p->cutoff, 127u) - 69.0f) * 100.0f;
@@ -668,6 +677,9 @@ NPIQ_HOT void npiq_cloud_init(npiq_cloud *cl, uint32_t nv, const npiq_cloud_patc
     cl->patch = p;
     npiq_cloud_prepare(&cl->prep, p);
     cl->bank = bank;
+    cl->tp = 0;
+    cl->table = p->table;
+    cl->ref = p->ref;
     cl->nv = nv;
     cl->count = 0;
     cl->refused = cl->stray = cl->late = cl->stolen = 0;
@@ -681,23 +693,47 @@ NPIQ_HOT void npiq_cloud_all_off(npiq_cloud *cl)
         cl_voice_kill(&cl->v[i]);
 }
 
-NPIQ_HOT void npiq_cloud_set_patch(npiq_cloud *cl, const npiq_cloud_patch *p)
+/* the pitch in force: the patch's, or the PITCH block's over it (plan 04-07). Pitch modulation and DRIFT at once; the
+ * TUNING and the spread from each voice's next note (the prepared spread is read there). */
+static NPIQ_HOT NPIQ_NOINLINE void cl_pitch_apply(npiq_cloud *cl)
 {
-    npiq_pmod_cfg c = p->pmod;
-    uint32_t i;
-    c.drift_depth = 0;
-    cl->patch = p;
-    npiq_cloud_prepare(&cl->prep, p);
+    const npiq_cloud_patch *p = cl->patch;
+    const npiq_track_pitch *tp = cl->tp;
+    npiq_pmod_cfg c = npiq_vpitch_cfg(tp, &p->pmod);
+    uint32_t i, own = tp && tp->own;
+    int32_t tune = p->tune;
+    if (tune > NPIQ_CLOUD_TUNE_MAX) tune = NPIQ_CLOUD_TUNE_MAX;
+    if (tune < -NPIQ_CLOUD_TUNE_MAX) tune = -NPIQ_CLOUD_TUNE_MAX;
+    cl->table = own ? tp->table : p->table;
+    cl->ref = own ? tp->ref : p->ref;
+    cl_prep_spread(&cl->prep, cl->prep.n,
+                   (float)cl_lim(own ? tp->spread : p->spread, NPIQ_CLOUD_SPREAD_MAX), tune);
+    cl->prep.depth = (float)cl_lim(c.drift_depth, NPIQ_PMOD_DRIFT_DEPTH_MAX);
+    c.drift_depth = 0;   /* the oscillators drift, each its own walk; the note's pitch does not */
     for (i = 0; i < cl->nv; i++) {
         NPIQ_CLOUD_FAR(npiq_pmod_set)(&cl->v[i].pm, &c);
         cl->v[i].depth = cl->prep.depth;   /* DRIFT acts at once, as the rest of the pitch modulation */
     }
 }
 
-static NPIQ_HOT float cl_note_cents(const npiq_cloud *cl, uint32_t note)
+NPIQ_HOT void npiq_cloud_set_pitch(npiq_cloud *cl, const npiq_track_pitch *tp)
 {
-    const npiq_cloud_patch *p = cl->patch;
-    return NPIQ_CLOUD_FAR(npiq_pitch_cents)(NPIQ_CLOUD_FAR(npiq_tuning_get)(cl->bank, p->table), p->ref, note, 0.0f);
+    cl->tp = tp;
+    cl_pitch_apply(cl);
+}
+
+NPIQ_HOT void npiq_cloud_set_patch(npiq_cloud *cl, const npiq_cloud_patch *p)
+{
+    cl->patch = p;
+    npiq_cloud_prepare(&cl->prep, p);
+    cl_pitch_apply(cl);
+}
+
+/* the note's pitch: TUNING in force + the event's cents (RICOCHET rise), within MIDI 0..127 (plan 04-07 AC-2) */
+static NPIQ_HOT float cl_note_cents(const npiq_cloud *cl, uint32_t note, int32_t cents)
+{
+    return npiq_vpitch_clamp(NPIQ_CLOUD_FAR(npiq_pitch_cents)(NPIQ_CLOUD_FAR(npiq_tuning_get)(cl->bank, cl->table),
+                                                             cl->ref, note, (float)cents));
 }
 
 /* The voice for a note-on: the one already playing the note; else an idle one; else the quietest in release (by its
@@ -735,12 +771,12 @@ static NPIQ_HOT NPIQ_NOINLINE npiq_cloud_voice *cl_pick(npiq_cloud *cl, uint32_t
     return &cl->v[best];
 }
 
-static NPIQ_HOT NPIQ_NOINLINE void cl_note_on(npiq_cloud *cl, uint32_t note, uint32_t vel)
+static NPIQ_HOT NPIQ_NOINLINE void cl_note_on(npiq_cloud *cl, uint32_t note, uint32_t vel, int32_t cents)
 {
     npiq_cloud_voice *v = cl_pick(cl, note);
     cl->count++;
     v->start = cl->count;
-    cl_voice_note(v, &cl->prep, note, cl_note_cents(cl, note), vel);
+    cl_voice_note(v, &cl->prep, note, cl_note_cents(cl, note, cents), vel);
 }
 
 static NPIQ_HOT NPIQ_NOINLINE void cl_note_off(npiq_cloud *cl, uint32_t note)
@@ -761,7 +797,7 @@ static NPIQ_HOT NPIQ_NOINLINE void cl_apply(npiq_cloud *cl, const npiq_cloud_eve
         if (e->note > 127u || e->vel == 0u || e->vel > 127u)
             cl->refused++;
         else
-            cl_note_on(cl, e->note, e->vel);
+            cl_note_on(cl, e->note, e->vel, e->cents);
     } else if (e->type == NPIQ_CLOUD_EV_OFF) {
         if (e->note > 127u)
             cl->refused++;

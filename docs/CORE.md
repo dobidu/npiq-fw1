@@ -276,7 +276,7 @@ sounding note. The patch is engine state, not pattern state.
 
 **Gate, ownership, pending gates, event bound.** As the FM's ("Note routing"): one step from the note's own sample,
 a note-on before a gate off at one sample, a RICOCHET bounce retriggers the step's note at its sample with its
-velocity (its rise is not applied yet: the PITCH screen plan), 2 steps + 3 bounces + 4 gate offs + 3 live notes =
+velocity and its rise (plan 04-07), 2 steps + 3 bounces + 4 gate offs + 3 live notes =
 `NPIQ_CLOUD_EV_MAX` = 12 a chunk (static assert from the engine's constants).
 
 **Transport and panic.** As the FM's: a stop gives the sequencer's CLOUD notes their gate offs at the next chunk's
@@ -297,6 +297,25 @@ in the render"). The engine's set-up reaches `npiq_cloud_init` through `NPIQ_FAR
 **Golden.** `tests/golden/cloud_beat.sha256`: `npiq_render --instrument --fm-patch 4 --cloud-patch 1` (the demo beat
 with KEYS on the FM and WARM on the CLOUD), equal at blocks 1, 7, 64, 128, 256, 1000 and random; gcc and clang
 agree.
+
+## PITCH per TRACK (plan 04-07)
+
+The pattern's `npiq_track_pitch` block of the FM and CLOUD TRACKS (docs/PITCH.md, "PITCH per TRACK") reaches the
+pools at a call's start, in `fm_begin` / `cloud_begin`, after the transport and a panic:
+
+- `pitch_take` compares the live pattern's block with `pitch_in[t]`, the one last applied (16 B, render-owned; the
+  pools point at it). Equal: nothing. Different: it is copied field by field (no memcpy) and `pitch_applies` counts
+  it.
+- A patch change in the same call sets the patch, which reads the block over it (one apply). Otherwise a changed
+  block calls `npiq_fm_set_pitch` / `npiq_cloud_set_pitch` (the CLOUD's through `NPIQ_CLOUD_FAR`: its pool runs from
+  XIP until the M0).
+- So `npiq_pmod_set` runs at most once a voice a call for a TRACK, however the UI edits (RT-02's rule).
+
+The RICOCHET rise rides in `npiq_vev.cents`: `route_seq_note` copies the sequencer's `e->cents`; a live note and every
+gate off carry 0. At each call's end `pools_words` writes the PITCH screen's words (`pitch_word`, `pitch_drift`).
+Golden: `tests/golden/pitch_beat.sha256`, `npiq_render --instrument --pitch-demo --fm-patch 4 --cloud-patch 1` (the
+demo beat with FM in just intonation + DRIFT + a rising RICOCHET step, CLOUD 12-TET + spread 30 + DRIFT), equal at
+blocks 1, 7, 64, 128, 256, 1000 and random; gcc and clang agree.
 
 ## Rules for every file in core/
 

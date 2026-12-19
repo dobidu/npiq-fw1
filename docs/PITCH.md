@@ -126,6 +126,52 @@ k = 1 − e^(−w),  w = 2π R × 32 / Fs ≤ 0.0456        (series to w³; erro
 - It is clamped to ±depth, because the sine approximation is within 0.001 of a true sine.
 - Measured frequency is within 1 % of the rate from 0.1 to 12 Hz.
 
+## PITCH per TRACK (plan 04-07)
+
+Each pitched TRACK (FM, CLOUD) has a PITCH block in the pattern, `npiq_track_pitch` (`core/seq/pattern.h`, 16 B):
+`own`, TUNING `table` (0–15) and `ref` (pitch class 0–11), `drift_depth`, `drift_rate`, `glide_ms`, `vib_depth`,
+`vib_rate`, `vib_delay_ms`, and `spread` (the CLOUD's unison, cents 0–100; ignored on the FM). Ranges are this file's
+(04-01). The UI writes it through `npiq_pattern_pitch_set`, which clamps every field: the render never clamps it.
+
+- **own = 0** (the default; a zeroed pattern): the TRACK plays its patch's own TUNING, pitch modulation and spread.
+  The block's other fields mean nothing. Every golden made before 04-07 is this case, and is unchanged.
+- **own = 1**: the block's settings replace the patch's, now and over every later patch, until own goes back to 0.
+  The patch's DRIFT seed is kept.
+- **When it acts.** The engine keeps the block it last applied for each TRACK (`pitch_in`) and compares it with the
+  live pattern's at each call's start: a fixed compare, no pass over the pattern. Only a difference applies it, at
+  most once a TRACK a call (`pitch_applies` counts them). With a patch change in the same call, one apply serves both:
+  the patch is set and the block read over it.
+- **What a sounding note does.** The TUNING (table, reference) and the spread act from each voice's next note. DRIFT,
+  glide and vibrato settings act at once (`npiq_pmod_set`), as a patch change's do.
+- **The KIT's and TAPE's blocks** are never read: any value in them changes no sample (test).
+
+### RICOCHET rise
+
+A RICOCHET step's bounce k sounds k × rise cents from the step's note (the sequencer's `e->cents`, rise ±1 200 a
+bounce, count ≤ 16: at most ±19 200). It travels in `npiq_vev.cents` (the event stays 8 B) and is added to the note's
+TUNING pitch. The sum is held within MIDI notes 0..127 in 12-TET (−6 900 to +5 800 cents from A4), the range every pitch
+test and the aliasing audits cover; a pitch inside it is unchanged, a rise past it holds at the edge. A live note
+has rise 0. On a mono-legato patch a bounce under its hit's gate is a legato note and glides, as a step would. When a
+mono note is released back to a held one, that note sounds at its TUNING pitch (a bounce's rise is not remembered).
+
+### Pitch words (for the PITCH screen)
+
+At each call's end the render writes, per pitched TRACK and voice (`pitch_word[2][2]`, `pitch_drift[2][2]` in
+`npiq_engine`):
+
+- `pitch_word`: the note (bits 0–6), sounding (bit 7), and the whole DEVIATION from 12-TET in tenths of a cent
+  (bits 16–31, int16, held at ±3 276.7): TUNING offset + DRIFT + glide + vibrato + rise. It is the pitch the voice's
+  next sample takes (`npiq_vpitch_now`: the held value inside a tick, the next tick's at a boundary) minus the
+  note's 12-TET pitch. On the CLOUD it adds the oscillators' mean DRIFT; the spread (symmetric about 0) and the
+  patch's tune (the sound's) do not count.
+- `pitch_drift`: DRIFT alone, tenths of a cent. FM: the voice's walk at its next tick boundary (at most 32 samples
+  ahead). CLOUD: its oscillators' mean DRIFT.
+
+Each is one aligned word, the render the only writer: a reader never sees half of one. The two words of a voice may
+be one call apart, so one frame at most. The screen's band 4 (glide + vibrato + rise) is the whole DEVIATION minus
+the TUNING offset minus DRIFT, worked out by the UI. `tests/test_pitch_track.c` checks the words against the voices'
+own increments to 0.1 cent at call ends.
+
 ## Cost and RAM
 
 | What | Value | Where |

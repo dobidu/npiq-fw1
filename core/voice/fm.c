@@ -59,7 +59,7 @@ int npiq_fm_patch_clamp(npiq_fm_patch *p)
     HI(ref, NPIQ_TUNING_DEGREES - 1u);
     HI(bandlimit, 1u);
 #undef HI
-    return n + npiq_pmod_cfg_clamp(&p->pmod);
+    return n + NPIQ_FAR(npiq_pmod_cfg_clamp)(&p->pmod);   /* XIP -> RAM code (deferred from 04-06) */
 }
 
 /* the level curve: 0.75 dB a step, 99 = 1, 0 = silence */
@@ -726,6 +726,9 @@ NPIQ_HOT void npiq_fm_init(npiq_fm *fm, uint32_t nv, const npiq_fm_patch *p, con
     fm->patch = p;
     npiq_fm_prepare(&fm->prep, p);
     fm->bank = bank;
+    fm->tp = 0;
+    fm->table = p->table;
+    fm->ref = p->ref;
     fm->nv = nv;
     fm->mode = p->mode;
     fm->count = 0;
@@ -741,26 +744,48 @@ NPIQ_HOT void npiq_fm_all_off(npiq_fm *fm)
     fm->nheld = 0;
 }
 
+/* the pitch in force: the patch's, or the PITCH block's over it (plan 04-07); pitch modulation at once */
+static NPIQ_HOT NPIQ_NOINLINE void pitch_apply(npiq_fm *fm)
+{
+    const npiq_fm_patch *p = fm->patch;
+    const npiq_track_pitch *tp = fm->tp;
+    npiq_pmod_cfg c = npiq_vpitch_cfg(tp, &p->pmod);
+    uint32_t i;
+    if (tp && tp->own) {
+        fm->table = tp->table;
+        fm->ref = tp->ref;
+    } else {
+        fm->table = p->table;
+        fm->ref = p->ref;
+    }
+    for (i = 0; i < fm->nv; i++)
+        npiq_pmod_set(&fm->v[i].pm, &c);
+}
+
+NPIQ_HOT void npiq_fm_set_pitch(npiq_fm *fm, const npiq_track_pitch *tp)
+{
+    fm->tp = tp;
+    pitch_apply(fm);
+}
+
 NPIQ_HOT void npiq_fm_set_patch(npiq_fm *fm, const npiq_fm_patch *p)
 {
-    uint32_t i;
     fm->patch = p;
     npiq_fm_prepare(&fm->prep, p);
-    for (i = 0; i < fm->nv; i++)
-        npiq_pmod_set(&fm->v[i].pm, &p->pmod);
+    pitch_apply(fm);
     if (p->mode != fm->mode) {
         npiq_fm_all_off(fm);
         fm->mode = p->mode;
     }
 }
 
-static NPIQ_HOT float note_cents(const npiq_fm *fm, uint32_t note)
+/* the note's pitch: TUNING in force + the event's cents (RICOCHET rise), within MIDI 0..127 (plan 04-07 AC-2) */
+static NPIQ_HOT float note_cents(const npiq_fm *fm, uint32_t note, int32_t cents)
 {
-    const npiq_fm_patch *p = fm->patch;
-    return npiq_pitch_cents(npiq_tuning_get(fm->bank, p->table), p->ref, note, 0.0f);
+    return npiq_vpitch_clamp(npiq_pitch_cents(npiq_tuning_get(fm->bank, fm->table), fm->ref, note, (float)cents));
 }
 
-static NPIQ_HOT NPIQ_NOINLINE void poly_on(npiq_fm *fm, uint32_t note, uint32_t vel)
+static NPIQ_HOT NPIQ_NOINLINE void poly_on(npiq_fm *fm, uint32_t note, uint32_t vel, int32_t cents)
 {
     uint32_t i, best = 0, age = 0;
     npiq_fm_voice *v = 0;
@@ -787,7 +812,7 @@ static NPIQ_HOT NPIQ_NOINLINE void poly_on(npiq_fm *fm, uint32_t note, uint32_t 
     }
     fm->count++;
     v->start = fm->count;
-    npiq_fm_voice_note(v, &fm->prep, note, note_cents(fm, note), vel, 0);
+    npiq_fm_voice_note(v, &fm->prep, note, note_cents(fm, note, cents), vel, 0);
 }
 
 static NPIQ_HOT NPIQ_NOINLINE void poly_off(npiq_fm *fm, uint32_t note)
@@ -826,7 +851,7 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t held_remove(npiq_fm *fm, uint32_t note)
     return 1;
 }
 
-static NPIQ_HOT NPIQ_NOINLINE void mono_on(npiq_fm *fm, uint32_t note, uint32_t vel)
+static NPIQ_HOT NPIQ_NOINLINE void mono_on(npiq_fm *fm, uint32_t note, uint32_t vel, int32_t cents)
 {
     npiq_fm_voice *v = &fm->v[0];
     int legato = fm->nheld > 0u && v->on && v->gate;
@@ -838,7 +863,7 @@ static NPIQ_HOT NPIQ_NOINLINE void mono_on(npiq_fm *fm, uint32_t note, uint32_t 
     fm->held[fm->nheld++] = (uint8_t)note;
     fm->count++;
     v->start = fm->count;
-    npiq_fm_voice_note(v, &fm->prep, note, note_cents(fm, note), vel, legato);
+    npiq_fm_voice_note(v, &fm->prep, note, note_cents(fm, note, cents), vel, legato);
 }
 
 static NPIQ_HOT NPIQ_NOINLINE void mono_off(npiq_fm *fm, uint32_t note)
@@ -853,7 +878,8 @@ static NPIQ_HOT NPIQ_NOINLINE void mono_off(npiq_fm *fm, uint32_t note)
         return;
     if (fm->nheld) {                     /* back to the last note still held */
         uint32_t back = fm->held[fm->nheld - 1u];
-        npiq_fm_voice_note(v, &fm->prep, back, note_cents(fm, back), 127u, v->on && v->gate);
+        /* back at the held note's TUNING pitch (a bounce's rise is its own note's, not remembered) */
+        npiq_fm_voice_note(v, &fm->prep, back, note_cents(fm, back, 0), 127u, v->on && v->gate);
     } else {
         npiq_fm_voice_release(v);
     }
@@ -869,9 +895,9 @@ static NPIQ_HOT NPIQ_NOINLINE void apply(npiq_fm *fm, const npiq_fm_event *e)
             return;
         }
         if (fm->mode == NPIQ_FM_MONO)
-            mono_on(fm, e->note, e->vel);
+            mono_on(fm, e->note, e->vel, e->cents);
         else
-            poly_on(fm, e->note, e->vel);
+            poly_on(fm, e->note, e->vel, e->cents);
         break;
     case NPIQ_FM_EV_OFF:
         if (e->note > 127u) {

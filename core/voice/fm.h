@@ -15,6 +15,7 @@
 
 #include <stdint.h>
 #include "vev.h"
+#include "vpitch.h"
 #include "../pitch/pmod.h"
 #include "../pitch/tuning.h"
 
@@ -162,6 +163,8 @@ typedef struct npiq_fm {
     const npiq_fm_patch *patch;
     npiq_fm_prep prep;     /* the patch, worked out (at init and set_patch) */
     const npiq_tuning_bank *bank;   /* user tables; NULL: factory tables only */
+    const npiq_track_pitch *tp;     /* the TRACK's PITCH block (plan 04-07), or NULL: the patch's pitch */
+    uint32_t table, ref;   /* the TUNING in force (the patch's, or the block's when it owns the pitch) */
     uint32_t nv;           /* voices in use, 1..NPIQ_FM_VOICES_MAX */
     uint32_t mode;         /* the mode the voices were started in */
     uint32_t count;        /* notes started (stealing order) */
@@ -214,11 +217,17 @@ void npiq_fm_init(npiq_fm *fm, uint32_t nv, const npiq_fm_patch *p, const npiq_t
  * npiq_fm_prepare (a few thousand cycles; RT-02: the engine bounds how often). */
 void npiq_fm_set_patch(npiq_fm *fm, const npiq_fm_patch *p);
 
+/* The TRACK's PITCH block (plan 04-07): tp (which must outlive the pool, or NULL) replaces the patch's TUNING and pitch
+ * modulation while tp->own is 1, now and over every later patch (npiq_fm_set_patch reads it). The TUNING acts from
+ * each voice's next note, the pitch modulation at once (npiq_pmod_set). Render context only, as npiq_fm_set_patch;
+ * the engine calls it only when the block changed. */
+void npiq_fm_set_pitch(npiq_fm *fm, const npiq_track_pitch *tp);
+
 /* Every voice stops (fading over NPIQ_FM_XFADE samples); mono's held notes are forgotten. */
 void npiq_fm_all_off(npiq_fm *fm);
 
 /* n samples (any n) added into out, with nev events (at most NPIQ_FM_EV_MAX, offsets in order, < n) applied at their
- * sample. out must not point into the pool (its scratch): the operators write through restrict pointers (RT-03). */
+ * sample. A note-on sounds at its TUNING pitch plus the event's cents (RICOCHET rise), held within MIDI 0..127. out must not point into the pool (its scratch): the operators write through restrict pointers (RT-03). */
 void npiq_fm_render(npiq_fm *fm, const npiq_fm_event *ev, uint32_t nev, uint32_t n, float *out);
 
 #endif

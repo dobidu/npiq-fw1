@@ -14,7 +14,11 @@ typedef struct npiq_vev {
     uint8_t type;          /* enum npiq_vev_type (= the pool's own enum, value for value) */
     uint8_t note;          /* 0..127 */
     uint8_t vel;           /* 1..127 (note-on) */
-    uint8_t pad[3];
-} npiq_vev;
+    uint8_t pad;
+    int16_t cents;         /* note-on: pitch offset added to the note's TUNING pitch (RICOCHET rise, plan 04-07); the
+                            * sequencer's k x rise, live notes 0 */
+} npiq_vev;                /* 8 bytes */
+
+typedef char npiq_vev_size[sizeof(npiq_vev) == 8u ? 1 : -1];
 
 #endif

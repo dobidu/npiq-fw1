@@ -13,7 +13,9 @@
  * --fm-patch instrument mode: the FM TRACK's factory patch (enum npiq_fm_factory; default 0, silent); 4 with the
  *            demo beat is the FM golden (tests/golden/fm_beat.sha256, plan 04-03)
  * --cloud-patch instrument mode: the CLOUD TRACK's factory patch (enum npiq_cloud_factory; default 0, silent); 1
- *            with --fm-patch 4 and the demo beat is the CLOUD golden (tests/golden/cloud_beat.sha256, plan 04-06) */
+ *            with --fm-patch 4 and the demo beat is the CLOUD golden (tests/golden/cloud_beat.sha256, plan 04-06)
+ * --pitch-demo  instrument mode: the PITCH demo (core/seq/demo.c npiq_pattern_pitch_demo) instead of the demo beat;
+ *            with --fm-patch 4 --cloud-patch 1 it is the PITCH golden (tests/golden/pitch_beat.sha256, plan 04-07) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -42,7 +44,8 @@ static int parse_u32(const char *s, uint32_t *out)
 static int usage(void)
 {
     fprintf(stderr, "usage: npiq_render --out F.wav [--seed S] [--seconds T] "
-                    "[--block N | --random-blocks] [--master Q] [--instrument [--fm-patch P] [--cloud-patch P]]\n");
+                    "[--block N | --random-blocks] [--master Q] [--instrument [--fm-patch P] [--cloud-patch P] "
+                    "[--pitch-demo]]\n");
     return 2;
 }
 
@@ -50,7 +53,7 @@ int main(int argc, char **argv)
 {
     uint32_t seed = NPIQ_RNG_DEFAULT_SEED, seconds = 10u, block = 256u, master = NPIQ_MASTER_UNITY, fm_patch = 0u;
     uint32_t cloud_patch = 0u;
-    int random_blocks = 0, instrument = 0, seed_given = 0, i;
+    int random_blocks = 0, instrument = 0, pitch_demo = 0, seed_given = 0, i;
     const char *out = NULL;
     uint32_t frames, done = 0u;
     uint8_t h[WAV_HEADER_BYTES];
@@ -62,6 +65,7 @@ int main(int argc, char **argv)
         const char *v = (i + 1 < argc) ? argv[i + 1] : NULL;
         if (strcmp(a, "--random-blocks") == 0) { random_blocks = 1; continue; }
         if (strcmp(a, "--instrument") == 0) { instrument = 1; continue; }
+        if (strcmp(a, "--pitch-demo") == 0) { pitch_demo = 1; continue; }
         if (v == NULL) return usage();
         if (strcmp(a, "--out") == 0) out = v;
         else if (strcmp(a, "--seed") == 0) { if (!parse_u32(v, &seed)) return usage(); seed_given = 1; }
@@ -77,7 +81,7 @@ int main(int argc, char **argv)
         else return usage();
         i++;
     }
-    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u)
+    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || (pitch_demo && !instrument))
         return usage();
 
     frames = seconds * NPIQ_FS_NOMINAL;
@@ -94,7 +98,7 @@ int main(int argc, char **argv)
     }
 
     if (instrument) {
-        uint32_t bpm100 = npiq_pattern_demo_beat(&demo);
+        uint32_t bpm100 = pitch_demo ? npiq_pattern_pitch_demo(&demo) : npiq_pattern_demo_beat(&demo);
         if (!seed_given)
             seed = 0x6B697431u;
         npiq_init_instrument(&eng, seed, bpm100, &demo);

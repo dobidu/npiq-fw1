@@ -124,6 +124,13 @@ typedef struct npiq_route {
     float out[NPIQ_ENGINE_CHUNK];           /* a chunk of the pool's (mono) sound, added into mix */
 } npiq_route;
 
+/* PITCH per TRACK (plan 04-07, docs/CORE.md "PITCH per TRACK"): the pitched TRACKS' index in pitch_in, pitch_word and
+ * pitch_drift (0 FM, 1 CLOUD), and the voices a TRACK publishes */
+#define NPIQ_PITCHED 2u
+#define NPIQ_PW_VOICES 2u
+typedef char npiq_pw_fm_fits[NPIQ_ENGINE_FM_VOICES <= NPIQ_PW_VOICES ? 1 : -1];
+typedef char npiq_pw_cloud_fits[NPIQ_ENGINE_CLOUD_VOICES <= NPIQ_PW_VOICES ? 1 : -1];
+
 /* the playhead word of a TRACK while stopped (or before its first step) */
 #define NPIQ_PLAYHEAD_NONE 0xFFu
 
@@ -144,6 +151,9 @@ typedef struct npiq_engine {
     npiq_cloud cloud;
     npiq_route cloud_r;
     uint32_t cloud_patch;                   /* the factory patch the CLOUD pool plays */
+    /* PITCH per TRACK (plan 04-07): the blocks last applied, FM and CLOUD (the pools point here); compared with the
+     * live pattern's at each call's start, applied only when they differ */
+    npiq_track_pitch pitch_in[NPIQ_PITCHED];
 
     /* written by the UI only, read by the render at a block start */
     volatile uint32_t published;   /* publishes so far */
@@ -162,6 +172,13 @@ typedef struct npiq_engine {
     volatile uint32_t inst_hits[NPIQ_KIT_INSTR];   /* the same, per instrument (plan 03-06) */
     volatile int32_t kit_dev;      /* the last KIT hit's DEVIATION, samples (+ late) */
     volatile int32_t inst_dev[NPIQ_KIT_INSTR];   /* each KIT instrument's last DEVIATION, samples */
+    volatile uint32_t pitch_applies;   /* PITCH blocks applied since init (a changed block; plan 04-07) */
+    /* the PITCH screen's words, written once a call (at its end): per pitched TRACK and voice, the note, sounding,
+     * and the whole DEVIATION from 12-TET (core/voice/vpitch.h npiq_vpitch_word); and DRIFT alone in tenths of a
+     * cent (the FM: the voice's walk at its next tick boundary; the CLOUD: its oscillators' mean). Each a single
+     * aligned word: a reader never sees half of one; the two of a voice may be one call apart (one frame at most). */
+    volatile uint32_t pitch_word[NPIQ_PITCHED][NPIQ_PW_VOICES];
+    volatile int32_t pitch_drift[NPIQ_PITCHED][NPIQ_PW_VOICES];
     volatile uint8_t rico_k[NPIQ_VOICES + 1u];  /* each voice's last sound: 0 its hit, k its RICOCHET bounce k;
                                               NPIQ_RICO_K_NONE since init or the transport's start (plan 03-07). The
                                               extra byte (in what was padding) takes the masked index's one value

@@ -55,6 +55,28 @@ typedef struct npiq_rico {
     uint8_t pad;
 } npiq_rico;
 
+/* PITCH DEVIATION of a pitched TRACK (FM, CLOUD; plan 04-07, docs/PITCH.md "PITCH per TRACK"). own = 0 (the default:
+ * a zeroed pattern): the TRACK plays its patch's own TUNING and pitch modulation. own = 1: these settings replace the
+ * patch's (its pmod seed is kept). The KIT's and TAPE's blocks are unused. Ranges (clamped where the UI writes,
+ * npiq_pattern_pitch_set): those of core/pitch (04-01, approved by Carlos). */
+#define NPIQ_PITCH_SPREAD_MAX 100u   /* = NPIQ_CLOUD_SPREAD_MAX (checked in cloud.c) */
+
+typedef struct npiq_track_pitch {
+    uint8_t own;           /* 0: the patch's pitch; 1: this block's */
+    uint8_t table;         /* TUNING 0..15 */
+    uint8_t ref;           /* TUNING reference pitch class 0..11 */
+    uint8_t drift_depth;   /* cents, 0..100 */
+    uint8_t vib_depth;     /* cents, 0..100 */
+    uint8_t spread;        /* CLOUD unison spread, cents 0..100 (ignored on the FM) */
+    uint8_t pad[2];
+    uint16_t drift_rate;   /* hundredths of a Hz, 5..1000 */
+    uint16_t glide_ms;     /* 0..10 000 */
+    uint16_t vib_rate;     /* hundredths of a Hz, 10..1200 */
+    uint16_t vib_delay_ms; /* 0..5 000 */
+} npiq_track_pitch;        /* 16 bytes */
+
+typedef char npiq_track_pitch_size[sizeof(npiq_track_pitch) == 16u ? 1 : -1];
+
 typedef struct npiq_track_cfg {
     npiq_step step[NPIQ_STEPS_MAX];
     npiq_lock lock[NPIQ_LOCKS_MAX];
@@ -69,6 +91,7 @@ typedef struct npiq_track_cfg {
     int16_t drag10;        /* DRAG, tenths of ms (+ late) */
     uint32_t seed;
     npiq_rico rico;        /* non-KIT TRACKS (the KIT has one per instrument: npiq_pattern.kit_rico) */
+    npiq_track_pitch pitch;/* FM and CLOUD (plan 04-07) */
 } npiq_track_cfg;
 
 /* Everything the UI edits that the render reads: the four TRACKS, the KIT's per-instrument DRAG and RICOCHET, and
@@ -86,8 +109,8 @@ typedef struct npiq_pattern {
 
 /* Defaults: every TRACK 16 steps at 1/16, all steps off, velocity 100, probability 100 %; default RICOCHET and
  * KIT settings. Not for the audio path (it writes the whole pattern). */
-/* the TRACK's drop sits in former padding (plan 03-06): the TRACK settings keep their 596 bytes */
-typedef char npiq_track_cfg_size[sizeof(npiq_track_cfg) == 596u ? 1 : -1];
+/* the TRACK's drop sits in former padding (plan 03-06); the PITCH block adds 16 bytes (plan 04-07): 596 -> 612 */
+typedef char npiq_track_cfg_size[sizeof(npiq_track_cfg) == 612u ? 1 : -1];
 
 void npiq_pattern_init(npiq_pattern *p);
 
@@ -102,5 +125,12 @@ void npiq_pattern_lock_clear(npiq_pattern *p, uint32_t track, uint32_t step, uin
 /* RICOCHET settings for a voice (TRACK, and the instrument on the KIT), clamped to their ranges. Returns 0, or -1
  * for a bad TRACK or instrument. */
 int npiq_pattern_rico_set(npiq_pattern *p, uint32_t track, uint32_t inst, const npiq_rico *r);
+
+/* PITCH block of a TRACK, clamped to its ranges (own to 0/1). Returns how many fields were clamped, or -1 for a bad
+ * TRACK. Not for the audio path. */
+int npiq_pattern_pitch_set(npiq_pattern *p, uint32_t track, const npiq_track_pitch *b);
+
+/* 1 if two PITCH blocks are equal, field by field (the render's per-call compare: 12 loads, no loop) */
+int npiq_track_pitch_same(const npiq_track_pitch *a, const npiq_track_pitch *b);
 
 #endif

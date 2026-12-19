@@ -2,6 +2,8 @@
 /* npiq FW-1 - the sequencer (seq.h, docs/SEQ.md). */
 #include "seq.h"
 #include "../util/hash.h"
+#include "../pitch/pmod.h"
+#include "../pitch/tuning.h"
 
 /* ticks per step for each divisor, 384 ticks per beat */
 static const uint16_t npiq_div_ticks[NPIQ_DIVS] = { 48u, 64u, 96u, 128u, 192u, 384u };
@@ -152,6 +154,41 @@ int npiq_pattern_rico_set(npiq_pattern *p, uint32_t track, uint32_t inst, const 
     else
         p->trk[track].rico = rico_clamped(*r);
     return 0;
+}
+
+static uint32_t lim_u(uint32_t v, uint32_t lo, uint32_t hi, int *n)
+{
+    if (v < lo) { (*n)++; return lo; }
+    if (v > hi) { (*n)++; return hi; }
+    return v;
+}
+
+int npiq_pattern_pitch_set(npiq_pattern *p, uint32_t track, const npiq_track_pitch *b)
+{
+    npiq_track_pitch *d;
+    int n = 0;
+    if (track >= NPIQ_TRACKS)
+        return -1;
+    d = &p->trk[track].pitch;
+    d->own = (uint8_t)lim_u(b->own, 0u, 1u, &n);
+    d->table = (uint8_t)lim_u(b->table, 0u, NPIQ_TUNINGS - 1u, &n);
+    d->ref = (uint8_t)lim_u(b->ref, 0u, NPIQ_TUNING_DEGREES - 1u, &n);
+    d->drift_depth = (uint8_t)lim_u(b->drift_depth, 0u, NPIQ_PMOD_DRIFT_DEPTH_MAX, &n);
+    d->vib_depth = (uint8_t)lim_u(b->vib_depth, 0u, NPIQ_PMOD_VIB_DEPTH_MAX, &n);
+    d->spread = (uint8_t)lim_u(b->spread, 0u, NPIQ_PITCH_SPREAD_MAX, &n);
+    d->pad[0] = d->pad[1] = 0;
+    d->drift_rate = (uint16_t)lim_u(b->drift_rate, NPIQ_PMOD_DRIFT_RATE_MIN, NPIQ_PMOD_DRIFT_RATE_MAX, &n);
+    d->glide_ms = (uint16_t)lim_u(b->glide_ms, 0u, NPIQ_PMOD_GLIDE_MAX, &n);
+    d->vib_rate = (uint16_t)lim_u(b->vib_rate, NPIQ_PMOD_VIB_RATE_MIN, NPIQ_PMOD_VIB_RATE_MAX, &n);
+    d->vib_delay_ms = (uint16_t)lim_u(b->vib_delay_ms, 0u, NPIQ_PMOD_VIB_DELAY_MAX, &n);
+    return n;
+}
+
+NPIQ_HOT int npiq_track_pitch_same(const npiq_track_pitch *a, const npiq_track_pitch *b)
+{
+    return a->own == b->own && a->table == b->table && a->ref == b->ref && a->drift_depth == b->drift_depth &&
+           a->vib_depth == b->vib_depth && a->spread == b->spread && a->drift_rate == b->drift_rate &&
+           a->glide_ms == b->glide_ms && a->vib_rate == b->vib_rate && a->vib_delay_ms == b->vib_delay_ms;
 }
 
 void npiq_pattern_init(npiq_pattern *p)

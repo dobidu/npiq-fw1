@@ -48,3 +48,21 @@ uint32_t npiq_pattern_demo_beat(npiq_pattern *p)
     p->trk[0].step[0].flags = NPIQ_STEP_RICOCHET;
     return NPIQ_DEMO_BEAT_BPM100;
 }
+
+uint32_t npiq_pattern_pitch_demo(npiq_pattern *p)
+{
+    static const uint8_t fm_notes[5] = { 60, 64, 67, 70, 72 };
+    npiq_rico r = { 30u, 60u, 6u, 15u, 100, NPIQ_RICO_NORMAL, 0 };
+    npiq_track_pitch fm = { 1u, 1u, 0u, 25u, 0u, 0u, { 0u, 0u }, 50u, 0u, 500u, 0u };   /* JUST on C, DRIFT 25 */
+    npiq_track_pitch cl = { 1u, 0u, 0u, 15u, 0u, 30u, { 0u, 0u }, 30u, 0u, 500u, 0u };  /* 12-TET, spread 30 */
+    uint32_t k, bpm100 = npiq_pattern_demo_beat(p);
+    for (k = 0; k < 5; k++)
+        p->trk[1].step[k].note = fm_notes[k];
+    for (k = 0; k < 12; k += 2)
+        p->trk[2].step[k].note = (uint8_t)((k & 2u) ? 55u : 48u);
+    (void)npiq_pattern_rico_set(p, 1, 0, &r);
+    p->trk[1].step[3].flags = NPIQ_STEP_RICOCHET;
+    (void)npiq_pattern_pitch_set(p, 1, &fm);
+    (void)npiq_pattern_pitch_set(p, 2, &cl);
+    return bpm100;
+}

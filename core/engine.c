@@ -44,6 +44,9 @@ void npiq_init_instrument(npiq_engine *e, uint32_t seed, uint32_t bpm100, const 
     /* the CLOUD pool, seeded once from the engine's seed (its phases and DRIFT walks run on across stops and starts,
      * as the FM's: plan 04-06, docs/CORE.md "CLOUD TRACK"); the tuning bank as the FM's (0: 12-TET) */
     NPIQ_FAR(npiq_cloud_init)(&e->cloud, NPIQ_ENGINE_CLOUD_VOICES, &npiq_cloud_factory[NPIQ_CLOUD_P_OFF], 0, seed);
+    /* the pools read the PITCH blocks the engine last applied (zero: own 0, the patch's pitch) */
+    NPIQ_FAR(npiq_fm_set_pitch)(&e->fm, &e->pitch_in[0]);
+    NPIQ_FAR(npiq_cloud_set_pitch)(&e->cloud, &e->pitch_in[1]);
     e->fm_r.seq = &e->seq;
     e->fm_r.track = NPIQ_TRACK_FM;
     e->cloud_r.seq = &e->seq;
@@ -120,21 +123,47 @@ NPIQ_INLINE void route_stop(npiq_route *r)
 /* The FM TRACK at a call's start, after the transport and a panic. A stop: route_stop. A panic: the pool fades out
  * over 32 samples, with the KIT. Then a factory patch asked for by the UI (RT-01, RT-02: at most once a call); a
  * change of play mode stops every voice (npiq_fm_set_patch), so the owners and gates go with them. */
+/* the live pattern's PITCH block for a pitched TRACK against the one last applied (plan 04-07): when it differs, it
+ * is copied over (field by field: no memcpy) and 1 is returned. A fixed compare, no pass over the pattern. */
+static NPIQ_HOT NPIQ_NOINLINE uint32_t pitch_take(npiq_engine *e, uint32_t track, npiq_track_pitch *in)
+{
+    const npiq_track_pitch *tp = &e->pat[e->live & 1u].trk[track].pitch;
+    if (npiq_track_pitch_same(tp, in))
+        return 0;
+    in->own = tp->own;
+    in->table = tp->table;
+    in->ref = tp->ref;
+    in->drift_depth = tp->drift_depth;
+    in->vib_depth = tp->vib_depth;
+    in->spread = tp->spread;
+    in->drift_rate = tp->drift_rate;
+    in->glide_ms = tp->glide_ms;
+    in->vib_rate = tp->vib_rate;
+    in->vib_delay_ms = tp->vib_delay_ms;
+    e->pitch_applies = e->pitch_applies + 1u;
+    return 1;
+}
+
+/* Then the TRACK's PITCH block, when the live pattern's differs from the one in force (at most once a call, plan
+ * 04-07): with a patch change in the same call, one apply over the new patch (npiq_fm_set_patch reads the block). */
 static NPIQ_HOT NPIQ_NOINLINE void fm_begin(npiq_engine *e, uint32_t stopped, uint32_t panicked)
 {
-    uint32_t want = e->fm_patch_req;
+    uint32_t want = e->fm_patch_req, pc;
     if (panicked) {
         npiq_fm_all_off(&e->fm);
         route_forget(&e->fm_r);
     } else if (stopped) {
         route_stop(&e->fm_r);
     }
-    if (want >= NPIQ_FM_FACTORY || want == e->fm_patch)
-        return;
-    if (npiq_fm_factory[want].mode != npiq_fm_factory[e->fm_patch].mode)
-        route_forget(&e->fm_r);
-    npiq_fm_set_patch(&e->fm, &npiq_fm_factory[want]);
-    e->fm_patch = want;
+    pc = pitch_take(e, NPIQ_TRACK_FM, &e->pitch_in[0]);
+    if (want < NPIQ_FM_FACTORY && want != e->fm_patch) {
+        if (npiq_fm_factory[want].mode != npiq_fm_factory[e->fm_patch].mode)
+            route_forget(&e->fm_r);
+        npiq_fm_set_patch(&e->fm, &npiq_fm_factory[want]);
+        e->fm_patch = want;
+    } else if (pc) {
+        npiq_fm_set_pitch(&e->fm, &e->pitch_in[0]);
+    }
 }
 
 /* The CLOUD TRACK at a call's start, as the FM's: a stop releases the sequencer's notes, a panic fades the pool out.
@@ -142,17 +171,20 @@ static NPIQ_HOT NPIQ_NOINLINE void fm_begin(npiq_engine *e, uint32_t stopped, ui
  * their next note, so a change never cuts a sounding note (npiq_cloud_set_patch). */
 static NPIQ_HOT NPIQ_NOINLINE void cloud_begin(npiq_engine *e, uint32_t stopped, uint32_t panicked)
 {
-    uint32_t want = e->cloud_patch_req;
+    uint32_t want = e->cloud_patch_req, pc;
     if (panicked) {
         NPIQ_CLOUD_FAR(npiq_cloud_all_off)(&e->cloud);
         route_forget(&e->cloud_r);
     } else if (stopped) {
         route_stop(&e->cloud_r);
     }
-    if (want >= NPIQ_CLOUD_FACTORY || want == e->cloud_patch)
-        return;
-    NPIQ_CLOUD_FAR(npiq_cloud_set_patch)(&e->cloud, &npiq_cloud_factory[want]);
-    e->cloud_patch = want;
+    pc = pitch_take(e, NPIQ_TRACK_CLOUD, &e->pitch_in[1]);   /* the PITCH block, as the FM's */
+    if (want < NPIQ_CLOUD_FACTORY && want != e->cloud_patch) {
+        NPIQ_CLOUD_FAR(npiq_cloud_set_patch)(&e->cloud, &npiq_cloud_factory[want]);
+        e->cloud_patch = want;
+    } else if (pc) {
+        NPIQ_CLOUD_FAR(npiq_cloud_set_pitch)(&e->cloud, &e->pitch_in[1]);
+    }
 }
 
 /* both pools at a call's start (one call from the render, as pools_chunk) */
@@ -207,7 +239,8 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t route_live(npiq_route *r, const npiq_note
     f->type = (uint8_t)(q->vel == 0u ? NPIQ_VEV_OFF : NPIQ_VEV_ON);
     f->note = (uint8_t)(q->note & 127u);
     f->vel = (uint8_t)(q->vel > 127u ? 127u : q->vel);
-    f->pad[0] = f->pad[1] = f->pad[2] = 0;
+    f->pad = 0;
+    f->cents = 0;                          /* a live note has no rise */
     r->nlive++;
     return 1;
 }
@@ -299,7 +332,8 @@ NPIQ_INLINE void take_notes(npiq_engine *e)
 
 /* put one event into the chunk's list (at most NPIQ_ENGINE_ROUTE_EV_MAX: the bound holds by construction,
  * NPIQ_ENGINE_FM_LIVE_MAX; past it only after a tempo jump, counted) */
-NPIQ_INLINE uint32_t route_put(npiq_route *r, uint32_t nf, uint32_t off, uint32_t type, uint32_t note, uint32_t vel)
+NPIQ_INLINE uint32_t route_put(npiq_route *r, uint32_t nf, uint32_t off, uint32_t type, uint32_t note, uint32_t vel,
+                               int32_t cents)
 {
     npiq_vev *f;
     if (nf >= NPIQ_ENGINE_ROUTE_EV_MAX) {
@@ -311,7 +345,8 @@ NPIQ_INLINE uint32_t route_put(npiq_route *r, uint32_t nf, uint32_t off, uint32_
     f->type = (uint8_t)type;
     f->note = (uint8_t)note;
     f->vel = (uint8_t)vel;
-    f->pad[0] = f->pad[1] = f->pad[2] = 0;
+    f->pad = 0;
+    f->cents = (int16_t)cents;
     if (type == NPIQ_VEV_ON)
         r->notes = r->notes + 1u;
     return nf + 1u;
@@ -330,7 +365,7 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t route_offs_until(npiq_route *r, uint32_t 
         if (best == NPIQ_ENGINE_FM_PENDING)
             return nf;
         n = r->off_note[best];
-        nf = route_put(r, nf, r->off_left[best], NPIQ_VEV_OFF, n, 0);
+        nf = route_put(r, nf, r->off_left[best], NPIQ_VEV_OFF, n, 0, 0);
         off_drop(r, best);
     }
 }
@@ -342,19 +377,19 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t route_seq_note(npiq_route *r, uint32_t nf
     uint32_t n = ev->note & 127u, i;
     nf = route_offs_until(r, nf, ev->offset);   /* offs strictly before the note (a tie: the note first)... */
     if (own_get(r->live_own, n))           /* a live note held there: retrigger it, it stays live */
-        return route_put(r, nf, ev->offset, NPIQ_VEV_ON, n, ev->vel);
+        return route_put(r, nf, ev->offset, NPIQ_VEV_ON, n, ev->vel, ev->cents);
     if (*gate == 0u)
         *gate = npiq_seq_gate(r->seq, r->track);
     i = off_find(r, n);                    /* a retrigger: its old gate goes, the new one counts from here */
     if (i < r->n_off)
         off_drop(r, i);
-    nf = route_put(r, nf, ev->offset, NPIQ_VEV_ON, n, ev->vel);
+    nf = route_put(r, nf, ev->offset, NPIQ_VEV_ON, n, ev->vel, ev->cents);   /* rise: the sequencer's k x rise */
     if (r->n_off < NPIQ_ENGINE_FM_PENDING) {
         r->off_left[r->n_off] = ev->offset + *gate;
         r->off_note[r->n_off] = (uint8_t)n;
         r->n_off++;
     } else {                               /* no room: released at once (counted; the proof says it cannot happen) */
-        nf = route_put(r, nf, ev->offset, NPIQ_VEV_OFF, n, 0);
+        nf = route_put(r, nf, ev->offset, NPIQ_VEV_OFF, n, 0, 0);
         r->offs_forced = r->offs_forced + 1u;
     }
     return nf;
@@ -376,10 +411,10 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t route_chunk(npiq_route *r, const npiq_eve
             if (i < r->n_off)
                 off_drop(r, i);
             own_set(r->live_own, n);
-            nf = route_put(r, nf, 0, NPIQ_VEV_ON, n, l->vel);
+            nf = route_put(r, nf, 0, NPIQ_VEV_ON, n, l->vel, 0);
         } else if (own_get(r->live_own, n)) {
             own_clr(r->live_own, n);
-            nf = route_put(r, nf, 0, NPIQ_VEV_OFF, n, 0);
+            nf = route_put(r, nf, 0, NPIQ_VEV_OFF, n, 0, 0);
         }
     }
     r->nlive = 0;
@@ -428,6 +463,47 @@ static NPIQ_HOT NPIQ_NOINLINE void pools_chunk(npiq_engine *e, float *mix, uint3
 {
     fm_chunk(e, mix, m, ne);
     cloud_chunk(e, mix, m, ne);
+}
+
+/* the PITCH screen's words (plan 04-07): the FM's voices, once a call. A voice's DEVIATION = the pitch its next sample
+ * takes minus the note's 12-TET pitch (TUNING offset + DRIFT + glide + vibrato + rise) */
+static NPIQ_HOT NPIQ_NOINLINE void fm_words(npiq_engine *e)
+{
+    uint32_t i;
+    for (i = 0; i < NPIQ_ENGINE_FM_VOICES; i++) {
+        const npiq_fm_voice *v = &e->fm.v[i];
+        float dev = npiq_vpitch_now(&v->pm) - 100.0f * ((float)v->note - 69.0f);
+        e->pitch_word[0][i] = npiq_vpitch_word(v->note, v->on, npiq_vpitch_tenths(dev));
+        e->pitch_drift[0][i] = npiq_vpitch_tenths(v->pm.drift_b);
+    }
+}
+
+/* the CLOUD's: the note's pitch (its pmod has no DRIFT) plus its oscillators' mean DRIFT (the spread is symmetric
+ * about 0 and the patch's tune is the sound's, so neither counts) */
+typedef char npiq_cloud_words_osc2[NPIQ_CLOUD_OSC_MAX == 2u ? 1 : -1];   /* cloud_words' mean */
+
+static NPIQ_HOT NPIQ_NOINLINE void cloud_words(npiq_engine *e)
+{
+    uint32_t i, k;
+    for (i = 0; i < NPIQ_ENGINE_CLOUD_VOICES; i++) {
+        const npiq_cloud_voice *v = &e->cloud.v[i];
+        uint32_t n = v->n < 1u ? 1u : (v->n > NPIQ_CLOUD_OSC_MAX ? NPIQ_CLOUD_OSC_MAX : v->n);
+        float d = 0.0f, dev;
+        for (k = 0; k < n; k++)
+            d += v->o[k].d;
+        if (n == 2u)       /* the mean (NPIQ_CLOUD_OSC_MAX is 2: no table, no divide) */
+            d *= 0.5f;
+        dev = npiq_vpitch_now(&v->pm) + d - 100.0f * ((float)v->note - 69.0f);
+        e->pitch_word[1][i] = npiq_vpitch_word(v->note, v->on, npiq_vpitch_tenths(dev));
+        e->pitch_drift[1][i] = npiq_vpitch_tenths(d);
+    }
+}
+
+/* both, at a call's end (one call from the render) */
+static NPIQ_HOT NPIQ_NOINLINE void pools_words(npiq_engine *e)
+{
+    fm_words(e);
+    cloud_words(e);
 }
 
 /* one chunk (m <= NPIQ_ENGINE_CHUNK) of the instrument: the events, the KIT cut at each one, the output stage */
@@ -545,6 +621,7 @@ NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t mast
             lr += 2u * m;
             n -= m;
         }
+        pools_words(e);
         return;
     }
     for (i = 0u; i < n; i++) {
