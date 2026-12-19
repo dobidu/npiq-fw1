@@ -44,7 +44,7 @@ Phases: 1 of 8 complete
 | 1 | Reconhecimento e segurança | 3 | ✅ Complete (M0 held) | **M0** | 2026-12-12 |
 | 2 | Esqueleto host-first | 5 (est.) | In progress (4/5; 02-05 [M0]) | — | - |
 | 3 | Relógio, sequenciador e KIT | 8 (est.) | In progress (7/8; 03-08 [M0]) | **M1** | - |
-| 4 | FM, CLOUD e desvio de tom | TBD | In progress (04-01, 04-02, 04-03 feitos, antes do M1) | — | - |
+| 4 | FM, CLOUD e desvio de tom | TBD | In progress (04-01 a 04-04 feitos, antes do M1) | — | - |
 | 5 | Desvio de sinal | TBD | Not started | — | - |
 | 6 | TAPE e glitch | TBD | Not started | — | - |
 | 7 | Persistência, MIDI e acabamento | TBD | Not started | — | - |
@@ -145,7 +145,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 04-01: núcleo de PITCH: TUNING (8 de fábrica, 4 autorais como 12-TET até Carlos definir, 8 de usuário), nota → frequência, DRIFT, glide, vibrato; demo com seno de teste — concluído 2026-12-14 (18,0 ciclos/quadro e 100 B por voz)
 - [x] 04-02: voz FM de 4 operadores (8 algoritmos, feedback, envelopes no tick, poly + mono-legato), custo por voz, auditoria de aliasing — concluído 2026-12-18 (243,0 ciclos/quadro ×2 por voz; linha 230 mantida até o M0, V = 2 provisório)
 - [x] 04-03: FM no motor, sequenciador e app (track 1 soa; V = 2; patches de fábrica; golden fm_beat; custo e RAM code declarados) — concluído 2026-12-18 (linha de RAM code 24 576 → 32 768; código FM do motor 142,3 a ×2)
-- [ ] 04-04: voz CLOUD (unísono limitado em banda, DRIFT por oscilador, SVF, envelopes lentos), custo, auditoria de aliasing; V e N no checkpoint
+- [x] 04-04: voz CLOUD (unísono limitado em banda, DRIFT por oscilador, SVF, envelopes lentos), custo, auditoria de aliasing; V e N no checkpoint — concluído 2026-12-19 (tabelas mip-map, SAR ≥ 74,5 dB; V = N = 2 provisório, pior caso 930,3 a ×2 com renúncia 948,0; RAM code 5 416 B para a 04-05)
 - (a seguir, a confirmar) 04-05 CLOUD no motor e no app; telas PITCH e SOUND; MTS SysEx; **[M0]** custo e escuta no aparelho
 
 ### Phase 5: Desvio de sinal (HANDOFF 04)
@@ -208,4 +208,4 @@ FORM — automações lentas de minutos, SCENES encadeadas, modo generativo.
 
 ---
 *Roadmap created: 2026-12-12*
-*Last updated: 2026-12-18 (04-03 concluído)*
+*Last updated: 2026-12-19 (04-04 concluído)*
