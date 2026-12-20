@@ -97,7 +97,7 @@ The probe mode (`npiq_init`) is not routed through the mix or the limiter; the c
 | `sizeof(npiq_engine)`, target | 23 304 B of 24 576 (+ signal copy 32, 3 mix channels, 2 send buses of 1 KiB, limiter 8) |
 | mix.o, target | `.text` 1 118 B, `.rodata` 1 588 B (the two tables: 564 + 1 024) |
 | limiter.o, target | `.text` 204 B, no rodata |
-| RAM code added (`.app_ram`) | 1 768 B: 31 548 → 33 316 B in 113 functions (line 32 768: over by 548, decided at the 05-01 checkpoint) |
+| RAM code added (`.app_ram`) | 1 768 B: 31 548 → 33 316 B in 113 functions (the line moved 32 768 → 36 864 at the 05-01 checkpoint, Carlos 2026-12-20: 3 548 B left) |
 
 **Where the tables live.** `npiq_mix_level_tab` and `npiq_mix_pan_tab` are `const`: `.rodata`, in XIP flash, not
 RAM. Only `npiq_mix_gains` reads them, from `npiq_mix_set`, once per changed block at a call's start; never per

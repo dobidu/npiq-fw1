@@ -195,3 +195,16 @@ RT-03 [S3] `.app_ram` 33 316 B against the 32 768 line (`NPIQ_RAM_RAMCODE`), +1 
 03-03, 04-03 and 04-06.
 
 **Count:** S1 0, S2 0, S3 3. **Verdict: approved with S3.**
+
+## Task 3 — checkpoint (Carlos, 2026-12-20): "aprovado"
+
+Approved with the recommendations:
+- **Cost:** MIX 205.4, LIMITER 154.4 and the instrument path 3 421.9 (cycles/frame ×2) are recorded for M0, like
+  `FM_GLUE_MAX`. No cycle line moves; the reserve stays 407.
+- **RAM code:** `NPIQ_RAM_RAMCODE` 32 768 → 36 864 (`NPIQ_RAM_FREE` 18 432 → 14 336). `.app_ram` 33 316 B, 3 548 B
+  left.
+- **Limiter aliasing:** accepted for now; the 5 ms peak hold goes to 05-06.
+- **Listening:** mix_demo.wav and mix_demo_clip.wav approved.
+
+After the line moved: `make test` rc=0, `make target` rc=0, `make app-device` rc=0 (".app_ram 33316 B, 113
+functions"; built, not installed), `make cost` rc=0.

@@ -21,11 +21,11 @@ Until then, entries are by plan (see `.paul/phases/`).
   - **Checks.**
     - Every old golden and the 18 UI scenes are unchanged. New golden: mix_beat 2010241f.
     - Mix and limiter mutants: 25 of 25 caught. The earlier mutant scripts still catch every mutant.
-  - **Measured, for the checkpoint.**
+  - **Measured, and decided at the checkpoint (Carlos, 2026-12-20).**
     - Limiter aliasing (`make alias-limiter`): all 16 cases fail the 04-04 threshold, though each is 12 … 40 dB better than
-      the hard clip it replaces. A 5 ms peak hold is proposed.
-    - Cost: MIX 205.4 and LIMITER 154.4 cycles a frame against 60 each.
-    - `.app_ram` 33 316 B, 548 over its line.
+      the hard clip it replaces. Accepted for now; a 5 ms peak hold goes to a later plan.
+    - Cost: MIX 205.4 and LIMITER 154.4 cycles a frame against 60 each. Recorded for M0; no line moves.
+    - `.app_ram` 33 316 B. `NPIQ_RAM_RAMCODE` 32 768 → 36 864 (`NPIQ_RAM_FREE` 18 432 → 14 336).
   - **Demos.** `make demo-mix` writes `build/demo-mix/mix_demo.wav` (defaults, then levelled and panned, then pushed
     into the limiter) and `mix_demo_clip.wav` (the same without the limiter).
 

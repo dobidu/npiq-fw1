@@ -93,7 +93,7 @@ The FM-1 has 512 KiB of SRAM and no external RAM. fm1-base offers two layouts (`
 | `NPIQ_RAM_PLATFORM_DATA` | 27648 | .data/.bss | fm1-base README: template `--no-ble`, 27 KB RAM (October 2026), with `companion = true` as npiq will have it |
 | `NPIQ_RAM_PLATFORM_POOL` | 512 | pool | the template's 68 KB pool, less its 240 × 144 canvas (67.5 KiB, `device/gfx.c` `cv_px` in `.pool`) |
 | `NPIQ_RAM_UAC_DEEP` | 4096 | .bss | `FELUCCA_UAC_DEEP`'s 1 024-frame ring (`bsp/chip/usb.c`); counted in full on top of the template, whose own (shallower) ring is already in its 27 KB: errs high |
-| `NPIQ_RAM_RAMCODE` | 32768 | RAM code | the audio path as `PLAT_RAM_CODE`, out of the XIP cache's way (plat.h). The build reports it. 24 576 until 04-03; + 8 192 for the FM TRACK (Carlos, 2026-12-18) |
+| `NPIQ_RAM_RAMCODE` | 36864 | RAM code | the audio path as `PLAT_RAM_CODE`, out of the XIP cache's way (plat.h). The build reports it. 24 576 until 04-03; + 8 192 for the FM TRACK (Carlos, 2026-12-18); + 4 096 for the mix bus and the limiter (Carlos, 2026-12-20) |
 | `NPIQ_RAM_ENGINE_MAX` | 24576 | .bss | `npiq_engine`: voices, sequencer, effects' state (not their delay lines). 03-03: 12 392 B on the target (two patterns, sequencer, KIT, events, mix); a test fails above this |
 | `NPIQ_RAM_PROJECT` | 12288 | .bss | the working project (format estimate in docs/FLASH-MAP.md) |
 | `NPIQ_RAM_CANVAS` | 23040 | pool | `APP_CANVAS_PX` = 240 × 48 RGB565 (≤ 24 KiB, HANDOFF §4.8; a band is drawn in strips) |
@@ -101,9 +101,9 @@ The FM-1 has 512 KiB of SRAM and no external RAM. fm1-base offers two layouts (`
 | `NPIQ_RAM_ECHO` | 45056 | pool | 44 KiB: mono, 16-bit, Fs/2 = 1.02 s of echo |
 | `NPIQ_RAM_REVERB` | 16384 | pool | small FDN lines, 16-bit, Fs/2 |
 | `NPIQ_RAM_PACKED_SPARE` | 8192 | | kept by the build |
-| `NPIQ_RAM_USED` | 456704 | | sum |
+| `NPIQ_RAM_USED` | 460800 | | sum |
 | `NPIQ_RAM_PACKED_TOTAL` | 475136 | | 464 KiB |
-| `NPIQ_RAM_FREE` | 18432 | | 18 KiB left (26 KiB before the RAM code line grew in 04-03) |
+| `NPIQ_RAM_FREE` | 14336 | | 14 KiB left (26 KiB before the RAM code line grew in 04-03, 18 KiB before 05-01) |
 
 Stacks, outside the 464 KiB (fm1-base defaults; `stack_check` checks them at build time):
 
@@ -733,11 +733,17 @@ helper keeps the loop as it was.
 
 **RAM (`make app-device`, built and not installed):**
 - `.app_ram` is **33 316 B** in 113 functions of 32 768: **over by 548** (was 31 548). The mix and the limiter
-  added 1 768 B. The `packed` layout fits it: SRAM free 349 992 B. The line, `NPIQ_RAM_RAMCODE`, is for the
-  checkpoint.
+  added 1 768 B. The `packed` layout fits it: SRAM free 349 992 B.
 - The two mix tables (1 588 B) are `.rodata` in XIP, read once per changed block (docs/MIX.md), not RAM.
 - `sizeof(npiq_engine)` on the target is **23 304 B** of 24 576 (was 20 988): the signal copy, three mix channels,
   two send buses of 1 KiB and the limiter.
+
+**Decision (Carlos, 2026-12-20, the 05-01 checkpoint):**
+- Cost: the MIX, LIMITER and instrument-path figures are recorded for M0, like `FM_GLUE_MAX`. No cycle line moves
+  and the reserve stays 407.
+- RAM code: `NPIQ_RAM_RAMCODE` 32 768 → **36 864**, taken from the free packed RAM (`NPIQ_RAM_FREE` 18 432 →
+  14 336). The audio path stays out of the XIP cache's way; `.app_ram` 33 316 B leaves 3 548 B.
+- The limiter's aliasing: accepted for now; the 5 ms peak hold (docs/MIX.md) goes to a later plan.
 
 ### Calibration [M0]
 
