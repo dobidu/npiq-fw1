@@ -8,7 +8,9 @@
  * (plan 03-06) from the demo pattern with a few instrument settings, through live_time. --scene time2-kit /
  * time2-fm: TIME page 2 (plan 03-07), the RICOCHET figure, through live_rico. --scene pitch-fm / pitch-cloud /
  * pitch2-cloud / pitch-kit: the PITCH screen (plan 04-07) through live_pitch, from the engine itself playing the PITCH
- * demo (core/seq/demo.c) until a set moment, so the voices' words are the render's own.
+ * demo (core/seq/demo.c) until a set moment, so the voices' words are the render's own. --scene sound-fm / sound2-fm /
+ * sound-cloud / sound2-cloud / sound-kit: the SOUND screen (plan 04-08) through live_sound, from the sound demo's
+ * pattern.
  *
  * ui/ draws band by band into one 240 x 40 ui_band; only this host tool assembles the 240 x 240 picture.
  * --text writes one line per text draw: x y w h size box_x1 clipped missing fg bg (fg/bg as RGB565 hex). */
@@ -167,6 +169,28 @@ int main(int argc, char **argv)
         live_stage_init(&m, &pe.pat[pe.live], bpm100);
         m.play = 1;
         live_pitch(&pe.pat[pe.live].trk[t].pitch, pe.fm.bank, t, pe.pitch_word[t == 2u], pe.pitch_drift[t == 2u], page, &m);
+        k = 0;
+    } else if (!strncmp(scene, "sound", 5)) {
+        /* SOUND (plan 04-08) from the sound demo's pattern (an edited KEYS and an edited WARM, own 1): sound-fm page 1
+         * with operator 2 in focus, sound2-fm page 2 on operator 1, sound-cloud and sound2-cloud pages 1 and 2,
+         * sound-kit the KIT: no patch */
+        static npiq_pattern p;
+        uint32_t t, page, op, bpm100 = npiq_pattern_sound_demo(&p);
+        if (!strcmp(scene, "sound-fm") || !strcmp(scene, "sound2-fm"))
+            t = 1u;
+        else if (!strcmp(scene, "sound-cloud") || !strcmp(scene, "sound2-cloud"))
+            t = 2u;
+        else if (!strcmp(scene, "sound-kit"))
+            t = 0u;
+        else {
+            fprintf(stderr, "ui_render: unknown scene %s\n", scene);
+            return 2;
+        }
+        page = scene[5] == '2' ? 2u : 1u;
+        op = page == 2u ? 0u : 1u;
+        live_stage_init(&m, &p, bpm100);
+        m.play = 1;
+        live_sound(&p.fm_sound, &p.cloud_sound, 0u, 0u, t, page, op, 0u, &m);
         k = 0;
     } else if ((k = ui_fixture_find(scene)) < 0 || ui_fixture(k, &m) != 0) {
         fprintf(stderr, "ui_render: unknown scene %s\n", scene);

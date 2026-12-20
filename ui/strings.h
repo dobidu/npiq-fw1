@@ -89,7 +89,43 @@
     X(N_F,      "f")                       \
     X(N_G,      "g")                       \
     X(N_A,      "a")                       \
-    X(N_B,      "b")
+    X(N_B,      "b")                       \
+    X(ALG,      "alg")                     \
+    X(FB,       "fb")                      \
+    X(OP,       "op")                      \
+    X(LEVEL,    "level")                   \
+    X(COARSE,   "coarse")                  \
+    X(FINE,     "fine")                    \
+    X(DETUNE,   "detune")                  \
+    X(VEL,      "vel")                     \
+    X(ATK,      "atk")                     \
+    X(DEC,      "dec")                     \
+    X(SUS,      "sus")                     \
+    X(REL,      "rel")                     \
+    X(MODE,     "mode")                    \
+    X(POLY,     "poly")                    \
+    X(MONO,     "mono")                    \
+    X(VOICE,    "voice")                   \
+    X(BAND,     "band")                    \
+    X(ON,       "on")                      \
+    X(OFF,      "off")                     \
+    X(RATIO,    "ratio")                   \
+    X(CUTOFF,   "cutoff")                  \
+    X(RESO,     "reso")                    \
+    X(FENV,     "fenv")                    \
+    X(OSC,      "osc")                     \
+    X(WAVE,     "wave")                    \
+    X(SAW,      "saw")                     \
+    X(PULSE,    "pulse")                   \
+    X(WIDTH,    "width")                   \
+    X(TUNE,     "tune")                    \
+    X(KEY,      "key")                     \
+    X(AMP,      "amp")                     \
+    X(FLT,      "flt")                     \
+    X(DB,       "db")                      \
+    X(KILO,     "k")                       \
+    X(OUT,      "out")                     \
+    X(ST,       "st")
 
 #define UI_STR_ENUM_(id, text) UI_S_##id,
 enum ui_str_id { UI_STRING_TABLE(UI_STR_ENUM_) UI_S_COUNT };

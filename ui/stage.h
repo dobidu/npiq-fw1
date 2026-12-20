@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* npiq FW-1 - the STAGE screen (HANDOFF 5.5.3), the TIME screen's pages 1 and 2 (5.5.4, 5.5.7) and the PITCH screen's
- * pages 1 and 2 (5.5.4, plan 04-07), docs/UI.md.
+ * pages 1 and 2 (5.5.4, plan 04-07) and the SOUND screen's pages 1 and 2 (5.5.4, plan 04-08), docs/UI.md.
  *
  * Drawn from a view model, one band at a time: band 0 knobs, bands 1-4 the LANES, band 5 status. On the STAGE the
  * four LANES are the four TRACKS (KIT, FM, CLOUD, TAPE); on TIME they are the focus TRACK opened (the KIT's
@@ -15,7 +15,7 @@
 enum ui_track { UI_TRK_KIT, UI_TRK_FM, UI_TRK_CLOUD, UI_TRK_TAPE, UI_TRACKS };
 enum ui_lens { UI_LENS_10, UI_LENS_25, UI_LENS_50, UI_LENS_HALF_STEP };
 enum ui_clock { UI_CLOCK_INT, UI_CLOCK_USB, UI_CLOCK_TRS };
-enum ui_screen { UI_SCREEN_STAGE, UI_SCREEN_TIME, UI_SCREEN_PITCH };
+enum ui_screen { UI_SCREEN_STAGE, UI_SCREEN_TIME, UI_SCREEN_PITCH, UI_SCREEN_SOUND };
 
 #define UI_NOTES_MAX   128   /* a KIT page: 16 steps x 8 instruments */
 #define UI_PAGE_STEPS  16
@@ -68,8 +68,11 @@ typedef struct ui_rico {
 #define UI_DRIFT_ANCHOR_X  150          /* page 2: the anchor; the float hangs UI_DRIFT_FLOAT_DX to its right */
 #define UI_DRIFT_FLOAT_DX  24
 
-/* how a PITCH knob column shows its value */
-enum ui_kfmt { UI_KF_NONE, UI_KF_INT, UI_KF_TIME, UI_KF_HZ, UI_KF_NAME };
+/* how a PITCH or SOUND knob column (or a SOUND value row) shows its value: INT a setting (no plus sign), SINT a signed
+ * amount (its sign always), TIME ms, HZ hundredths of a Hz, FREQ whole Hz, RATIO hundredths (3.00), NAME a name
+ * (and a number after it), NAMEV a name, then the value and its unit when the value is not 0 (pulse 30%) */
+enum ui_kfmt { UI_KF_NONE, UI_KF_INT, UI_KF_TIME, UI_KF_HZ, UI_KF_NAME, UI_KF_SINT, UI_KF_FREQ, UI_KF_RATIO,
+               UI_KF_NAMEV };
 
 typedef struct ui_pitch {
     uint8_t track;                     /* enum ui_track: the colour */
@@ -91,6 +94,75 @@ typedef struct ui_pitch {
     uint8_t kunit[4];                  /* INT: the unit (enum ui_str_id); NAME: the name */
     uint8_t knum[4];                   /* NAME: a number after it (0: none) */
 } ui_pitch;
+
+/* SOUND (plan 04-08): the focus TRACK's patch. Bands 1-2 a figure (FM page 1 the algorithm, FM page 2 the focus
+ * operator's envelope, CLOUD page 1 the filter and the oscillators, CLOUD page 2 the two envelopes), bands 3-4 up to
+ * UI_SOUND_ROWS value rows in two columns of four. Left of the figure (x < UI_FIG_X0) its words. */
+#define UI_SOUND_ROWS   8
+#define UI_SOUND_ROW_H  20           /* bands 3-4: a value row's height; column 2 starts at UI_W / 2 */
+#define UI_SOUND_VAL_X  60           /* a value row: its value from the column's left edge */
+#define UI_ALG_X0       52           /* FM page 1: operator column 0's left edge */
+#define UI_ALG_COL_W    48
+#define UI_ALG_ROW0_Y   48           /* the modulators' row: box top (screen y) */
+#define UI_ALG_ROW1_Y   84           /* the carriers' row */
+#define UI_ALG_BUS_Y    78           /* a wire from row 0 to row 1 runs along this row */
+#define UI_ALG_OUT_Y    115          /* the output line */
+#define UI_OP_W         18           /* an operator's box */
+#define UI_OP_H         14
+#define UI_OP_FILL      12           /* its fill at level 99, px (0 at level 0): the box is the 0-99 ruler */
+#define UI_ENV_X0       52           /* page 2: the envelope's start */
+#define UI_ENV_W        156          /* px for the ruler's span (attack + decay + release) */
+#define UI_ENV_HOLD     24           /* the hold segment, fixed px, between decay and release */
+#define UI_ENV_BASE     102          /* level 0's row; the ruler under it */
+#define UI_ENV_H        56           /* level 99, px above the base */
+#define UI_FLT_X0       52           /* CLOUD page 1: 20 Hz's column */
+#define UI_FLT_W        180          /* 20 Hz .. 20 kHz, px (log scale: notes 15.51 .. 135.09) */
+#define UI_FLT_ZERO     76           /* the 0 dB row; 1 px a dB */
+#define UI_FLT_RULER_Y  104          /* the Hz ruler's row */
+#define UI_FLT_TOP      42           /* the curve's highest row */
+
+typedef struct ui_kv {                 /* a value: as ui_pitch's knob columns (enum ui_kfmt) */
+    int16_t v;
+    uint8_t fmt;
+    uint8_t unit;                      /* INT, SINT: the unit; NAME, NAMEV: the name (enum ui_str_id) */
+    uint8_t num;                       /* NAME: a number after it (0: none); NAMEV: the unit */
+    uint8_t label;                     /* a value row's label (enum ui_str_id); UI_KNOB_BLANK: the row is empty */
+} ui_kv;
+
+typedef struct ui_env {
+    uint16_t a, d, r;                  /* ms */
+    uint8_t s;                         /* 0..99 */
+    uint8_t pad;
+} ui_env;
+
+enum ui_sound_kind { UI_SND_FM, UI_SND_CLOUD };
+
+typedef struct ui_sound {
+    uint8_t track;                     /* enum ui_track: the colour */
+    uint8_t empty;                     /* the focus TRACK has no patch (KIT, TAPE): every band empty, one label */
+    uint8_t kind;                      /* enum ui_sound_kind */
+    uint8_t patch;                     /* own 0: the knob columns show the factory patch's values, marked "patch" */
+    /* FM */
+    uint8_t alg;                       /* 0..7 (drawn 1..8) */
+    uint8_t fb;                        /* 0..7: the loop on operator 4 */
+    uint8_t op;                        /* the focus operator 0..3 */
+    uint8_t band;                      /* the band cap on: a word on the figure */
+    uint8_t mono;                      /* play mode mono: a word on page 2's figure */
+    uint8_t out;                       /* the voice's level 0..99, on page 2's figure */
+    uint8_t level[4];                  /* each operator's level 0..99 */
+    uint16_t ratio[4];                 /* each operator's frequency ratio, hundredths */
+    /* CLOUD */
+    uint8_t wave;                      /* 0 saw, 1 pulse */
+    uint8_t width;                     /* pulse width % */
+    uint8_t osc;                       /* oscillators drawn */
+    uint8_t cutoff;                    /* 0..127, a note's pitch */
+    uint8_t reso;                      /* 0..99: the peak, 0 .. +26 dB */
+    int8_t fenv;                       /* semitones: the envelope's reach mark */
+    uint8_t pad[2];
+    ui_env env[2];                     /* FM: [0] the focus operator's; CLOUD: [0] amplitude, [1] filter */
+    ui_kv knob[4];                     /* the knob columns' values (labels in ui_stage.knob_label) */
+    ui_kv row[UI_SOUND_ROWS];          /* bands 3-4 */
+} ui_sound;
 
 typedef struct ui_note {
     uint8_t step;      /* 0..15, column on the page */
@@ -131,6 +203,8 @@ typedef struct ui_stage {
     ui_rico rico;
     /* PITCH (screen = UI_SCREEN_PITCH; plan 04-07): page 1 or 2 in page, everything else here */
     ui_pitch pitch;
+    /* SOUND (screen = UI_SCREEN_SOUND; plan 04-08): page 1 or 2 in page */
+    ui_sound sound;
 } ui_stage;
 
 #define UI_KNOB_BLANK 0xFFu       /* a knob with no meaning now: its column is left empty; as edit_unit: no unit */
@@ -139,6 +213,14 @@ typedef struct ui_stage {
  * LENS +-50 cents (sharp = up: negative px), clamped to the reach; *over is set to -1 / +1 past the LENS, else 0. */
 int ui_pitch_x(int c);
 int ui_pitch_px(int dev10, int *over);
+
+/* SOUND: an operator's box (left, top) for algorithm alg (0..7) and operator k (0..3); an envelope's ruler span in ms
+ * (the smallest of 100, 1 000, 10 000, 40 000 that holds ms); a note's column (hundredths of a note, 20 Hz .. 20 kHz
+ * on the filter's Hz ruler), clamped to the figure; the filter's level in tenths of a dB at a note (hundredths). */
+void ui_alg_op(int alg, int k, int *x, int *y);
+int ui_env_span(unsigned ms);
+int ui_flt_x(int note100);
+int ui_flt_db10(int note100, int cutoff, int reso);
 
 /* Vertical offset of a DEVIATION in px for a LENS: round half away from zero, clamped to the reach. */
 int ui_lens_px(int dev10, int lens10);

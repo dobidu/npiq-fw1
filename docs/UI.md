@@ -133,6 +133,63 @@ delay (ms).
 The view model is `ui_pitch` inside `ui_stage` (68 bytes; `ui_stage` 3 266 bytes on the host); nothing else is
 added to the screen's RAM: the canvas stays `NPIQ_RAM_CANVAS` = 23 040 bytes.
 
+## SOUND, page 1 (04-08)
+
+EDIT opens SOUND (HANDOFF 5.5.4) for the focus TRACK (`ui_stage.screen = UI_SCREEN_SOUND`, filled by `live_sound`
+in `app/npiq/live.c` from the pattern's sound block: its own patch with own 1, else the factory patch chosen). Bands
+1–2 hold a figure, drawn whole into each band and clipped; bands 3–4 hold up to eight value rows in two columns of
+four (label in grey, value in white). The words of the figure stand left of it, beside the focus bar.
+
+- **FM, the algorithm.**
+  - Layout: the four operators are boxes (18 × 14) placed as the patch's algorithm (docs/FM.md; `ui_alg_op`). A
+    chain runs left to right in the carriers' row, with an arrow tip at the target. A modulator in the upper row
+    drops to its target along a bus row.
+  - Carriers drop to the output line.
+  - Each box is the 0–99 ruler of its operator's level, filled from the bottom (12 px at 99), with the frequency
+    ratio written under it (`3.00`).
+  - Colours: the focus operator is in the TRACK colour; the others and the wires are GRID grey.
+  - Feedback is a loop over operator 4, fb px tall (none at 0).
+  - Words: `alg` and its number (1–8), `fb` and its number, and `band` while the band cap is on.
+  - Rows: ratio, level, detune, vel of the focus operator; its atk, dec, sus, rel.
+- **CLOUD, the filter.**
+  - Hz ruler: 20 Hz to 20 kHz on a log scale, a tick an octave, `20`, `1k`, `20k` written (`ui_flt_x`: the cutoff is a
+    note, so the scale is linear in notes).
+  - dB ruler: 1 px a dB, `0` and `+24` written, −24 a tick.
+  - The curve: flat to half an octave under the cutoff, then up to the peak at the cutoff (0 dB at reso 0, +26 dB at
+    99), then down 12 dB an octave (`ui_flt_db10`). The cutoff is marked on the ruler. A dashed line marks where the
+    filter envelope takes the cutoff (fenv semitones).
+  - The oscillators: one small wave each (saw, or pulse at its width) on the left.
+  - Rows: wave, width, osc, tune, key, level, reso, fenv.
+- **Knobs (KNOB 1–4, and SEL + KNOB).**
+
+  | TRACK | KNOB 1–4 | SEL + KNOB 1–4 |
+  |---|---|---|
+  | FM | alg, fb, op (the focus operator), level | coarse, fine, detune (ct), vel |
+  | CLOUD | cutoff (Hz), reso, fenv (st), osc | wave, width (%), tune (ct), key (%) |
+
+  While the TRACK plays a factory patch (own 0), `patch` is written under each column in GRID grey, as on PITCH.
+- **KIT and TAPE:** no patch. Band 2 says `none`; every other band and the knob row are empty.
+
+## SOUND, page 2: the envelopes (04-08)
+
+EDIT again opens page 2. Bands 1–2 hold the envelopes on one ms ruler.
+
+- **The ruler:** its span is the smallest of 100 ms, 1 s, 10 s and 40 s that holds attack + decay + release
+  (`ui_env_span`), written at its end, with a tick each quarter.
+- **The envelope:** attack up to 99, decay to the sustain level, a fixed 24 px hold, then the release to 0.
+- **FM:** the focus operator's envelope. Words: `op` and its number, `poly` or `mono`, `out` and the voice's level,
+  and `band`.
+  - Knobs: atk, dec, sus, rel.
+  - SEL + KNOB 1–3: mode, voice (its level), band (on, off).
+  - Rows: as page 1.
+- **CLOUD:** the amplitude envelope in the TRACK colour over the filter envelope in GRID grey.
+  - Knobs: the amplitude's atk, dec, sus, rel.
+  - SEL + KNOB: the filter envelope's.
+  - Rows: the amplitude's four (left column), the filter's four (right column).
+
+The view model is `ui_sound` inside `ui_stage` (118 bytes; `ui_stage` 3 384 bytes on the host). Nothing else is added
+to the screen's RAM: the canvas stays `NPIQ_RAM_CANVAS` = 23 040 bytes.
+
 ## Colours and contrast
 
 The colours are HANDOFF 5.5.2's, in `ui/palette.h`:

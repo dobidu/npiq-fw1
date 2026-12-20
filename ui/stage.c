@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* npiq FW-1 - the STAGE screen (stage.h). */
+/* npiq FW-1 - the STAGE screen and its TIME, PITCH and SOUND screens (stage.h). */
 #include "stage.h"
 #include "draw.h"
 #include "font.h"
@@ -510,6 +510,356 @@ static void drift_fig_band(const ui_stage *m, ui_band *b)
     ball(b, fx, fy, on, c);
 }
 
+/* ---- SOUND (plan 04-08): pages 1 and 2 ---------------------------------------------------------------- */
+
+/* the algorithms' drawing (docs/FM.md): each operator's column (0..3) and row (0 the modulators, 1 the carriers on the
+ * output line), the wires (a modulator, its target; operator 1 = 0), the carriers. A chain runs left to right in a
+ * row; a wire from row 0 drops to row 1. */
+static const uint8_t alg_pos[8][4][2] = {
+    { { 3, 1 }, { 2, 1 }, { 1, 1 }, { 0, 1 } },   /* 4>3>2>[1] */
+    { { 3, 1 }, { 2, 1 }, { 2, 0 }, { 1, 1 } },   /* 4>2, 3>2, 2>[1] */
+    { { 3, 1 }, { 3, 0 }, { 2, 1 }, { 1, 1 } },   /* 4>3>[1], 2>[1] */
+    { { 3, 1 }, { 2, 1 }, { 1, 1 }, { 3, 0 } },   /* 3>2>[1], 4>[1] */
+    { { 1, 1 }, { 0, 1 }, { 3, 1 }, { 2, 1 } },   /* 4>[3], 2>[1] */
+    { { 1, 1 }, { 2, 1 }, { 3, 1 }, { 2, 0 } },   /* 4>[1], 4>[2], 4>[3] */
+    { { 0, 1 }, { 1, 1 }, { 3, 1 }, { 3, 0 } },   /* 4>[3], [2], [1] */
+    { { 0, 1 }, { 1, 1 }, { 2, 1 }, { 3, 1 } },   /* [1] [2] [3] [4] */
+};
+static const uint8_t alg_wires[8][3][2] = {
+    { { 3, 2 }, { 2, 1 }, { 1, 0 } },
+    { { 3, 1 }, { 2, 1 }, { 1, 0 } },
+    { { 3, 2 }, { 2, 0 }, { 1, 0 } },
+    { { 2, 1 }, { 1, 0 }, { 3, 0 } },
+    { { 3, 2 }, { 1, 0 }, { 0, 0 } },
+    { { 3, 0 }, { 3, 1 }, { 3, 2 } },
+    { { 3, 2 }, { 0, 0 }, { 0, 0 } },
+    { { 0, 0 }, { 0, 0 }, { 0, 0 } },
+};
+static const uint8_t alg_nwires[8] = { 3, 3, 3, 3, 2, 3, 1, 0 };
+static const uint8_t alg_carriers[8] = { 1, 1, 1, 1, 5, 7, 7, 15 };   /* bit k: operator k + 1 */
+
+void ui_alg_op(int alg, int k, int *x, int *y)
+{
+    const uint8_t *p = alg_pos[alg & 7][k & 3];
+    *x = UI_ALG_X0 + p[0] * UI_ALG_COL_W;
+    *y = p[1] ? UI_ALG_ROW1_Y : UI_ALG_ROW0_Y;
+}
+
+int ui_env_span(unsigned ms)
+{
+    return ms <= 100u ? 100 : (ms <= 1000u ? 1000 : (ms <= 10000u ? 10000 : 40000));
+}
+
+/* 20 Hz is note 15.51, 20 kHz note 135.09: 119.58 notes over UI_FLT_W px */
+int ui_flt_x(int note100)
+{
+    return UI_FLT_X0 + stage_clamp(div_round((stage_clamp(note100, 0, 20000) - 1551) * UI_FLT_W, 11958), 0, UI_FLT_W);
+}
+
+/* flat to half an octave under the cutoff, up to the peak at the cutoff (0 .. +26 dB with reso 0 .. 99), then down
+ * 12 dB an octave (1 dB a note) */
+int ui_flt_db10(int note100, int cutoff, int reso)
+{
+    int c = stage_clamp(cutoff, 0, 127) * 100, peak = div_round(stage_clamp(reso, 0, 99) * 260, 99);
+    if (note100 <= c - 600)
+        return 0;
+    if (note100 <= c)
+        return div_round(peak * (note100 - (c - 600)), 600);
+    return peak - (note100 - c) / 10;
+}
+
+/* a signed amount: its sign always (0 has none), up to 5 digits */
+static void format_signed(int v, char out[8])
+{
+    out[0] = v > 0 ? '+' : (v < 0 ? '-' : '\0');
+    format_u((unsigned)(v < 0 ? -v : v), out + (v != 0));
+}
+
+/* a SOUND value from x: a knob column's or a value row's */
+static void sound_value(ui_band *b, int x, int y, int x1, uint16_t c, const ui_kv *kv)
+{
+    char num[8];
+    enum ui_str_id u = UI_S_COUNT;
+    int v = kv->v;
+    num[0] = '\0';
+    switch (kv->fmt) {
+    case UI_KF_INT:
+        format_u((unsigned)(v < 0 ? 0 : v), num);
+        u = (enum ui_str_id)kv->unit;
+        break;
+    case UI_KF_SINT:
+        format_signed(v, num);
+        u = (enum ui_str_id)kv->unit;
+        break;
+    case UI_KF_TIME:
+        format_time((unsigned)(v < 0 ? 0 : v), num, &u);
+        break;
+    case UI_KF_FREQ:
+        format_u((unsigned)(v < 0 ? 0 : v), num);
+        u = UI_S_HZ;
+        break;
+    case UI_KF_RATIO:
+        format_hz((unsigned)(v < 0 ? 0 : v), num);
+        break;
+    case UI_KF_NAME:
+        if (kv->unit < UI_S_COUNT) {
+            const char *t = ui_str((enum ui_str_id)kv->unit);
+            ui_text(b, x, y, UI_TEXT_LABEL, t, c, UI_C_BLACK, x1);
+            x += ui_text_width(UI_TEXT_LABEL, t);
+            if (kv->num)
+                format_count(kv->num, num);
+        }
+        break;
+    default:
+        return;
+    }
+    if (num[0]) {
+        ui_text(b, x, y, UI_TEXT_LABEL, num, c, UI_C_BLACK, x1);
+        x += ui_text_width(UI_TEXT_LABEL, num);
+    }
+    if (u < UI_S_COUNT)
+        ui_text(b, x, y, UI_TEXT_LABEL, ui_str(u), c, UI_C_BLACK, x1);
+}
+
+/* band 0 on SOUND: each column its label and its value; the patch mark while the TRACK plays its factory patch */
+static void sound_knob_band(const ui_stage *m, ui_band *b)
+{
+    const ui_sound *sd = &m->sound;
+    int i;
+    if (sd->empty)
+        return;
+    for (i = 0; i < 4; i++) {
+        int x = i * UI_KNOB_COL_W, x1 = x + UI_KNOB_COL_W - 1;
+        if (m->knob_label[i] >= UI_S_COUNT)
+            continue;
+        ui_text(b, x + 4, b->y0 + 2, UI_TEXT_LABEL, ui_str((enum ui_str_id)m->knob_label[i]), UI_C_TEXT, UI_C_BLACK, x1);
+        sound_value(b, x + 4, b->y0 + 15, x1, m->edit == i ? ui_track_colour[sd->track % UI_TRACKS] : UI_C_TEXT,
+                    &sd->knob[i]);
+        if (sd->patch)
+            ui_text(b, x + 4, b->y0 + 28, UI_TEXT_LABEL, ui_str(UI_S_PATCH), UI_C_GRID, UI_C_BLACK, x1);
+    }
+}
+
+/* a word and a number after it, in the figure's left column */
+static void word_num(ui_band *b, int y, enum ui_str_id w, int n, uint16_t c)
+{
+    char num[6];
+    ui_text(b, 4, y, UI_TEXT_LABEL, ui_str(w), c, UI_C_BLACK, UI_FIG_X0 - 1);
+    if (n >= 0) {
+        format_u((unsigned)n, num);
+        ui_text(b, 4 + ui_text_width(UI_TEXT_LABEL, ui_str(w)), y, UI_TEXT_LABEL, num, c, UI_C_BLACK, UI_FIG_X0 - 1);
+    }
+}
+
+/* FM page 1, bands 1-2: the algorithm, drawn whole into each band (the primitives clip). Each operator a box, the
+ * 0-99 ruler of its level (filled from the bottom), its ratio under it; the focus operator in the TRACK colour, the
+ * others and the wires in GRID grey; operator 4's feedback a loop over its box, fb px tall; the carriers drop to the
+ * output line. */
+static void alg_fig_band(const ui_stage *m, ui_band *b)
+{
+    const ui_sound *sd = &m->sound;
+    uint16_t c = ui_track_colour[sd->track % UI_TRACKS], dim = ui_dim(UI_C_TEXT);
+    int alg = sd->alg & 7, k, x, y, x2, y2;
+    char num[8];
+
+    word_num(b, UI_BAND_H + 4, UI_S_ALG, alg + 1, UI_C_TEXT);
+    word_num(b, UI_BAND_H + 20, UI_S_FB, sd->fb, UI_C_TEXT);
+    if (sd->band)
+        word_num(b, UI_BAND_H + 36, UI_S_BAND, -1, UI_C_TEXT);
+    ui_fill(b, 0, UI_BAND_H + 4, 2, 32, c);
+
+    ui_hline(b, UI_ALG_X0, UI_W - 5, UI_ALG_OUT_Y, UI_C_GRID);
+    for (k = 0; k < alg_nwires[alg]; k++) {
+        int s = alg_wires[alg][k][0], d = alg_wires[alg][k][1];
+        ui_alg_op(alg, s, &x, &y);
+        ui_alg_op(alg, d, &x2, &y2);
+        if (y == y2) {                                    /* in a row, left to right, an arrow tip at the target */
+            ui_hline(b, x + UI_OP_W, x2 - 2, y + UI_OP_H / 2, UI_C_GRID);
+            ui_vline(b, x2 - 3, y + UI_OP_H / 2 - 2, y + UI_OP_H / 2 + 2, UI_C_GRID);
+        } else {                                          /* down to the bus, along it, down to the target */
+            ui_vline(b, x + 1, y + UI_OP_H, UI_ALG_BUS_Y, UI_C_GRID);
+            ui_hline(b, x + 1 < x2 + 1 ? x + 1 : x2 + 1, x + 1 < x2 + 1 ? x2 + 1 : x + 1, UI_ALG_BUS_Y, UI_C_GRID);
+            ui_vline(b, x2 + 1, UI_ALG_BUS_Y, y2 - 1, UI_C_GRID);
+        }
+    }
+    for (k = 0; k < 4; k++) {
+        int focus = k == (sd->op & 3), fill = div_round(stage_clamp(sd->level[k], 0, 99) * UI_OP_FILL, 99);
+        uint16_t oc = focus ? c : UI_C_GRID;
+        ui_alg_op(alg, k, &x, &y);
+        if (alg_carriers[alg] & (1u << k))
+            ui_vline(b, x + 1, y + UI_OP_H, UI_ALG_OUT_Y, oc);
+        ui_rect(b, x, y, UI_OP_W, UI_OP_H, oc);
+        if (fill)
+            ui_fill(b, x + 1, y + UI_OP_H - 1 - fill, UI_OP_W - 2, fill, oc);
+        if (k == 3 && sd->fb) {                           /* the feedback loop over operator 4 */
+            int top = y - stage_clamp(sd->fb, 0, 7);
+            ui_vline(b, x + 4, top, y - 1, oc);
+            ui_hline(b, x + 4, x + UI_OP_W - 5, top, oc);
+            ui_vline(b, x + UI_OP_W - 5, top, y - 1, oc);
+        }
+        format_hz(sd->ratio[k], num);
+        ui_text(b, x + 4, y + UI_OP_H + 1, UI_TEXT_LABEL, num, focus ? c : dim, UI_C_BLACK, x + UI_ALG_COL_W - 4);
+    }
+}
+
+/* an envelope on the ms ruler: attack up to 99, decay to the sustain, a fixed hold, the release to 0 */
+static void env_draw(ui_band *b, const ui_env *e, int span, uint16_t c)
+{
+    int xa = UI_ENV_X0 + div_round(e->a * UI_ENV_W, span);
+    int xd = UI_ENV_X0 + div_round((e->a + e->d) * UI_ENV_W, span);
+    int xr = xd + UI_ENV_HOLD + div_round(e->r * UI_ENV_W, span);
+    int top = UI_ENV_BASE - UI_ENV_H, ys = UI_ENV_BASE - div_round(stage_clamp(e->s, 0, 99) * UI_ENV_H, 99);
+    ui_line(b, (int16_t)UI_ENV_X0, (int16_t)UI_ENV_BASE, (int16_t)xa, (int16_t)top, c);
+    ui_line(b, (int16_t)xa, (int16_t)top, (int16_t)xd, (int16_t)ys, c);
+    ui_hline(b, xd, xd + UI_ENV_HOLD, ys, c);
+    ui_line(b, (int16_t)(xd + UI_ENV_HOLD), (int16_t)ys, (int16_t)xr, (int16_t)UI_ENV_BASE, c);
+}
+
+/* FM and CLOUD page 2, bands 1-2: the envelopes on one ms ruler (the span: the smallest of 100 ms, 1 s, 10 s, 40 s
+ * that holds attack + decay + release, written at its end); FM the focus operator's, with the play mode, the voice's
+ * level and the band cap; CLOUD the amplitude (TRACK colour) over the filter's (GRID grey) */
+static void env_fig_band(const ui_stage *m, ui_band *b)
+{
+    const ui_sound *sd = &m->sound;
+    uint16_t c = ui_track_colour[sd->track % UI_TRACKS];
+    int n = sd->kind == UI_SND_CLOUD ? 2 : 1, k, span;
+    unsigned most = 0;
+    for (k = 0; k < n; k++) {
+        unsigned t = (unsigned)sd->env[k].a + sd->env[k].d + sd->env[k].r;
+        most = t > most ? t : most;
+    }
+    span = ui_env_span(most);
+    if (sd->kind == UI_SND_CLOUD) {
+        word_num(b, UI_BAND_H + 4, UI_S_AMP, -1, c);
+        word_num(b, UI_BAND_H + 20, UI_S_FLT, -1, ui_dim(UI_C_TEXT));
+    } else {
+        word_num(b, UI_BAND_H + 4, UI_S_OP, (sd->op & 3) + 1, c);
+        word_num(b, UI_BAND_H + 20, sd->mono ? UI_S_MONO : UI_S_POLY, -1, UI_C_TEXT);
+        word_num(b, UI_BAND_H + 36, UI_S_OUT, sd->out, UI_C_TEXT);
+        if (sd->band)
+            word_num(b, UI_BAND_H + 52, UI_S_BAND, -1, UI_C_TEXT);
+    }
+    ui_fill(b, 0, UI_BAND_H + 4, 2, 32, c);
+    /* the ruler: quarters of the span, the span at its end */
+    ui_hline(b, UI_ENV_X0, UI_ENV_X0 + UI_ENV_W + UI_ENV_HOLD, UI_ENV_BASE + 2, UI_C_GRID);
+    for (k = 0; k <= 4; k++)
+        ui_vline(b, UI_ENV_X0 + k * UI_ENV_W / 4, UI_ENV_BASE + 2, UI_ENV_BASE + 4, UI_C_TEXT);
+    draw_time(b, UI_ENV_X0 + UI_ENV_W + UI_ENV_HOLD + 1 - time_width((unsigned)span), UI_ENV_BASE + 5, (unsigned)span,
+              UI_W - 1);
+    if (n == 2)
+        env_draw(b, &sd->env[1], span, UI_C_GRID);
+    env_draw(b, &sd->env[0], span, c);
+}
+
+/* two cycles of the oscillators' wave, 36 x 10 px from (x, y) */
+static void wave_draw(ui_band *b, int x, int y, int pulse, int width, uint16_t c)
+{
+    int k, hw = stage_clamp(div_round(18 * width, 100), 1, 17);
+    for (k = 0; k < 2; k++) {
+        int x0 = x + 18 * k;
+        if (pulse) {
+            ui_hline(b, x0, x0 + hw, y, c);
+            ui_vline(b, x0 + hw, y, y + 9, c);
+            ui_hline(b, x0 + hw, x0 + 18, y + 9, c);
+            ui_vline(b, x0 + 18, y, y + 9, c);
+        } else {
+            ui_line(b, (int16_t)x0, (int16_t)(y + 9), (int16_t)(x0 + 17), (int16_t)y, c);
+            ui_vline(b, x0 + 17, y, y + 9, c);
+        }
+    }
+}
+
+/* CLOUD page 1, bands 1-2: the filter on a Hz ruler (20 Hz .. 20 kHz, an octave a tick) and a dB ruler (1 px a dB):
+ * flat, the resonance's peak at the cutoff, 12 dB an octave down; a dashed mark where the filter envelope takes the
+ * cutoff; the oscillators as small waves on the left */
+static void flt_fig_band(const ui_stage *m, ui_band *b)
+{
+    const ui_sound *sd = &m->sound;
+    uint16_t c = ui_track_colour[sd->track % UI_TRACKS];
+    int k, x, px = UI_FLT_X0, py = UI_FLT_ZERO, xc, xe;
+    char num[8];
+
+    /* the dB ruler: 0 and +24 written, -24 a tick */
+    ui_vline(b, UI_FLT_X0 - 2, UI_FLT_TOP, UI_FLT_RULER_Y, UI_C_GRID);
+    for (k = -1; k <= 1; k++)
+        ui_hline(b, UI_FLT_X0 - 5, UI_FLT_X0 - 2, UI_FLT_ZERO - 24 * k, UI_C_TEXT);
+    ui_text(b, 4, UI_BAND_H + 2, UI_TEXT_LABEL, ui_str(UI_S_DB), UI_C_GRID, UI_C_BLACK, 20);
+    num[0] = '+';
+    format_u(24u, num + 1);
+    ui_text(b, UI_FLT_X0 - 6 - ui_text_width(UI_TEXT_LABEL, num), UI_FLT_ZERO - 24 - 5, UI_TEXT_LABEL, num, UI_C_GRID,
+            UI_C_BLACK, UI_FLT_X0 - 6);
+    format_u(0u, num);
+    ui_text(b, UI_FLT_X0 - 6 - ui_text_width(UI_TEXT_LABEL, num), UI_FLT_ZERO - 5, UI_TEXT_LABEL, num, UI_C_GRID,
+            UI_C_BLACK, UI_FLT_X0 - 6);
+    ui_fill(b, 0, UI_BAND_H + 4, 2, 32, c);
+    /* the oscillators */
+    for (k = 0; k < sd->osc && k < 2; k++)
+        wave_draw(b, 4, UI_BAND_H + 44 + 16 * k, sd->wave, sd->width, c);
+    /* the Hz ruler: a tick an octave from 20 Hz; 20, 1k, 20k written */
+    ui_hline(b, UI_FLT_X0, UI_FLT_X0 + UI_FLT_W, UI_FLT_RULER_Y, UI_C_GRID);
+    for (k = 0; k < 10; k++)
+        ui_vline(b, ui_flt_x(1551 + 1200 * k), UI_FLT_RULER_Y, UI_FLT_RULER_Y + 2, UI_C_TEXT);
+    ui_vline(b, UI_FLT_X0 + UI_FLT_W, UI_FLT_RULER_Y, UI_FLT_RULER_Y + 2, UI_C_TEXT);
+    format_u(20u, num);
+    ui_text(b, UI_FLT_X0, UI_FLT_RULER_Y + 3, UI_TEXT_LABEL, num, UI_C_GRID, UI_C_BLACK, UI_W - 1);
+    format_u(1u, num);
+    x = ui_flt_x(8321);
+    ui_text(b, x - 4, UI_FLT_RULER_Y + 3, UI_TEXT_LABEL, num, UI_C_GRID, UI_C_BLACK, UI_W - 1);
+    ui_text(b, x + 4, UI_FLT_RULER_Y + 3, UI_TEXT_LABEL, ui_str(UI_S_KILO), UI_C_GRID, UI_C_BLACK, UI_W - 1);
+    format_u(20u, num);
+    x = UI_FLT_X0 + UI_FLT_W + 1 - ui_text_width(UI_TEXT_LABEL, num) - ui_text_width(UI_TEXT_LABEL, ui_str(UI_S_KILO));
+    ui_text(b, x, UI_FLT_RULER_Y + 3, UI_TEXT_LABEL, num, UI_C_GRID, UI_C_BLACK, UI_W - 1);
+    ui_text(b, x + ui_text_width(UI_TEXT_LABEL, num), UI_FLT_RULER_Y + 3, UI_TEXT_LABEL, ui_str(UI_S_KILO), UI_C_GRID,
+            UI_C_BLACK, UI_W - 1);
+    /* the envelope's reach: dashed */
+    xe = ui_flt_x((sd->cutoff + sd->fenv) * 100);
+    for (k = UI_FLT_TOP + 4; k < UI_FLT_RULER_Y; k += 4)
+        ui_vline(b, xe, k, k + 1, ui_dim(c));
+    /* the cutoff on the ruler, then the curve */
+    xc = ui_flt_x(sd->cutoff * 100);
+    ui_vline(b, xc, UI_FLT_RULER_Y - 3, UI_FLT_RULER_Y + 2, c);
+    for (x = UI_FLT_X0; x <= UI_FLT_X0 + UI_FLT_W; x++) {
+        int n100 = 1551 + (x - UI_FLT_X0) * 11958 / UI_FLT_W;
+        int y = stage_clamp(UI_FLT_ZERO - div_round(ui_flt_db10(n100, sd->cutoff, sd->reso), 10), UI_FLT_TOP,
+                            UI_FLT_RULER_Y - 1);
+        ui_line(b, (int16_t)px, (int16_t)py, (int16_t)x, (int16_t)y, c);
+        px = x;
+        py = y;
+    }
+}
+
+/* bands 3-4: the value rows, two columns of four */
+static void rows_band(const ui_stage *m, ui_band *b)
+{
+    const ui_sound *sd = &m->sound;
+    int i;
+    for (i = 0; i < UI_SOUND_ROWS; i++) {
+        const ui_kv *kv = &sd->row[i];
+        int x = (i / 4) * (UI_W / 2), y = 3 * UI_BAND_H + (i % 4) * UI_SOUND_ROW_H + 4;
+        if (kv->label >= UI_S_COUNT)
+            continue;
+        ui_text(b, x + 4, y, UI_TEXT_LABEL, ui_str((enum ui_str_id)kv->label), ui_dim(UI_C_TEXT), UI_C_BLACK,
+                x + UI_W / 2 - 1);
+        sound_value(b, x + UI_SOUND_VAL_X, y, x + UI_W / 2 - 1, UI_C_TEXT, kv);
+    }
+}
+
+static void sound_band(const ui_stage *m, int band, ui_band *b)
+{
+    const ui_sound *sd = &m->sound;
+    if (sd->empty) {
+        if (band == 2)
+            ui_text(b, UI_LANE_X0 + 4, b->y0 + 14, UI_TEXT_LABEL, ui_str(UI_S_NONE), UI_C_TEXT, UI_C_BLACK, UI_W - 1);
+        return;
+    }
+    if (band >= 3)
+        rows_band(m, b);
+    else if (m->page == 2)
+        env_fig_band(m, b);
+    else
+        (sd->kind == UI_SND_CLOUD ? flt_fig_band : alg_fig_band)(m, b);
+}
+
 /* ---- band 5: status ----------------------------------------------------------------------------------- */
 
 static void disc(ui_band *b, int cx, int cy, int r, uint16_t c)
@@ -579,7 +929,9 @@ void ui_stage_band(const ui_stage *m, int band, ui_band *out)
     out->y0 = band * UI_BAND_H;
     ui_clear(out, UI_C_BLACK);
     if (band == 0)
-        (m->screen == UI_SCREEN_PITCH ? pitch_knob_band : knob_band)(m, out);
+        (m->screen == UI_SCREEN_PITCH ? pitch_knob_band : (m->screen == UI_SCREEN_SOUND ? sound_knob_band : knob_band))(m, out);
+    else if (band >= 1 && band <= 4 && m->screen == UI_SCREEN_SOUND)
+        sound_band(m, band, out);
     else if (band >= 1 && band <= 4 && m->screen == UI_SCREEN_PITCH) {
         if (m->page == 2)   /* bands 1-2 the figure, 3-4 page 1's bands 2 and 3 */
             band <= 2 ? drift_fig_band(m, out) : pitch_lane_band(m, band - 2, out);

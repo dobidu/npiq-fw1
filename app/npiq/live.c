@@ -355,3 +355,160 @@ void live_pitch(const npiq_track_pitch *shown, const npiq_tuning_bank *bank, uin
             knob(pt, m, 3, UI_S_UNISON, UI_KF_NAME, 0, UI_S_DASH);
     }
 }
+
+/* ---- SOUND (plan 04-08) ---- */
+
+uint32_t live_note_hz(uint32_t note)
+{
+    static const uint16_t semi[12] = { 10000, 10595, 11225, 11892, 12599, 13348, 14142, 14983, 15874, 16818, 17818,
+                                       18877 };   /* 2^(s / 12) x 10 000 */
+    int32_t d = (int32_t)(note > 127u ? 127u : note) - 69, o = d >= 0 ? d / 12 : -((-d + 11) / 12);
+    uint32_t f = 440u * semi[d - 12 * o];
+    if (o >= 0)
+        return (f * (1u << o) + 5000u) / 10000u;
+    return (f + 5000u * (1u << -o)) / (10000u << -o);
+}
+
+uint32_t live_ratio100(uint32_t coarse, uint32_t fine)
+{
+    uint32_t base = coarse == 0u ? 50u : (coarse > NPIQ_FM_COARSE_MAX ? NPIQ_FM_COARSE_MAX : coarse) * 100u;
+    return (base * (100u + (fine > NPIQ_FM_FINE_MAX ? NPIQ_FM_FINE_MAX : fine)) + 50u) / 100u;
+}
+
+static void kv(ui_kv *k, uint32_t label, uint32_t fmt, int32_t v, uint32_t unit)
+{
+    k->label = (uint8_t)label;
+    k->fmt = (uint8_t)fmt;
+    k->v = (int16_t)v;
+    k->unit = (uint8_t)unit;
+    k->num = 0;
+}
+
+/* a knob column: its label in the stage, its value in the view */
+static void sknob(ui_stage *m, int i, uint32_t label, uint32_t fmt, int32_t v, uint32_t unit)
+{
+    m->knob_label[i] = (uint8_t)label;
+    kv(&m->sound.knob[i], label, fmt, v, unit);
+}
+
+static void env_of(ui_env *e, uint32_t a, uint32_t d, uint32_t s, uint32_t r)
+{
+    e->a = (uint16_t)a;
+    e->d = (uint16_t)d;
+    e->s = (uint8_t)s;
+    e->r = (uint16_t)r;
+    e->pad = 0;
+}
+
+/* four value rows from row k: attack, decay, sustain, release */
+static void env_rows(ui_kv *row, const ui_env *e)
+{
+    kv(&row[0], UI_S_ATK, UI_KF_TIME, e->a, UI_KNOB_BLANK);
+    kv(&row[1], UI_S_DEC, UI_KF_TIME, e->d, UI_KNOB_BLANK);
+    kv(&row[2], UI_S_SUS, UI_KF_INT, e->s, UI_KNOB_BLANK);
+    kv(&row[3], UI_S_REL, UI_KF_TIME, e->r, UI_KNOB_BLANK);
+}
+
+static void env_knobs(ui_stage *m, const ui_env *e)
+{
+    sknob(m, 0, UI_S_ATK, UI_KF_TIME, e->a, UI_KNOB_BLANK);
+    sknob(m, 1, UI_S_DEC, UI_KF_TIME, e->d, UI_KNOB_BLANK);
+    sknob(m, 2, UI_S_SUS, UI_KF_INT, e->s, UI_KNOB_BLANK);
+    sknob(m, 3, UI_S_REL, UI_KF_TIME, e->r, UI_KNOB_BLANK);
+}
+
+void live_sound(const npiq_fm_sound *fm, const npiq_cloud_sound *cl, uint32_t fm_patch, uint32_t cloud_patch,
+                uint32_t t, uint32_t page, uint32_t op, uint32_t sel, ui_stage *m)
+{
+    static const ui_sound zero;
+    ui_sound *sd = &m->sound;
+    uint32_t k;
+    *sd = zero;
+    m->screen = UI_SCREEN_SOUND;
+    m->page = (uint8_t)(page == 2u ? 2u : 1u);
+    m->focus = (uint8_t)(t < NPIQ_TRACKS ? t : 0u);
+    sd->track = m->focus;
+    for (k = 0; k < UI_SOUND_ROWS; k++)
+        sd->row[k].label = UI_KNOB_BLANK;
+    for (k = 0; k < 4u; k++)
+        m->knob_label[k] = UI_KNOB_BLANK;
+    if (t == NPIQ_TRACK_FM) {
+        const npiq_fm_patch *p = fm->own ? &fm->patch : &npiq_fm_factory[fm_patch < NPIQ_FM_FACTORY ? fm_patch : 0u];
+        const npiq_fm_op_set *o = &p->op[op & 3u];
+        sd->kind = UI_SND_FM;
+        sd->patch = fm->own == 0u;
+        sd->alg = (uint8_t)(p->alg & 7u);
+        sd->fb = (uint8_t)(p->fb > NPIQ_FM_FB_MAX ? NPIQ_FM_FB_MAX : p->fb);
+        sd->op = (uint8_t)(op & 3u);
+        sd->band = p->bandlimit != 0u;
+        sd->mono = p->mode == NPIQ_FM_MONO;
+        sd->out = p->level;
+        for (k = 0; k < NPIQ_FM_OPS; k++) {
+            sd->level[k] = p->op[k].level;
+            sd->ratio[k] = (uint16_t)live_ratio100(p->op[k].coarse, p->op[k].fine);
+        }
+        env_of(&sd->env[0], o->attack, o->decay, o->sustain, o->release);
+        kv(&sd->row[0], UI_S_RATIO, UI_KF_RATIO, sd->ratio[op & 3u], UI_KNOB_BLANK);
+        kv(&sd->row[1], UI_S_LEVEL, UI_KF_INT, o->level, UI_KNOB_BLANK);
+        kv(&sd->row[2], UI_S_DETUNE, UI_KF_SINT, o->detune, UI_S_CT);
+        kv(&sd->row[3], UI_S_VEL, UI_KF_INT, o->vel_sens, UI_KNOB_BLANK);
+        env_rows(&sd->row[4], &sd->env[0]);
+        if (m->page == 2u && sel) {
+            sknob(m, 0, UI_S_MODE, UI_KF_NAME, 0, sd->mono ? UI_S_MONO : UI_S_POLY);
+            sknob(m, 1, UI_S_VOICE, UI_KF_INT, p->level, UI_KNOB_BLANK);
+            sknob(m, 2, UI_S_BAND, UI_KF_NAME, 0, sd->band ? UI_S_ON : UI_S_OFF);
+        } else if (m->page == 2u) {
+            env_knobs(m, &sd->env[0]);
+        } else if (sel) {
+            sknob(m, 0, UI_S_COARSE, UI_KF_INT, o->coarse, UI_KNOB_BLANK);
+            sknob(m, 1, UI_S_FINE, UI_KF_INT, o->fine, UI_KNOB_BLANK);
+            sknob(m, 2, UI_S_DETUNE, UI_KF_SINT, o->detune, UI_S_CT);
+            sknob(m, 3, UI_S_VEL, UI_KF_INT, o->vel_sens, UI_KNOB_BLANK);
+        } else {
+            sknob(m, 0, UI_S_ALG, UI_KF_INT, sd->alg + 1, UI_KNOB_BLANK);
+            sknob(m, 1, UI_S_FB, UI_KF_INT, sd->fb, UI_KNOB_BLANK);
+            sknob(m, 2, UI_S_OP, UI_KF_INT, sd->op + 1, UI_KNOB_BLANK);
+            sknob(m, 3, UI_S_LEVEL, UI_KF_INT, o->level, UI_KNOB_BLANK);
+        }
+    } else if (t == NPIQ_TRACK_CLOUD) {
+        const npiq_cloud_patch *p =
+            cl->own ? &cl->patch : &npiq_cloud_factory[cloud_patch < NPIQ_CLOUD_FACTORY ? cloud_patch : 0u];
+        sd->kind = UI_SND_CLOUD;
+        sd->patch = cl->own == 0u;
+        sd->wave = p->wave == NPIQ_CLOUD_PULSE;
+        sd->width = p->width;
+        sd->osc = p->osc;
+        sd->cutoff = p->cutoff;
+        sd->reso = p->reso;
+        sd->fenv = p->fenv;
+        env_of(&sd->env[0], p->amp.attack, p->amp.decay, p->amp.sustain, p->amp.release);
+        env_of(&sd->env[1], p->flt.attack, p->flt.decay, p->flt.sustain, p->flt.release);
+        if (m->page == 2u) {
+            env_rows(&sd->row[0], &sd->env[0]);
+            env_rows(&sd->row[4], &sd->env[1]);
+            env_knobs(m, &sd->env[sel ? 1 : 0]);
+        } else {
+            kv(&sd->row[0], UI_S_WAVE, UI_KF_NAME, 0, sd->wave ? UI_S_PULSE : UI_S_SAW);
+            kv(&sd->row[1], UI_S_WIDTH, UI_KF_INT, p->width, UI_S_PCT);
+            kv(&sd->row[2], UI_S_OSC, UI_KF_INT, p->osc, UI_KNOB_BLANK);
+            kv(&sd->row[3], UI_S_TUNE, UI_KF_SINT, p->tune, UI_S_CT);
+            kv(&sd->row[4], UI_S_KEY, UI_KF_INT, p->key, UI_S_PCT);
+            kv(&sd->row[5], UI_S_LEVEL, UI_KF_INT, p->level, UI_KNOB_BLANK);
+            kv(&sd->row[6], UI_S_RESO, UI_KF_INT, p->reso, UI_KNOB_BLANK);
+            kv(&sd->row[7], UI_S_FENV, UI_KF_SINT, p->fenv, UI_S_ST);
+            if (sel) {
+                sknob(m, 0, UI_S_WAVE, UI_KF_NAME, 0, sd->wave ? UI_S_PULSE : UI_S_SAW);
+                sknob(m, 1, UI_S_WIDTH, UI_KF_INT, p->width, UI_S_PCT);
+                sknob(m, 2, UI_S_TUNE, UI_KF_SINT, p->tune, UI_S_CT);
+                sknob(m, 3, UI_S_KEY, UI_KF_INT, p->key, UI_S_PCT);
+            } else {
+                sknob(m, 0, UI_S_CUTOFF, UI_KF_FREQ, (int32_t)live_note_hz(p->cutoff), UI_KNOB_BLANK);
+                sknob(m, 1, UI_S_RESO, UI_KF_INT, p->reso, UI_KNOB_BLANK);
+                sknob(m, 2, UI_S_FENV, UI_KF_SINT, p->fenv, UI_S_ST);
+                sknob(m, 3, UI_S_OSC, UI_KF_INT, p->osc, UI_KNOB_BLANK);
+            }
+        }
+    } else {
+        sd->empty = 1;
+    }
+}

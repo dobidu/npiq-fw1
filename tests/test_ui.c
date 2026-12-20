@@ -373,6 +373,183 @@ static void test_pitch(void)
     }
 }
 
+/* SOUND (plan 04-08): the whole screen drawn band by band into one picture */
+static uint16_t SC[UI_W * UI_BAND_H * UI_BANDS];
+static ui_stage SM;
+
+static void sound_screen(void)
+{
+    int k;
+    for (k = 0; k < UI_BANDS; k++) {
+        guard_set(k * UI_BAND_H);
+        ui_stage_band(&SM, k, &GB);
+        T_CHECK(guard_ok(k * UI_BAND_H), "SOUND band %d in bounds", k);
+        memcpy(SC + k * UI_BAND_PX, G.px, sizeof G.px);
+    }
+}
+
+#define SPX(x, y) SC[(y) * UI_W + (x)]
+
+static void sound_base(int kind, int page)
+{
+    int k;
+    memset(&SM, 0, sizeof SM);
+    SM.screen = UI_SCREEN_SOUND;
+    SM.page = (uint8_t)page;
+    SM.edit = -1;
+    SM.sound.kind = (uint8_t)kind;
+    SM.sound.track = kind == UI_SND_CLOUD ? UI_TRK_CLOUD : UI_TRK_FM;
+    for (k = 0; k < 4; k++)
+        SM.knob_label[k] = UI_KNOB_BLANK;
+    for (k = 0; k < UI_SOUND_ROWS; k++)
+        SM.sound.row[k].label = UI_KNOB_BLANK;
+}
+
+/* the algorithms as docs/FM.md lists them, retyped here: the wires (modulator, target; operator 1 = 0), the carriers */
+static const int want_wires[8][3][2] = {
+    { { 3, 2 }, { 2, 1 }, { 1, 0 } }, { { 3, 1 }, { 2, 1 }, { 1, 0 } }, { { 3, 2 }, { 2, 0 }, { 1, 0 } },
+    { { 2, 1 }, { 1, 0 }, { 3, 0 } }, { { 3, 2 }, { 1, 0 }, { -1, 0 } }, { { 3, 0 }, { 3, 1 }, { 3, 2 } },
+    { { 3, 2 }, { -1, 0 }, { -1, 0 } }, { { -1, 0 }, { -1, 0 }, { -1, 0 } },
+};
+static const int want_carriers[8] = { 1, 1, 1, 1, 5, 7, 7, 15 };
+
+static void test_sound_fm(void)
+{
+    uint16_t c = UI_C_FM;
+    int alg, k, x, y, x2, y2, ys, xa, xd, xr, xs[4], n;
+    sound_base(UI_SND_FM, 1);
+    SM.sound.op = 1;
+    for (alg = 0; alg < 8; alg++) {
+        SM.sound.alg = (uint8_t)alg;
+        sound_screen();
+        /* boxes: no two overlap, each outlined in its colour; carriers drop to the output line, the others do not */
+        for (k = 0; k < 4; k++) {
+            uint16_t oc = k == 1 ? c : UI_C_GRID;
+            ui_alg_op(alg, k, &x, &y);
+            xs[k] = x * 2 + (y == UI_ALG_ROW1_Y);
+            T_CHECK(SPX(x, y) == oc && SPX(x + UI_OP_W - 1, y + UI_OP_H - 1) == oc, "alg %d op %d box", alg + 1, k + 1);
+            if (y == UI_ALG_ROW1_Y)
+                T_CHECK((SPX(x + 1, UI_ALG_OUT_Y - 1) == oc) == ((want_carriers[alg] >> k) & 1),
+                        "alg %d op %d: carrier %d", alg + 1, k + 1, (want_carriers[alg] >> k) & 1);
+            else
+                T_CHECK(!((want_carriers[alg] >> k) & 1), "alg %d op %d: a carrier in the modulators' row", alg + 1,
+                        k + 1);
+        }
+        for (k = 0; k < 4; k++)
+            for (n = k + 1; n < 4; n++)
+                T_CHECK(xs[k] != xs[n], "alg %d: operators %d and %d at one place", alg + 1, k + 1, n + 1);
+        /* wires: a row's from the source's right edge to the target, a drop from row 0 along the bus */
+        n = 0;
+        for (k = 0; k < 3; k++) {
+            int s = want_wires[alg][k][0], d = want_wires[alg][k][1];
+            if (s < 0)
+                continue;
+            n++;
+            ui_alg_op(alg, s, &x, &y);
+            ui_alg_op(alg, d, &x2, &y2);
+            if (y == y2)
+                T_CHECK(x < x2 && SPX(x + UI_OP_W + 1, y + UI_OP_H / 2) == UI_C_GRID &&
+                        SPX(x2 - 4, y + UI_OP_H / 2) == UI_C_GRID, "alg %d wire %d>%d in its row", alg + 1, s + 1, d + 1);
+            else
+                T_CHECK(y < y2 && SPX(x2 + 1, UI_ALG_BUS_Y) == UI_C_GRID && SPX(x2 + 1, y2 - 2) == UI_C_GRID &&
+                        SPX(x + 1, y + UI_OP_H + 1) == UI_C_GRID, "alg %d wire %d>%d dropped", alg + 1, s + 1, d + 1);
+        }
+        T_CHECK(n == 3 - (alg == 4) - 2 * (alg == 6) - 3 * (alg == 7), "alg %d: %d wires", alg + 1, n);
+    }
+    /* levels: the box's fill, to 1 px; feedback: a loop fb px over operator 4 */
+    for (k = 0; k <= 99; k += 11) {
+        int rows = 0;
+        SM.sound.alg = 7;
+        SM.sound.level[1] = (uint8_t)k;
+        SM.sound.fb = (uint8_t)(k / 15);
+        sound_screen();
+        ui_alg_op(7, 1, &x, &y);
+        for (y2 = y + 1; y2 < y + UI_OP_H - 1; y2++)
+            rows += SPX(x + 5, y2) == c;
+        T_CHECK(abs(rows - (k * UI_OP_FILL + 49) / 99) <= 1 && (k == 0) == (rows == 0), "level %d: %d rows", k, rows);
+        ui_alg_op(7, 3, &x, &y);
+        for (y2 = y - 1; y2 >= UI_BAND_H && SPX(x + 4, y2) == UI_C_GRID; y2--)
+            ;
+        T_CHECK(y - 1 - y2 == k / 15, "fb %d: loop %d px", k / 15, y - 1 - y2);
+    }
+    /* page 2: the envelope's corners to 1 px on the ms ruler (a + d + r = 900 ms: the 1 s span) */
+    sound_base(UI_SND_FM, 2);
+    SM.sound.env[0].a = 200;
+    SM.sound.env[0].d = 300;
+    SM.sound.env[0].s = 50;
+    SM.sound.env[0].r = 400;
+    T_CHECK(ui_env_span(900) == 1000 && ui_env_span(100) == 100 && ui_env_span(1001) == 10000 &&
+            ui_env_span(30000) == 40000, "span rule");
+    sound_screen();
+    xa = UI_ENV_X0 + (200 * UI_ENV_W + 500) / 1000;
+    xd = UI_ENV_X0 + (500 * UI_ENV_W + 500) / 1000;
+    xr = xd + UI_ENV_HOLD + (400 * UI_ENV_W + 500) / 1000;
+    ys = UI_ENV_BASE - (50 * UI_ENV_H + 49) / 99;
+    T_CHECK(SPX(xa, UI_ENV_BASE - UI_ENV_H) == c, "attack's corner (%d)", xa);
+    T_CHECK(SPX(xd, ys) == c && SPX(xd + UI_ENV_HOLD, ys) == c && SPX(xd + UI_ENV_HOLD / 2, ys) == c, "sustain's hold");
+    T_CHECK(SPX(xr, UI_ENV_BASE) == c && SPX(xr + 2, UI_ENV_BASE) != c, "release's end (%d)", xr);
+}
+
+static void test_sound_cloud(void)
+{
+    uint16_t c = UI_C_CLOUD;
+    int cut, reso, x, y, best, bx, k;
+    sound_base(UI_SND_CLOUD, 1);
+    SM.sound.osc = 2;
+    T_CHECK(ui_flt_x(1551) == UI_FLT_X0 && ui_flt_x(13509) == UI_FLT_X0 + UI_FLT_W, "20 Hz .. 20 kHz");
+    for (cut = 40; cut <= 110; cut += 35)
+        for (reso = 0; reso <= 99; reso += 33) {
+            SM.sound.cutoff = (uint8_t)cut;
+            SM.sound.reso = (uint8_t)reso;
+            sound_screen();
+            best = UI_W;
+            bx = -1;
+            for (x = UI_FLT_X0; x <= UI_FLT_X0 + UI_FLT_W; x++)
+                for (y = UI_FLT_TOP; y < UI_FLT_RULER_Y; y++)
+                    if (SPX(x, y) == c && y < best) {
+                        best = y;
+                        bx = x;
+                    }
+            if (reso) {
+                T_CHECK(abs(bx - ui_flt_x(cut * 100)) <= 1, "cutoff %d reso %d: peak at %d, want %d", cut, reso, bx,
+                        ui_flt_x(cut * 100));
+                T_CHECK(abs(best - (UI_FLT_ZERO - (reso * 26 + 49) / 99)) <= 1, "reso %d: peak row %d", reso, best);
+            } else {
+                T_CHECK(best == UI_FLT_ZERO, "reso 0: flat at 0 dB (%d)", best);
+            }
+            T_CHECK(SPX(ui_flt_x(cut * 100), UI_FLT_RULER_Y - 2) == c, "cutoff marked on the ruler");
+            /* an octave over the cutoff: 12 dB under the peak */
+            k = ui_flt_db10(cut * 100 + 1200, cut, reso);
+            T_CHECK(k == ui_flt_db10(cut * 100, cut, reso) - 120, "12 dB an octave");
+        }
+    /* page 2: two envelopes, the amplitude's in the TRACK colour, the filter's grey */
+    sound_base(UI_SND_CLOUD, 2);
+    SM.sound.env[0].a = 50;
+    SM.sound.env[0].s = 99;
+    SM.sound.env[1].a = 90;
+    SM.sound.env[1].s = 20;
+    sound_screen();
+    T_CHECK(SPX(UI_ENV_X0 + (50 * UI_ENV_W + 50) / 100, UI_ENV_BASE - UI_ENV_H) == c &&
+            SPX(UI_ENV_X0 + (90 * UI_ENV_W + 50) / 100, UI_ENV_BASE - UI_ENV_H) == UI_C_GRID, "both envelopes drawn");
+}
+
+/* KIT and TAPE: every band empty but one label */
+static void test_sound_empty(void)
+{
+    int k, x, y, n;
+    sound_base(UI_SND_FM, 1);
+    SM.sound.empty = 1;
+    SM.sound.track = UI_TRK_KIT;
+    sound_screen();
+    for (k = 1; k <= 4; k++) {
+        n = 0;
+        for (y = k * UI_BAND_H; y < (k + 1) * UI_BAND_H; y++)
+            for (x = 0; x < UI_W; x++)
+                n += SPX(x, y) != UI_C_BLACK;
+        T_CHECK((n > 0) == (k == 2), "empty SOUND band %d ink %d", k, n);
+    }
+}
+
 int main(void)
 {
     T_RUN(test_clip);
@@ -383,5 +560,8 @@ int main(void)
     T_RUN(test_stage_text);
     T_RUN(test_blank_unit);
     T_RUN(test_pitch);
+    T_RUN(test_sound_fm);
+    T_RUN(test_sound_cloud);
+    T_RUN(test_sound_empty);
     return T_EXIT();
 }

@@ -151,3 +151,44 @@ RT-11 [S3] core/engine.c cloud_begin — npiq_cloud_set_patch runs from XIP (NPI
 ```
 
 Count: S1 0, S2 0, S3 2. Black boxes: none. **Verdict: approved with S3.**
+
+## Task 2: the SOUND screen in ui/, FM and CLOUD, pages 1 and 2
+
+### What was built
+
+- **`ui/stage.{h,c}`:** `UI_SCREEN_SOUND` and the `ui_sound` view (118 B; `ui_stage` 3 266 → 3 384 B on the host).
+  New knob formats SINT, FREQ and RATIO are shared by the knob columns and the value rows. Four figures:
+  - **FM algorithm** (page 1): `ui_alg_op`, a const table of positions and wires per algorithm. The level fill is
+    the 0–99 ruler, ratios sit under the boxes, the feedback loop is fb px tall, carriers drop to the output line,
+    and the focus operator is in the TRACK colour.
+  - **Envelope** (page 2, FM and CLOUD): the span rule is `ui_env_span` (100 ms / 1 s / 10 s / 40 s), with a 24 px
+    hold.
+  - **CLOUD filter** (page 1): log Hz ruler, dB ruler, the peak from reso (0 … +26 dB), −12 dB an octave, the
+    fenv mark dashed, and the oscillators' small waves.
+  - **Value rows** (bands 3–4): two columns of four.
+- **`ui/strings.h`:** 36 new strings. `test_strings` passes (glyphs, ≤ 7 bytes).
+- **`app/npiq/live.c`:** `live_sound` (it was planned in Task 3; written now so the scenes come from the app's own
+  model), `live_note_hz` (integer, no libm) and `live_ratio100`.
+- **Scenes appended:** sound-fm, sound2-fm, sound-cloud, sound2-cloud, sound-kit, from the sound demo's pattern.
+  `golden-ui` was run with a REASON; ui.sha256 56c2e34d → d1e4b9c9.
+  - The 13 earlier lines were compared before and after: identical.
+  - `make test`: ui golden ok, 18 scenes, gcc and clang.
+- **`test_ui`:** 542 checks, 0 failed.
+  - Algorithms: each of the 8 checked against the table in docs/FM.md, retyped in the test. Every box is outlined in
+    its colour and no two share a place. Carriers drop to the output line and the others do not. Every wire is
+    there (a row's, or dropped along the bus) and the wire count per algorithm is right.
+  - FM figure: the level fill to 1 px; the feedback loop exactly fb px.
+  - Envelope: attack corner, sustain hold and release end to 1 px; the span rule.
+  - Filter, at 3 cutoffs × 4 resonances: the peak column to 1 px of `ui_flt_x(cutoff)` and its row to 1 px of
+    reso × 26 / 99; flat at 0 dB at reso 0; the cutoff marked on the ruler; −12 dB an octave.
+  - CLOUD page 2: both envelopes drawn, in the TRACK colour and grey.
+  - KIT: only band 2 inked.
+- **Checks:** `make ui-rules` ok, `make target` ok.
+  - `ui/stage.o` on the target: .text 7 318 → 12 306 B. It is UI code, not RAM code.
+  - The new `.rodata.str1.1` (8 B) is `alg_nwires`, a byte table that ends in 0; it is not text.
+
+### Deviation
+
+The pixel test that every knob slot moves pixels in bands 1–4 (AC-5) moves to Task 3. A knob slot's effect is the
+app's edit function, which does not exist before Task 3. That test will turn each of the 16 slots per engine through
+the real edit path and `live_sound`, then draw. Done at view level in test_ui, it would only restate the view.

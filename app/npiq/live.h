@@ -70,6 +70,20 @@ void live_pitch(const npiq_track_pitch *shown, const npiq_tuning_bank *bank, uin
  * cloud_patch for t = 2. What the knobs show, and what the first knob turn copies (own = 1). */
 void live_pitch_patch(uint32_t t, uint32_t fm_patch, uint32_t cloud_patch, npiq_track_pitch *out);
 
+/* The SOUND screen (plan 04-08, docs/UI.md) of TRACK t, page 1 or 2, from the pattern's sound blocks fm and cl: the
+ * block's patch when it owns its sound (own 1), else the factory patch chosen (fm_patch, cloud_patch), whose values
+ * the knob columns show marked "patch". op is the FM's focus operator (0..3); sel: the SEL LAYER is held (the knob
+ * columns show what SEL + KNOB edits). KIT and TAPE (no patch): empty. Sets screen, page, focus and the knob labels;
+ * the status fields are left alone. */
+void live_sound(const npiq_fm_sound *fm, const npiq_cloud_sound *cl, uint32_t fm_patch, uint32_t cloud_patch,
+                uint32_t t, uint32_t page, uint32_t op, uint32_t sel, ui_stage *m);
+
+/* A note's pitch (0..127, 69 = 440 Hz) in whole Hz, rounded: the CLOUD's cutoff as the knob shows it. */
+uint32_t live_note_hz(uint32_t note);
+
+/* An FM operator's frequency ratio in hundredths: coarse 0 = 0.5, n = n; + fine % (docs/FM.md). */
+uint32_t live_ratio100(uint32_t coarse, uint32_t fine);
+
 /* samples -> tenths of ms, half away from zero (Fs / 10 000 = 75 / 17 samples) */
 int32_t live_ms10(int32_t samples);
 
