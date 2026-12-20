@@ -44,7 +44,7 @@ Phases: 1 of 8 complete
 | 1 | Reconhecimento e segurança | 3 | ✅ Complete (M0 held) | **M0** | 2026-12-12 |
 | 2 | Esqueleto host-first | 5 (est.) | In progress (4/5; 02-05 [M0]) | — | - |
 | 3 | Relógio, sequenciador e KIT | 8 (est.) | In progress (7/8; 03-08 [M0]) | **M1** | - |
-| 4 | FM, CLOUD e desvio de tom | TBD | In progress (04-01 a 04-06 feitos, antes do M1) | — | - |
+| 4 | FM, CLOUD e desvio de tom | TBD | In progress (04-01 a 04-08 feitos, antes do M1) | — | - |
 | 5 | Desvio de sinal | TBD | Not started | — | - |
 | 6 | TAPE e glitch | TBD | Not started | — | - |
 | 7 | Persistência, MIDI e acabamento | TBD | Not started | — | - |
@@ -149,7 +149,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 04-05: reconhecimento do fm1-emu (MIT, fora do repo): o .fwsc do npiq boota, desenha o STAGE e soa no emulador? `make emu-smoke` sem gate; só indício, nunca critério nem substituto do M0
 - [x] 04-06: CLOUD no motor e no app — concluído 2026-12-19 (roteamento compartilhado com o FM; golden cloud_beat 4ce52326, antigos iguais; pool 930,3 / código 84,0 a ×2; CLOUD em XIP até o M0, RAM code 29 568 de 32 768)
 - [x] 04-07: tela PITCH (LFO): desvio de PITCH por TRACK no padrão (TUNING, DRIFT, glide, vibrato, unísono), RICOCHET rise soando, 12 classes de altura com as notas vagando, página 2 figura da DRIFT
-- [ ] 04-08: tela SOUND (EDIT): figura do motor por TRACK, patch salvo no padrão (formato salvo muda antes do M0, aprovado)
+- [x] 04-08: tela SOUND (EDIT): figura do motor por TRACK, patch salvo no padrão — concluído 2026-12-19 (golden sound_beat; padrão 2 736 B; FM_GLUE_MAX 143,5, CLOUD_GLUE_MAX 89,5; RAM code 31 324 de 32 768)
 - [ ] 04-09: fechamento: auditoria de aliasing, MTS SysEx (bulk e single note), pendências, transição de fase
 - **[M0]** custo e escuta no aparelho
 

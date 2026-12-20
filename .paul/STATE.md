@@ -17,27 +17,29 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-08 criado + auditado (tela SOUND, patch salvo no padrão), aguardando aprovação
-Status: PLAN created + audited, ready for APPLY
-Last activity: 2026-12-19 — audit de 04-08-PLAN.md
+Plan: 04-08 concluído (tela SOUND, patch salvo no padrão); próximo 04-09 fechamento
+Status: Loop complete, ready for next PLAN
+Last activity: 2026-12-19 — unify de 04-08
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
 - Phase 2: [████████░░] 80% (02-05 [M0])
 - Phase 3: [█████████░] 88% (7 de 8)
-- Phase 4: [████████░░] 7 de 9 planos feitos (04-01 a 04-07; faltam 04-08 SOUND e 04-09 fechamento)
+- Phase 4: [█████████░] 8 de 9 planos feitos (04-01 a 04-08; falta 04-09 fechamento)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [04-08 APPLY completo: checkpoint aprovado; próximo /paul:unify]
+  ✓        ✓        ✓     [Loop complete - ready for next PLAN (04-09)]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-19: 04-08 UNIFY: SOUND concluído (6 ACs pass); 7 correções automáticas (demo_copy sem memcpy, mutante de modo, mutantes re-apontados, modelo de custo, layout, buffer, sound.txt); teste de knob → script do app; 4 adiados | Phase 4 | 04-08-SUMMARY.md
+- 2026-12-19 (Carlos, checkpoint 04-08): "sim": sound_demo.wav e cenas SOUND aprovadas; FM_GLUE_MAX 142,3 → 143,5 e CLOUD_GLUE_MAX 87,9 → 89,5 (compare do bloco de som por chamada) aceitos; core/budget.h sem mudança | Phase 4 | 04-08-EVIDENCE.md
 - 2026-12-19: Enterprise audit on 04-08-PLAN.md. Applied 3 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | edição vale na próxima nota (vozes copiam o patch no note-on; documentado, testado, levado ao checkpoint), own 1 vence pedido de fábrica (lembrado para own 0), render seguro com bloco qualquer (guardas no prepare, teste aleatório sob sanitize), byte factory no bloco, bandas 3–4 definidas, teste de knob visível só nas bandas 1–4
 - 2026-12-19: 04-07 UNIFY: PITCH por TRACK concluído (6 ACs pass); 7 correções automáticas (rótulo unison, rótulo único no vazio, foco redesenha knobs, vpitch always_inline, NPIQ_FAR em live_pitch, modelo de custo, RT-08); 3 adiados do audit | Phase 4 | 04-07-SUMMARY.md
 - 2026-12-19 (Carlos, checkpoint 04-07): "ouvi e vi, tudo ok": pitch_demo.wav e cenas PITCH aprovadas; FM_POOL_WAIVER 846,8 → 848,6 (rise + clamp por note-on) e CLOUD_GLUE_MAX 84,0 → 87,9 (compare/apply do bloco PITCH + palavras) aceitos; core/budget.h sem mudança | Phase 4 | 04-07-EVIDENCE.md
@@ -143,15 +145,25 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - id_prefix definitivo antes do primeiro lançamento público
 - Níveis mid/dim das teclas iguais no "leds" do simulador; níveis reais e brilho dos botões (glow 1) conferidos no aparelho — 03-08 [M0]
 - Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-08 [M0]
-- RAM code: CLOUD em XIP até o M0 (31 052 de 32 768 após 04-07, sobram 1 716 B); falhas de cache do CLOUD em XIP e mover para RAM (NPIQ_CLOUD_RAM 1, linha subindo) decididas no M0
-- Render inteiro ×2 5 069,9 contra 4 496 (113 %, após 04-07): impresso pelo make cost, decidido no M0 com as linhas das TRACKS
+- RAM code: CLOUD em XIP até o M0 (31 324 de 32 768 após 04-08, sobram 1 444 B); falhas de cache do CLOUD em XIP e mover para RAM (NPIQ_CLOUD_RAM 1, linha subindo) decididas no M0
+- Render inteiro ×2 5 073,6 contra 4 496 (113 %, após 04-08): impresso pelo make cost, decidido no M0 com as linhas das TRACKS
 - CLOUD: pior caso 930,3 a ×2 (renúncia 948,0) contra NPIQ_CYC_CLOUD 170; V = N = 2 provisório (HANDOFF 5.1 pede 4 vozes) — M0
 - RT-03 (04-04): tabelas do CLOUD (53 KB) lidas da flash XIP; falhas de cache fora do modelo de custo — calibração [M0]
 - Edição dos 12 offsets das TUNINGs de usuário (tabelas 12-TET até lá) — plano futuro (04-07 audit)
 - Palavras de pitch para o MIDI out — fase 7 (04-07 audit)
+- Mudança de parâmetro no meio da nota (filtro numa nota segurada) — plano futuro (04-08 audit)
+- Página SOUND do KIT — plano futuro (04-08 audit)
+- Desfazer own 0 que descarta edições — fase 7 (04-08 audit)
+- CLOUD: level, velocity e phase reset não editáveis na SOUND (valor de fábrica) — plano futuro (04-08 audit)
 - Aliasing nos extremos presos (nota 127 + DRIFT/vibrato) — auditoria de fechamento 04-09 (04-07 audit)
 - Linha do FM (230) sem contagem que caiba: V = 2 provisório (846,8 a ×2 com 12 eventos); calibração ×2 no M0 decide a linha e V; fontes possíveis: reserva 407, CLOUD 170, linhas ainda não feitas — 02-05/03-08 [M0]
 - Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-08 [M0]
+
+### Skill Audit (Phase 4, 04-08)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer, /rt-safety-reviewer | ✓ | Task 1 (core/); RT aprovado com S3 (RT-10 varredura de knob re-prepara, RT-11 set_patch do CLOUD em XIP) |
+| /aliasing-auditor | – | nenhuma forma de onda nova; exigido no fechamento da fase 4 (04-09) |
 
 ### Skill Audit (Phase 4, 04-07)
 | Expected | Invoked | Notes |
@@ -231,9 +243,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-19
-Stopped at: plano 04-08 criado e auditado
-Next action: /paul:apply .paul/phases/04-fm-cloud-e-desvio-de-tom/04-08-PLAN.md
-Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-08-PLAN.md
+Stopped at: 04-08 concluído (unify)
+Next action: /paul:plan para a 04-09 (fechamento: /aliasing-auditor, MTS SysEx, adiados, transição)
+Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-08-SUMMARY.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
 - 04-03 fechado: FM na track 1 (motor + app); RAM code 29 464 de 32 768 (sobram 3 304 B); NPIQ_RAM_FREE 18 432
@@ -241,6 +253,7 @@ Resume context:
 - 04-05 fechado: npiq.fwsc roda no fm1-emu (STAGE idêntico, som = host); make emu-smoke sem gate (docs/EMULATOR.md)
 - 04-06 fechado: CLOUD na track 2 (roteamento compartilhado com o FM), golden cloud_beat 4ce52326, CLOUD em XIP até o M0
 - 04-07 fechado: bloco PITCH por TRACK no padrão, rise soando, palavras de pitch, tela PITCH (LFO); golden pitch_beat 66e60cb9; waiver FM 848,6, CLOUD_GLUE_MAX 87,9
+- 04-08 fechado: bloco de som por TRACK no padrão (own/factory), tela SOUND (EDIT); golden sound_beat; FM_GLUE_MAX 143,5, CLOUD_GLUE_MAX 89,5; RAM code 31 324 (sobram 1 444 B)
 - Git strategy: branch phase-1-recon
 
 ---
