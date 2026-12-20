@@ -15,6 +15,7 @@
  * The render and the UI share only those words and the two patterns (docs/CORE.md, "Pattern handover"). */
 #include "../../core/npiq.h"
 #include "../../core/seq/demo.h"
+#include "../../core/pitch/mts.h"
 #include "../../ui/draw.h"
 #include "../../ui/palette.h"
 #include "../../ui/stage.h"
@@ -159,7 +160,18 @@ static struct {
     uint8_t sop;                         /* SOUND: the FM's focus operator 0..3 */
     uint8_t ssel;                        /* SOUND: SEL as the knob row last showed it */
     uint32_t lit;                        /* the buttons last lit (host checks: lit_env, lit_lfo) */
+    uint32_t mts_taken;                  /* MTS frames written into the app's bank (plan 04-09) */
+    uint32_t mts_refused[NPIQ_MTS_REFUSALS];   /* MTS frames refused, by reason (enum npiq_mts_refusal) */
+    uint32_t mts_clamped, mts_mismatch;  /* values clamped to +-200 cents; bulk octaves off C4's by more than 1 cent */
+    uint32_t bank_publishes;             /* the app's bank handed to the render */
+    uint32_t bank_waits;                 /* frames whose bank waited on a PENDING publish (coalesced, nothing lost) */
 } ui;
+
+/* the user TUNING tables (plan 04-09): the app's bank is the source of truth. MTS writes it in the main loop
+ * (app_sysex); the handover publishes it whole when it changed and no publish is pending, so a burst of frames
+ * becomes one publish and none is lost. The render keeps its own copy (core/'s npiq_tuning_publish) */
+static npiq_tuning_bank tbank;
+static int tbank_dirty;
 
 static int clampi(int v, int lo, int hi)
 {
@@ -662,6 +674,8 @@ void app_init(void)
     steps_init(&st);
     keys_init(&ks);
     npiq_init_instrument(&eng, KIT_SEED, bpm100, &boot_pat);
+    npiq_tuning_bank_init(&tbank);       /* 12-TET, as the engine's: nothing to publish */
+    tbank_dirty = 0;
     settings_load();
 }
 
@@ -1067,11 +1081,51 @@ static void observe(void)
 #define observe() ((void)0)
 #endif
 
+/* the app's bank to the render, once a frame, when it changed: whole, or not at all while a publish is pending */
+static void tuning_handover(void)
+{
+    if (!tbank_dirty)
+        return;
+    if (npiq_tuning_publish(&eng, &tbank) != 0) {
+        ui.bank_waits++;
+        return;
+    }
+    tbank_dirty = 0;
+    ui.bank_publishes++;
+}
+
+/* a SysEx frame from USB (main loop; p: the bytes between F0 and F7). MTS frames are the app's, taken or refused;
+ * anything else goes on to the platform (the companion's commands, the soft key) */
+int app_sysex(const uint8_t *p, uint32_t n)
+{
+    npiq_mts_result r;
+    if (!npiq_mts_parse(&tbank, p, n, &r))
+        return 0;
+    if (r.refused != NPIQ_MTS_OK) {
+        ui.mts_refused[r.refused < NPIQ_MTS_REFUSALS ? r.refused : 0]++;
+        return 1;
+    }
+    ui.mts_taken++;
+    ui.mts_clamped += r.clamped;
+    ui.mts_mismatch += r.octave_mismatch;
+    if (r.changes) {
+        tbank_dirty = 1;
+        if (ui.m.screen == UI_SCREEN_PITCH && ui.ppage == 1u && pslot(ui.m.focus) >= 0) {
+            npiq_track_pitch b;
+            cur_pitch(ui.m.focus, &b);
+            if (b.table == r.table)
+                ui.dirty |= 1u << 1;     /* band 1 shows the table that changed */
+        }
+    }
+    return 1;
+}
+
 void app_input_only(void)
 {
     input();
     stamps();
     handover();
+    tuning_handover();
     after_handover();
     observe();
 }
@@ -1184,7 +1238,7 @@ static void follow_render(void)
                 cur_pitch(ui.m.focus, &b);
             else
                 b = none;
-            live_pitch(&b, eng.fm.bank, ui.m.focus, ui.pw_seen, ui.pd_seen, ui.ppage, &ui.m);
+            live_pitch(&b, &tbank, ui.m.focus, ui.pw_seen, ui.pd_seen, ui.ppage, &ui.m);
         }
     }
     if (ui.m.screen == UI_SCREEN_SOUND && (ui.dirty & 0x1Fu))   /* SOUND (plan 04-08): built whole when it changes */
@@ -1203,6 +1257,7 @@ void app_frame(void)
     input();
     stamps();
     handover();
+    tuning_handover();
     after_handover();
     follow_render();
     observe();
@@ -1408,6 +1463,34 @@ int app_expect(const char *what, int *got)
         else return 0;
     } else if (!strcmp(what, "pitch_applies"))
         *got = (int)eng.pitch_applies;
+    else if (!strcmp(what, "mts_taken"))   /* plan 04-09: MTS SysEx and the bank's handover */
+        *got = (int)ui.mts_taken;
+    else if (!strcmp(what, "mts_length") || !strcmp(what, "mts_byte") || !strcmp(what, "mts_checksum") ||
+             !strcmp(what, "mts_program"))
+        *got = (int)ui.mts_refused[what[4] == 'l' ? NPIQ_MTS_LENGTH : what[4] == 'b' ? NPIQ_MTS_BYTE
+                                   : what[4] == 'c' ? NPIQ_MTS_CHECKSUM : NPIQ_MTS_PROGRAM];
+    else if (!strcmp(what, "mts_clamped"))
+        *got = (int)ui.mts_clamped;
+    else if (!strcmp(what, "mts_mismatch"))
+        *got = (int)ui.mts_mismatch;
+    else if (!strcmp(what, "bank_publishes"))
+        *got = (int)ui.bank_publishes;
+    else if (!strcmp(what, "bank_waits"))
+        *got = (int)ui.bank_waits;
+    else if (!strcmp(what, "bank_takes"))
+        *got = (int)eng.bank_takes;
+    else if (!strcmp(what, "bank_pending"))
+        *got = (int)npiq_tuning_pending(&eng) + tbank_dirty;
+    else if (!strcmp(what, "bank_same"))   /* 1: the render's bank equals the app's, every byte */
+        *got = !memcmp(&eng.bank, &tbank, sizeof tbank);
+    else if (!strncmp(what, "tun", 3) && what[3] >= '0' && what[3] <= '9' && strchr(what, '_')) {
+        /* tun8_4: user table 8's offset for class 4 (E), hundredths of a cent, in the app's bank (tables 8-15) */
+        int tb = atoi(what + 3), c = atoi(strchr(what, '_') + 1);
+        if (tb < (int)NPIQ_TUNING_FACTORY || tb >= (int)NPIQ_TUNINGS || c < 0 || c > 11)
+            return 0;
+        *got = tbank.user[tb - (int)NPIQ_TUNING_FACTORY].off[c];
+    } else if (!strncmp(what, "pv_tun", 6) && what[6] >= '0' && what[6] <= '9')
+        *got = ui.m.pitch.tun10[atoi(what + 6) % UI_PITCH_CLASSES];   /* the PITCH view's band 1, tenths of a cent */
     else if (!strcmp(what, "pat_own") || !strcmp(what, "pat_table") || !strcmp(what, "pat_depth")) {
         const npiq_track_pitch *b = &view()->trk[f].pitch;
         *got = what[4] == 'o' ? b->own : what[4] == 't' ? b->table : b->drift_depth;

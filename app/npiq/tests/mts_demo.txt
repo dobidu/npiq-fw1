@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# make demo-app (plan 04-09 checkpoint): MTS SysEx heard. Not a test. Writes mts_demo.wav: the demo beat with the FM
+# on keys and the CLOUD on warm, both TRACKS on user1 (table 8). 6 s at 12-TET (user1 is 12-TET at start); a 5-limit
+# just scale sent by MTS scale/octave (6 s); a single-note change moving E down by 10 cents a second to -40 and
+# back up; a bulk dump into program 0 with 7-limit-like colours (6 s); a 2-byte scale/octave back to 12-TET (4 s).
+# Each change is heard from each voice's next note. Shots mts-demo-*.png.
+master 4096
+wait 1000
+press SEL
+turn SELECT 1
+release SEL
+press SEL
+turn ALGO -1
+release SEL
+press SEL
+turn SELECT 1
+release SEL
+press SEL
+turn ALGO 1
+release SEL
+press SEL
+turn SELECT -1
+release SEL
+wait 50
+tap LFO
+wait 100
+spin K1 8
+wait 30
+press SEL
+turn SELECT 1
+release SEL
+wait 50
+expect focus 2
+spin K1 8
+wait 30
+expect pitch_table 8
+press SEL
+turn SELECT -1
+release SEL
+wait 50
+expect pitch_table 8
+wav mts_demo.wav
+tap PLAY
+wait 6000
+shot mts-demo-1-12tet.png
+sysex F0 7F 7F 08 08 03 7F 7F 40 4C 44 50 32 3E 36 42 4E 30 52 34 F7
+wait 6000
+shot mts-demo-2-just.png
+sysex F0 7F 22 08 02 00 01 40 3F 73 1A F7
+wait 1000
+sysex F0 7F 22 08 02 00 01 40 3F 66 33 F7
+wait 1000
+sysex F0 7F 22 08 02 00 01 40 3F 59 4D F7
+wait 1000
+sysex F0 7F 22 08 02 00 01 40 3F 4C 66 F7
+wait 1000
+sysex F0 7F 22 08 02 00 01 40 3F 59 4D F7
+wait 1000
+sysex F0 7F 22 08 02 00 01 40 3F 66 33 F7
+wait 1000
+sysex F0 7F 22 08 02 00 01 40 3F 73 1A F7
+wait 1000
+sysex F0 7F 22 08 02 00 01 40 40 00 00 F7
+wait 1000
+sysex F0 7E 10 08 01 00 6E 70 69 71 20 74 65 73 74 20 73 63 61 6C 65 20 00 00 00 01 06 33 02 05 0F 02 7C 14 03 6E 0A 04 7D 38 05 6A 1F 07 02 48 07 5D 38 08 6B 43 09 58 29 0A 70 52 0C 00 00 0D 06 33 0E 05 0F 0E 7C 14 0F 6E 0A 10 7D 38 11 6A 1F 13 02 48 13 5D 38 14 6B 43 15 58 29 16 70 52 18 00 00 19 06 33 1A 05 0F 1A 7C 14 1B 6E 0A 1C 7D 38 1D 6A 1F 1F 02 48 1F 5D 38 20 6B 43 21 58 29 22 70 52 24 00 00 25 06 33 26 05 0F 26 7C 14 27 6E 0A 28 7D 38 29 6A 1F 2B 02 48 2B 5D 38 2C 6B 43 2D 58 29 2E 70 52 30 00 00 31 06 33 32 05 0F 32 7C 14 33 6E 0A 34 7D 38 35 6A 1F 37 02 48 37 5D 38 38 6B 43 39 58 29 3A 70 52 3C 00 00 3D 06 33 3E 05 0F 3E 7C 14 3F 6E 0A 40 7D 38 41 6A 1F 43 02 48 43 5D 38 44 6B 43 45 58 29 46 70 52 48 00 00 49 06 33 4A 05 0F 4A 7C 14 4B 6E 0A 4C 7D 38 4D 6A 1F 4F 02 48 4F 5D 38 50 6B 43 51 58 29 52 70 52 54 00 00 55 06 33 56 05 0F 56 7C 14 57 6E 0A 58 7D 38 59 6A 1F 5B 02 48 5B 5D 38 5C 6B 43 5D 58 29 5E 70 52 60 00 00 61 06 33 62 05 0F 62 7C 14 63 6E 0A 64 7D 38 65 6A 1F 67 02 48 67 5D 38 68 6B 43 69 58 29 6A 70 52 6C 00 00 6D 06 33 6E 05 0F 6E 7C 14 6F 6E 0A 70 7D 38 71 6A 1F 73 02 48 73 5D 38 74 6B 43 75 58 29 76 70 52 78 00 00 79 06 33 7A 05 0F 7A 7C 14 7B 6E 0A 7C 7D 38 7D 6A 1F 7F 02 48 32 F7
+wait 6000
+shot mts-demo-3-bulk.png
+sysex F0 7F 00 08 09 03 7F 7F 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 F7
+wait 4000
+tap PLAY
+wait 300

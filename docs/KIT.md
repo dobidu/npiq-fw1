@@ -125,6 +125,9 @@ compiler keeps it in registers.
 
 ## Limits
 
-- Aliasing is not treated: the hats' FM reaches past Nyquist at high tune and color (the demo's spectrum peaks
-  near 18.6 kHz). Audible or not is for the listening check; band-limiting would cost cycles.
+- Aliasing is not treated: the hats' FM sidebands reach past Nyquist and fold, at every setting. With the defaults,
+  fc + 3 fm and fc + 4 fm fold to 14.7 and 6.7 kHz and |fc − 4 fm| to 17.5 kHz. The demo's peak near 18.6 kHz is
+  |fc − 3 fm|, a sideband reflected at 0 Hz, not an alias. Nothing folds below 2 kHz (−84 dBFS at most). Measured
+  in docs/ALIASING.md (plan 04-09). 4× oversampling would cost about 2 360 cycles a frame at ×2, so the verdict is to
+  accept, as by ear in 03-02.
 - Settings change between blocks only, through the pattern handover (RT-01, closed in 03-03).

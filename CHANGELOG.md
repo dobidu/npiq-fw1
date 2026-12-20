@@ -7,6 +7,24 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 4 — FM, CLOUD and PITCH deviation (host, before M1)
 
+- **04-09** Phase 4 close: the aliasing audit and MTS SysEx.
+  - **Aliasing audit** (`make alias-audit`, docs/ALIASING.md): the FM, the CLOUD, the KIT and the clamped extremes,
+    measured against a threshold fixed before measuring. Each source has a verdict and a proposal with its cost.
+    `host/kit_tone` and the KIT's predicted-partials model are new. Measuring changed nothing in `core/`.
+  - **MTS SysEx over USB** (docs/MIDI.md): scale/octave 1- and 2-byte, bulk dump, and single note change (plain and
+    banked) write the user TUNING tables 8–15.
+    - Scale/octave goes to user1; tuning programs 0–7 go to user1–user8; anything else is refused and counted.
+    - C's offset is subtracted from every class, each offset is clamped to ±200 cents, and accuracy is 0.01 cent.
+    - Checksum, length and program are checked; a refused frame writes nothing.
+  - **The engine's tuning bank.** The engine holds its own bank. The app publishes its bank whole, coalesced: a
+    burst is one handover and nothing is lost. The render takes it at a call's start, and each voice hears it from
+    its next note. The PITCH screen redraws when the table it shows changes.
+  - **Checks.**
+    - Every golden and the 18 UI scenes are unchanged.
+    - MTS mutants: 20 of 20 caught. The earlier mutant scripts still catch every mutant.
+    - `.app_ram` 31 548 B of 32 768; `sizeof(npiq_engine)` 20 988 B on the target.
+  - **Comment and doc fixes.** The BELL's comment gave the wrong ratios (×4.5 / ×8.61 is right). docs/KIT.md's
+    "18.6 kHz" is a reflected sideband, not an alias.
 - **04-08** The sound per TRACK and the SOUND screen:
   - the pattern holds a sound block for the FM and the CLOUD (own, the factory index, the whole patch): own 0 plays
     the factory patch chosen, own 1 the pattern's own patch; the engine applies a changed block once at the next call,

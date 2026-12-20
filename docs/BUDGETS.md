@@ -671,6 +671,31 @@ sound change, a PITCH change and a factory request on the same TRACK: one `set_p
 **Decision (Carlos, 2026-12-19, the 04-08 checkpoint):** both accepted. `FM_GLUE_MAX` 142.3 → **143.5**,
 `CLOUD_GLUE_MAX` 87.9 → **89.5**. No line in `core/budget.h` moves; the TRACK lines stay decided at M0.
 
+### The tuning bank and MTS (04-09, 2026-12-20)
+
+The render takes a published tuning bank at the start of a call (`bank_take`: one compare of two words; when the UI
+published a bank, a 48-word copy). The take sits in `npiq_render` itself, before the pools, so `make cost` counts it
+in the render's own composition on its costliest path: **118 cycles a call**, with the copy (docs/PITCH.md).
+
+| | cycles/frame | line |
+|---|---|---|
+| KIT + SEQ (+ `bank_take`) | **3 061.5** | 3 063 (was 3 060.5): 1.5 left |
+| the engine's FM code | 143.5 | `FM_GLUE_MAX` 143.5 |
+| the FM pool | 848.6 | waiver 848.6 |
+| the CLOUD pool | 931.6 | waiver 948.0 |
+| the engine's CLOUD code | 89.5 | `CLOUD_GLUE_MAX` 89.5 |
+| **the whole instrument render** | **5 074.7** | 4 496: 113 %, over (reported, not a gate) |
+
+No recorded figure moved. The plan expected the take inside the engine's FM code. It is in the render's own code
+because it serves both pools. It is counted once, where the tool finds it, and the instrument line keeps 1.5 cycles a
+frame.
+
+**RAM (`make app-device`, built and not installed):**
+- `.app_ram` is **31 548 B** in 105 functions of 32 768, so **1 220 left** (was 31 324). The new function is
+  `bank_take`, 252 B.
+- The MTS parser (`npiq_mts_parse`), `app_sysex` and `npiq_tuning_publish` are XIP `.text`: none is RAM code.
+- `sizeof(npiq_engine)` on the target is **20 988 B** of 24 576 (was 20 592): two banks of 192 B, three words.
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

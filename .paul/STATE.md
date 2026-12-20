@@ -18,8 +18,8 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
 Plan: 04-09 em APPLY (fechamento: auditoria de aliasing, MTS SysEx, pendências)
-Status: APPLY in progress (Task 1)
-Last activity: 2026-12-20 — Carlos aprovou o APPLY de 04-09 e D-target ("sim")
+Status: APPLY in progress (Tasks 1–3 feitas; Task 4 checkpoint:human-verify aguardando Carlos)
+Last activity: 2026-12-20 — 04-09 Tasks 2–3: MTS SysEx (parser + banco do motor + app), 121 testes, mutantes 20/20, mts.txt 68/68, emu-smoke pass; checkpoint pendente
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -32,12 +32,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [04-09 APPLY em andamento]
+  ✓        ◐        ○     [04-09 APPLY: checkpoint da Task 4]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-20: 04-09 APPLY Tasks 2–3: core/pitch/mts (5 formas, C subtraído, clamp, checksum, programa 8–127 recusado), banco do motor (bank/bank_in, req/ack, bank_take 118 ciclos/chamada no render: KIT+SEQ 3 061,5 de 3 063), app_sysex + banco do app coalescido; goldens e 18 cenas iguais; mutantes MTS 20/20 e antigos todos; .app_ram 31 548 (sobram 1 220); AC-08 pelo som 0,035 cent; pendências da fase roteadas | Phase 4 | 04-09-EVIDENCE.md
 - 2026-12-20 (Carlos): "sim" ao APPLY de 04-09; D-target confirmado (scale/octave → user1 = tabela 8; programa 0–7 → user1–8; 8–127 ignorado e contado); device ID não filtrado | Phase 4 | 04-09-PLAN.md
 - 2026-12-19: Enterprise audit on 04-09-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | KIT medido sem mudar core/ em silêncio (só define guardado NPIQ_KIT_FS ou parciais previstas), MTS em rajada coalescido (nada descartado), banco do app é a fonte, nota de referência ≠ C gira a escala (testado 0 e 4), só USB, mts.c fora do RAM code, arredondamentos fixos, transição com [M0] aberto, banco mantido em panic/stop
 - 2026-12-19: 04-08 UNIFY: SOUND concluído (6 ACs pass); 7 correções automáticas (demo_copy sem memcpy, mutante de modo, mutantes re-apontados, modelo de custo, layout, buffer, sound.txt); teste de knob → script do app; 4 adiados | Phase 4 | 04-08-SUMMARY.md
@@ -139,7 +140,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ### Deferred Issues
 - [leitura] Teste da Pico (01-03 AC-3; M0 #8/#9): pico_readonly.ps1 pronto, aguarda peças
 - Denormais/FTZ na FPU do pi32v2: não verificados (SPECIAL-FLOWS); FPU só simples confirmada pelo build; core/ usa piso 1e-6 (docs/CORE.md regra 5); o KIT zera envelopes abaixo de 1e-20 e não depende mais de FTZ (03-02 RT-02)
-- Aliasing do FM dos chimbais (~18,6 kHz em tune/color altos): aceito de ouvido; auditoria obrigatória nas fases 4/5
+- Aliasing do FM dos chimbais: auditado na 04-09 (docs/ALIASING.md C1; "18,6 kHz" é banda lateral refletida, não alias); proposta aceitar — decisão no checkpoint da 04-09
 - Margem de CPU zero: render de instrumento a 100 % das linhas × 2 (3 058,9 de 3 063 após 03-06; reserva 8,3 %); a calibração no M0 (03-08) decide; choke contado 8 × 5 por bloco (~600 ciclos a mais) se precisar devolver
 - RT-02 (02-01): medido em 02-02 (~35 de 206 ciclos da sonda); rever só se uma TRACK repetir o padrão
 - Calibração do make cost com C0_TL_CKCNT e NPIQ_CYC_PLATFORM (400, chute) — 02-05 [M0]
@@ -147,17 +148,18 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - id_prefix definitivo antes do primeiro lançamento público
 - Níveis mid/dim das teclas iguais no "leds" do simulador; níveis reais e brilho dos botões (glow 1) conferidos no aparelho — 03-08 [M0]
 - Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-08 [M0]
-- RAM code: CLOUD em XIP até o M0 (31 324 de 32 768 após 04-08, sobram 1 444 B); falhas de cache do CLOUD em XIP e mover para RAM (NPIQ_CLOUD_RAM 1, linha subindo) decididas no M0
-- Render inteiro ×2 5 073,6 contra 4 496 (113 %, após 04-08): impresso pelo make cost, decidido no M0 com as linhas das TRACKS
+- RAM code: CLOUD em XIP até o M0 (31 548 de 32 768 após 04-09, sobram 1 220 B); falhas de cache do CLOUD em XIP e mover para RAM (NPIQ_CLOUD_RAM 1, linha subindo) decididas no M0
+- Render inteiro ×2 5 074,7 contra 4 496 (113 %, após 04-09; KIT+SEQ 3 061,5 de 3 063): impresso pelo make cost, decidido no M0 com as linhas das TRACKS
 - CLOUD: pior caso 930,3 a ×2 (renúncia 948,0) contra NPIQ_CYC_CLOUD 170; V = N = 2 provisório (HANDOFF 5.1 pede 4 vozes) — M0
 - RT-03 (04-04): tabelas do CLOUD (53 KB) lidas da flash XIP; falhas de cache fora do modelo de custo — calibração [M0]
-- Edição dos 12 offsets das TUNINGs de usuário (tabelas 12-TET até lá) — plano futuro (04-07 audit)
+- Edição dos 12 offsets das TUNINGs de usuário no aparelho (MTS já escreve pelo computador, 04-09) — plano futuro; guardar no projeto — fase 7
+- MTS: tabelas não persistidas; dumps e pedidos de dump não respondidos — fase 7 (04-09)
 - Palavras de pitch para o MIDI out — fase 7 (04-07 audit)
 - Mudança de parâmetro no meio da nota (filtro numa nota segurada) — plano futuro (04-08 audit)
 - Página SOUND do KIT — plano futuro (04-08 audit)
 - Desfazer own 0 que descarta edições — fase 7 (04-08 audit)
 - CLOUD: level, velocity e phase reset não editáveis na SOUND (valor de fábrica) — plano futuro (04-08 audit)
-- Aliasing nos extremos presos (nota 127 + DRIFT/vibrato) — auditoria de fechamento 04-09 (04-07 audit)
+- Aliasing nos extremos presos: medido na 04-09 (A3, B2, B3: altura presa, passo ≤ 0,45 Fs, finito); proposta aceitar — decisão no checkpoint da 04-09
 - Linha do FM (230) sem contagem que caiba: V = 2 provisório (846,8 a ×2 com 12 eventos); calibração ×2 no M0 decide a linha e V; fontes possíveis: reserva 407, CLOUD 170, linhas ainda não feitas — 02-05/03-08 [M0]
 - Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-08 [M0]
 

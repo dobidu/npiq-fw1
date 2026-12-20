@@ -27,6 +27,7 @@ Nothing is copied, and fm1-base is not changed.
 | `APP_CANVAS_PX` | 240 × 48 | one STAGE band (docs/UI.md) |
 | `APP_STORE_MAP` | 0x97000, 0x99000, 0x9B000 | docs/FLASH-MAP.md; `check_store_map.py --app-h` compares them |
 | `companion` | true | `plat_file_*` for the projects (phase 7) |
+| `APP_SYSEX` | app.h | `app_sysex`: MTS SysEx from USB into the user TUNING tables (plan 04-09, docs/MIDI.md) |
 | `ble` | false | JieLi's radio libraries are not GPL-compatible |
 | `lcd_slow_newer` | true | the newer panel (flash 0xB36014) |
 | `id_prefix` | `FM-1_4797` | provisional (docs/BUILDING.md) |
@@ -215,7 +216,36 @@ from the patch in force: the block's own, else the requested factory patch.
 The canvas is unchanged. On the host only, the drawn bands are also hashed (`band_snap` / `bands_moved`, the
 knob-moves-pixels check in `app/npiq/tests/sound.txt`).
 
-## What render and UI share
+## MTS SysEx (plan 04-09)
+
+`app_sysex` (`APP_SYSEX`, main loop) hands every USB SysEx frame to `npiq_mts_parse` (docs/MIDI.md, docs/PITCH.md).
+
+- **Return value.** MTS frames are the app's (1), whether taken or refused. Every other frame returns 0 and goes on to
+  the platform.
+- **The app's bank.** `tbank` is the source of truth: the parser writes it, and the PITCH screen draws band 1 from it,
+  never from the render's copy.
+- **Handover.** Once a frame, after the pattern handover, `tuning_handover` publishes the whole bank when it changed
+  (`npiq_tuning_publish`).
+- **Pending publish.** While a publish is pending, the bank waits and is counted in `bank_waits`. Later frames keep
+  writing `tbank`, so the next publish carries all of them: a burst becomes one handover and loses nothing.
+- **Redraw.** A taken frame that changes the table the PITCH screen shows (page 1, the focus TRACK's table) redraws
+  band 1.
+
+Probes (`app_expect`):
+
+- `mts_taken`, `mts_length`, `mts_byte`, `mts_checksum`, `mts_program`, `mts_clamped`, `mts_mismatch`;
+- `bank_publishes`, `bank_waits`, `bank_takes` (the render's), `bank_pending` (a publish not yet taken, or a bank not
+  yet published);
+- `bank_same` (the render's bank equals the app's, every byte);
+- `tunT_C` (table T's offset for class C, hundredths of a cent, the app's bank);
+- `pv_tunC` (the PITCH view's band 1, tenths).
+
+Scripts:
+
+- `tests/mts.txt` (in `make app-test`) covers every form, the refusals, other SysEx, the clamp, and a burst of 128
+  single-note frames with the render held.
+- `tests/mts_demo.txt` (in `make demo-app`) writes `mts_demo.wav`.
+
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and

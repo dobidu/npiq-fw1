@@ -29,6 +29,10 @@ void app_frame(void);
 void app_input_only(void);
 void app_say(const char *a, const char *b);
 
+/* MTS SysEx from USB (plan 04-09, docs/MIDI.md): 1 = an MTS frame, taken or refused; 0 = not the app's */
+#define APP_SYSEX
+int app_sysex(const uint8_t *p, uint32_t n);
+
 /* the host simulator's checks (expect WHAT VALUE): docs/APP.md */
 #define APP_HOST_EXPECT
 int app_expect(const char *what, int *got);

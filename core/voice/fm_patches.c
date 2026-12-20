@@ -16,7 +16,7 @@ const npiq_fm_patch npiq_fm_factory[NPIQ_FM_FACTORY] = {
     { { { 0, 0, 0, 99, 0, 70, 0, 900, 60 }, { 0, 0, 0, 86, 4, 45, 0, 250, 80 },
         { 1, 0, 0, 0, 0, 99, 0, 0, 80 }, { 1, 0, 0, 0, 0, 99, 0, 0, 80 } },
       0, 0, NPIQ_FM_POLY, 84, 0, 0, 1, 0, PMOD_OFF },
-    /* NPIQ_FM_P_BELL: algorithm 4 (2 > 1, 4 > 3), inharmonic modulators (x3.5, x7.23), long decays */
+    /* NPIQ_FM_P_BELL: algorithm 4 (2 > 1, 4 > 3), inharmonic modulators (x4.5, x8.61: coarse x (1 + fine %)), long decays */
     { { { 1, 0, 0, 99, 0, 0, 0, 4000, 2500 }, { 3, 50, 0, 82, 0, 0, 0, 1800, 80 },
         { 2, 0, 0, 85, 0, 0, 0, 2500, 2000 }, { 7, 23, 0, 70, 0, 0, 0, 900, 80 } },
       4, 0, NPIQ_FM_POLY, 82, 0, 0, 1, 0, PMOD_OFF },

@@ -191,8 +191,8 @@ Hz. It is what Carson's rule leaves outside the cap's bandwidth, about 2 % of th
 | BELL | SAR 57.0 dB, AMAX −68 to −69 dB, always 17 bins below a partial. That is the edge of the decaying carrier's line, which moves with the band width (7 bins out at ±6, 17 bins out at ±16). A line-width effect, not an alias. |
 
 Note that the patch's own comment in `core/voice/fm_patches.c` says x3.5 / x7.23. The ratios the code computes,
-coarse × (1 + fine %), are ×4.5 and ×8.61. The comment is wrong; it is listed for a later plan, since Task 1 changes
-no `core/` file.
+coarse × (1 + fine %), are ×4.5 and ×8.61. The comment was wrong. Task 1 changed no `core/` file; Task 2
+corrected the comment (a comment only: no golden moves).
 
 **Extremes:**
 

@@ -1,0 +1,263 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# MTS SysEx (plan 04-09, docs/MIDI.md). Frames from the computer reach app_sysex; MTS ones go into the app's bank, which
+# the handover publishes whole to the render (coalesced: a burst is one publish, nothing lost). The PITCH screen
+# redraws when the table it shows changed. Refusals counted by reason; other SysEx goes on to the platform.
+# Written by tests/gen_mts_scripts.py; the frames are literal.
+master 4096
+wait 1000
+# FM on keys (4)
+press SEL
+turn SELECT 1
+release SEL
+press SEL
+turn ALGO -1
+release SEL
+wait 50
+expect focus 1
+expect fm_patch 4
+expect bank_publishes 0
+expect bank_takes 0
+expect bank_same 1
+# PITCH, the FM TRACK on user1 (table 8)
+tap LFO
+wait 100
+expect screen 2
+expect ppage 1
+spin K1 8
+wait 30
+expect pitch_table 8
+expect pv_tun4 0
+tap PLAY
+wait 500
+# 1. scale/octave 1-byte, real-time: a 5-limit just scale into user1; band 1 redraws with it
+expect band_snap 0
+sysex F0 7F 7F 08 08 03 7F 7F 40 4C 44 50 32 3E 36 42 4E 30 52 34 F7
+wait 30
+expect mts_taken 1
+expect tun8_4 -1400
+expect tun8_9 -1600
+expect tun8_0 0
+expect bank_publishes 1
+expect bank_takes 1
+expect bank_same 1
+expect bank_pending 0
+expect pv_tun4 -140
+expect bands_moved >0
+shot mts_just.png
+wait 1000
+# 2. scale/octave 2-byte: C at +50 cents, E at +50: after C's subtraction E is 0 and every other class -50
+sysex F0 7E 00 08 09 03 7F 7F 60 00 40 00 40 00 40 00 60 00 40 00 40 00 40 00 40 00 40 00 40 00 40 00 F7
+wait 30
+expect mts_taken 2
+expect tun8_0 0
+expect tun8_4 0
+expect tun8_2 -5000
+expect bank_same 1
+# 3. bulk dump into program 3 (table 11), C at +0.37 cents: classes relative to it
+sysex F0 7E 10 08 01 03 6E 70 69 71 20 74 65 73 74 20 73 63 61 6C 65 20 00 00 3D 01 0F 6B 02 05 4C 03 14 7A 03 6E 47 04 7D 75 05 73 56 07 03 04 08 12 32 08 6B 7F 0A 17 42 0A 71 0F 0C 00 3D 0D 0F 6B 0E 05 4C 0F 14 7A 0F 6E 47 10 7D 75 11 73 56 13 03 04 14 12 32 14 6B 7F 16 17 42 16 71 0F 18 00 3D 19 0F 6B 1A 05 4C 1B 14 7A 1B 6E 47 1C 7D 75 1D 73 56 1F 03 04 20 12 32 20 6B 7F 22 17 42 22 71 0F 24 00 3D 25 0F 6B 26 05 4C 27 14 7A 27 6E 47 28 7D 75 29 73 56 2B 03 04 2C 12 32 2C 6B 7F 2E 17 42 2E 71 0F 30 00 3D 31 0F 6B 32 05 4C 33 14 7A 33 6E 47 34 7D 75 35 73 56 37 03 04 38 12 32 38 6B 7F 3A 17 42 3A 71 0F 3C 00 3D 3D 0F 6B 3E 05 4C 3F 14 7A 3F 6E 47 40 7D 75 41 73 56 43 03 04 44 12 32 44 6B 7F 46 17 42 46 71 0F 48 00 3D 49 0F 6B 4A 05 4C 4B 14 7A 4B 6E 47 4C 7D 75 4D 73 56 4F 03 04 50 12 32 50 6B 7F 52 17 42 52 71 0F 54 00 3D 55 0F 6B 56 05 4C 57 14 7A 57 6E 47 58 7D 75 59 73 56 5B 03 04 5C 12 32 5C 6B 7F 5E 17 42 5E 71 0F 60 00 3D 61 0F 6B 62 05 4C 63 14 7A 63 6E 47 64 7D 75 65 73 56 67 03 04 68 12 32 68 6B 7F 6A 17 42 6A 71 0F 6C 00 3D 6D 0F 6B 6E 05 4C 6F 14 7A 6F 6E 47 70 7D 75 71 73 56 73 03 04 74 12 32 74 6B 7F 76 17 42 76 71 0F 78 00 3D 79 0F 6B 7A 05 4C 7B 14 7A 7B 6E 47 7C 7D 75 7D 73 56 7F 03 04 2C F7
+wait 30
+expect mts_taken 3
+expect mts_mismatch 0
+expect tun11_4 -1400
+expect tun11_0 0
+expect bank_same 1
+# 4. single note change, program 1 (table 9): E -> -14 cents, then G +2 (two entries in one frame)
+sysex F0 7F 22 08 02 01 02 40 3F 6E 0A 43 43 02 48 F7
+wait 30
+expect mts_taken 4
+expect tun9_4 -1400
+expect tun9_7 200
+expect bank_same 1
+# refusals: nothing written, counted by reason; the bank unchanged
+# a bad checksum
+sysex F0 7E 10 08 01 02 6E 70 69 71 20 74 65 73 74 20 73 63 61 6C 65 20 00 00 3D 01 0F 6B 02 05 4C 03 14 7A 03 6E 47 04 7D 75 05 73 56 07 03 04 08 12 32 08 6B 7F 0A 17 42 0A 71 0F 0C 00 3D 0D 0F 6B 0E 05 4C 0F 14 7A 0F 6E 47 10 7D 75 11 73 56 13 03 04 14 12 32 14 6B 7F 16 17 42 16 71 0F 18 00 3D 19 0F 6B 1A 05 4C 1B 14 7A 1B 6E 47 1C 7D 75 1D 73 56 1F 03 04 20 12 32 20 6B 7F 22 17 42 22 71 0F 24 00 3D 25 0F 6B 26 05 4C 27 14 7A 27 6E 47 28 7D 75 29 73 56 2B 03 04 2C 12 32 2C 6B 7F 2E 17 42 2E 71 0F 30 00 3D 31 0F 6B 32 05 4C 33 14 7A 33 6E 47 34 7D 75 35 73 56 37 03 04 38 12 32 38 6B 7F 3A 17 42 3A 71 0F 3C 00 3D 3D 0F 6B 3E 05 4C 3F 14 7A 3F 6E 47 40 7D 75 41 73 56 43 03 04 44 12 32 44 6B 7F 46 17 42 46 71 0F 48 00 3D 49 0F 6B 4A 05 4C 4B 14 7A 4B 6E 47 4C 7D 75 4D 73 56 4F 03 04 50 12 32 50 6B 7F 52 17 42 52 71 0F 54 00 3D 55 0F 6B 56 05 4C 57 14 7A 57 6E 47 58 7D 75 59 73 56 5B 03 04 5C 12 32 5C 6B 7F 5E 17 42 5E 71 0F 60 00 3D 61 0F 6B 62 05 4C 63 14 7A 63 6E 47 64 7D 75 65 73 56 67 03 04 68 12 32 68 6B 7F 6A 17 42 6A 71 0F 6C 00 3D 6D 0F 6B 6E 05 4C 6F 14 7A 6F 6E 47 70 7D 75 71 73 56 73 03 04 74 12 32 74 6B 7F 76 17 42 76 71 0F 78 00 3D 79 0F 6B 7A 05 4C 7B 14 7A 7B 6E 47 7C 7D 75 7D 73 56 7F 03 04 2C F7
+# program 8 (bulk) and program 9 (single note): ignored
+sysex F0 7E 10 08 01 08 6E 70 69 71 20 74 65 73 74 20 73 63 61 6C 65 20 00 00 3D 01 0F 6B 02 05 4C 03 14 7A 03 6E 47 04 7D 75 05 73 56 07 03 04 08 12 32 08 6B 7F 0A 17 42 0A 71 0F 0C 00 3D 0D 0F 6B 0E 05 4C 0F 14 7A 0F 6E 47 10 7D 75 11 73 56 13 03 04 14 12 32 14 6B 7F 16 17 42 16 71 0F 18 00 3D 19 0F 6B 1A 05 4C 1B 14 7A 1B 6E 47 1C 7D 75 1D 73 56 1F 03 04 20 12 32 20 6B 7F 22 17 42 22 71 0F 24 00 3D 25 0F 6B 26 05 4C 27 14 7A 27 6E 47 28 7D 75 29 73 56 2B 03 04 2C 12 32 2C 6B 7F 2E 17 42 2E 71 0F 30 00 3D 31 0F 6B 32 05 4C 33 14 7A 33 6E 47 34 7D 75 35 73 56 37 03 04 38 12 32 38 6B 7F 3A 17 42 3A 71 0F 3C 00 3D 3D 0F 6B 3E 05 4C 3F 14 7A 3F 6E 47 40 7D 75 41 73 56 43 03 04 44 12 32 44 6B 7F 46 17 42 46 71 0F 48 00 3D 49 0F 6B 4A 05 4C 4B 14 7A 4B 6E 47 4C 7D 75 4D 73 56 4F 03 04 50 12 32 50 6B 7F 52 17 42 52 71 0F 54 00 3D 55 0F 6B 56 05 4C 57 14 7A 57 6E 47 58 7D 75 59 73 56 5B 03 04 5C 12 32 5C 6B 7F 5E 17 42 5E 71 0F 60 00 3D 61 0F 6B 62 05 4C 63 14 7A 63 6E 47 64 7D 75 65 73 56 67 03 04 68 12 32 68 6B 7F 6A 17 42 6A 71 0F 6C 00 3D 6D 0F 6B 6E 05 4C 6F 14 7A 6F 6E 47 70 7D 75 71 73 56 73 03 04 74 12 32 74 6B 7F 76 17 42 76 71 0F 78 00 3D 79 0F 6B 7A 05 4C 7B 14 7A 7B 6E 47 7C 7D 75 7D 73 56 7F 03 04 27 F7
+sysex F0 7F 22 08 02 09 01 40 3F 6E 0A F7
+# one byte too many (scale/octave)
+sysex F0 7F 7F 08 08 03 7F 7F 40 4C 44 50 32 3E 36 42 4E 30 52 34 00 F7
+# a data byte >= 0x80: the platform drops the frame before the app (as the device), so nothing is counted
+sysex F0 7F 7F 08 08 03 7F 7F 40 4C 90 50 32 3E 36 42 4E 30 52 34 F7
+# not MTS: the soft key, an identity request, a dump request (phase 7): the platform's
+sysex F0 22 24 35 7D F7
+sysex F0 7E 7F 06 01 F7
+sysex F0 7E 00 08 00 00 F7
+wait 30
+expect mts_taken 4
+expect mts_checksum 1
+expect mts_program 2
+expect mts_length 1
+expect mts_byte 0
+expect bank_publishes 4
+expect bank_same 1
+expect tun10_4 0
+# the burst: the render held, so the first publish stays PENDING; 128 single-note frames into program 2 (table 10),
+# each one class, its value rising; the frames between write the app's bank, the handover waits, nothing is lost
+expect render_hold 0
+sysex F0 7F 22 08 02 02 01 24 23 6C 66 F7
+sysex F0 7F 22 08 02 02 01 25 24 6C 7C F7
+sysex F0 7F 22 08 02 02 01 26 25 6D 11 F7
+sysex F0 7F 22 08 02 02 01 27 26 6D 26 F7
+sysex F0 7F 22 08 02 02 01 28 27 6D 3C F7
+sysex F0 7F 22 08 02 02 01 29 28 6D 51 F7
+sysex F0 7F 22 08 02 02 01 2A 29 6D 66 F7
+sysex F0 7F 22 08 02 02 01 2B 2A 6D 7B F7
+sysex F0 7F 22 08 02 02 01 2C 2B 6E 11 F7
+sysex F0 7F 22 08 02 02 01 2D 2C 6E 26 F7
+sysex F0 7F 22 08 02 02 01 2E 2D 6E 3B F7
+sysex F0 7F 22 08 02 02 01 2F 2E 6E 51 F7
+sysex F0 7F 22 08 02 02 01 30 2F 6E 66 F7
+sysex F0 7F 22 08 02 02 01 31 30 6E 7B F7
+sysex F0 7F 22 08 02 02 01 32 31 6F 11 F7
+sysex F0 7F 22 08 02 02 01 33 32 6F 26 F7
+wait 20
+sysex F0 7F 22 08 02 02 01 34 33 6F 3B F7
+sysex F0 7F 22 08 02 02 01 35 34 6F 50 F7
+sysex F0 7F 22 08 02 02 01 36 35 6F 66 F7
+sysex F0 7F 22 08 02 02 01 37 36 6F 7B F7
+sysex F0 7F 22 08 02 02 01 38 37 70 10 F7
+sysex F0 7F 22 08 02 02 01 39 38 70 26 F7
+sysex F0 7F 22 08 02 02 01 3A 39 70 3B F7
+sysex F0 7F 22 08 02 02 01 3B 3A 70 50 F7
+sysex F0 7F 22 08 02 02 01 3C 3B 70 66 F7
+sysex F0 7F 22 08 02 02 01 3D 3C 70 7B F7
+sysex F0 7F 22 08 02 02 01 3E 3D 71 10 F7
+sysex F0 7F 22 08 02 02 01 3F 3E 71 25 F7
+sysex F0 7F 22 08 02 02 01 40 3F 71 3B F7
+sysex F0 7F 22 08 02 02 01 41 40 71 50 F7
+sysex F0 7F 22 08 02 02 01 42 41 71 65 F7
+sysex F0 7F 22 08 02 02 01 43 42 71 7B F7
+wait 20
+sysex F0 7F 22 08 02 02 01 44 43 72 10 F7
+sysex F0 7F 22 08 02 02 01 45 44 72 25 F7
+sysex F0 7F 22 08 02 02 01 46 45 72 3B F7
+sysex F0 7F 22 08 02 02 01 47 46 72 50 F7
+sysex F0 7F 22 08 02 02 01 48 47 72 65 F7
+sysex F0 7F 22 08 02 02 01 49 48 72 7A F7
+sysex F0 7F 22 08 02 02 01 4A 49 73 10 F7
+sysex F0 7F 22 08 02 02 01 4B 4A 73 25 F7
+sysex F0 7F 22 08 02 02 01 4C 4B 73 3A F7
+sysex F0 7F 22 08 02 02 01 4D 4C 73 50 F7
+sysex F0 7F 22 08 02 02 01 4E 4D 73 65 F7
+sysex F0 7F 22 08 02 02 01 4F 4E 73 7A F7
+sysex F0 7F 22 08 02 02 01 50 4F 74 10 F7
+sysex F0 7F 22 08 02 02 01 51 50 74 25 F7
+sysex F0 7F 22 08 02 02 01 52 51 74 3A F7
+sysex F0 7F 22 08 02 02 01 53 52 74 4F F7
+wait 20
+sysex F0 7F 22 08 02 02 01 24 23 74 65 F7
+sysex F0 7F 22 08 02 02 01 25 24 74 7A F7
+sysex F0 7F 22 08 02 02 01 26 25 75 0F F7
+sysex F0 7F 22 08 02 02 01 27 26 75 25 F7
+sysex F0 7F 22 08 02 02 01 28 27 75 3A F7
+sysex F0 7F 22 08 02 02 01 29 28 75 4F F7
+sysex F0 7F 22 08 02 02 01 2A 29 75 65 F7
+sysex F0 7F 22 08 02 02 01 2B 2A 75 7A F7
+sysex F0 7F 22 08 02 02 01 2C 2B 76 0F F7
+sysex F0 7F 22 08 02 02 01 2D 2C 76 24 F7
+sysex F0 7F 22 08 02 02 01 2E 2D 76 3A F7
+sysex F0 7F 22 08 02 02 01 2F 2E 76 4F F7
+sysex F0 7F 22 08 02 02 01 30 2F 76 64 F7
+sysex F0 7F 22 08 02 02 01 31 30 76 7A F7
+sysex F0 7F 22 08 02 02 01 32 31 77 0F F7
+sysex F0 7F 22 08 02 02 01 33 32 77 24 F7
+wait 20
+sysex F0 7F 22 08 02 02 01 34 33 77 3A F7
+sysex F0 7F 22 08 02 02 01 35 34 77 4F F7
+sysex F0 7F 22 08 02 02 01 36 35 77 64 F7
+sysex F0 7F 22 08 02 02 01 37 36 77 79 F7
+sysex F0 7F 22 08 02 02 01 38 37 78 0F F7
+sysex F0 7F 22 08 02 02 01 39 38 78 24 F7
+sysex F0 7F 22 08 02 02 01 3A 39 78 39 F7
+sysex F0 7F 22 08 02 02 01 3B 3A 78 4F F7
+sysex F0 7F 22 08 02 02 01 3C 3B 78 64 F7
+sysex F0 7F 22 08 02 02 01 3D 3C 78 79 F7
+sysex F0 7F 22 08 02 02 01 3E 3D 79 0F F7
+sysex F0 7F 22 08 02 02 01 3F 3E 79 24 F7
+sysex F0 7F 22 08 02 02 01 40 3F 79 39 F7
+sysex F0 7F 22 08 02 02 01 41 40 79 4E F7
+sysex F0 7F 22 08 02 02 01 42 41 79 64 F7
+sysex F0 7F 22 08 02 02 01 43 42 79 79 F7
+wait 20
+sysex F0 7F 22 08 02 02 01 44 43 7A 0E F7
+sysex F0 7F 22 08 02 02 01 45 44 7A 24 F7
+sysex F0 7F 22 08 02 02 01 46 45 7A 39 F7
+sysex F0 7F 22 08 02 02 01 47 46 7A 4E F7
+sysex F0 7F 22 08 02 02 01 48 47 7A 64 F7
+sysex F0 7F 22 08 02 02 01 49 48 7A 79 F7
+sysex F0 7F 22 08 02 02 01 4A 49 7B 0E F7
+sysex F0 7F 22 08 02 02 01 4B 4A 7B 23 F7
+sysex F0 7F 22 08 02 02 01 4C 4B 7B 39 F7
+sysex F0 7F 22 08 02 02 01 4D 4C 7B 4E F7
+sysex F0 7F 22 08 02 02 01 4E 4D 7B 63 F7
+sysex F0 7F 22 08 02 02 01 4F 4E 7B 79 F7
+sysex F0 7F 22 08 02 02 01 50 4F 7C 0E F7
+sysex F0 7F 22 08 02 02 01 51 50 7C 23 F7
+sysex F0 7F 22 08 02 02 01 52 51 7C 39 F7
+sysex F0 7F 22 08 02 02 01 53 52 7C 4E F7
+wait 20
+sysex F0 7F 22 08 02 02 01 24 23 7C 63 F7
+sysex F0 7F 22 08 02 02 01 25 24 7C 78 F7
+sysex F0 7F 22 08 02 02 01 26 25 7D 0E F7
+sysex F0 7F 22 08 02 02 01 27 26 7D 23 F7
+sysex F0 7F 22 08 02 02 01 28 27 7D 38 F7
+sysex F0 7F 22 08 02 02 01 29 28 7D 4E F7
+sysex F0 7F 22 08 02 02 01 2A 29 7D 63 F7
+sysex F0 7F 22 08 02 02 01 2B 2A 7D 78 F7
+sysex F0 7F 22 08 02 02 01 2C 2B 7E 0E F7
+sysex F0 7F 22 08 02 02 01 2D 2C 7E 23 F7
+sysex F0 7F 22 08 02 02 01 2E 2D 7E 38 F7
+sysex F0 7F 22 08 02 02 01 2F 2E 7E 4D F7
+sysex F0 7F 22 08 02 02 01 30 2F 7E 63 F7
+sysex F0 7F 22 08 02 02 01 31 30 7E 78 F7
+sysex F0 7F 22 08 02 02 01 32 31 7F 0D F7
+sysex F0 7F 22 08 02 02 01 33 32 7F 23 F7
+wait 20
+sysex F0 7F 22 08 02 02 01 34 33 7F 38 F7
+sysex F0 7F 22 08 02 02 01 35 34 7F 4D F7
+sysex F0 7F 22 08 02 02 01 36 35 7F 63 F7
+sysex F0 7F 22 08 02 02 01 37 36 7F 78 F7
+sysex F0 7F 22 08 02 02 01 38 38 00 0D F7
+sysex F0 7F 22 08 02 02 01 39 39 00 22 F7
+sysex F0 7F 22 08 02 02 01 3A 3A 00 38 F7
+sysex F0 7F 22 08 02 02 01 3B 3B 00 4D F7
+sysex F0 7F 22 08 02 02 01 3C 3C 00 62 F7
+sysex F0 7F 22 08 02 02 01 3D 3D 00 78 F7
+sysex F0 7F 22 08 02 02 01 3E 3E 01 0D F7
+sysex F0 7F 22 08 02 02 01 3F 3F 01 22 F7
+sysex F0 7F 22 08 02 02 01 40 40 01 38 F7
+sysex F0 7F 22 08 02 02 01 41 41 01 4D F7
+sysex F0 7F 22 08 02 02 01 42 42 01 62 F7
+sysex F0 7F 22 08 02 02 01 43 43 01 77 F7
+wait 20
+expect mts_taken 132
+expect bank_publishes 5
+expect bank_waits >0
+expect bank_pending >0
+expect bank_same 0
+expect render_go 0
+wait 50
+expect bank_publishes 6
+expect bank_pending 0
+expect bank_same 1
+expect tun10_0 0
+expect tun10_1 73
+expect tun10_2 86
+expect tun10_3 99
+expect tun10_4 112
+expect tun10_5 125
+expect tun10_6 138
+expect tun10_7 151
+expect tun10_8 -52
+expect tun10_9 -39
+expect tun10_10 -26
+expect tun10_11 -13
+expect bank_takes 6
+# the clamp: E at +300 cents against C (single note into program 4, table 12)
+sysex F0 7F 22 08 02 04 01 40 43 00 00 F7
+wait 30
+expect tun12_4 20000
+expect mts_clamped 1
+expect bank_same 1
+tap PLAY
+wait 200
