@@ -40,10 +40,13 @@ void npiq_init_instrument(npiq_engine *e, uint32_t seed, uint32_t bpm100, const 
     npiq_kit_init(&e->kit, seed);
     npiq_kit_use(&e->kit, e->pat[0].kit);
     /* the pool is RAM code on the FM-1 (its set-up with it: it shares the audio path's helpers) */
-    NPIQ_FAR(npiq_fm_init)(&e->fm, NPIQ_ENGINE_FM_VOICES, &npiq_fm_factory[NPIQ_FM_P_OFF], 0, seed);
+    npiq_tuning_bank_init(&e->bank);       /* the user tables at 12-TET (plan 04-09; tables 0-7 never read it) */
+    npiq_tuning_bank_init(&e->bank_in);
+    NPIQ_FAR(npiq_fm_init)(&e->fm, NPIQ_ENGINE_FM_VOICES, &npiq_fm_factory[NPIQ_FM_P_OFF], &e->bank, seed);
     /* the CLOUD pool, seeded once from the engine's seed (its phases and DRIFT walks run on across stops and starts,
-     * as the FM's: plan 04-06, docs/CORE.md "CLOUD TRACK"); the tuning bank as the FM's (0: 12-TET) */
-    NPIQ_FAR(npiq_cloud_init)(&e->cloud, NPIQ_ENGINE_CLOUD_VOICES, &npiq_cloud_factory[NPIQ_CLOUD_P_OFF], 0, seed);
+     * as the FM's: plan 04-06, docs/CORE.md "CLOUD TRACK"); the engine's tuning bank, as the FM's */
+    NPIQ_FAR(npiq_cloud_init)(&e->cloud, NPIQ_ENGINE_CLOUD_VOICES, &npiq_cloud_factory[NPIQ_CLOUD_P_OFF], &e->bank,
+                              seed);
     /* the pools read the PITCH blocks the engine last applied (zero: own 0, the patch's pitch) */
     NPIQ_FAR(npiq_fm_set_pitch)(&e->fm, &e->pitch_in[0]);
     NPIQ_FAR(npiq_cloud_set_pitch)(&e->cloud, &e->pitch_in[1]);
@@ -168,6 +171,29 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t sound_take(npiq_engine *e, volatile npiq_
         in[i] = src[i];
     e->sound_applies = e->sound_applies + 1u;
     return 1;
+}
+
+/* the user TUNING tables (plan 04-09): a published bank is copied whole into the render's, a word at a time (volatile
+ * stores: not a memcpy call), then acknowledged. One compare a call when nothing changed; 48 words at most. Before the
+ * pools run, so a note in this call hears it */
+#define BANK_WORDS ((uint32_t)(sizeof(npiq_tuning_bank) / 4u))
+typedef char npiq_bank_words[sizeof(npiq_tuning_bank) % 4u == 0u ? 1 : -1];
+
+static NPIQ_HOT NPIQ_NOINLINE void bank_take(npiq_engine *e)
+{
+    uint32_t q = e->bank_req, i;
+    const volatile npiq_word *src;
+    volatile npiq_word *dst;
+    if (q == e->bank_ack)
+        return;
+    NPIQ_BARRIER();                        /* the request read before the bank it publishes */
+    src = (const volatile npiq_word *)&e->bank_in;
+    dst = (volatile npiq_word *)&e->bank;
+    for (i = 0; i < BANK_WORDS; i++)
+        dst[i] = src[i];
+    e->bank_takes = e->bank_takes + 1u;
+    NPIQ_BARRIER();                        /* the copy done before bank_in is handed back */
+    e->bank_ack = q;
 }
 
 /* Then the TRACK's sound and PITCH blocks, when the live pattern's differ from those in force (at most once a call:
@@ -652,6 +678,7 @@ NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t mast
         if (n == 0u)
             return;
         take_pattern(e);
+        bank_take(e);
         {
             uint32_t stopped = take_transport(e);
             pools_begin(e, stopped, take_panic(e));
@@ -790,6 +817,26 @@ void npiq_panic(npiq_engine *e)
     e->play_req = 0u;
     NPIQ_BARRIER();                        /* stopped before the panic is seen: no new hit after the fade */
     e->panic_req = e->panic_req + 1u;
+}
+
+int npiq_tuning_publish(npiq_engine *e, const npiq_tuning_bank *b)
+{
+    uint32_t q = e->bank_req, i;
+    const npiq_word *src = (const npiq_word *)b;
+    volatile npiq_word *dst = (volatile npiq_word *)&e->bank_in;
+    if (q != e->bank_ack)
+        return -1;                         /* the render still owns bank_in */
+    NPIQ_BARRIER();                        /* the acknowledgement read before bank_in is written */
+    for (i = 0; i < BANK_WORDS; i++)
+        dst[i] = src[i];
+    NPIQ_BARRIER();                        /* the whole bank before the request that publishes it */
+    e->bank_req = q + 1u;
+    return 0;
+}
+
+uint32_t npiq_tuning_pending(const npiq_engine *e)
+{
+    return e->bank_req != e->bank_ack;
 }
 
 void npiq_set_bpm(npiq_engine *e, uint32_t bpm100)

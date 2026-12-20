@@ -64,6 +64,15 @@ void npiq_transport(npiq_engine *e, uint32_t play);
  * safe at any time, unlike npiq_init_instrument, which must not run while the render can. */
 void npiq_panic(npiq_engine *e);
 
+/* Hand the user TUNING tables (8-15) to the render (plan 04-09: MTS SysEx, docs/MIDI.md). The whole bank is copied
+ * into the engine's bank_in and taken, whole, at the next render call's start; a voice hears it from its next note.
+ * Returns 0, or -1 while the previous publish has not been taken yet (nothing written: try again later, with the
+ * newest bank). UI side only. */
+int npiq_tuning_publish(npiq_engine *e, const npiq_tuning_bank *b);
+
+/* 1 while a published bank waits for the render. */
+uint32_t npiq_tuning_pending(const npiq_engine *e);
+
 /* ---- live notes (main loop): docs/CORE.md, "Live notes" ----
  * npiq_note_push: 0, or -1 when the queue is full (counted in note_full; nothing overwritten). The note plays at the
  * next render call's start: a KIT note as its instrument's hit (velocity 1..127; 0 plays at 1); an FM (TRACK 1) note

@@ -20,7 +20,7 @@ CFLAGS_HOST := -std=c99 -pedantic -Wall -Wextra -Werror -O2 -ffp-contract=off
 SAN_FLAGS   := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all
 
 CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/seq/demo.c core/voice/kit.c core/voice/fm.c core/voice/fm_sine.c core/voice/fm_patches.c \
-            core/pitch/tuning.c core/pitch/pmod.c core/voice/cloud.c core/voice/cloud_saw.c core/voice/cloud_patches.c
+            core/pitch/tuning.c core/pitch/pmod.c core/pitch/mts.c core/voice/cloud.c core/voice/cloud_saw.c core/voice/cloud_patches.c
 CORE_HDR := $(wildcard core/*.h core/*/*.h)
 HOST_SRC := host/wav.c
 UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c
@@ -130,6 +130,8 @@ $(B)/test_engine_cloud: tests/test_engine_cloud.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_engine_cloud.c $(CORE_OBJ) -o $@
 $(B)/test_pitch_track: tests/test_pitch_track.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_pitch_track.c $(CORE_OBJ) -lm -o $@
+$(B)/test_mts: tests/test_mts.c tests/t.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_mts.c $(CORE_OBJ) -lm -o $@
 $(B)/test_sound_track: tests/test_sound_track.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_sound_track.c $(CORE_OBJ) -o $@
 
@@ -139,7 +141,7 @@ $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_live $(B)/test_steps $(B)/test_keys
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_live $(B)/test_steps $(B)/test_keys
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
@@ -166,6 +168,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	$(B)/test_engine_cloud
 	$(B)/test_pitch_track
 	$(B)/test_sound_track
+	$(B)/test_mts
 	$(B)/test_live
 	$(B)/test_steps
 	$(B)/test_keys
@@ -253,7 +256,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_live $(B)/test_steps $(B)/test_keys
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_live $(B)/test_steps $(B)/test_keys
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_seq
@@ -266,6 +269,7 @@ sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_
 	$(B)/test_engine_cloud
 	$(B)/test_pitch_track
 	$(B)/test_sound_track
+	$(B)/test_mts
 	$(B)/test_live
 	$(B)/test_steps
 	$(B)/test_keys
@@ -530,6 +534,7 @@ demo-app: app-host
 	$(APP_SIM) $(APP_DIR)/tests/cloud_demo.txt build/demo-app > build/demo-app/cloud_run.log 2>&1 || { cat build/demo-app/cloud_run.log; exit 1; }
 	$(APP_SIM) $(APP_DIR)/tests/pitch_demo.txt build/demo-app > build/demo-app/pitch_run.log 2>&1 || { cat build/demo-app/pitch_run.log; exit 1; }
 	$(APP_SIM) $(APP_DIR)/tests/sound_demo.txt build/demo-app > build/demo-app/sound_run.log 2>&1 || { cat build/demo-app/sound_run.log; exit 1; }
+	$(APP_SIM) $(APP_DIR)/tests/mts_demo.txt build/demo-app > build/demo-app/mts_run.log 2>&1 || { cat build/demo-app/mts_run.log; exit 1; }
 	@ls build/demo-app
 
 # STEPS for listening and looking (plan 03-04 checkpoint): play.wav, numbered shots, leds.txt
@@ -603,8 +608,8 @@ app-test:
 	build/gcc/ui_render --scene demo --out build/app/ref_demo.png
 	build/gcc/ui_render --scene pitch-fm --out build/app/ref_pitch_fm.png
 	build/gcc/ui_render --scene sound-keys --out build/app/ref_sound_keys.png
-	@for s in stage audio controls steps keys time time2 fm cloud pitch sound; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
-	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound"
+	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
+	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound mts"
 	$(PYTHON) tests/check_app_sim.py png build/app/stage.png build/app/ref_demo.png
 	$(PYTHON) tests/check_app_sim.py audio build/app/audio.wav build/app/core.wav
 	$(PYTHON) tests/check_app_sim.py audio build/app/fm.wav build/app/core_fm.wav

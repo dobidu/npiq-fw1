@@ -23,6 +23,7 @@
 /* the FM TRACK (plan 04-03); fm.c and pmod.c define FS, TICK and TICK_INV for themselves, as kit.c defines FS */
 #undef FS
 #include "../../../core/pitch/tuning.c"
+#include "../../../core/pitch/mts.c"   /* MTS SysEx (plan 04-09): UI side, XIP (not NPIQ_HOT) */
 #include "../../../core/pitch/pmod.c"
 #undef FS
 #undef TICK

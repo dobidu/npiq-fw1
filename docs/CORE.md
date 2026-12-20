@@ -33,7 +33,8 @@ It rounds half away from zero and clamps again as an integer.
 
 ## Instrument mode: one render call
 
-1. **Handover** (once a call): a published pattern becomes the live one (below).
+1. **Handover** (once a call): a published pattern becomes the live one (below). Then a published tuning bank
+   becomes the render's (`bank_take`, plan 04-09: docs/PITCH.md, "The engine's tuning bank").
 2. **Transport** (once a call): `play_req` is a level. Start: every TRACK at step 0, loop 0, the KIT's noise
    reseeded (a start sounds the same every time). Stop: nothing more is emitted; queued hits and RICOCHET balls
    are dropped, sounding voices ring out; playheads `NPIQ_PLAYHEAD_NONE`.
@@ -62,7 +63,7 @@ static assert), so 2 × (8 KIT instruments + 3 other TRACKS) + 11 voices × 3 bo
 
 **Words the UI reads** (each written by the render only, one aligned word): `ack`, `live`, `playing`,
 `playhead[4]`, `events`, `kit_hits`, `inst_hits[8]` (03-06: the same per instrument), `kit_dev`, `inst_dev[8]` (the sequencer's events only), `live_hits`,
-`note_tail`, `stamp_head`, `stamp_lost`, and `rico_k[11]` (03-07: one byte a voice, the last sound's bounce number,
+`note_tail`, `stamp_head`, `stamp_lost`, `bank_ack`, `bank_takes` (04-09), and `rico_k[11]` (03-07: one byte a voice, the last sound's bounce number,
 0 for its hit, `NPIQ_RICO_K_NONE` since init or the transport's start; a live KIT note sets 0, since it cuts the
 ball). The array has a 12th byte in what was padding, so the masked index can never write outside it.
 
@@ -356,6 +357,14 @@ side clamps with `npiq_pattern_fm_sound_set` / `npiq_pattern_cloud_sound_set`.
   blocks 1, 7, 64, 128, 256, 1000 and random, and gcc and clang agree.
 - `--own-copy` (own 1 holding byte copies of the factory patches, no factory request) renders fm_beat and
   cloud_beat bit for bit.
+
+## Tuning bank (plan 04-09)
+
+`npiq_tuning_publish` / `bank_take` hand a whole `npiq_tuning_bank` from the UI to the render. They use the same
+request/acknowledgement pattern as the pattern handover: `bank_req` written only by the UI, `bank_ack` and
+`bank_takes` only by the render, each one aligned word, a compiler barrier on each side of the copy. The render never
+reads `bank_in` unless a request is pending, and the UI never writes it while one is. The MTS parser
+(`core/pitch/mts.c`) is UI-side and writes only the bank it is given. Details in docs/PITCH.md.
 
 ## Rules for every file in core/
 

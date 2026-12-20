@@ -47,8 +47,8 @@ M = [
     ("CLOUD not mixed", "    route_mix(e->cloud_r.out, mix, m);", "    (void)mix;"),
     ("pending table of 2", "    if (r->n_off < NPIQ_ENGINE_FM_PENDING) {", "    if (r->n_off < 2u) {"),
     ("CLOUD live cap one more", "    if (r->nlive >= NPIQ_ENGINE_FM_LIVE_MAX)", "    if (r->nlive > NPIQ_ENGINE_FM_LIVE_MAX)"),
-    ("CLOUD seeded apart from the engine", "&npiq_cloud_factory[NPIQ_CLOUD_P_OFF], 0, seed);",
-     "&npiq_cloud_factory[NPIQ_CLOUD_P_OFF], 0, seed ^ 1u);"),
+    ("CLOUD seeded apart from the engine", "&e->bank,\n                              seed);",
+     "&e->bank,\n                              seed ^ 1u);"),
 ]
 
 

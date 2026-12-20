@@ -53,8 +53,64 @@ inc(cents)  = (440 × 544 / 24 000 000) × 2^(cents / 1200)        turns per sam
 render reads tunings only from data handed over at a block start (CORE.md, "Pattern handover"), never from a table
 being written. The FM plan adds per-TRACK tuning fields to the pattern, so the pattern layout changes only once.
 
-MTS SysEx arrives in a later phase-4 plan and writes into the user tables. MTS scale/octave messages give
-offsets per absolute pitch class, so they land with reference 0 (C).
+## MTS SysEx (plan 04-09)
+
+`core/pitch/mts.{h,c}` parses MIDI Tuning Standard SysEx into the user tables. It runs on the UI side (in the app,
+XIP, not `NPIQ_HOT`). The app feeds it whole frames, F0 and F7 stripped; the engine gets the result through its
+tuning bank (below).
+
+**Forms taken.** The device ID is not filtered.
+
+| Form | Bytes | Target |
+|------|-------|--------|
+| scale/octave, 1 byte (`7E/7F id 08 08 ff gg hh ss×12`) | 19 | user1 (table 8) |
+| scale/octave, 2 byte (`7E/7F id 08 09 ff gg hh (msb lsb)×12`) | 31 | user1 (table 8) |
+| bulk dump (`7E id 08 01 tt name×16 (xx yy zz)×128 cs`) | 406 | program tt 0–7 → user1–8 (tables 8–15) |
+| single note (`7F id 08 02 tt ll (kk xx yy zz)×ll`) | 6 + 4·ll | program tt 0–7 → tables 8–15 |
+| single note, banked (`7E/7F id 08 07 bb tt ll …`) | 7 + 4·ll | bank 0 only; tt 0–7 → tables 8–15 |
+
+The scale/octave channel mask (`ff gg hh`) is ignored: there is one tuning per table, not per channel.
+
+**Values**, in hundredths of a cent, integer only, rounded half away from zero:
+
+- 1 byte: `(ss − 64) × 100`, so −64 … +63 cents.
+- 2 byte: `(v − 8192) × 10000 / 8192`, so −100.00 … +99.99 cents.
+- A frequency word: `((xx − note) × 16384 + yyzz) × 10000 / 16384` from the note's own 12-TET pitch.
+- `7F 7F 7F` means "no change": the table keeps that class.
+
+`tests/test_mts.c` checks every fraction against a double oracle, to the hundredth.
+
+**How a frame becomes a table.**
+
+- A table holds one offset per pitch class, so a frame is reduced to 12 values. Single note: the entries in order,
+  the last one of a class wins. Bulk: notes 60–71 (C4–B4). A bulk octave that differs from C4's by more than 1 cent
+  is counted in `octave_mismatch`; the frame is still taken.
+- C's value is then subtracted from every class, since degree 0 is 0 by definition. A message that only moves C moves
+  every other class the other way, which is the same tuning relative to C.
+- Each value goes through `npiq_tuning_set_user`, which clamps to ±200 cents (counted in `clamped`).
+- Classes the frame leaves out keep their current value.
+- A table is written at reference 0 (C). A PITCH block with reference r rotates it.
+
+**Refusals.** `npiq_mts_parse` returns 1 for a frame with an MTS header and 0 for anything else (another sub-ID, a
+dump request `08 00`, a bulk dump in real-time form, a single note in non-real-time form). With 1, `refused` says
+why nothing was written: `LENGTH` (any length other than the form's), `BYTE` (a byte ≥ 0x80), `CHECKSUM` (bulk:
+XOR of every byte before it, & 0x7F), `PROGRAM` (a program 8–127, or a bank other than 0). A refused frame writes
+nothing.
+
+Dumps, requests and persistence are phase 7.
+
+## The engine's tuning bank (plan 04-09)
+
+The engine holds two banks: `bank`, read by the render, and `bank_in`, written by the UI.
+
+- `npiq_tuning_publish(e, b)` copies a whole bank into `bank_in` and raises `bank_req`. It returns −1, and writes
+  nothing, while an earlier publish has not been taken (`npiq_tuning_pending`).
+- At the start of a render call, `bank_take` copies `bank_in` into `bank` (48 words) when `bank_req` ≠ `bank_ack`,
+  then writes `bank_ack`. It counts each copy in `bank_takes`.
+- The FM and CLOUD pools point at `bank`. They read it at note-on, so a sounding note keeps its pitch and the next
+  note uses the new table.
+- Panic, stop and patch changes leave the bank alone. `npiq_init_instrument` resets it to 12-TET.
+- The app keeps its own bank as the source of truth and publishes it whole, coalesced, from its main loop.
 
 ## Pitch modulation (`npiq_pmod`, one per voice)
 
@@ -178,7 +234,8 @@ own increments to 0.1 cent at call ends.
 |------|-------|-------|
 | one voice's `npiq_pmod_run_inc`, a 256-frame block, DRIFT + glide + vibrato on | 18.0 cycles/frame (36.0 at × 2) | `make cost` (model), 16 % of the FM line |
 | `npiq_pmod` | 100 B a voice | host and target |
-| user tunings (`npiq_tuning_bank`) | 192 B | RAM |
+| user tunings (`npiq_tuning_bank`) | 192 B | RAM; the engine holds two (`bank`, `bank_in`) |
+| `bank_take`, the compare (and the 48-word copy when a bank is published) | 118 cycles a call at most | `make cost` (model) |
 | factory tunings | 192 B | rodata |
 
 - A pitched voice pays this cost on top of its oscillators.

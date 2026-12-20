@@ -160,6 +160,12 @@ typedef struct npiq_engine {
     npiq_cloud_sound cloud_sound_in;
     const npiq_fm_patch *fm_cur;            /* the patch the FM pool plays: a factory patch or &fm_sound_in.patch */
     const npiq_cloud_patch *cloud_cur;      /* likewise for the CLOUD */
+    /* the user TUNING tables 8-15 (plan 04-09): the render's own copy, which both pools read (12-TET from init; a
+     * panic, a stop or a patch change keeps it). Replaced whole at a call's start from bank_in (npiq_tuning_publish),
+     * so a call never reads a half-written table; a voice hears a new table from its next note */
+    npiq_tuning_bank bank;
+    /* written by the UI only while bank_req == bank_ack (npiq_tuning_publish), read by the render at a call's start */
+    npiq_tuning_bank bank_in;
 
     /* written by the UI only, read by the render at a block start */
     volatile uint32_t published;   /* publishes so far */
@@ -167,9 +173,12 @@ typedef struct npiq_engine {
     volatile uint32_t panic_req;   /* panics asked for so far (npiq_panic) */
     volatile uint32_t fm_patch_req;   /* the FM TRACK's factory patch (enum npiq_fm_factory), taken at a block start */
     volatile uint32_t cloud_patch_req;   /* the CLOUD TRACK's factory patch (enum npiq_cloud_factory), likewise */
+    volatile uint32_t bank_req;    /* tuning banks published so far (npiq_tuning_publish) */
     /* written by the render only, read by the UI */
     volatile uint32_t ack;         /* the last publish taken */
     volatile uint32_t panic_ack;   /* the last panic taken */
+    volatile uint32_t bank_ack;    /* the last tuning bank taken */
+    volatile uint32_t bank_takes;  /* tuning banks copied since init (one per publish; plan 04-09) */
     volatile uint32_t live;        /* which pattern the render reads */
     volatile uint32_t playing;
     volatile uint32_t playhead[NPIQ_TRACKS];   /* the step each TRACK last played, or NPIQ_PLAYHEAD_NONE */
