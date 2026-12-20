@@ -275,3 +275,13 @@ emu-smoke: pass
   - every item routed ✓;
   - the transition is written at UNIFY.
 - PASS.
+
+## Task 4 — checkpoint (Carlos, 2026-12-20)
+
+Presented: the aliasing verdicts (docs/ALIASING.md, A1–A4, B1–B3, C1–C3, all "accept"), `mts_demo.wav` and the
+`mts-demo-*.png` shots, D-target, the routed items, the cost placement (`bank_take` in the render's own code: KIT + SEQ
+3 061.5 of 3 063) and RAM code (1 220 B left).
+
+**Carlos: "yes, proceed".** Every aliasing verdict accepted (recorded in docs/ALIASING.md, "Decision"); `mts_demo.wav`
+and the routing approved; D-target confirmed (again); no budget line or waiver moved. The two items marked "decided at
+the checkpoint" in STATE (hat aliasing, clamped extremes) are closed.

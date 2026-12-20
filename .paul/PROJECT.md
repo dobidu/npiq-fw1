@@ -62,8 +62,8 @@ Termos em inglês, porque são os que aparecem na tela e no código. Usar com es
 |-----------|-------|
 | Type | Application (firmware embarcado + harness de host) |
 | Version | 0.0.0 |
-| Status | Phase 2 — host-first skeleton (M0 held) |
-| Last Updated | 2026-12-12 |
+| Status | Phase 5 — desvio de sinal, no host (fases 2–4 fechadas no host com [M0] abertos; M0 held) |
+| Last Updated | 2026-12-20 |
 
 ## Requirements
 
@@ -79,9 +79,13 @@ Termos em inglês, porque são os que aparecem na tela e no código. Usar com es
 ### Validated (Shipped)
 - ✓ Base, toolchain e app de teste no host e no alvo (fm1-base `146c05cb`, `app/hello`) — Phase 1
 - ✓ Rota de recuperação: dump de fábrica verificado em dois lugares, wrapper só-leitura, roteiros de backup, chave e ida-e-volta — Phase 1
+- ✓ (host) Esqueleto: core/ C99 determinístico com goldens, orçamentos (core/budget.h), ui/ por banda, app npiq no simulador — Phase 2
+- ✓ (host) Desvio de TIME: sequenciador, KIT de 8 instrumentos, DRAG, JITTER, RICOCHET, STEPS/KEYS, telas TIME — Phase 3
+- ✓ (host) Desvio de PITCH: TUNING (16 tabelas, MTS via SysEx nas 8 de usuário), DRIFT, glide, vibrato; FM próprio de 4 operadores e CLOUD; telas PITCH e SOUND; aliasing auditado e aceito — Phase 4
 
 ### Active (In Progress)
-None yet.
+- [ ] Desvio de SIGNAL: WEAR, PUMP, eco, reverb, limitador, tela SIGNAL — Phase 5
+- [ ] [M0] no aparelho: 02-05, 03-08 (M1), custo e escuta da fase 4
 
 ### Planned (Next)
 Fases em `.paul/ROADMAP.md` (numeração PAUL 1–8 = HANDOFF 00–07). Passos que tocam o aparelho marcados **[M0]**.
@@ -149,6 +153,10 @@ Milestone pós-1.0 (não planejar agora): FORM — automações lentas de minuto
 | Planejar para um núcleo | Segundo núcleo beta, não funciona em todas as unidades | 2026-12-11 | Active |
 | Interface e operação em inglês | Decisão de Carlos | 2026-12-11 | Active |
 | Interface em faixas lineares; medição + psicodélico; palco e estúdio com Ableton | Decisões de Carlos (HANDOFF §5.5) | 2026-12-11 | Active |
+| FM = motor próprio de 4 operadores em C99 | msfa é C++ e caro para o AC791N | 2026-12-13 | Active |
+| Fases 2–5 avançam no host antes do M0/M1, passos de aparelho marcados [M0] | Risco aceito por Carlos | 2026-12-13 | Active |
+| Aliasing restante da fase 4 aceito (FM cap ligado, CLOUD por tabela, chimbais do KIT) | Patches de fábrica passam; correções movem goldens ou custam ciclos sem orçamento | 2026-12-20 | Active |
+| MTS: scale/octave → user1; programa 0–7 → user1–8; device ID não filtrado | 8 tabelas de usuário; só USB | 2026-12-20 | Active |
 
 ## Success Metrics
 
@@ -168,7 +176,7 @@ Milestone pós-1.0 (não planejar agora): FORM — automações lentas de minuto
 | Toolchain | JieLi clang 4.0.1 + AC79 SDK `AC79NN_SDK_V1.2.1_2023-12-13` | Linux x86-64, nativo no WSL2 |
 | Linguagem | C99 | `core/` sem headers do SDK |
 | Plataforma | fm1-base + felucca-bsp (MPL-2.0) | Atrás de `platform/`; commit fixado; Dinghy plano B |
-| FM | `msfa`/Dexed (Apache-2.0) a avaliar | Decisão aberta: 6-op msfa vs. 4-op próprio |
+| FM | Motor próprio de 4 operadores em C99 (`core/voice/fm.c`) | Decidido por Carlos 2026-12-13 (HANDOFF §12 #3) |
 | Host | `host/` harness: WAV, golden files, PNG de telas | CI com compilador moderno + build do alvo |
 | Recuperação | MvaveFM1Unbricker (primário); Pico RP2040 + FM-1 Transporter (só leitura) | Sem M-Flasher; m-bootloader reavaliado após M0 |
 | MIDI | USB full-speed, TRS IN | BLE fora de escopo na 1.0 |
@@ -196,4 +204,4 @@ Quick Reference:
 
 ---
 *Created: 2026-12-12*
-*Last updated: 2026-12-12 after Phase 1*
+*Last updated: 2026-12-20 after Phase 4 (host)*

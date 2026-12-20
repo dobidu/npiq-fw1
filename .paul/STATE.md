@@ -11,33 +11,36 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 4 no host (núcleo de PITCH, 04-01) antes do M1, risco aceito por Carlos; 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 5 (desvio de SIGNAL) no host; fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-09 em APPLY (fechamento: auditoria de aliasing, MTS SysEx, pendências)
-Status: APPLY in progress (Tasks 1–3 feitas; Task 4 checkpoint:human-verify aguardando Carlos)
-Last activity: 2026-12-20 — 04-09 Tasks 2–3: MTS SysEx (parser + banco do motor + app), 121 testes, mutantes 20/20, mts.txt 68/68, emu-smoke pass; checkpoint pendente
+Phase: 5 of 8 (Desvio de sinal) — Not started (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-20 — 04-09 UNIFY: fase 4 fechada no host (aliasing auditado e aceito, MTS SysEx), transição para a fase 5
 
 Progress:
-- Milestone: [██░░░░░░░░] 22%
+- Milestone: [███░░░░░░░] 30%
 - Phase 2: [████████░░] 80% (02-05 [M0])
 - Phase 3: [█████████░] 88% (7 de 8)
-- Phase 4: [█████████░] 8 de 9 planos feitos (04-01 a 04-08; falta 04-09 fechamento)
+- Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
+- Phase 5: [░░░░░░░░░░] 0%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [04-09 APPLY: checkpoint da Task 4]
+  ✓        ✓        ✓     [Loop completo; fase 4 fechada no host — pronto para planejar a fase 5]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-20: 04-09 UNIFY: fechamento da fase 4 concluído (5 ACs pass); 9 correções automáticas, 4 ajustes de texto do plano (recusa MTS → 1, APP_SYSEX em app.h, testes em test_mts.c, bank_take no render); 2 adiados (fase 7); transição: fase 4 "In progress (9/9 host; [M0])", fase 5 pode começar no host | Phase 4 | 04-09-SUMMARY.md
+- 2026-12-20 (Carlos, checkpoint 04-09): "yes, proceed": todos os vereditos de aliasing aceitos (A1–A4 FM, B1–B3 CLOUD, C1–C3 KIT), mts_demo.wav e roteamento aprovados, D-target confirmado; nenhuma linha do budget.h nem renúncia muda | Phase 4 | docs/ALIASING.md "Decision"
 - 2026-12-20: 04-09 APPLY Tasks 2–3: core/pitch/mts (5 formas, C subtraído, clamp, checksum, programa 8–127 recusado), banco do motor (bank/bank_in, req/ack, bank_take 118 ciclos/chamada no render: KIT+SEQ 3 061,5 de 3 063), app_sysex + banco do app coalescido; goldens e 18 cenas iguais; mutantes MTS 20/20 e antigos todos; .app_ram 31 548 (sobram 1 220); AC-08 pelo som 0,035 cent; pendências da fase roteadas | Phase 4 | 04-09-EVIDENCE.md
 - 2026-12-20 (Carlos): "sim" ao APPLY de 04-09; D-target confirmado (scale/octave → user1 = tabela 8; programa 0–7 → user1–8; 8–127 ignorado e contado); device ID não filtrado | Phase 4 | 04-09-PLAN.md
 - 2026-12-19: Enterprise audit on 04-09-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | KIT medido sem mudar core/ em silêncio (só define guardado NPIQ_KIT_FS ou parciais previstas), MTS em rajada coalescido (nada descartado), banco do app é a fonte, nota de referência ≠ C gira a escala (testado 0 e 4), só USB, mts.c fora do RAM code, arredondamentos fixos, transição com [M0] aberto, banco mantido em panic/stop
@@ -140,7 +143,6 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ### Deferred Issues
 - [leitura] Teste da Pico (01-03 AC-3; M0 #8/#9): pico_readonly.ps1 pronto, aguarda peças
 - Denormais/FTZ na FPU do pi32v2: não verificados (SPECIAL-FLOWS); FPU só simples confirmada pelo build; core/ usa piso 1e-6 (docs/CORE.md regra 5); o KIT zera envelopes abaixo de 1e-20 e não depende mais de FTZ (03-02 RT-02)
-- Aliasing do FM dos chimbais: auditado na 04-09 (docs/ALIASING.md C1; "18,6 kHz" é banda lateral refletida, não alias); proposta aceitar — decisão no checkpoint da 04-09
 - Margem de CPU zero: render de instrumento a 100 % das linhas × 2 (3 058,9 de 3 063 após 03-06; reserva 8,3 %); a calibração no M0 (03-08) decide; choke contado 8 × 5 por bloco (~600 ciclos a mais) se precisar devolver
 - RT-02 (02-01): medido em 02-02 (~35 de 206 ciclos da sonda); rever só se uma TRACK repetir o padrão
 - Calibração do make cost com C0_TL_CKCNT e NPIQ_CYC_PLATFORM (400, chute) — 02-05 [M0]
@@ -159,9 +161,14 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - Página SOUND do KIT — plano futuro (04-08 audit)
 - Desfazer own 0 que descarta edições — fase 7 (04-08 audit)
 - CLOUD: level, velocity e phase reset não editáveis na SOUND (valor de fábrica) — plano futuro (04-08 audit)
-- Aliasing nos extremos presos: medido na 04-09 (A3, B2, B3: altura presa, passo ≤ 0,45 Fs, finito); proposta aceitar — decisão no checkpoint da 04-09
 - Linha do FM (230) sem contagem que caiba: V = 2 provisório (846,8 a ×2 com 12 eventos); calibração ×2 no M0 decide a linha e V; fontes possíveis: reserva 407, CLOUD 170, linhas ainda não feitas — 02-05/03-08 [M0]
 - Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-08 [M0]
+
+### Skill Audit (Phase 4, 04-09)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /aliasing-auditor | ✓ | Task 1, fechamento da fase 4 (docs/ALIASING.md) |
+| /dsp-implementer, /rt-safety-reviewer | ✓ | Task 2 (core/); RT aprovado (S1 0, S2 0, S3 0) |
 
 ### Skill Audit (Phase 4, 04-08)
 | Expected | Invoked | Notes |
@@ -246,18 +253,15 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 ## Session Continuity
 
-Last session: 2026-12-19
-Stopped at: plano 04-09 criado e auditado
-Next action: /paul:apply .paul/phases/04-fm-cloud-e-desvio-de-tom/04-09-PLAN.md
-Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-09-PLAN.md
+Last session: 2026-12-20
+Stopped at: fase 4 fechada no host (04-09 unificado, transição feita)
+Next action: /paul:plan para a fase 5 (Desvio de sinal) — primeiro plano no host
+Resume file: .paul/ROADMAP.md
 Resume context:
-- 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
-- 04-03 fechado: FM na track 1 (motor + app); RAM code 29 464 de 32 768 (sobram 3 304 B); NPIQ_RAM_FREE 18 432
-- 04-04 fechado: voz CLOUD no core/ (tabela, V = N = 2, renúncia 948,0), fora do motor; RAM code do CLOUD 5 416 B para a 04-06
-- 04-05 fechado: npiq.fwsc roda no fm1-emu (STAGE idêntico, som = host); make emu-smoke sem gate (docs/EMULATOR.md)
-- 04-06 fechado: CLOUD na track 2 (roteamento compartilhado com o FM), golden cloud_beat 4ce52326, CLOUD em XIP até o M0
-- 04-07 fechado: bloco PITCH por TRACK no padrão, rise soando, palavras de pitch, tela PITCH (LFO); golden pitch_beat 66e60cb9; waiver FM 848,6, CLOUD_GLUE_MAX 87,9
-- 04-08 fechado: bloco de som por TRACK no padrão (own/factory), tela SOUND (EDIT); golden sound_beat; FM_GLUE_MAX 143,5, CLOUD_GLUE_MAX 89,5; RAM code 31 324 (sobram 1 444 B)
+- Fase 4 fechada no host: FM (track 1), CLOUD (track 2), PITCH por TRACK, SOUND no padrão, aliasing auditado e aceito (docs/ALIASING.md), MTS SysEx nas tabelas de usuário (docs/MIDI.md); [M0] custo e escuta no aparelho
+- Margens: KIT+SEQ 3 061,5 de 3 063; render inteiro ×2 5 074,7 contra 4 496 (M0); RAM code 31 548 de 32 768 (sobram 1 220 B)
+- Linhas da fase 5 ainda não gastas: WEAR 230, REVERB 140, ECHO 120, LIMITER 60, PUMP 30 (core/budget.h)
+- Fase 5 exige /aliasing-auditor antes de fechar (SPECIAL-FLOWS)
 - Git strategy: branch phase-1-recon
 
 ---

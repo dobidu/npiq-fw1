@@ -383,3 +383,20 @@ action = "plan"
 phase = 4
 plan = "04-09"
 at = "2026-12-19T23:20:00-03:00"
+
+[[entry]]
+action = "apply"
+phase = 4
+plan = "04-09"
+at = "2026-12-20T03:10:00-03:00"
+
+[[entry]]
+action = "unify"
+phase = 4
+plan = "04-09"
+at = "2026-12-20T04:00:00-03:00"
+
+[[entry]]
+action = "transition"
+phase = 4
+at = "2026-12-20T04:00:00-03:00"

@@ -44,7 +44,7 @@ Phases: 1 of 8 complete
 | 1 | Reconhecimento e segurança | 3 | ✅ Complete (M0 held) | **M0** | 2026-12-12 |
 | 2 | Esqueleto host-first | 5 (est.) | In progress (4/5; 02-05 [M0]) | — | - |
 | 3 | Relógio, sequenciador e KIT | 8 (est.) | In progress (7/8; 03-08 [M0]) | **M1** | - |
-| 4 | FM, CLOUD e desvio de tom | TBD | In progress (04-01 a 04-08 feitos, antes do M1) | — | - |
+| 4 | FM, CLOUD e desvio de tom | 9 + [M0] | In progress (9/9 host; [M0]) | — | 2026-12-20 (host) |
 | 5 | Desvio de sinal | TBD | Not started | — | - |
 | 6 | TAPE e glitch | TBD | Not started | — | - |
 | 7 | Persistência, MIDI e acabamento | TBD | Not started | — | - |
@@ -150,8 +150,10 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 04-06: CLOUD no motor e no app — concluído 2026-12-19 (roteamento compartilhado com o FM; golden cloud_beat 4ce52326, antigos iguais; pool 930,3 / código 84,0 a ×2; CLOUD em XIP até o M0, RAM code 29 568 de 32 768)
 - [x] 04-07: tela PITCH (LFO): desvio de PITCH por TRACK no padrão (TUNING, DRIFT, glide, vibrato, unísono), RICOCHET rise soando, 12 classes de altura com as notas vagando, página 2 figura da DRIFT
 - [x] 04-08: tela SOUND (EDIT): figura do motor por TRACK, patch salvo no padrão — concluído 2026-12-19 (golden sound_beat; padrão 2 736 B; FM_GLUE_MAX 143,5, CLOUD_GLUE_MAX 89,5; RAM code 31 324 de 32 768)
-- [ ] 04-09: fechamento: auditoria de aliasing, MTS SysEx (bulk e single note), pendências, transição de fase
+- [x] 04-09: fechamento: auditoria de aliasing, MTS SysEx (bulk e single note), pendências, transição de fase — concluído 2026-12-20 (docs/ALIASING.md: todo alias restante aceito por Carlos; MTS nas tabelas de usuário 8–15, ouvidas a 0,035 cent; KIT+SEQ 3 061,5 de 3 063; RAM code 31 548 de 32 768)
 - **[M0]** custo e escuta no aparelho
+
+**Fase fechada no host em 2026-12-20** (como as fases 2 e 3: o passo [M0] fica aberto e marcado; a fase 5 pode começar no host, regra de Carlos de 2026-12-13).
 
 ### Phase 5: Desvio de sinal (HANDOFF 04)
 
@@ -213,4 +215,4 @@ FORM — automações lentas de minutos, SCENES encadeadas, modo generativo.
 
 ---
 *Roadmap created: 2026-12-12*
-*Last updated: 2026-12-19 (04-04 concluído)*
+*Last updated: 2026-12-20 (fase 4 fechada no host: 04-09 concluído)*

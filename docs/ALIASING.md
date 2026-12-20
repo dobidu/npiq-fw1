@@ -274,8 +274,12 @@ sine's 5th harmonic folds to 11.9 kHz at −63.5 dB. With a true sine that alias
 
 ## Verdicts and proposals (the skill's step 3)
 
-These are for Carlos at the checkpoint. No proposal is applied in this plan. Costs are cycles a frame at ×2 unless
+These were for Carlos at the checkpoint. No proposal is applied in this plan. Costs are cycles a frame at ×2 unless
 stated.
+
+**Decision (Carlos, 2026-12-20, 04-09 checkpoint): every recommendation accepted.** A1–A4, B1–B3 and C1–C3 stand as
+stated in the last column; the remaining aliasing in phase 4's sounds is a choice. A fix (A1/A2 with the cap, B1 with
+the tables' top) is a later plan's, only if heard.
 
 | # | Source | Verdict | Proposal and cost | Recommendation |
 |---|---|---|---|---|
@@ -290,9 +294,9 @@ stated.
 | C2 | KIT click at its extreme tune | Below (−63.5 dB). The parabola's 5th harmonic. | The FM table sine for the click: about +3 cycles a sample on the click voice while it sounds (5 ms), and the kit golden moves. | **Accept** (extreme tune only) |
 | C3 | KIT kick, snare, toms, clap | Meet the threshold's numbers, or not a source | none | none |
 
-Two documentation slips were found, with no sound change. Both are for a later plan:
-- the BELL comment in `core/voice/fm_patches.c`;
-- the shifted headers in 04-02-EVIDENCE.md.
+Two documentation slips were found, with no sound change:
+- the BELL comment in `core/voice/fm_patches.c` (fixed in 04-09 Task 3);
+- the shifted headers in 04-02-EVIDENCE.md (kept as a historical record; this report supersedes that table).
 
 ## Sources
 
