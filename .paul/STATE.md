@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-09 criado (fechamento: auditoria de aliasing, MTS SysEx, pendências), aguardando aprovação
-Status: PLAN created, ready for AUDIT
-Last activity: 2026-12-19 — criado 04-09-PLAN.md
+Plan: 04-09 criado + auditado (fechamento: auditoria de aliasing, MTS SysEx, pendências), aguardando aprovação
+Status: PLAN created + audited, ready for APPLY
+Last activity: 2026-12-19 — audit de 04-09-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -38,6 +38,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-19: Enterprise audit on 04-09-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | KIT medido sem mudar core/ em silêncio (só define guardado NPIQ_KIT_FS ou parciais previstas), MTS em rajada coalescido (nada descartado), banco do app é a fonte, nota de referência ≠ C gira a escala (testado 0 e 4), só USB, mts.c fora do RAM code, arredondamentos fixos, transição com [M0] aberto, banco mantido em panic/stop
 - 2026-12-19: 04-08 UNIFY: SOUND concluído (6 ACs pass); 7 correções automáticas (demo_copy sem memcpy, mutante de modo, mutantes re-apontados, modelo de custo, layout, buffer, sound.txt); teste de knob → script do app; 4 adiados | Phase 4 | 04-08-SUMMARY.md
 - 2026-12-19 (Carlos, checkpoint 04-08): "sim": sound_demo.wav e cenas SOUND aprovadas; FM_GLUE_MAX 142,3 → 143,5 e CLOUD_GLUE_MAX 87,9 → 89,5 (compare do bloco de som por chamada) aceitos; core/budget.h sem mudança | Phase 4 | 04-08-EVIDENCE.md
 - 2026-12-19: Enterprise audit on 04-08-PLAN.md. Applied 3 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | edição vale na próxima nota (vozes copiam o patch no note-on; documentado, testado, levado ao checkpoint), own 1 vence pedido de fábrica (lembrado para own 0), render seguro com bloco qualquer (guardas no prepare, teste aleatório sob sanitize), byte factory no bloco, bandas 3–4 definidas, teste de knob visível só nas bandas 1–4
@@ -243,8 +244,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-19
-Stopped at: plano 04-09 criado
-Next action: /paul:audit .paul/phases/04-fm-cloud-e-desvio-de-tom/04-09-PLAN.md
+Stopped at: plano 04-09 criado e auditado
+Next action: /paul:apply .paul/phases/04-fm-cloud-e-desvio-de-tom/04-09-PLAN.md
 Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-09-PLAN.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
