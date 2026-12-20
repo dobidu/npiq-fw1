@@ -112,6 +112,8 @@ def compose(funcs, a):
     cb = {c.split("=")[0]: int(c.split("=")[1]) for c in a.call_bound}
     # the FM and CLOUD TRACKS: composed on their own (route_part)
     fixed.update(pools_chunk=0, pools_begin=0, pools_live=0, pools_words=0)
+    # the mix bus (plan 05-01): composed on its own against NPIQ_CYC_MIX (mix_part)
+    fixed.update(signal_take=0, npiq_mix_stereo=0)
     r, rows, classes = tc.per_block_cost(funcs, "npiq_render", bounds(a.render_trips), trips, fixed, cb)
     frames = sum((k_of[f] - a_of[f]) * n for f, n in kinds.items())
     return dict(S=s, O=o, K=k_of, A=a_of, KIT=kit, R=r, frames=frames, fixed=fixed, voices=voices,
@@ -127,7 +129,8 @@ def engine_constants(core):
     names = ["NPIQ_ENGINE_FM_VOICES", "NPIQ_ENGINE_FM_PENDING", "NPIQ_ENGINE_FM_SEQ_MAX", "NPIQ_ENGINE_FM_LIVE_MAX",
              "NPIQ_ENGINE_EV_MAX", "NPIQ_FM_EV_MAX", "NPIQ_FM_OPS", "NPIQ_FM_BAND_STEPS",
              "NPIQ_ENGINE_CLOUD_VOICES", "NPIQ_ENGINE_CLOUD_PENDING", "NPIQ_ENGINE_CLOUD_SEQ_MAX",
-             "NPIQ_ENGINE_CLOUD_LIVE_MAX", "NPIQ_CLOUD_OSC_MAX"]
+             "NPIQ_ENGINE_CLOUD_LIVE_MAX", "NPIQ_CLOUD_OSC_MAX", "NPIQ_MIX_RAMP", "NPIQ_MIX_TRACKS",
+             "NPIQ_ENGINE_CHUNK"]
     return {n: cbd.evaluate(n, raw) for n in names}
 
 
@@ -145,10 +148,29 @@ def route_common(funcs, k, block, pre, render):
     c["RC"] = tc.per_block_cost(
         funcs, "route_chunk", ["%d" % live, "%d" % k["NPIQ_ENGINE_EV_MAX"], "%d" % pend], {},
         dict(helpers, route_seq_note=c["SN"]), {"route_seq_note": seq})[0]
-    c["MX"] = fmc.one(funcs, "route_mix", ["%d" % block])
     chunk = "fm_chunk" if pre == "FM" else "cloud_chunk"
-    c["CH"] = fmc.path(funcs, chunk, {"route_chunk": c["RC"], "route_mix": c["MX"], render: 0})
+    # the pool's sound onto the bus (npiq_mix_mono, plan 05-01) is the mix's: counted in mix_part
+    c["CH"] = fmc.path(funcs, chunk, {"route_chunk": c["RC"], "npiq_mix_mono": 0, render: 0})
     c["LIVE"] = (live + 1) * fmc.path(funcs, "route_live")
+    return c
+
+
+def mix_part(funcs, k, block):
+    """The mix bus (plan 05-01, docs/MIX.md "Cost"), one block, at its worst: a changed block on every TRACK and
+    the send buses cleared in the same call (signal_take: the compares and copies unrolled, npiq_mix_set x TRACKS,
+    its one loop = the buses' clear, NPIQ_ENGINE_CHUNK); the KIT's stereo pass and each pool's mono pass with a ramp
+    of NPIQ_MIX_RAMP samples and every send on for the whole block (the ramp loop counted whole, the sends loop for
+    the block, the no-sends loop 0: exclusive with it and cheaper)."""
+    ramp, chunk, tracks = k["NPIQ_MIX_RAMP"], k["NPIQ_ENGINE_CHUNK"], k["NPIQ_MIX_TRACKS"]
+    c = {}
+    c["SET"] = fmc.one(funcs, "npiq_mix_set", [])
+    c["SENDS"] = fmc.one(funcs, "npiq_mix_sends", [])
+    c["TAKE"] = fmc.one(funcs, "signal_take", ["%d" % chunk],
+                        {"npiq_mix_set": c["SET"], "npiq_mix_sends": c["SENDS"]})
+    c["ST"] = fmc.one(funcs, "npiq_mix_stereo", ["@%d" % ramp, "%d" % block, "0"])
+    c["MO"] = fmc.one(funcs, "npiq_mix_mono", ["@%d" % ramp, "%d" % block, "0"])
+    c["MIX"] = c["TAKE"] + c["ST"] + (tracks - 1) * c["MO"]
+    c["tracks"] = tracks
     return c
 
 
@@ -314,8 +336,7 @@ def main(argv=None):
     print(f"  SN    route_seq_note, a call                          {f['SN']:8d}")
     print(f"  RC    route_chunk, a chunk (live {k['NPIQ_ENGINE_FM_LIVE_MAX']}, steps and bounces "
           f"{k['NPIQ_ENGINE_FM_SEQ_MAX']}, gates {k['NPIQ_ENGINE_FM_PENDING']}) {f['RC']:8d}")
-    print(f"  MX    route_mix, a chunk                              {f['MX']:8d}")
-    print(f"  CH    fm_chunk (RC, MX; the pool's render fixed at 0) {f['CH']:8d}")
+    print(f"  CH    fm_chunk (RC; the pool's render and its mix 0)  {f['CH']:8d}")
     print(f"  PREP  npiq_fm_prepare                                 {f['PREP']:8d}")
     print(f"  SET   npiq_fm_set_patch (PREP, {v} voices)               {f['SET']:8d}")
     print(f"  PA    pitch_apply (the PITCH block, {v} voices)            {f['PA']:8d}")
@@ -353,8 +374,7 @@ def main(argv=None):
           f"{k['NPIQ_ENGINE_CLOUD_LIVE_MAX']} + steps and bounces {k['NPIQ_ENGINE_CLOUD_SEQ_MAX']} + gates "
           f"{k['NPIQ_ENGINE_CLOUD_PENDING']}; constants from {a.core}/; the routing is the FM's code, plan 04-06):")
     print(f"  RC    route_chunk, a chunk                            {g['RC']:8d}")
-    print(f"  MX    route_mix, a chunk                              {g['MX']:8d}")
-    print(f"  CH    cloud_chunk (RC, MX; the pool's render fixed)   {g['CH']:8d}")
+    print(f"  CH    cloud_chunk (RC; the pool's render and mix 0)   {g['CH']:8d}")
     print(f"  PREP  npiq_cloud_prepare                              {g['PREP']:8d}")
     print(f"  SET   npiq_cloud_set_patch (PREP, {g['V']} voices)            {g['SET']:8d}")
     print(f"  PA    cl_pitch_apply (the PITCH block, {g['V']} voices)       {g['PA']:8d}")
@@ -381,15 +401,38 @@ def main(argv=None):
         print(f"FAIL the engine's CLOUD code grew past its recorded figure ({cglue:.1f} > {CLOUD_GLUE_MAX})")
         ok = False
 
+    # The mix bus (plan 05-01): on its own line, printed, not a gate until Carlos decides at the 05-01 checkpoint
+    try:
+        x = mix_part(funcs, k, a.block)
+    except (tc.CostError, fmc.tc.CostError, KeyError, ValueError) as e:
+        print(f"FAIL MIX part: {e}")
+        return 1
+    lim_m = budget["NPIQ_CYC_MIX"]
+    mix = x["MIX"] / a.block * factor
+    print(f"\nthe mix bus, one block of {a.block} (worst: every block changed, the send buses cleared, a "
+          f"{k['NPIQ_MIX_RAMP']}-sample ramp and every send on; docs/MIX.md):")
+    print(f"  SET   npiq_mix_set (a block's gains, a ramp started)   {x['SET']:8d}")
+    print(f"  SENDS npiq_mix_sends                                  {x['SENDS']:8d}")
+    print(f"  TAKE  signal_take (compare, copy, SET x {x['tracks']}, SENDS x {x['tracks']}, clear) {x['TAKE']:8d}")
+    print(f"  ST    npiq_mix_stereo, the KIT (ramp + sends)          {x['ST']:8d}")
+    print(f"  MO    npiq_mix_mono, a pool (ramp + sends) x {x['tracks'] - 1}        {x['MO']:8d}")
+    print(f"MIX:             {mix:7.1f} cycles/frame x{factor} = {100.0 * mix / lim_m:.0f} % of NPIQ_CYC_MIX ({lim_m})"
+          f"{': over (shown at the 05-01 checkpoint)' if mix > lim_m else ''}")
+    inst = render_per * factor + mix
+    lim_i = sum(budget[y] for y in LINES)
+    print(f"instrument path x{factor}: KIT + SEQ {render_per * factor:.1f} + MIX {mix:.1f} = {inst:.1f} cycles/frame "
+          f"against {' + '.join(LINES)} = {lim_i}{': over (shown at the 05-01 checkpoint)' if inst > lim_i else ''}")
+
     # The whole instrument render (plan 04-06 AC-6): every part at x2 against what the ceiling leaves after the
     # platform. Printed, never failing: the FM and CLOUD parts are over their lines by Carlos's waivers, decided at
     # the M0 calibration; this line keeps their sum in sight.
     kit_seq = render_per * factor
-    whole = kit_seq + pool + glue + cpool + cglue
+    whole = kit_seq + pool + glue + cpool + cglue + mix
     room = budget["NPIQ_CYC_CEILING"] - budget["NPIQ_CYC_PLATFORM"]
     print(f"\nwhole instrument render x{factor}: KIT + SEQ {kit_seq:.1f} + FM {pool + glue:.1f} + CLOUD "
-          f"{cpool + cglue:.1f} = {whole:.1f} cycles/frame against NPIQ_CYC_CEILING - NPIQ_CYC_PLATFORM = {room} "
-          f"({100.0 * whole / room:.0f} %){': over' if whole > room else ''} (reported, not a gate: M0 decides)")
+          f"{cpool + cglue:.1f} + MIX {mix:.1f} = {whole:.1f} cycles/frame against NPIQ_CYC_CEILING - "
+          f"NPIQ_CYC_PLATFORM = {room} ({100.0 * whole / room:.0f} %){': over' if whole > room else ''} "
+          f"(reported, not a gate: M0 decides)")
     return 0 if ok else 1
 
 

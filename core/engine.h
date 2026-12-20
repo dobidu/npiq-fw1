@@ -12,6 +12,7 @@
 #include "voice/fm_patches.h"
 #include "voice/cloud.h"
 #include "voice/cloud_patches.h"
+#include "mix/mix.h"
 
 /* Live notes (docs/CORE.md, "Live notes"): the UI queues them, the render takes them at a call start and plays them at
  * its offset 0, at most NPIQ_NOTE_PER_CALL a call and one per KIT voice (a later one waits for the next call, and so
@@ -131,6 +132,10 @@ typedef struct npiq_route {
 typedef char npiq_pw_fm_fits[NPIQ_ENGINE_FM_VOICES <= NPIQ_PW_VOICES ? 1 : -1];
 typedef char npiq_pw_cloud_fits[NPIQ_ENGINE_CLOUD_VOICES <= NPIQ_PW_VOICES ? 1 : -1];
 
+/* the TRACKS on the mix bus (KIT, FM, CLOUD: the indices are their TRACK numbers; the TAPE has no sound yet) */
+#define NPIQ_MIX_TRACKS 3u
+typedef char npiq_mix_tracks_fit[NPIQ_MIX_TRACKS <= NPIQ_TRACKS && NPIQ_TRACK_CLOUD < NPIQ_MIX_TRACKS ? 1 : -1];
+
 /* the playhead word of a TRACK while stopped (or before its first step) */
 #define NPIQ_PLAYHEAD_NONE 0xFFu
 
@@ -167,6 +172,16 @@ typedef struct npiq_engine {
     /* written by the UI only while bank_req == bank_ack (npiq_tuning_publish), read by the render at a call's start */
     npiq_tuning_bank bank_in;
 
+    /* the mix bus (plan 05-01, docs/MIX.md): the SIGNAL blocks last taken (the engine's own copies, compared with the
+     * live pattern's at each call's start), the gains of the TRACKS that sound (KIT, FM, CLOUD; the TAPE's block is
+     * stored only), and the two mono send buses: a chunk's send sums, filled while any TRACK sends (sends_on), not
+     * heard until plan 05-03; all zeros while nothing sends */
+    npiq_track_signal signal_in[NPIQ_TRACKS];
+    npiq_mix_ch mixch[NPIQ_MIX_TRACKS];
+    uint32_t sends_on;
+    float send_echo[NPIQ_ENGINE_CHUNK];
+    float send_rev[NPIQ_ENGINE_CHUNK];
+
     /* written by the UI only, read by the render at a block start */
     volatile uint32_t published;   /* publishes so far */
     volatile uint32_t play_req;    /* the wanted transport state: 0 stopped, 1 playing (a level, not an edge) */
@@ -189,6 +204,7 @@ typedef struct npiq_engine {
     volatile int32_t inst_dev[NPIQ_KIT_INSTR];   /* each KIT instrument's last DEVIATION, samples */
     volatile uint32_t pitch_applies;   /* PITCH blocks applied since init (a changed block; plan 04-07) */
     volatile uint32_t sound_applies;   /* sound blocks taken since init (a changed block; plan 04-08) */
+    volatile uint32_t signal_applies;  /* calls that took a changed SIGNAL block since init (plan 05-01) */
     /* the PITCH screen's words, written once a call (at its end): per pitched TRACK and voice, the note, sounding,
      * and the whole DEVIATION from 12-TET (core/voice/vpitch.h npiq_vpitch_word); and DRIFT alone in tenths of a
      * cent (the FM: the voice's walk at its next tick boundary; the CLOUD: its oscillators' mean). Each a single

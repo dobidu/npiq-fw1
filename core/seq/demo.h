@@ -29,4 +29,15 @@ uint32_t npiq_pattern_sound_demo(npiq_pattern *p);
 void npiq_pattern_sound_edit(npiq_pattern *p);
 #define NPIQ_SOUND_DEMO_SWITCH 220000u
 
+/* p = the MIX demo (plan 05-01; the golden tests/golden/mix_beat.sha256): the demo beat with SIGNAL blocks: KIT +3 dB
+ * with a 10 % echo send, FM -6 dB panned +40 with echo 30 % and reverb 20 %, CLOUD -9 dB panned -40 with reverb 50 %.
+ * Returns its tempo. Not for the audio path. */
+uint32_t npiq_pattern_mix_demo(npiq_pattern *p);
+
+/* The MIX demo's second edit, handed over by host/render --mix-demo at exactly NPIQ_MIX_DEMO_SWITCH frames (the
+ * render ends a call there, so the gains ramp from the same sample at every call size): KIT -3 dB, CLOUD panned +20,
+ * FM's echo 60 %. Not for the audio path. */
+void npiq_pattern_mix_edit(npiq_pattern *p);
+#define NPIQ_MIX_DEMO_SWITCH 220000u
+
 #endif

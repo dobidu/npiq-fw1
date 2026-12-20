@@ -117,6 +117,27 @@ typedef struct npiq_cloud_sound {
 typedef char npiq_fm_sound_size[sizeof(npiq_fm_sound) == 76u ? 1 : -1];
 typedef char npiq_cloud_sound_size[sizeof(npiq_cloud_sound) == 52u ? 1 : -1];
 
+/* The SIGNAL block of a TRACK (plan 05-01, docs/MIX.md): its level, pan and sends on the mix bus. A zeroed block is
+ * 0 dB, centre, no sends: the sound before 05-01, bit for bit. Ranges (clamped by npiq_pattern_signal_set): */
+#define NPIQ_SIGNAL_GAIN2_OFF  (-128)  /* gain2: exact silence (the sends too) */
+#define NPIQ_SIGNAL_GAIN2_MIN  (-127)  /* half-dB steps: -127 = -63.5 dB .. +12 = +6 dB */
+#define NPIQ_SIGNAL_GAIN2_MAX    12
+#define NPIQ_SIGNAL_PAN_MIN    (-64)   /* hard left */
+#define NPIQ_SIGNAL_PAN_MAX      63    /* hard right; 0 = centre */
+#define NPIQ_SIGNAL_SEND_MAX    100u   /* echo, reverb: % of the TRACK's level (post-level, pre-pan) */
+#define NPIQ_SIGNAL_PUMP_MAX    100u   /* reserved for PUMP (plan 05-04): stored and clamped, not read yet */
+
+typedef struct npiq_track_signal {
+    int8_t gain2;          /* level, half-dB; NPIQ_SIGNAL_GAIN2_OFF = off */
+    int8_t pan;            /* -64 .. +63 */
+    uint8_t echo;          /* echo send, 0..100 % */
+    uint8_t reverb;        /* reverb send, 0..100 % */
+    uint8_t pump;          /* reserved (05-04) */
+    uint8_t pad[3];
+} npiq_track_signal;       /* 8 bytes: two words, compared a word at a time by the render */
+
+typedef char npiq_track_signal_size[sizeof(npiq_track_signal) == 8u ? 1 : -1];
+
 /* Everything the UI edits that the render reads: the four TRACKS, the KIT's per-instrument DRAG and RICOCHET, and
  * its instruments' sound settings. The sequencer and the KIT read it through a pointer (never a copy); the engine
  * holds two and hands the edited one to the render at a block start (docs/CORE.md, "Pattern handover"). */
@@ -130,6 +151,7 @@ typedef struct npiq_pattern {
     npiq_kit_set kit[NPIQ_KIT_INSTR];     /* the KIT's sound settings, read at each hit */
     npiq_fm_sound fm_sound;               /* the FM TRACK's sound (plan 04-08) */
     npiq_cloud_sound cloud_sound;         /* the CLOUD TRACK's sound (plan 04-08) */
+    npiq_track_signal signal[NPIQ_TRACKS];/* each TRACK's level, pan and sends (plan 05-01; the TAPE's stored only) */
 } npiq_pattern;
 
 /* Defaults: every TRACK 16 steps at 1/16, all steps off, velocity 100, probability 100 %; default RICOCHET and
@@ -159,6 +181,10 @@ int npiq_pattern_pitch_set(npiq_pattern *p, uint32_t track, const npiq_track_pit
  * npiq_fm_patch_clamp / npiq_cloud_patch_clamp). Return how many fields were clamped. Not for the audio path. */
 int npiq_pattern_fm_sound_set(npiq_pattern *p, const npiq_fm_sound *b);
 int npiq_pattern_cloud_sound_set(npiq_pattern *p, const npiq_cloud_sound *b);
+
+/* SIGNAL block of a TRACK (plan 05-01), clamped to its ranges (the pad zeroed). Returns how many fields were clamped,
+ * or -1 for a bad TRACK. Not for the audio path. */
+int npiq_pattern_signal_set(npiq_pattern *p, uint32_t track, const npiq_track_signal *b);
 
 /* 1 if two PITCH blocks are equal, field by field (the render's per-call compare: 12 loads, no loop) */
 int npiq_track_pitch_same(const npiq_track_pitch *a, const npiq_track_pitch *b);

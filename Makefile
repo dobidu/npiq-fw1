@@ -19,7 +19,7 @@
 CFLAGS_HOST := -std=c99 -pedantic -Wall -Wextra -Werror -O2 -ffp-contract=off
 SAN_FLAGS   := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all
 
-CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/seq/demo.c core/voice/kit.c core/voice/fm.c core/voice/fm_sine.c core/voice/fm_patches.c \
+CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/mix/mix.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/seq/demo.c core/voice/kit.c core/voice/fm.c core/voice/fm_sine.c core/voice/fm_patches.c \
             core/pitch/tuning.c core/pitch/pmod.c core/pitch/mts.c core/voice/cloud.c core/voice/cloud_saw.c core/voice/cloud_patches.c
 CORE_HDR := $(wildcard core/*.h core/*/*.h)
 HOST_SRC := host/wav.c
@@ -44,6 +44,9 @@ PITCH_BEAT_ARGS := --instrument --pitch-demo --fm-patch 4 --cloud-patch 1 --seco
 SOUND_BEAT_GOLDEN := tests/golden/sound_beat.sha256
 # the SOUND golden's render (plan 04-08): the patches in the pattern (own 1), a second edit handed over mid-beat
 SOUND_BEAT_ARGS := --instrument --sound-demo --seconds 10
+MIX_BEAT_GOLDEN := tests/golden/mix_beat.sha256
+# the MIX golden's render (plan 05-01): SIGNAL blocks per TRACK, a second edit handed over at a call boundary
+MIX_BEAT_ARGS := --instrument --mix-demo --fm-patch 4 --cloud-patch 1 --seconds 10
 CLOUD_GOLDEN := tests/golden/cloud_demo.sha256
 SEED       := 0x6E706971
 PYTHON     := python3 -I
@@ -56,7 +59,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit emu-smoke
+.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit emu-smoke
 
 all: test
 
@@ -135,13 +138,16 @@ $(B)/test_mts: tests/test_mts.c tests/t.h $(CORE_OBJ)
 $(B)/test_sound_track: tests/test_sound_track.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_sound_track.c $(CORE_OBJ) -o $@
 
+$(B)/test_mix: tests/test_mix.c tests/t.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_mix.c $(CORE_OBJ) -lm -o $@
+
 $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/seq_render.c $(SEQ_HOST) $(CORE_OBJ) -o $@
 
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_live $(B)/test_steps $(B)/test_keys
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_live $(B)/test_steps $(B)/test_keys
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
@@ -169,6 +175,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	$(B)/test_pitch_track
 	$(B)/test_sound_track
 	$(B)/test_mts
+	$(B)/test_mix
 	$(B)/test_live
 	$(B)/test_steps
 	$(B)/test_keys
@@ -227,6 +234,17 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 $(B)/npiq_render $(SOUND_BEAT_ARGS) --random-blocks --out $(B)/engine.wav || exit 1; \
 	 cmp -s $(B)/engine.wav $(B)/sound_beat.wav || { echo "FAIL engine (SOUND) --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/engine.wav; echo "sound_beat golden at blocks 1 7 64 128 256 1000 random ($(HCC))"
+	$(B)/npiq_render $(MIX_BEAT_ARGS) --out $(B)/mix_beat.wav
+	@want=$$(cut -c1-64 $(MIX_BEAT_GOLDEN)); got=$$(sha256sum $(B)/mix_beat.wav | cut -c1-64); \
+	 if [ "$$got" = "$$want" ]; then echo "mix_beat golden ok ($(HCC)): $$got"; \
+	 else echo "FAIL mix_beat golden ($(HCC)): renderer $$got, golden $$want"; exit 1; fi
+	@for b in 1 7 64 128 256 1000; do \
+	   $(B)/npiq_render $(MIX_BEAT_ARGS) --block $$b --out $(B)/engine.wav || exit 1; \
+	   cmp -s $(B)/engine.wav $(B)/mix_beat.wav || { echo "FAIL engine (MIX) --block $$b differs from the mix_beat golden"; exit 1; }; \
+	 done; \
+	 $(B)/npiq_render $(MIX_BEAT_ARGS) --random-blocks --out $(B)/engine.wav || exit 1; \
+	 cmp -s $(B)/engine.wav $(B)/mix_beat.wav || { echo "FAIL engine (MIX) --random-blocks differs"; exit 1; }; \
+	 rm -f $(B)/engine.wav; echo "mix_beat golden at blocks 1 7 64 128 256 1000 random ($(HCC))"
 	@$(B)/npiq_render $(CLOUD_BEAT_ARGS) --own-copy --out $(B)/own_copy.wav || exit 1; \
 	 cmp -s $(B)/own_copy.wav $(B)/cloud_beat.wav || { echo "FAIL own 1 with the factory patches copied differs from cloud_beat"; exit 1; }; \
 	 $(B)/npiq_render --instrument --fm-patch 4 --seconds 10 --own-copy --out $(B)/own_copy.wav || exit 1; \
@@ -256,7 +274,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_live $(B)/test_steps $(B)/test_keys
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_live $(B)/test_steps $(B)/test_keys
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_seq
@@ -270,6 +288,7 @@ sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_
 	$(B)/test_pitch_track
 	$(B)/test_sound_track
 	$(B)/test_mts
+	$(B)/test_mix
 	$(B)/test_live
 	$(B)/test_steps
 	$(B)/test_keys
@@ -503,6 +522,21 @@ golden-sound-beat:
 	 printf '%s  sound_beat npiq_render $(SOUND_BEAT_ARGS) rate=44118 block=256 seed=0x6B697431\n' "$$new" > $(SOUND_BEAT_GOLDEN); \
 	 printf '| %s | sound_beat %s | sound_beat %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial sound_beat golden (plan 04-08))" >> $(GOLDEN_LOG); \
 	 echo "sound_beat golden: $$old -> $$new"
+
+golden-mix-beat:
+	@if [ -f $(MIX_BEAT_GOLDEN) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \
+	   echo "refusing: $(MIX_BEAT_GOLDEN) exists. Regenerate only on purpose: make golden-mix-beat GOLDEN_UPDATE=1 REASON=\"why\""; exit 1; fi
+	@if [ -f $(MIX_BEAT_GOLDEN) ] && [ -z "$(REASON)" ]; then echo "refusing: REASON=\"...\" is required to replace a golden"; exit 1; fi
+	$(MAKE) --no-print-directory build/gcc/npiq_render HCC=gcc
+	$(MAKE) --no-print-directory build/clang/npiq_render HCC=clang
+	build/gcc/npiq_render $(MIX_BEAT_ARGS) --out build/gcc/mix_beat_golden.wav
+	build/clang/npiq_render $(MIX_BEAT_ARGS) --out build/clang/mix_beat_golden.wav
+	@cmp -s build/gcc/mix_beat_golden.wav build/clang/mix_beat_golden.wav || { echo "refusing: gcc and clang renders differ"; exit 1; }
+	@old=$$( [ -f $(MIX_BEAT_GOLDEN) ] && cut -c1-64 $(MIX_BEAT_GOLDEN) || echo none ); \
+	 new=$$(sha256sum build/gcc/mix_beat_golden.wav | cut -c1-64); \
+	 printf '%s  mix_beat npiq_render $(MIX_BEAT_ARGS) rate=44118 block=256 seed=0x6B697431\n' "$$new" > $(MIX_BEAT_GOLDEN); \
+	 printf '| %s | mix_beat %s | mix_beat %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial mix_beat golden (plan 05-01))" >> $(GOLDEN_LOG); \
+	 echo "mix_beat golden: $$old -> $$new"
 
 golden-cloud:
 	@if [ -f $(CLOUD_GOLDEN) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \

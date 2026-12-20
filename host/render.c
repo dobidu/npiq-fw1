@@ -21,7 +21,10 @@
  *            (tests/golden/sound_beat.sha256, plan 04-08)
  * --own-copy instrument mode with the demo beat: the sound blocks own 1 holding byte copies of the factory patches
  *            asked for by --fm-patch / --cloud-patch, and the factory requests left at 0: the same audio as without it
- *            (fm_beat, cloud_beat; plan 04-08 AC-1) */
+ *            (fm_beat, cloud_beat; plan 04-08 AC-1)
+ * --mix-demo instrument mode: the MIX demo (core/seq/demo.c npiq_pattern_mix_demo, SIGNAL blocks per TRACK), its
+ *            second edit handed over at exactly NPIQ_MIX_DEMO_SWITCH frames (a call ends there); with --fm-patch 4
+ *            --cloud-patch 1 the MIX golden (tests/golden/mix_beat.sha256, plan 05-01) */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,7 +54,7 @@ static int usage(void)
 {
     fprintf(stderr, "usage: npiq_render --out F.wav [--seed S] [--seconds T] "
                     "[--block N | --random-blocks] [--master Q] [--instrument [--fm-patch P] [--cloud-patch P] "
-                    "[--pitch-demo | --sound-demo | --own-copy]]\n");
+                    "[--pitch-demo | --sound-demo | --own-copy | --mix-demo]]\n");
     return 2;
 }
 
@@ -59,7 +62,7 @@ int main(int argc, char **argv)
 {
     uint32_t seed = NPIQ_RNG_DEFAULT_SEED, seconds = 10u, block = 256u, master = NPIQ_MASTER_UNITY, fm_patch = 0u;
     uint32_t cloud_patch = 0u;
-    int random_blocks = 0, instrument = 0, pitch_demo = 0, sound_demo = 0, own_copy = 0, seed_given = 0, i;
+    int random_blocks = 0, instrument = 0, pitch_demo = 0, sound_demo = 0, own_copy = 0, mix_demo = 0, seed_given = 0, i;
     int switched = 0;
     const char *out = NULL;
     uint32_t frames, done = 0u;
@@ -75,6 +78,7 @@ int main(int argc, char **argv)
         if (strcmp(a, "--pitch-demo") == 0) { pitch_demo = 1; continue; }
         if (strcmp(a, "--sound-demo") == 0) { sound_demo = 1; continue; }
         if (strcmp(a, "--own-copy") == 0) { own_copy = 1; continue; }
+        if (strcmp(a, "--mix-demo") == 0) { mix_demo = 1; continue; }
         if (v == NULL) return usage();
         if (strcmp(a, "--out") == 0) out = v;
         else if (strcmp(a, "--seed") == 0) { if (!parse_u32(v, &seed)) return usage(); seed_given = 1; }
@@ -90,8 +94,8 @@ int main(int argc, char **argv)
         else return usage();
         i++;
     }
-    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy) && !instrument) ||
-        pitch_demo + sound_demo + own_copy > 1)
+    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy || mix_demo) && !instrument) ||
+        pitch_demo + sound_demo + own_copy + mix_demo > 1)
         return usage();
 
     frames = seconds * NPIQ_FS_NOMINAL;
@@ -109,7 +113,8 @@ int main(int argc, char **argv)
 
     if (instrument) {
         uint32_t bpm100 = pitch_demo ? npiq_pattern_pitch_demo(&demo)
-                        : sound_demo ? npiq_pattern_sound_demo(&demo) : npiq_pattern_demo_beat(&demo);
+                        : sound_demo ? npiq_pattern_sound_demo(&demo)
+                        : mix_demo ? npiq_pattern_mix_demo(&demo) : npiq_pattern_demo_beat(&demo);
         if (own_copy) {
             npiq_fm_sound fs;
             npiq_cloud_sound cs;
@@ -137,6 +142,19 @@ int main(int argc, char **argv)
         uint32_t n = random_blocks ? 1u + npiq_rng_next(&blocks) % 512u : block;
         if (n > frames - done)
             n = frames - done;
+        if (mix_demo && !switched && done < NPIQ_MIX_DEMO_SWITCH && n > NPIQ_MIX_DEMO_SWITCH - done)
+            n = NPIQ_MIX_DEMO_SWITCH - done;   /* a call ends at the switch: the edit is taken at that very sample */
+        if (mix_demo && !switched && done == NPIQ_MIX_DEMO_SWITCH) {
+            npiq_pattern *p;
+            (void)npiq_edit_sync(&eng);
+            p = npiq_edit_begin(&eng);
+            if (p == NULL || (npiq_pattern_mix_edit(p), npiq_edit_publish(&eng)) != 0) {
+                fprintf(stderr, "npiq_render: the MIX demo's edit was refused\n");
+                fclose(f);
+                return 1;
+            }
+            switched = 1;
+        }
         if (sound_demo && !switched && done >= NPIQ_SOUND_DEMO_SWITCH) {
             npiq_pattern *p;
             (void)npiq_edit_sync(&eng);

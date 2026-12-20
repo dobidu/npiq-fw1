@@ -186,6 +186,31 @@ int npiq_pattern_pitch_set(npiq_pattern *p, uint32_t track, const npiq_track_pit
     return n;
 }
 
+static int32_t lim_i(int32_t v, int32_t lo, int32_t hi, int *n)
+{
+    if (v < lo) { (*n)++; return lo; }
+    if (v > hi) { (*n)++; return hi; }
+    return v;
+}
+
+int npiq_pattern_signal_set(npiq_pattern *p, uint32_t track, const npiq_track_signal *b)
+{
+    npiq_track_signal *d;
+    int n = 0;
+    if (track >= NPIQ_TRACKS)
+        return -1;
+    d = &p->signal[track];
+    /* -128 (off) is in range; -127..+12 are levels */
+    d->gain2 = (int8_t)(b->gain2 == NPIQ_SIGNAL_GAIN2_OFF ? NPIQ_SIGNAL_GAIN2_OFF
+                                                          : lim_i(b->gain2, NPIQ_SIGNAL_GAIN2_MIN, NPIQ_SIGNAL_GAIN2_MAX, &n));
+    d->pan = (int8_t)lim_i(b->pan, NPIQ_SIGNAL_PAN_MIN, NPIQ_SIGNAL_PAN_MAX, &n);
+    d->echo = (uint8_t)lim_u(b->echo, 0u, NPIQ_SIGNAL_SEND_MAX, &n);
+    d->reverb = (uint8_t)lim_u(b->reverb, 0u, NPIQ_SIGNAL_SEND_MAX, &n);
+    d->pump = (uint8_t)lim_u(b->pump, 0u, NPIQ_SIGNAL_PUMP_MAX, &n);
+    d->pad[0] = d->pad[1] = d->pad[2] = 0;
+    return n;
+}
+
 /* the UI side's copy of a block into the pattern, byte by byte (core/ links no memcpy) */
 static void copy_bytes(void *dst, const void *src, uint32_t n)
 {

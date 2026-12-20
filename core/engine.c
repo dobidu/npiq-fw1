@@ -16,6 +16,68 @@ static void zero(void *p, uint32_t n)
         b[i] = 0;
 }
 
+/* ---- the mix bus (plan 05-01, docs/MIX.md) ---- */
+
+/* a word of a block, read through a type that may alias any object (gcc and clang: may_alias), so a block is
+ * compared and copied a word at a time (plan 04-08) */
+typedef uint32_t npiq_word __attribute__((__may_alias__));
+#define SIGNAL_WORDS ((uint32_t)(sizeof e->signal_in / 4u))
+typedef char npiq_signal_words[sizeof(npiq_track_signal) * NPIQ_TRACKS % 4u == 0u ? 1 : -1];
+
+/* the send buses to zero (volatile stores: not a memset call); once, when the last send goes off */
+static void sends_clear(npiq_engine *e)
+{
+    volatile float *a = e->send_echo, *b = e->send_rev;
+    uint32_t i;
+    for (i = 0; i < NPIQ_ENGINE_CHUNK; i++)
+        a[i] = b[i] = 0.0f;
+}
+
+/* whether any TRACK sends (now or where it is heading); the buses zeroed when that ends */
+NPIQ_INLINE void sends_update(npiq_engine *e)
+{
+    uint32_t t, on = 0;
+    for (t = 0; t < NPIQ_MIX_TRACKS; t++)
+        on |= npiq_mix_sends(&e->mixch[t]);
+    if (e->sends_on && !on)
+        sends_clear(e);
+    e->sends_on = on;
+}
+
+/* the live pattern's SIGNAL blocks against the engine's copies: a fixed compare of every word (no early exit); when
+ * they differ the copies take them and each sounding TRACK heads for its new gains (npiq_mix_set: a ramp of
+ * NPIQ_MIX_RAMP samples, only for a gain that changed) */
+static NPIQ_HOT NPIQ_NOINLINE void signal_take(npiq_engine *e)
+{
+    volatile npiq_word *in = (volatile npiq_word *)e->signal_in;
+    const npiq_word *src = (const npiq_word *)e->pat[e->live & 1u].signal;
+    uint32_t i, d = 0, t;
+    for (i = 0; i < SIGNAL_WORDS; i++)
+        d |= in[i] ^ src[i];
+    if (d != 0u) {
+        for (i = 0; i < SIGNAL_WORDS; i++)
+            in[i] = src[i];
+        for (t = 0; t < NPIQ_MIX_TRACKS; t++)
+            npiq_mix_set(&e->mixch[t], &e->signal_in[t], 0u);
+        e->signal_applies = e->signal_applies + 1u;
+    }
+    sends_update(e);
+}
+
+/* at init: the pattern's blocks in force at once (no ramp) */
+static void signal_init(npiq_engine *e)
+{
+    volatile npiq_word *in = (volatile npiq_word *)e->signal_in;
+    const npiq_word *src = (const npiq_word *)e->pat[0].signal;
+    uint32_t i, t;
+    for (i = 0; i < SIGNAL_WORDS; i++)
+        in[i] = src[i];
+    for (t = 0; t < NPIQ_MIX_TRACKS; t++)
+        npiq_mix_set(&e->mixch[t], &e->signal_in[t], 1u);
+    e->sends_on = 0;
+    sends_update(e);
+}
+
 void npiq_init(npiq_engine *e, uint32_t seed)
 {
     e->mode = NPIQ_MODE_PROBE;
@@ -60,6 +122,7 @@ void npiq_init_instrument(npiq_engine *e, uint32_t seed, uint32_t bpm100, const 
         e->playhead[t] = NPIQ_PLAYHEAD_NONE;
     for (t = 0; t < NPIQ_VOICES; t++)
         e->rico_k[t] = NPIQ_RICO_K_NONE;
+    signal_init(e);
 }
 
 /* ---- the render's side ---- */
@@ -149,9 +212,6 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t pitch_take(npiq_engine *e, uint32_t track
     return 1;
 }
 
-/* a word of a block, read through a type that may alias any object (gcc and clang: may_alias), so a block is
- * compared and copied a word at a time (plan 04-08) */
-typedef uint32_t npiq_word __attribute__((__may_alias__));
 #define FM_SOUND_WORDS ((uint32_t)(sizeof(npiq_fm_sound) / 4u))
 #define CLOUD_SOUND_WORDS ((uint32_t)(sizeof(npiq_cloud_sound) / 4u))
 typedef char npiq_sound_words[sizeof(npiq_fm_sound) % 4u == 0u && sizeof(npiq_cloud_sound) % 4u == 0u ? 1 : -1];
@@ -496,25 +556,13 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t route_chunk(npiq_route *r, const npiq_eve
     return nf;
 }
 
-/* a pool's mono chunk into both channels of mix (after what is there), zeroing it for the next (o is all zeros
- * when the pool renders: init, then zeroed here) */
-static NPIQ_HOT NPIQ_NOINLINE void route_mix(float *o, float *mix, uint32_t m)
-{
-    uint32_t i;
-    for (i = 0; i < m; i++) {
-        float y = o[i];
-        mix[2u * i] += y;
-        mix[2u * i + 1u] += y;
-        o[i] = 0.0f;
-    }
-}
-
-/* the FM TRACK's chunk (plan 04-03): its events, one npiq_fm_render call, its sound into mix after the KIT's */
+/* the FM TRACK's chunk (plan 04-03): its events, one npiq_fm_render call, its sound into the bus after the KIT's
+ * (its gains and sends: plan 05-01; o is all zeros when the pool renders: init, then zeroed by npiq_mix_mono) */
 static NPIQ_HOT NPIQ_NOINLINE void fm_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne)
 {
     uint32_t nf = route_chunk(&e->fm_r, e->ev, m, ne, NPIQ_TRACK_FM);
     npiq_fm_render(&e->fm, e->fm_r.ev, nf, m, e->fm_r.out);
-    route_mix(e->fm_r.out, mix, m);
+    npiq_mix_mono(&e->mixch[NPIQ_TRACK_FM], e->fm_r.out, mix, m, e->sends_on, e->send_echo, e->send_rev);
 }
 
 /* the CLOUD TRACK's chunk (plan 04-06): the same, after the FM's */
@@ -522,7 +570,7 @@ static NPIQ_HOT NPIQ_NOINLINE void cloud_chunk(npiq_engine *e, float *mix, uint3
 {
     uint32_t nf = route_chunk(&e->cloud_r, e->ev, m, ne, NPIQ_TRACK_CLOUD);
     NPIQ_CLOUD_FAR(npiq_cloud_render)(&e->cloud, e->cloud_r.ev, nf, m, e->cloud_r.out);
-    route_mix(e->cloud_r.out, mix, m);
+    npiq_mix_mono(&e->mixch[NPIQ_TRACK_CLOUD], e->cloud_r.out, mix, m, e->sends_on, e->send_echo, e->send_rev);
 }
 
 /* both pools' chunks, FM then CLOUD (one call from the render: what the CLOUD adds to the call is counted in the
@@ -665,6 +713,8 @@ NPIQ_INLINE void instrument_chunk(npiq_engine *e, int32_t *lr, uint32_t m, float
         VOICE_RUN(NPIQ_KIT_CLICK, npiq_kit_click)
 #undef VOICE_RUN
     }
+    /* the KIT's level, pan and sends (plan 05-01): first on the bus, so it sets the send buses */
+    npiq_mix_stereo(&e->mixch[NPIQ_TRACK_KIT], mix, m, e->sends_on, e->send_echo, e->send_rev);
     pools_chunk(e, mix, m, ne);
     npiq_out_block(mix, lr, 2u * m, gain);
 }
@@ -679,6 +729,7 @@ NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t mast
             return;
         take_pattern(e);
         bank_take(e);
+        signal_take(e);
         {
             uint32_t stopped = take_transport(e);
             pools_begin(e, stopped, take_panic(e));

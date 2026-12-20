@@ -122,3 +122,31 @@ void npiq_pattern_sound_edit(npiq_pattern *p)
     (void)npiq_pattern_fm_sound_set(p, &fm);
     (void)npiq_pattern_cloud_sound_set(p, &cl);
 }
+
+static void signal(npiq_pattern *p, uint32_t t, int32_t gain2, int32_t pan, uint32_t echo, uint32_t reverb)
+{
+    npiq_track_signal b;
+    b.gain2 = (int8_t)gain2;
+    b.pan = (int8_t)pan;
+    b.echo = (uint8_t)echo;
+    b.reverb = (uint8_t)reverb;
+    b.pump = 0;
+    b.pad[0] = b.pad[1] = b.pad[2] = 0;
+    (void)npiq_pattern_signal_set(p, t, &b);
+}
+
+uint32_t npiq_pattern_mix_demo(npiq_pattern *p)
+{
+    uint32_t bpm100 = npiq_pattern_demo_beat(p);
+    signal(p, 0u, 6, 0, 10u, 0u);          /* KIT +3 dB */
+    signal(p, 1u, -12, 40, 30u, 20u);      /* FM -6 dB, right */
+    signal(p, 2u, -18, -40, 0u, 50u);      /* CLOUD -9 dB, left */
+    return bpm100;
+}
+
+void npiq_pattern_mix_edit(npiq_pattern *p)
+{
+    signal(p, 0u, -6, 0, 10u, 0u);         /* KIT -3 dB */
+    signal(p, 1u, -12, 40, 60u, 20u);      /* FM echo 60 % */
+    signal(p, 2u, -18, 20, 0u, 50u);       /* CLOUD panned +20 */
+}
