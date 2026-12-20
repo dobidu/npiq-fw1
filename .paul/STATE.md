@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 5 of 8 (Desvio de sinal) — Not started (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-20 — 04-09 UNIFY: fase 4 fechada no host (aliasing auditado e aceito, MTS SysEx), transição para a fase 5
+Phase: 5 of 8 (Desvio de sinal) — Planning (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 05-01 created, awaiting approval (barramento de mix + limitador)
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-20 — Created .paul/phases/05-desvio-de-sinal/05-01-PLAN.md
 
 Progress:
 - Milestone: [███░░░░░░░] 30%
@@ -33,12 +33,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop completo; fase 4 fechada no host — pronto para planejar a fase 5]
+  ✓        ○        ○     [05-01 criado, aguardando aprovação]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-20 (Carlos): fase 5 em 6 planos, em ordem: 05-01 barramento de mix + limitador → 05-02 WEAR → 05-03 eco + reverb (send) → 05-04 PUMP → 05-05 tela SIGNAL + desgaste visual (AC-15, AC-19) → 05-06 fechamento; pan de potência constante com centro normalizado em 1 (goldens iguais); bloco de sinal por TRACK no padrão (SCENE da fase 7 copia e faz morph) | Phase 5 | 05-01-PLAN.md
 - 2026-12-20: 04-09 UNIFY: fechamento da fase 4 concluído (5 ACs pass); 9 correções automáticas, 4 ajustes de texto do plano (recusa MTS → 1, APP_SYSEX em app.h, testes em test_mts.c, bank_take no render); 2 adiados (fase 7); transição: fase 4 "In progress (9/9 host; [M0])", fase 5 pode começar no host | Phase 4 | 04-09-SUMMARY.md
 - 2026-12-20 (Carlos, checkpoint 04-09): "yes, proceed": todos os vereditos de aliasing aceitos (A1–A4 FM, B1–B3 CLOUD, C1–C3 KIT), mts_demo.wav e roteamento aprovados, D-target confirmado; nenhuma linha do budget.h nem renúncia muda | Phase 4 | docs/ALIASING.md "Decision"
 - 2026-12-20: 04-09 APPLY Tasks 2–3: core/pitch/mts (5 formas, C subtraído, clamp, checksum, programa 8–127 recusado), banco do motor (bank/bank_in, req/ack, bank_take 118 ciclos/chamada no render: KIT+SEQ 3 061,5 de 3 063), app_sysex + banco do app coalescido; goldens e 18 cenas iguais; mutantes MTS 20/20 e antigos todos; .app_ram 31 548 (sobram 1 220); AC-08 pelo som 0,035 cent; pendências da fase roteadas | Phase 4 | 04-09-EVIDENCE.md
@@ -254,9 +255,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: fase 4 fechada no host (04-09 unificado, transição feita)
-Next action: /paul:plan para a fase 5 (Desvio de sinal) — primeiro plano no host
-Resume file: .paul/ROADMAP.md
+Stopped at: plano 05-01 criado
+Next action: /paul:audit .paul/phases/05-desvio-de-sinal/05-01-PLAN.md, depois /paul:apply
+Resume file: .paul/phases/05-desvio-de-sinal/05-01-PLAN.md
 Resume context:
 - Fase 4 fechada no host: FM (track 1), CLOUD (track 2), PITCH por TRACK, SOUND no padrão, aliasing auditado e aceito (docs/ALIASING.md), MTS SysEx nas tabelas de usuário (docs/MIDI.md); [M0] custo e escuta no aparelho
 - Margens: KIT+SEQ 3 061,5 de 3 063; render inteiro ×2 5 074,7 contra 4 496 (M0); RAM code 31 548 de 32 768 (sobram 1 220 B)
