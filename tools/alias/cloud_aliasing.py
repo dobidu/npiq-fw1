@@ -29,6 +29,9 @@ import tempfile
 
 import numpy as np
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import alias_common as ac  # noqa: E402
+
 FS = 24e6 / 544
 N = 65536
 SAR_MIN, AMAX_MAX = 60.0, -70.0
@@ -84,11 +87,117 @@ MS = (0,)
 WAVE = ["saw", "pulse"]
 
 
+def run(exe, d, wave, note, tune=0, cutoff=127, reso=0, *extra):
+    path = os.path.join(d, "t.f32")
+    subprocess.run([exe, path, str(wave), "50", str(note), str(tune), str(cutoff), str(reso)] + list(extra),
+                   check=True)
+    return np.fromfile(path, dtype=np.float32).astype(np.float64)
+
+
+# the filter settings of the grid: (label, cutoff, reso, fenv); 8 / 12 / 16 kHz as the nearest cutoff notes, 16 kHz
+# through the filter envelope at full sustain (the cutoff knob stops at 127 = 12.5 kHz)
+FILTERS = [("open", 127, 0, 0), ("r99  7.9k", 119, 99, 0), ("r99 11.8k", 126, 99, 0), ("r99 15.8k", 127, 99, 4)]
+
+
+# the factory patches' oscillators, spread (cents) and tune (cents), from core/voice/cloud_patches.c
+FACTORY = {1: (2, 18, 0), 2: (2, 8, 0), 3: (2, 40, -1200), 4: (2, 12, 0)}
+
+
+def factory_f0s(pat, note):
+    """The oscillators' fundamentals of a factory patch at a note: spread in equal steps, plus the patch tune."""
+    osc, spread, tune = FACTORY[pat]
+    f0 = ac.f0_of(note, tune)
+    if osc == 1:
+        return [f0]
+    return [f0 * 2 ** ((-spread / 2 + spread * i / (osc - 1)) / 1200) for i in range(osc)]
+
+
+def audit(exe):
+    """Plan 04-09 AC-1: saw / pulse 50 % x 1 and 2 oscillators (spread 20 cents) x filter open and reso 99 at
+    8 / 12 / 16 kHz x notes 24 / 48 / 72 / 96, then the clamped extremes."""
+    lines = [f"threshold: SAR >= {ac.SAR_MIN} dB, AMAX <= {ac.AMAX_MAX} dB (20 Hz..16 kHz), notes <= {ac.NOTE_MAX}",
+             "wave  osc filter     note   SAR dB  AMAX dB   fa Hz   A2k dB  A2k dBFS  verdict"]
+    fails, nonfinite = [], 0
+    with tempfile.TemporaryDirectory() as d:
+        for w in (0, 1):
+            for osc in (1, 2):
+                for label, cut, reso, fenv in FILTERS:
+                    for note in (24, 48, 72, 96):
+                        x = run(exe, d, w, note, 0, cut, reso, f"osc={osc}", "spread=20", f"fenv={fenv}")
+                        if not np.all(np.isfinite(x)):
+                            nonfinite += 1
+                            continue
+                        f0 = ac.f0_of(note)
+                        f0s = [f0] if osc == 1 else [f0 * 2 ** (-10 / 1200), f0 * 2 ** (10 / 1200)]
+                        m = ac.measure(x[:N], f0s)
+                        v = ac.verdict(m, note)
+                        if v == "FAIL":
+                            fails.append((WAVE[w], osc, label, note))
+                        lines.append(f"{WAVE[w]:5s} {osc:3d} {label:9s} {note:5d} {m['sar']:8.1f} {m['amax']:8.1f} "
+                                     f"{m['fa']:7.0f} {m['a2k']:8.1f} {m['a2kfs']:9.1f}  {v}")
+        lines.append(f"summary: {len(fails)} of 64 cases fail" +
+                     (": " + "; ".join(f"{a} {b} osc {c} {n}" for a, b, c, n in fails) if fails else ""))
+        lines.append("")
+        lines.append("factory patches (DRIFT and vibrato depths 0 for a steady tone; their own spread, filter, "
+                     "oscillators); 8 s rendered, the last 65 536 samples measured (envelopes settled)")
+        lines.append("patch  note   SAR dB  AMAX dB   fa Hz   A2k dB  verdict")
+        for pat, name in ((1, "warm"), (2, "glass"), (3, "dark"), (4, "breath")):
+            for note in (24, 48, 72, 96):
+                x = run(exe, d, 0, note, 0, 127, 0, f"patch={pat}", "dur=8")
+                m = ac.measure(x[-N:], factory_f0s(pat, note))
+                lines.append(f"{name:6s} {note:4d} {m['sar']:8.1f} {m['amax']:8.1f} {m['fa']:7.0f} {m['a2k']:8.1f}  "
+                             f"{ac.verdict(m, note)}")
+        lines.append("")
+        lines.append("extremes: note 127 steady (tune moves the oscillators past the note's clamp; their step is "
+                     "clamped at 0.45); reported, not gated; AMAXF = to Nyquist")
+        lines.append("wave  tune filter     note   SAR dB  AMAX dB  AMAXF dB   fa Hz  verdict")
+        for w in (0, 1):
+            for tune, (label, cut, reso, fenv) in ((0, FILTERS[0]), (200, FILTERS[0]), (1200, FILTERS[0]),
+                                                   (0, FILTERS[3])):
+                x = run(exe, d, w, 127, tune, cut, reso, f"fenv={fenv}")
+                f0 = min(ac.f0_of(127, tune), 0.45 * ac.FS)
+                m = ac.measure(x[:N], [f0])
+                lines.append(f"{WAVE[w]:5s} {tune:4d} {label:9s} {127:5d} {m['sar']:8.1f} {m['amax']:8.1f} "
+                             f"{m['amaxf']:9.1f} {m['fa']:7.0f}  {ac.verdict(m, 127)}")
+        lines.append("")
+        lines.append("extremes: note 120, rise +1200 cents (held at MIDI 127), DRIFT 100 cents (0.05 Hz, each "
+                     "oscillator), vibrato 100 cents (0.1 Hz), 6 s, filter open; frames of 8192 at hop 4096, the "
+                     "pitch from each oscillator's own per-tick step")
+        lines.append("wave  osc  top MIDI  low MIDI  max step  <=0.45  finite  frames(span<=5c)  worst SAR  worst AMAX")
+        for w in (0, 1):
+            for osc in (1, 2):
+                logp = os.path.join(d, "steps.f32")
+                x = run(exe, d, w, 120, 0, 127, 0, f"osc={osc}", "spread=20", "cents=1200", "drift=100", "vib=100",
+                        "dur=6", f"log={logp}")
+                st = np.fromfile(logp, dtype=np.float32).astype(np.float64).reshape(-1, 2)[:, :osc]
+                fin = bool(np.all(np.isfinite(x)) and np.all(np.isfinite(st)))
+                live = st[st > 0]
+                top = 69 + 12 * np.log2(live.max() * ac.FS / 440.0)
+                low = 69 + 12 * np.log2(live.min() * ac.FS / 440.0)
+                res = [ac.measure(fr, f0s, spans=spans) for _, fr, f0s, spans, span in ac.frames_by_pitch(x, st)
+                       if span <= 5.0]
+                ws = min(r["sar"] for r in res) if res else float("nan")
+                wa = max(r["amax"] for r in res) if res else float("nan")
+                lines.append(f"{WAVE[w]:5s} {osc:3d} {top:9.2f} {low:9.2f} {st.max():9.4f}  "
+                             f"{'yes' if st.max() <= 0.45 else 'NO':6s}  {'yes' if fin else 'NO':6s}  {len(res):16d} "
+                             f"{ws:10.1f} {wa:10.1f}")
+        lines.append(f"not finite: {nonfinite}")
+    return lines
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("tone")
     ap.add_argument("--out")
+    ap.add_argument("--audit", action="store_true", help="plan 04-09: the phase 4 grid and the clamped extremes")
     a = ap.parse_args(argv)
+    if a.audit:
+        text = "\n".join(audit(a.tone))
+        print(text)
+        if a.out:
+            with open(a.out, "w") as f:
+                f.write(text + "\n")
+        return 0
     lines = []
     worst = {}
     with tempfile.TemporaryDirectory() as d:

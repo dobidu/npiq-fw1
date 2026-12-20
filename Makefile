@@ -56,7 +56,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud emu-smoke
+.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit emu-smoke
 
 all: test
 
@@ -280,6 +280,17 @@ alias-fm:
 alias-cloud:
 	$(MAKE) --no-print-directory build/gcc/cloud_tone HCC=gcc
 	$(PYTHON) tools/alias/cloud_aliasing.py build/gcc/cloud_tone --out build/gcc/cloud_alias.txt
+
+# the phase 4 aliasing audit (plan 04-09, docs/ALIASING.md): the 04-02 / 04-04 reports again, the phase 4 grid, the
+# clamped extremes, the KIT by predicted partials. numpy; not part of make test; reports in build/gcc/
+alias-audit: alias-fm alias-cloud
+	$(MAKE) --no-print-directory build/gcc/kit_tone HCC=gcc
+	$(PYTHON) tools/alias/fm_aliasing.py build/gcc/fm_tone --audit --out build/gcc/fm_audit.txt
+	$(PYTHON) tools/alias/cloud_aliasing.py build/gcc/cloud_tone --audit --out build/gcc/cloud_audit.txt
+	$(PYTHON) tools/alias/kit_aliasing.py build/gcc/kit_tone --out build/gcc/kit_audit.txt
+
+$(B)/kit_tone: host/kit_tone.c $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/kit_tone.c $(CORE_OBJ) -o $@
 
 $(B)/cloud_tone: host/cloud_tone.c $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/cloud_tone.c $(CORE_OBJ) -o $@

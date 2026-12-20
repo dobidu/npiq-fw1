@@ -36,4 +36,608 @@ at the checkpoint.
 
 ## Method
 
-Results, verdicts and decisions are in the sections after this one, filled from `make alias-audit`.
+Everything is reproduced by one command:
+
+```sh
+make alias-audit
+```
+
+It writes reports to `build/gcc/` and is not part of `make test`. It runs these steps:
+
+| Step | Command | Report |
+|---|---|---|
+| 04-02 report again | `tools/alias/fm_aliasing.py build/gcc/fm_tone [--bandlimit]` | `fm_alias.txt`, `fm_alias_capped.txt` |
+| 04-04 report again | `tools/alias/cloud_aliasing.py build/gcc/cloud_tone` | `cloud_alias.txt` |
+| FM grid and extremes | `tools/alias/fm_aliasing.py build/gcc/fm_tone --audit` | `fm_audit.txt` |
+| CLOUD grid and extremes | `tools/alias/cloud_aliasing.py build/gcc/cloud_tone --audit` | `cloud_audit.txt` |
+| KIT | `tools/alias/kit_aliasing.py build/gcc/kit_tone` | `kit_audit.txt` |
+
+The renders come from three host programs that call the voices themselves, not a model:
+- `host/fm_tone.c` and `host/cloud_tone.c`. Plan 04-09 adds `name=value` options to both: rise (`cents=`), DRIFT,
+  vibrato, duration, factory patch, oscillators, spread, filter envelope, and a per-tick log of every phase step.
+- `host/kit_tone.c` (new): one KIT hit.
+
+Host files only; `core/` is untouched.
+
+### FM and CLOUD: harmonic separation
+
+This is the 04-02 / 04-04 method, shared in `tools/alias/alias_common.py`:
+1. Blackman-Harris window over 65 536 samples.
+2. Bins within 6 of a harmonic k·f0 below Nyquist count as harmonic (both oscillators' harmonics when there are
+   two). Every other bin in 20 Hz – 16 kHz is alias.
+3. Metrics:
+   - **SAR**: harmonic power over alias power.
+   - **AMAX**: the largest alias bin, in dB relative to the fundamental.
+   - **A2k**: the same, below 2 kHz, relative and in dBFS.
+   - **AMAXF**: AMAX up to Nyquist.
+
+A saw, a pulse and an FM patch with integer ratios have every unfolded partial on a harmonic, so a non-harmonic
+bin is alias plus the window's floor (about −90 dB under each harmonic).
+
+Adjustments for particular sounds:
+- **Inharmonic factory patches** (the FM bass at ×0.5, the bell, the keys' detuned carrier). The patch's own
+  partials are predicted from its ratios and graph and used in place of the harmonics. Each is listed in
+  `FACTORY_PARTIALS`.
+- **Decaying FM patches.** The tail is measured, with partials ±16 bins, because a decaying partial is wider than
+  the window's main lobe.
+- **CLOUD factory patches.** The last 65 536 samples of 8 s are measured, after their envelopes settle.
+
+### The moving extremes
+
+The extreme runs are 6 s long, with DRIFT 100 cents at 0.05 Hz and vibrato 100 cents at 0.1 Hz (both rates at
+their minimum). They are cut into frames of 8 192 samples at a hop of 4 096.
+
+The pitch of each frame comes from the voice's own per-tick phase steps, written by the tone programs. A harmonic's
+band covers k·(lowest f0) to k·(highest f0) in that frame. Only frames where the pitch moves 5 cents or less are
+measured. The vibrato is slowest at its peak, so the top pitch is among them.
+
+The same log gives:
+- the largest phase step, checked against `NPIQ_PITCH_INC_MAX`;
+- the highest pitch reached;
+- finiteness.
+
+### KIT: predicted partials
+
+AC-1 allowed a 4× render through a guarded `NPIQ_KIT_FS` only if every rate-bound constant in `kit.c` derives from
+`FS`. They do not:
+- the clap's bursts are 450 samples apart;
+- the retrigger crossfade is 32 samples;
+- the noise is white per sample.
+
+So `core/` is unchanged and the KIT is measured by its predicted partials (`kit_aliasing.py`), in three steps:
+
+1. **Model.** Each voice's deterministic part is rewritten from `kit.c` and evaluated at 32 × Fs in double
+   precision, so nothing folds. The parts are:
+   - the drums' and hats' phase-modulated sines, with their pitch and index envelopes;
+   - the snare's two sines;
+   - the click's sine.
+
+   The model uses the voice's own parabolic sine (`npiq_sin_turn`) and its frequency clamps at 0.45 Fs.
+2. **Check.** The model taken at every 32nd sample is the voice at Fs. It is compared with the voice's own render
+   (`host/kit_tone`) and the residual is reported:
+   - Hats: the replica adds the voice's noise (xorshift32 with the same seed) and its TPT high-pass, so the whole
+     voice is checked. Residual −68 to −96 dB.
+   - Kick and toms: −69 to −85 dB.
+   - Snare and click at colour 0: −93 and −109 dB.
+   - Snare and click at their default colour: the noise share is not replicated, so the residual is that share.
+3. **Alias.** The model's energy above Fs / 2 folds to |((f + Fs/2) mod Fs) − Fs/2|. For the hats, each component
+   is then weighted by the high-pass at the frequency where it lands.
+
+The metrics cover the first 200 ms of the hit: a rectangular window with a 20 ms half-cosine fade-out, and a 1 ms
+fade-in so that the tone is measured rather than the start from silence (PARon includes the start):
+- **PAR**: partial power over alias power in 20 Hz – 16 kHz (SAR's analogue; harmonics do not apply to inharmonic
+  hits).
+- **AMAX**: the largest alias relative to the largest partial.
+- **A2k**: the largest alias below 2 kHz, in dBFS on the louder channel.
+- **PARsin / AMAXsin**: the same model with a true sine. This is a diagnosis, separating the FM sidebands from the
+  parabola's own harmonics.
+
+The noise parts are not alias sources:
+- the noise is generated at Fs, so it has no image above Nyquist;
+- the TPT SVF is the bilinear transform, which does not alias.
+
+The clap is noise only.
+
+### Classification (the skill's step 1)
+
+| Source | Kind |
+|---|---|
+| FM operators | Smooth, but phase modulation spreads partials past Nyquist wherever the index is high relative to the room above the note. Bounded by the band cap (Carson's rule per note). |
+| FM feedback | A nonlinear loop (operator 4 modulating itself). It sounds noisy at the top by design. |
+| CLOUD saw and pulse | Discontinuities in the signal, bounded by the mip-mapped tables. The filter is linear and does not alias. |
+| KIT hats | Phase modulation at a fixed, high index (β = 4.0 rad by default), carrier 5.4 kHz × 1.4831 modulator. |
+| KIT click | A sine from a parabola: harmonics of the approximation fold at high tune. |
+| KIT drums | Pitch-swept phase modulation at low frequencies; nothing reaches Nyquist. |
+
+## Results
+
+### Reruns: 04-02 and 04-04
+
+`fm_alias.txt`, `fm_alias_capped.txt` and `cloud_alias.txt` are byte-identical to the reports before plan 04-09
+(compared with `cmp`). Their numbers equal 04-02-EVIDENCE.md and 04-04-EVIDENCE.md. No change, so no finding.
+
+One cosmetic slip in 04-02-EVIDENCE.md's table: its headers are shifted one column from the numbers under them. The
+numbers themselves match the report.
+
+### FM
+
+**The grid** (every operator at ratio 1 and level 99: the full-index stack):
+
+| Band cap | Cases below the threshold |
+|---|---|
+| Off | 42 of 64 |
+| On | 22 of 64 |
+
+With the cap on, 17 of the 22 have feedback 7. The 5 at feedback 0 are:
+
+| Algorithm | Note | SAR | AMAX |
+|---|---|---|---|
+| 3 | 48 | 82.1 dB | −57.9 dB |
+| 4 | 48 | 82.1 dB | −57.9 dB |
+| 5 | 96 | 60.6 dB | −56.4 dB |
+| 6 | 96 | 60.6 dB | −56.4 dB |
+| 7 | 96 | 69.2 dB | −69.2 dB (0.8 dB short) |
+
+In each feedback-0 case the alias is a single folded harmonic, for example harmonic 215 of note 48 landing at 15 994
+Hz. It is what Carson's rule leaves outside the cap's bandwidth, about 2 % of the power, at full index.
+
+**The factory patches** (BASS, BELL, LEAD, KEYS at notes 24–96, measured against their own partials):
+
+| Patch | Result |
+|---|---|
+| LEAD | Passes everywhere |
+| KEYS | Passes everywhere |
+| BASS | Passes from note 48. At note 24 SAR is 58.4 dB while AMAX is −94.7 dB: the harmonics of f0 / 2 = 16 Hz are 24 bins apart, and the window's skirts of about 900 partials add up. A floor, not an alias. |
+| BELL | SAR 57.0 dB, AMAX −68 to −69 dB, always 17 bins below a partial. That is the edge of the decaying carrier's line, which moves with the band width (7 bins out at ±6, 17 bins out at ±16). A line-width effect, not an alias. |
+
+Note that the patch's own comment in `core/voice/fm_patches.c` says x3.5 / x7.23. The ratios the code computes,
+coarse × (1 + fine %), are ×4.5 and ×8.61. The comment is wrong; it is listed for a later plan, since Task 1 changes
+no `core/` file.
+
+**Extremes:**
+
+- **Note 127, steady, cap on.** Algorithm 1 at feedback 0 and 7 meets the threshold (SAR 90.2 dB, AMAX −94.2 dB).
+  Algorithm 8 meets it at feedback 0 and is below it at feedback 7 (SAR 46.9 dB, AMAX −46.7 dB): the feedback
+  residual. With the cap off, algorithm 1 is at −2 to −4 dB.
+- **Note 120 + rise +1200 + DRIFT 100 + vibrato 100, 6 s:**
+  - The pitch never passes MIDI 127.00. The voice clamps the whole pitch, modulation included. The lowest is
+    125.64.
+  - The largest phase step is 0.2843, within 0.45.
+  - No NaN or Inf.
+  - With the cap on, the worst still frame is SAR 68.3 dB and AMAX −68.3 dB, and the top frame is 79.8 dB and
+    −83.9 dB. Algorithm 8 at feedback 7 is 48.9 dB.
+
+### CLOUD
+
+**The grid:**
+
+| Filter | Result |
+|---|---|
+| Open (1 and 2 oscillators, saw and pulse, notes 24–96) | Every case passes |
+| Reso 99 | 20 of 48 cases below |
+
+At reso 99, the worst AMAX is −63.6 dB, and the alias always sits at the cutoff:
+- 7.7–8.1 kHz for the 7.9 kHz cutoff;
+- 11.8–12.1 kHz for 11.8 kHz;
+- 15.8–15.9 kHz for 15.8 kHz.
+
+These are the tables' own residual aliases (about −89 dB with the filter open, 04-04). The Q = 20 peak raises them
+by up to 26 dB when one lands near the cutoff. The filter is linear and adds none of its own. A2k stays ≤ −89 dB
+relative.
+
+**The factory patches** (WARM, GLASS, DARK, BREATH at notes 24–96): every case passes. The worst is WARM at note 96,
+with AMAX −78.7 dB.
+
+**Extremes:**
+
+- **Note 127, steady, filter open:** SAR 66.0 dB and AMAX −66.2 dB, 4 dB below the threshold. Table 0 holds one
+  harmonic, and its linear interpolation leaves images.
+  - With tune +200 (the oscillators past the note's clamp): 62.8 dB and −64.1 dB.
+  - With tune +1200, the step is clamped at 0.45 Fs (19.85 kHz) and no harmonic is left below 16 kHz. AMAX is −48.6
+    dB at Fs / 4.
+  - With reso 99 at 15.8 kHz: it meets the threshold (73.9 dB, −75.3 dB).
+- **Note 120 + rise +1200 + DRIFT 100 + vibrato 100, 6 s:**
+  - With one oscillator the top is MIDI 127.00. With two, 128.41: each oscillator's DRIFT and spread ride above
+    the note's clamp, as designed.
+  - The largest step is 0.3084, within 0.45.
+  - No NaN or Inf.
+  - The worst still frame is SAR 65.9 dB and AMAX −72.8 dB.
+
+### KIT
+
+| Voice | Default | Extreme (tune and rise +2400 cents, colour 0 / 100) | Verdict |
+|---|---|---|---|
+| kick | PAR 125.8, AMAX −151.4 | worst PAR 96.7, AMAX −118.6 | meets |
+| snare | 114.1, −129.5 | 97.5, −99.2 (colour 100: noise only) | meets |
+| low tom | 129.6, −148.9 | 103.3, −117.8 | meets |
+| high tom | 121.4, −138.4 | 92.2, −100.9 | meets |
+| clap | noise only | noise only | not a source |
+| click | 78.6, −80.9 | 62.2, **−63.5** | below at the extreme |
+| closed hat | **−1.7, +2.0** | −68.7 to −73.5, +75.8 to +79.9 | below everywhere |
+| open hat | **−1.7, +3.1** | −78.9 to −83.7, +95.3 to +99.4 | below everywhere |
+
+All figures are dB.
+
+**The hats.** Alias power is about equal to partial power in 20 Hz – 16 kHz at the default settings. One folded
+sideband is louder than the largest unfolded partial after the 7 kHz high-pass:
+- The model with a true sine gives the same figures, so these are the FM sidebands, not the parabola.
+- Carrier 5.4 kHz with modulator 8.0 kHz at β = 4.0 rad: the sidebands at fc + 3 fm = 29.4 kHz and fc + 4 fm =
+  37.4 kHz fold to 14.7 and 6.7 kHz, and |fc − 4 fm| = 26.6 kHz folds to 17.5 kHz (J3, J4 ≈ 0.43, 0.28). The "near
+  18.6 kHz" of 03-02 is |fc − 3 fm|, a negative-frequency sideband reflected at 0 Hz: an FM partial in its own
+  right, not an alias.
+- A2k is −103 dBFS (closed) and −84 dBFS (open): nothing folds low.
+- At the extreme, both oscillators sit on the 0.45 Fs clamp (19.85 kHz), so almost every in-band component is
+  folded. The high-pass, also at 19.85 kHz, takes the level down with it (A2k −160 to −200 dBFS).
+
+**The click.** At its default it meets the threshold. At tune +1200 with a rise of +1200 (11.2 kHz), the parabolic
+sine's 5th harmonic folds to 11.9 kHz at −63.5 dB. With a true sine that alias is at −97.9 dB.
+
+## Verdicts and proposals (the skill's step 3)
+
+These are for Carlos at the checkpoint. No proposal is applied in this plan. Costs are cycles a frame at ×2 unless
+stated.
+
+| # | Source | Verdict | Proposal and cost | Recommendation |
+|---|---|---|---|---|
+| A1 | FM, cap on, full-index stack with feedback 7 (17 of 64) | Below. The 04-02 feedback residual ("meant to sound noisy", docs/FM.md), now seen in every algorithm. | Fold feedback into the cap's bandwidth (scale fb by the note's room): about 0 cycles a frame (once a note), but it moves the fm golden and every capped patch with feedback. | **Accept** (as 04-02) |
+| A2 | FM, cap on, feedback 0, five cases | Below by 1–14 dB. Every operator at full level, Carson's rule edge. | Lower BAND_LIMIT 0.45 → 0.35 (0 cycles a frame; once a note). Every capped bright patch gets a little darker, and the fm / fm_beat / sound_beat goldens move. | **Accept**. Revisit with A1 in a later plan if heard. The factory patches pass. |
+| A3 | FM, cap off | Below (42 of 64), known since 04-02. The cap is on by default (Carlos, 2026-12-18), and turning it off is the player's choice on SOUND page 2. | Remove the option (0 cycles), or warn on screen. | **Accept**: an explicit setting |
+| A4 | FM at note 127 / the moving extremes | Meets with the cap on, except feedback 7. The pitch never passes MIDI 127, and the step stays within 0.45. | none | **Accept** |
+| B1 | CLOUD, reso 99 near the cutoff (20 of 48) | Below by up to 6.4 dB. The table residual is raised by the Q = 20 peak. | Lower the tables' top from 16 to 14 kHz, regenerating cloud_saw.c. That costs 0 cycles and the same memory, but loses 2 kHz of brightness at high notes, and the cloud and cloud_beat goldens move. | **Accept**. The factory patches pass, and the alias sits at the resonance's own frequency. |
+| B2 | CLOUD at note 127 (+200 cents) | Below by 4–6 dB. Table 0's interpolation images. | A longer table 0 or cubic interpolation: about +4 cycles per oscillator per sample at the top octave only, with a golden change if any test plays there. | **Accept** (above note 96, not gated) |
+| B3 | CLOUD at tune +1200 on note 127 | The step is clamped at 0.45 Fs: a pitch above Nyquist was asked for. | none | **Accept** |
+| C1 | KIT hats | Below at every setting. The FM sidebands fold, all above 2 kHz (A2k −103 / −84 dBFS by default). | (a) Accept, 0 cycles. (b) A Carson cap per hit, about 0 cycles a frame (20 cycles a hit); but the default would need β ≤ 1.1 rad (index 0.17 turns instead of 0.64), a different, much less metallic hat, and the kit golden moves. (c) 4× oversampling of the two hat voices: +2 × 2 × ~590 ≈ **+2 360** at ×2. No budget. | **Accept**. Carlos accepted the hats by ear in 03-02. The folded sidebands are inharmonic partials in the same 7–20 kHz region as the unfolded ones. |
+| C2 | KIT click at its extreme tune | Below (−63.5 dB). The parabola's 5th harmonic. | The FM table sine for the click: about +3 cycles a sample on the click voice while it sounds (5 ms), and the kit golden moves. | **Accept** (extreme tune only) |
+| C3 | KIT kick, snare, toms, clap | Meet the threshold's numbers, or not a source | none | none |
+
+Two documentation slips were found, with no sound change. Both are for a later plan:
+- the BELL comment in `core/voice/fm_patches.c`;
+- the shifted headers in 04-02-EVIDENCE.md.
+
+## Sources
+
+- The `/aliasing-auditor` method: Blackman-Harris window, SAR, A2k (the skill's step 2). Its decision table (`13`
+  §8) gives the fixes above. Oversampling is costed and not proposed for the hats (rule: never by default).
+- Carson's rule, and FM spectra as Bessel sidebands: J. Chowning, "The synthesis of complex audio spectra by means
+  of frequency modulation", JAES 21(7), 1973.
+- The TPT SVF does not alias: it is the bilinear transform of a linear filter (Zavalishin, "The Art of VA Filter
+  Design" 2.1.0, ch. 3–4).
+
+Deviations from the published method:
+- The KIT uses predicted partials instead of the skill's tone sweep, because the voices are hits, not tones.
+- The skill's 1–19 kHz sine sweep at 44.1 / 48 kHz is replaced by the voices' own notes at the one rate the FM-1
+  runs (24 MHz / 544). This is the 04-02 / 04-04 practice.
+
+## Appendix: the reports
+
+These are `make alias-audit`'s three new reports as of plan 04-09, verbatim. The 04-02 / 04-04 reruns are
+unchanged from those plans' EVIDENCE.
+
+### FM (`build/gcc/fm_audit.txt`)
+
+```text
+threshold: SAR >= 60.0 dB, AMAX <= -70.0 dB (20 Hz..16 kHz), notes <= 96
+grid: every operator at ratio 1, level 99 (the full-index stack); alg 1..8 = fm_tone ALG 0..7
+alg fb cap note   SAR dB  AMAX dB   fa Hz   A2k dB  A2k dBFS  verdict
+  1  0   0   24     48.8    -50.9   14100    -64.9     -75.0  FAIL
+  1  0   0   48      0.3    -11.9   11153    -14.4     -24.2  FAIL
+  1  0   0   72     -3.1    -11.2   11318    -11.8     -21.5  FAIL
+  1  0   0   96     -4.5    -11.2    1152    -11.2     -20.7  FAIL
+  1  7   0   24     20.8    -37.4   13089    -40.5     -53.3  FAIL
+  1  7   0   48      1.0     -9.6   14292    -10.5     -22.9  FAIL
+  1  7   0   72     -5.8     -8.5    7490    -10.1     -23.7  FAIL
+  1  7   0   96    -11.5     -6.6   15145     -8.7     -23.2  FAIL
+  2  0   0   24     73.3    -79.6    5783    -91.1    -102.6  pass
+  2  0   0   48      4.2     -9.3   14292    -17.4     -28.7  FAIL
+  2  0   0   72     -3.2     -5.2    4380     -5.9     -17.1  FAIL
+  2  0   0   96     -6.6     -5.4    1270     -5.4     -16.4  FAIL
+  2  7   0   24     25.7    -19.4   12389    -22.5     -60.1  FAIL
+  2  7   0   48     12.7      3.6   13769     -1.1     -38.7  FAIL
+  2  7   0   72     -1.6     -1.9   11347     -4.1     -21.3  FAIL
+  2  7   0   96    -12.4     -2.5    6444     -5.5     -21.0  FAIL
+  3  0   0   24     79.1    -81.9    4279    -85.5     -99.4  pass
+  3  0   0   48     38.2    -34.2   15077    -89.4    -103.0  FAIL
+  3  0   0   72     -0.2     -1.9    3827     -5.1     -18.7  FAIL
+  3  0   0   96     -3.6     -0.9   12229     -4.4     -17.8  FAIL
+  3  7   0   24     25.9    -44.4    3266    -46.0     -58.7  FAIL
+  3  7   0   48     13.6    -21.5    7752    -23.2     -35.7  FAIL
+  3  7   0   72      1.0     -6.4   10106    -10.3     -23.2  FAIL
+  3  7   0   96     -8.7      2.1    6444     -1.4     -18.3  FAIL
+  4  0   0   24     79.1    -81.9    4279    -85.5     -99.4  pass
+  4  0   0   48     38.2    -34.2   15077    -89.4    -103.0  FAIL
+  4  0   0   72     -0.2     -1.9    3827     -5.1     -18.7  FAIL
+  4  0   0   96     -3.6     -0.9   12229     -4.4     -17.8  FAIL
+  4  7   0   24     73.1    -80.6    4213    -88.4    -101.9  pass
+  4  7   0   48     22.9    -29.7   15600    -32.0     -45.0  FAIL
+  4  7   0   72     -1.9     -1.3    5068     -2.3     -17.8  FAIL
+  4  7   0   96     -9.0      3.4   13993     -1.0     -18.1  FAIL
+  5  0   0   24     91.8    -89.7     322    -89.7     -99.7  pass
+  5  0   0   48     91.6    -91.3     659    -91.3    -101.0  pass
+  5  0   0   72     90.1    -90.7    6274    -94.9    -104.5  pass
+  5  0   0   96     10.1     -4.5   14815    -57.6     -67.0  FAIL
+  5  7   0   24     77.3    -86.6      93    -86.6    -100.1  pass
+  5  7   0   48     24.6    -34.5    4874    -36.4     -48.4  FAIL
+  5  7   0   72     14.8    -12.5   13246    -15.9     -29.5  FAIL
+  5  7   0   96      2.5     -0.6    4022     -8.9     -27.3  FAIL
+  6  0   0   24     91.8    -89.7     322    -89.7     -99.7  pass
+  6  0   0   48     91.6    -91.3     659    -91.3    -101.0  pass
+  6  0   0   72     90.1    -90.7    6274    -94.9    -104.5  pass
+  6  0   0   96     10.1     -4.5   14815    -57.6     -67.0  FAIL
+  6  7   0   24     72.4    -85.1      93    -85.1     -97.9  pass
+  6  7   0   48     19.4    -29.8    4874    -31.8     -42.4  FAIL
+  6  7   0   72      9.8     -9.5   13246    -13.0     -23.5  FAIL
+  6  7   0   96     -3.9     -0.0    4022     -8.3     -21.2  FAIL
+  7  0   0   24     89.3    -92.5      28    -92.5     -95.2  pass
+  7  0   0   48     90.3    -94.1     126    -94.1     -96.6  pass
+  7  0   0   72     90.7    -94.8     518    -94.8     -97.3  pass
+  7  0   0   96     20.5    -21.2   14815    -74.4     -76.6  FAIL
+  7  7   0   24     79.4    -92.2      28    -92.2     -96.1  pass
+  7  7   0   48     27.1    -46.6    4874    -48.6     -51.9  FAIL
+  7  7   0   72     17.7    -25.8   13246    -29.2     -33.0  FAIL
+  7  7   0   96      9.7    -18.2    4022    -26.5     -30.8  FAIL
+  8  0   0   24     88.9    -92.5      28    -92.5     -93.1  pass
+  8  0   0   48     90.1    -94.1     126    -94.1     -94.4  pass
+  8  0   0   72     90.9    -94.8     518    -94.8     -95.1  pass
+  8  0   0   96     96.6   -100.8    2088   -122.1    -122.1  pass
+  8  7   0   24     88.8    -92.5      28    -92.5     -94.1  pass
+  8  7   0   48     76.3    -86.5   15993    -94.1     -95.5  pass
+  8  7   0   72     54.7    -58.2   14815    -94.8     -96.3  FAIL
+  8  7   0   96     38.3    -39.7   14815    -70.0     -71.6  FAIL
+  1  0   1   24     74.0    -83.2    7778    -90.4    -100.5  pass
+  1  0   1   48     86.6    -94.2     126    -94.2     -97.7  pass
+  1  0   1   72     89.2    -75.2    1052    -75.2     -94.8  pass
+  1  0   1   96     96.6   -100.8    2088   -122.1    -122.1  pass
+  1  7   1   24     80.3    -67.4     649    -67.4     -99.9  FAIL
+  1  7   1   48     89.6    -94.1     126    -94.1     -98.4  pass
+  1  7   1   72     89.3    -78.3    1052    -78.3     -95.8  pass
+  1  7   1   96     96.6   -100.8    2088   -122.1    -122.1  pass
+  2  0   1   24     73.3    -79.6    5783    -91.1    -102.6  pass
+  2  0   1   48     80.8    -86.6     755    -86.6     -96.1  pass
+  2  0   1   72     89.9    -92.5    1052    -92.5     -98.3  pass
+  2  0   1   96     85.7    -86.9   14815   -122.4    -121.1  pass
+  2  7   1   24     27.7    -45.6   13185    -45.9     -59.5  FAIL
+  2  7   1   48     36.6    -35.3   15993    -73.8     -85.5  FAIL
+  2  7   1   72     86.2    -84.7   15862    -91.5     -98.6  pass
+  2  7   1   96     96.6   -100.8    2088   -122.1    -122.1  pass
+  3  0   1   24     79.1    -81.9    4279    -85.5     -99.4  pass
+  3  0   1   48     82.1    -57.9   15993    -61.5    -100.0  FAIL
+  3  0   1   72     83.5    -82.4   15862    -94.8    -100.0  pass
+  3  0   1   96     91.7    -95.9    4181   -123.1    -130.2  pass
+  3  7   1   24     25.9    -44.4    3266    -46.0     -58.7  FAIL
+  3  7   1   48     17.5    -18.6   14292    -20.5     -37.6  FAIL
+  3  7   1   72     67.7    -70.9   15862    -94.8     -95.2  pass
+  3  7   1   96     91.1    -95.3    4181   -121.6    -129.0  pass
+  4  0   1   24     79.1    -81.9    4279    -85.5     -99.4  pass
+  4  0   1   48     82.1    -57.9   15993    -61.5    -100.0  FAIL
+  4  0   1   72     83.5    -82.4   15862    -94.8    -100.0  pass
+  4  0   1   96     91.7    -95.9    4181   -123.1    -130.2  pass
+  4  7   1   24     73.1    -80.6    4213    -88.4    -101.9  pass
+  4  7   1   48     41.9    -44.0   15993    -73.6     -83.9  FAIL
+  4  7   1   72     90.8    -94.3    1041    -94.3     -97.3  pass
+  4  7   1   96     91.6    -96.7    4181   -122.5    -129.4  pass
+  5  0   1   24     91.8    -89.7     322    -89.7     -99.7  pass
+  5  0   1   48     91.6    -91.3     659    -91.3    -101.0  pass
+  5  0   1   72     90.1    -90.7    6274    -94.9    -104.5  pass
+  5  0   1   96     60.6    -56.4   14815   -107.0    -111.5  FAIL
+  5  7   1   24     77.3    -86.6      93    -86.6    -100.1  pass
+  5  7   1   48     24.6    -34.5    4874    -36.4     -48.4  FAIL
+  5  7   1   72     16.2    -17.1   14292    -17.4     -31.9  FAIL
+  5  7   1   96     51.1    -51.3   14815    -94.3     -95.4  FAIL
+  6  0   1   24     91.8    -89.7     322    -89.7     -99.7  pass
+  6  0   1   48     91.6    -91.3     659    -91.3    -101.0  pass
+  6  0   1   72     90.1    -90.7    6274    -94.9    -104.5  pass
+  6  0   1   96     60.6    -56.4   14815   -107.0    -111.5  FAIL
+  6  7   1   24     72.4    -85.1      93    -85.1     -97.9  pass
+  6  7   1   48     19.4    -29.8    4874    -31.8     -42.4  FAIL
+  6  7   1   72     12.7    -17.0   14292    -17.3     -25.8  FAIL
+  6  7   1   96     45.8    -46.3   14815    -89.2     -89.4  FAIL
+  7  0   1   24     89.3    -92.5      28    -92.5     -95.2  pass
+  7  0   1   48     90.3    -94.1     126    -94.1     -96.6  pass
+  7  0   1   72     90.7    -94.8     518    -94.8     -97.3  pass
+  7  0   1   96     69.2    -69.2   14815   -117.2    -118.5  FAIL
+  7  7   1   24     79.4    -92.2      28    -92.2     -96.1  pass
+  7  7   1   48     27.1    -46.6    4874    -48.6     -51.9  FAIL
+  7  7   1   72     20.1    -31.6   14292    -32.0     -35.4  FAIL
+  7  7   1   96     46.0    -46.6   14815    -89.5     -98.9  FAIL
+  8  0   1   24     88.9    -92.5      28    -92.5     -93.1  pass
+  8  0   1   48     90.1    -94.1     126    -94.1     -94.4  pass
+  8  0   1   72     90.9    -94.8     518    -94.8     -95.1  pass
+  8  0   1   96     96.6   -100.8    2088   -122.1    -122.1  pass
+  8  7   1   24     88.8    -92.5      28    -92.5     -94.1  pass
+  8  7   1   48     76.3    -86.5   15993    -94.1     -95.5  pass
+  8  7   1   72     54.7    -58.2   14815    -94.8     -96.3  FAIL
+  8  7   1   96     38.3    -39.7   14815    -70.0     -71.6  FAIL
+summary cap off: 42 of 64 cases fail
+summary cap on : 22 of 64 cases fail: alg 1 fb 7 note 24, alg 2 fb 7 note 24, alg 2 fb 7 note 48, alg 3 fb 0 note 48, alg 3 fb 7 note 24, alg 3 fb 7 note 48, alg 4 fb 0 note 48, alg 4 fb 7 note 48, alg 5 fb 0 note 96, alg 5 fb 7 note 48, alg 5 fb 7 note 72, alg 5 fb 7 note 96, alg 6 fb 0 note 96, alg 6 fb 7 note 48, alg 6 fb 7 note 72, alg 6 fb 7 note 96, alg 7 fb 0 note 96, alg 7 fb 7 note 48, alg 7 fb 7 note 72, alg 7 fb 7 note 96, alg 8 fb 7 note 72, alg 8 fb 7 note 96
+
+factory patches (their own cap, DRIFT and vibrato depths 0 for a steady tone), measured against each patch's own partials (FACTORY_PARTIALS); AMAX relative to the strongest partial; 3 s rendered, the last 65 536 samples measured (the modulators' decays over); partials +-16 bins (+-10.8 Hz): a decaying partial is wider than the window's main lobe (the bell: -29 dB 7 bins out)
+patch  note   SAR dB  AMAX dB   fa Hz   A2k dB  verdict
+bass     24   3016.9   -300.0       0  -3048.0  pass
+bass     48    108.4   -120.5      77   -120.5  pass
+bass     72    102.1   -116.0     250   -116.0  pass
+bass     96    101.3   -115.1    1035   -115.1  pass
+bell     24     59.1    -67.9      54    -67.9  FAIL
+bell     48     57.0    -68.6     250    -68.6  FAIL
+bell     72     57.0    -68.8    1035    -68.8  FAIL
+bell     96     57.0    -69.1    4197   -118.8  FAIL
+lead     24    113.8   -120.1      77   -120.1  pass
+lead     48    102.3   -115.8     250   -115.8  pass
+lead     72    101.4   -115.1    1035   -115.1  pass
+lead     96    103.3   -111.5    2143   -124.0  pass
+keys     24    106.6   -115.9      21   -115.9  pass
+keys     48    103.0   -119.6     143   -119.6  pass
+keys     72    103.8   -121.1    6398   -121.7  pass
+keys     96    104.4   -111.2    2143   -123.0  pass
+
+extremes: note 127, steady (the threshold is reported above note 96, not gated); AMAXF = to Nyquist
+alg fb cap note   SAR dB  AMAX dB  AMAXF dB   fa Hz  verdict
+  1  0   0  127     -8.0     -4.1      -4.1    6486  below
+  1  0   1  127     90.2    -94.2     -94.2   12549  meets
+  1  7   0  127    -12.0     -2.1      -2.1    6058  below
+  1  7   1  127     90.2    -94.2     -94.2   12549  meets
+  8  0   0  127     90.2    -94.2     -94.2   12549  meets
+  8  0   1  127     90.2    -94.2     -94.2   12549  meets
+  8  7   0  127     21.9    -23.9     -17.5    6486  below
+  8  7   1  127     46.9    -46.7     -29.0    6486  below
+
+extremes: note 120, rise +1200 cents (held at MIDI 127), DRIFT 100 cents (0.05 Hz), vibrato 100 cents (0.1 Hz), 6 s; frames of 8192 at hop 4096, the pitch from the voice's own per-tick steps
+alg fb cap  top MIDI  low MIDI  max step  <=0.45  finite  frames(span<=5c)  worst SAR  worst AMAX  top-frame SAR  top-frame AMAX
+  1  0   0    127.00    125.64    0.2843  yes     yes                   14       -8.6       -4.1           -8.3            -7.0
+  1  0   1    127.00    125.64    0.2843  yes     yes                   14       68.3      -68.3           79.8           -83.9
+  1  7   0    127.00    125.64    0.2843  yes     yes                   14      -12.6       -3.3          -11.7            -8.8
+  1  7   1    127.00    125.64    0.2843  yes     yes                   14       68.3      -68.3           79.8           -83.9
+  8  0   0    127.00    125.64    0.2843  yes     yes                   14       68.3      -68.3           79.8           -83.9
+  8  0   1    127.00    125.64    0.2843  yes     yes                   14       68.3      -68.3           79.8           -83.9
+  8  7   0    127.00    125.64    0.2843  yes     yes                   14       24.4      -29.8           24.5           -35.9
+  8  7   1    127.00    125.64    0.2843  yes     yes                   14       48.9      -48.8           48.9           -51.8
+max step: the largest phase step of any operator, turns a sample (operators at ratio 1 here: the note's own step, which core/ clamps at NPIQ_PITCH_INC_MAX = 0.45)
+not finite: 0
+```
+
+### CLOUD (`build/gcc/cloud_audit.txt`)
+
+```text
+threshold: SAR >= 60.0 dB, AMAX <= -70.0 dB (20 Hz..16 kHz), notes <= 96
+wave  osc filter     note   SAR dB  AMAX dB   fa Hz   A2k dB  A2k dBFS  verdict
+saw     1 open         24     74.7    -92.2      28    -92.2     -96.7  pass
+saw     1 open         48     85.4    -94.0     126    -94.0     -98.2  pass
+saw     1 open         72     80.5    -93.0    8253    -94.9     -99.0  pass
+saw     1 open         96     82.9    -89.9    6042    -91.4     -95.5  pass
+saw     1 r99  7.9k    24     58.0    -67.5    7887    -92.2     -96.7  FAIL
+saw     1 r99  7.9k    48     73.8    -77.1    7861    -94.0     -98.2  pass
+saw     1 r99  7.9k    72     71.3    -68.3    7730    -94.9     -99.0  FAIL
+saw     1 r99  7.9k    96     73.3    -67.8    8135    -91.5     -95.0  FAIL
+saw     1 r99 11.8k    24     60.0    -69.6   11866    -92.2     -96.7  FAIL
+saw     1 r99 11.8k    48     70.8    -75.5   11916    -94.0     -98.2  pass
+saw     1 r99 11.8k    72     65.4    -63.6   11916    -94.9     -99.0  FAIL
+saw     1 r99 11.8k    96     76.8    -76.4   12486    -91.4     -95.3  pass
+saw     1 r99 15.8k    24     71.4    -91.3    8966    -92.2     -96.7  pass
+saw     1 r99 15.8k    48     76.1    -81.3   15816    -94.0     -98.2  pass
+saw     1 r99 15.8k    72     70.1    -69.6   15816    -94.9     -99.0  FAIL
+saw     1 r99 15.8k    96     79.1    -81.4   14579    -91.4     -95.3  pass
+saw     2 open         24     78.8    -96.0      28    -96.0     -98.3  pass
+saw     2 open         48     86.2    -92.3     137    -92.3     -98.4  pass
+saw     2 open         72     80.6    -91.3    7340    -93.5    -100.5  pass
+saw     2 open         96     83.1    -88.3    2048    -88.9     -96.0  pass
+saw     2 r99  7.9k    24     61.8    -71.0    7852    -96.0     -98.3  pass
+saw     2 r99  7.9k    48     74.1    -77.3    7867    -92.3     -98.4  pass
+saw     2 r99  7.9k    72     69.7    -63.7    7867    -93.1    -100.2  FAIL
+saw     2 r99  7.9k    96     73.8    -66.5    7944    -89.6     -96.0  FAIL
+saw     2 r99 11.8k    24     64.4    -75.6   11884    -96.0     -98.3  pass
+saw     2 r99 11.8k    48     71.6    -74.6   11814    -92.3     -98.4  pass
+saw     2 r99 11.8k    72     67.5    -65.0   11775    -93.3    -100.4  FAIL
+saw     2 r99 11.8k    96     74.2    -68.6   12106    -89.2     -96.1  FAIL
+saw     2 r99 15.8k    24     75.2    -94.0   15849    -96.0     -98.3  pass
+saw     2 r99 15.8k    48     72.2    -75.9   15810    -92.3     -98.4  pass
+saw     2 r99 15.8k    72     66.1    -66.3   15938    -93.4    -100.4  FAIL
+saw     2 r99 15.8k    96     79.5    -80.8   14187    -89.1     -96.0  pass
+pulse   1 open         24     76.3    -92.4      38    -92.4     -90.9  pass
+pulse   1 open         48     86.5    -94.0     126    -94.0     -92.2  pass
+pulse   1 open         72     82.2    -93.0    7730    -94.9     -93.0  pass
+pulse   1 open         96     85.6    -89.9    6042    -91.4     -89.5  pass
+pulse   1 r99  7.9k    24     59.7    -68.4    7854    -92.4     -90.9  FAIL
+pulse   1 r99  7.9k    48     75.1    -77.1    7861    -94.0     -92.2  pass
+pulse   1 r99  7.9k    72     72.1    -68.3    7730    -94.9     -93.0  FAIL
+pulse   1 r99  7.9k    96     80.8    -82.9    6042    -91.5     -89.0  pass
+pulse   1 r99 11.8k    24     61.8    -69.7   11833    -92.4     -90.9  FAIL
+pulse   1 r99 11.8k    48     72.4    -75.5   11785    -94.0     -92.2  pass
+pulse   1 r99 11.8k    72     65.1    -63.6   11916    -94.9     -93.0  FAIL
+pulse   1 r99 11.8k    96     76.9    -76.4   12486    -91.4     -89.2  pass
+pulse   1 r99 15.8k    24     73.1    -91.4    8966    -92.4     -90.9  pass
+pulse   1 r99 15.8k    48     77.8    -84.0   15686    -94.0     -92.2  pass
+pulse   1 r99 15.8k    72     75.2    -81.0   14009    -94.9     -93.0  pass
+pulse   1 r99 15.8k    96     83.0    -86.0   12486    -91.4     -89.3  pass
+pulse   2 open         24     79.4    -96.3      28    -96.3     -92.6  pass
+pulse   2 open         48     87.3    -92.3     137    -92.3     -92.4  pass
+pulse   2 open         72     82.5    -91.5    7867    -93.5     -94.5  pass
+pulse   2 open         96     85.5    -88.9      57    -88.9     -90.0  pass
+pulse   2 r99  7.9k    24     62.2    -70.9    7983    -96.3     -92.6  pass
+pulse   2 r99  7.9k    48     75.7    -77.7    7999    -92.3     -92.4  pass
+pulse   2 r99  7.9k    72     70.0    -63.7    7867    -93.2     -94.2  FAIL
+pulse   2 r99  7.9k    96     70.7    -66.5    7944    -89.6     -90.0  FAIL
+pulse   2 r99 11.8k    24     66.3    -75.6   11884    -96.3     -92.6  pass
+pulse   2 r99 11.8k    48     73.2    -76.2   11946    -92.3     -92.4  pass
+pulse   2 r99 11.8k    72     68.6    -65.0   11775    -93.3     -94.4  FAIL
+pulse   2 r99 11.8k    96     72.8    -68.6   12106    -89.2     -90.0  FAIL
+pulse   2 r99 15.8k    24     76.1    -94.7   15849    -96.3     -92.6  pass
+pulse   2 r99 15.8k    48     74.0    -75.9   15810    -92.3     -92.4  pass
+pulse   2 r99 15.8k    72     68.2    -66.3   15938    -93.4     -94.4  FAIL
+pulse   2 r99 15.8k    96     82.7    -85.6   14589    -89.1     -90.0  pass
+summary: 20 of 64 cases fail: saw 1 osc r99  7.9k 24; saw 1 osc r99  7.9k 72; saw 1 osc r99  7.9k 96; saw 1 osc r99 11.8k 24; saw 1 osc r99 11.8k 72; saw 1 osc r99 15.8k 72; saw 2 osc r99  7.9k 72; saw 2 osc r99  7.9k 96; saw 2 osc r99 11.8k 72; saw 2 osc r99 11.8k 96; saw 2 osc r99 15.8k 72; pulse 1 osc r99  7.9k 24; pulse 1 osc r99  7.9k 72; pulse 1 osc r99 11.8k 24; pulse 1 osc r99 11.8k 72; pulse 2 osc r99  7.9k 72; pulse 2 osc r99  7.9k 96; pulse 2 osc r99 11.8k 72; pulse 2 osc r99 11.8k 96; pulse 2 osc r99 15.8k 72
+
+factory patches (DRIFT and vibrato depths 0 for a steady tone; their own spread, filter, oscillators); 8 s rendered, the last 65 536 samples measured (envelopes settled)
+patch  note   SAR dB  AMAX dB   fa Hz   A2k dB  verdict
+warm     24     92.2    -94.8      38    -94.8  pass
+warm     48     93.3    -97.5     268    -97.5  pass
+warm     72     89.6    -93.9     277    -93.9  pass
+warm     96     79.4    -78.7     555    -78.7  pass
+glass    24     88.1    -93.2      28    -93.2  pass
+glass    48     93.4    -97.8     267    -97.8  pass
+glass    72     86.9    -87.9    1343    -87.9  pass
+glass    96     86.1    -83.0    4296    -91.9  pass
+dark     24     90.6    -93.1      22    -93.1  pass
+dark     48     93.1    -95.5      71    -95.5  pass
+dark     72     91.9    -97.1     184    -97.1  pass
+dark     96     87.1    -88.8     185    -88.8  pass
+breath   24     90.2    -93.7      28    -93.7  pass
+breath   48     93.3    -96.1     125    -96.1  pass
+breath   72     88.9    -93.6     516    -93.6  pass
+breath   96     87.3    -89.3    2388    -91.7  pass
+
+extremes: note 127 steady (tune moves the oscillators past the note's clamp; their step is clamped at 0.45); reported, not gated; AMAXF = to Nyquist
+wave  tune filter     note   SAR dB  AMAX dB  AMAXF dB   fa Hz  verdict
+saw      0 open        127     66.0    -66.2     -66.2    3855  below
+saw    200 open        127     62.8    -64.1     -64.1    4687  below
+saw   1200 open        127     -inf    -48.6     -48.6   11029  below
+saw      0 r99 15.8k   127     73.9    -75.3     -75.3    3855  meets
+pulse    0 open        127     66.0    -66.2     -66.2    3855  below
+pulse  200 open        127     62.8    -64.1     -64.1    4687  below
+pulse 1200 open        127     -inf    -48.6     -48.6   11029  below
+pulse    0 r99 15.8k   127     73.9    -75.3     -75.3    3855  meets
+
+extremes: note 120, rise +1200 cents (held at MIDI 127), DRIFT 100 cents (0.05 Hz, each oscillator), vibrato 100 cents (0.1 Hz), 6 s, filter open; frames of 8192 at hop 4096, the pitch from each oscillator's own per-tick step
+wave  osc  top MIDI  low MIDI  max step  <=0.45  finite  frames(span<=5c)  worst SAR  worst AMAX
+saw     1    127.00    125.56    0.2844  yes     yes                   11       65.9      -72.8
+saw     2    128.41    125.46    0.3084  yes     yes                    6       66.2      -72.9
+pulse   1    127.00    125.56    0.2844  yes     yes                   11       65.9      -72.8
+pulse   2    128.41    125.46    0.3084  yes     yes                    6       66.2      -72.9
+not finite: 0
+```
+
+### KIT (`build/gcc/kit_audit.txt`)
+
+```text
+KIT by predicted partials: the voice's deterministic part at 32 x Fs, its energy above Fs/2 folded (first 200 ms, velocity 127, level 100)
+threshold numbers (not a gate for the KIT): PAR >= 60 dB, AMAX <= -70 dB in 20 Hz..16 kHz
+voice  case       tune color cents    PAR dB   PARF dB  AMAX dB    fa Hz   A2k dBFS  check dB  PARon  PARsin AMAXsin  verdict
+kick   default       0    40     0     125.8     120.5   -151.4    15271     -183.4    -84.6   84.0   125.9  -152.0  meets
+kick   hi c0      1200     0  1200     117.5     112.3   -136.8    15846     -172.6    -80.1   75.6   122.6  -147.2  meets
+kick   hi c100    1200   100  1200      96.7      91.7   -118.6    15171     -153.6    -79.9   60.9   121.4  -143.7  meets
+snare  default       0    60     0     114.1     108.6   -129.5    14086     -191.8     -2.5   75.9   114.2  -133.3  meets
+snare  hi c0      1200     0  1200      97.5      91.0    -99.2    13756     -154.3    -92.9   63.8   132.2  -148.2  meets
+snare  hi c100    1200   100  1200   noise only at this colour                                            n/a  n/a
+chat   default       0    40     0      -1.7       1.7      2.0    14691     -103.3    -88.0   -1.8    -1.8     2.0  below
+chat   hi c0      1200     0  1200     -68.7      19.9     75.8    15441     -200.7    -95.7  -25.6   -68.7    75.8  below
+chat   hi c100    1200   100  1200     -73.5      12.8     79.9    15441     -164.4    -91.6  -34.9   -73.6    79.9  below
+ohat   default       0    40     0      -1.7       1.7      3.1    14691      -83.5    -68.0   -1.8    -1.8     3.1  below
+ohat   hi c0      1200     0  1200     -78.9      19.9     95.3    15441     -200.1    -76.1  -35.6   -78.9    95.3  below
+ohat   hi c100    1200   100  1200     -83.7      12.8     99.4    15441     -163.7    -71.2  -44.9   -83.7    99.4  below
+clap   default       0    40     0   noise only: no deterministic part, nothing above Nyquist to fold   n/a
+clap   hi c0      1200     0  1200   noise only: no deterministic part, nothing above Nyquist to fold   n/a
+clap   hi c100    1200   100  1200   noise only: no deterministic part, nothing above Nyquist to fold   n/a
+ltom   default       0    40     0     129.6     124.2   -148.9    15756     -195.6    -84.6  107.3   129.7  -150.8  meets
+ltom   hi c0      1200     0  1200     115.3     110.0   -127.4    13301     -177.0    -72.5   76.6   125.0  -142.5  meets
+ltom   hi c100    1200   100  1200     103.3      97.9   -117.8    14721     -166.9    -72.5   71.5   121.7  -139.0  meets
+htom   default       0    40     0     121.4     116.0   -138.4    14096     -187.2    -81.2  102.5   121.8  -141.3  meets
+htom   hi c0      1200     0  1200     105.0      99.7   -112.2    15986     -167.5    -69.3   71.8   138.5  -149.4  meets
+htom   hi c100    1200   100  1200      92.2      87.5   -100.9    14296     -155.3    -69.3   66.7   129.7  -140.6  meets
+click  default       0    40     0      78.6      74.1    -80.9    13316     -172.4    -11.1   45.0   105.1  -112.2  meets
+click  hi c0      1200     0  1200      62.2      62.2    -63.5    11881     -192.4   -109.0   32.0    91.6   -97.9  below
+click  hi c100    1200   100  1200      62.2      62.2    -63.5    11881     -200.3     -1.4   32.0    91.6   -97.9  below
+
+PAR, PARF, AMAX, A2k: the hit after a 1 ms fade-in (the tone). PARon: PAR with the hit's start from silence included. PARsin, AMAXsin: the model with a true sine instead of the voice's parabola (diagnosis: what the FM sidebands alone fold)
+check: the replica at Fs against the voice's render, residual dB (deterministic voices exact up to float; snare/click noise at default colour not replicated: their check is the residual of the noise share)
+below the threshold's numbers: chat: default, hi c0, hi c100
+below the threshold's numbers: ohat: default, hi c0, hi c100
+below the threshold's numbers: click: hi c0, hi c100
+```
