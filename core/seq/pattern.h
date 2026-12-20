@@ -5,6 +5,8 @@
 
 #include <stdint.h>
 #include "../voice/kit.h"
+#include "../voice/fm_patch.h"
+#include "../voice/cloud_patch.h"
 
 #define NPIQ_TRACKS      4u
 #define NPIQ_TRACK_KIT   0u
@@ -94,6 +96,27 @@ typedef struct npiq_track_cfg {
     npiq_track_pitch pitch;/* FM and CLOUD (plan 04-07) */
 } npiq_track_cfg;
 
+/* The sound of a pitched TRACK (plan 04-08, docs/CORE.md "Sound per TRACK"): own 0 plays the factory patch chosen
+ * (the engine's request, as before 04-08; factory records which, so a stored pattern says it), own 1 plays this
+ * patch. The engine keeps its own copy of what it applied and compares it with the live pattern's at each call's
+ * start; a change acts from each voice's next note (the voices copy the prepared patch at note-on). */
+typedef struct npiq_fm_sound {
+    uint8_t own;           /* 0: the factory patch; 1: patch */
+    uint8_t factory;       /* enum npiq_fm_factory: the one own 0 means */
+    uint8_t pad[2];
+    npiq_fm_patch patch;
+} npiq_fm_sound;           /* 76 bytes */
+
+typedef struct npiq_cloud_sound {
+    uint8_t own;
+    uint8_t factory;       /* enum npiq_cloud_factory */
+    uint8_t pad[2];
+    npiq_cloud_patch patch;
+} npiq_cloud_sound;        /* 52 bytes */
+
+typedef char npiq_fm_sound_size[sizeof(npiq_fm_sound) == 76u ? 1 : -1];
+typedef char npiq_cloud_sound_size[sizeof(npiq_cloud_sound) == 52u ? 1 : -1];
+
 /* Everything the UI edits that the render reads: the four TRACKS, the KIT's per-instrument DRAG and RICOCHET, and
  * its instruments' sound settings. The sequencer and the KIT read it through a pointer (never a copy); the engine
  * holds two and hands the edited one to the render at a block start (docs/CORE.md, "Pattern handover"). */
@@ -105,6 +128,8 @@ typedef struct npiq_pattern {
                                            * (the sum held at 100) */
     uint8_t kit_drop[NPIQ_KIT_INSTR];     /* 100 - the instrument's chance, % (0: plays whenever its step plays) */
     npiq_kit_set kit[NPIQ_KIT_INSTR];     /* the KIT's sound settings, read at each hit */
+    npiq_fm_sound fm_sound;               /* the FM TRACK's sound (plan 04-08) */
+    npiq_cloud_sound cloud_sound;         /* the CLOUD TRACK's sound (plan 04-08) */
 } npiq_pattern;
 
 /* Defaults: every TRACK 16 steps at 1/16, all steps off, velocity 100, probability 100 %; default RICOCHET and
@@ -129,6 +154,11 @@ int npiq_pattern_rico_set(npiq_pattern *p, uint32_t track, uint32_t inst, const 
 /* PITCH block of a TRACK, clamped to its ranges (own to 0/1). Returns how many fields were clamped, or -1 for a bad
  * TRACK. Not for the audio path. */
 int npiq_pattern_pitch_set(npiq_pattern *p, uint32_t track, const npiq_track_pitch *b);
+
+/* Sound blocks (plan 04-08): copied and clamped (own to 0/1, factory to the factory count, the patch by
+ * npiq_fm_patch_clamp / npiq_cloud_patch_clamp). Return how many fields were clamped. Not for the audio path. */
+int npiq_pattern_fm_sound_set(npiq_pattern *p, const npiq_fm_sound *b);
+int npiq_pattern_cloud_sound_set(npiq_pattern *p, const npiq_cloud_sound *b);
 
 /* 1 if two PITCH blocks are equal, field by field (the render's per-call compare: 12 loads, no loop) */
 int npiq_track_pitch_same(const npiq_track_pitch *a, const npiq_track_pitch *b);

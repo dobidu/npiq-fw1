@@ -17,4 +17,16 @@ uint32_t npiq_pattern_demo_beat(npiq_pattern *p);
  * 12-TET with a 30-cent unison spread and DRIFT. Returns its tempo. Not for the audio path. */
 uint32_t npiq_pattern_pitch_demo(npiq_pattern *p);
 
+/* p = the SOUND demo (plan 04-08; the golden tests/golden/sound_beat.sha256): the demo beat with the FM and CLOUD
+ * sound blocks own 1, each an edit of a factory patch (FM from KEYS: another algorithm, feedback, ratio and envelope;
+ * CLOUD from WARM: a lower, resonant filter with a deeper envelope). Returns its tempo. Not for the audio path. */
+uint32_t npiq_pattern_sound_demo(npiq_pattern *p);
+
+/* The SOUND demo's second edit, handed over mid-beat by host/render --sound-demo at NPIQ_SOUND_DEMO_SWITCH frames
+ * (FM algorithm 7 with feedback 6; CLOUD one 30 % pulse, the filter higher). Edits act at each voice's next note, so
+ * the output does not depend on how the render is split as long as no FM or CLOUD note starts within a block of the
+ * switch (checked at seven block patterns). Not for the audio path. */
+void npiq_pattern_sound_edit(npiq_pattern *p);
+#define NPIQ_SOUND_DEMO_SWITCH 220000u
+
 #endif

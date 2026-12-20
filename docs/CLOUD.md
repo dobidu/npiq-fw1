@@ -160,6 +160,15 @@ See [CORE.md](CORE.md), "CLOUD voice". In short: adds n samples into `out`, at m
 events at their offsets, invalid ones counted (refused, stray, late, stolen), output identical at any block size,
 gcc = clang.
 
+## The patch in the pattern (plan 04-08)
+
+The CLOUD TRACK's patch can live in the pattern (`npiq_cloud_sound`, docs/CORE.md "Sound per TRACK"): own 0 plays the
+factory patch chosen with SEL + ALGORITHM, own 1 the pattern's own patch, edited on the SOUND screen (EDIT). The
+engine applies a changed patch at a call's start, once. **An edit acts at each voice's next note**: a voice copies
+the prepared patch when its note starts, so a sounding note keeps its sound to its end. A filter or level sweep on a
+held note is not heard until the next note; making some settings act at once would change the voice's DSP and cost,
+and is not in this plan.
+
 ## Cost and RAM
 
 See [BUDGETS.md](BUDGETS.md), "The CLOUD voice (04-04)" and "The CLOUD in the render (04-06)".

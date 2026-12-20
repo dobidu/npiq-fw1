@@ -47,6 +47,8 @@ void npiq_init_instrument(npiq_engine *e, uint32_t seed, uint32_t bpm100, const 
     /* the pools read the PITCH blocks the engine last applied (zero: own 0, the patch's pitch) */
     NPIQ_FAR(npiq_fm_set_pitch)(&e->fm, &e->pitch_in[0]);
     NPIQ_FAR(npiq_cloud_set_pitch)(&e->cloud, &e->pitch_in[1]);
+    e->fm_cur = &npiq_fm_factory[NPIQ_FM_P_OFF];       /* the sound blocks in force: own 0 (zeroed above) */
+    e->cloud_cur = &npiq_cloud_factory[NPIQ_CLOUD_P_OFF];
     e->fm_r.seq = &e->seq;
     e->fm_r.track = NPIQ_TRACK_FM;
     e->cloud_r.seq = &e->seq;
@@ -144,11 +146,39 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t pitch_take(npiq_engine *e, uint32_t track
     return 1;
 }
 
-/* Then the TRACK's PITCH block, when the live pattern's differs from the one in force (at most once a call, plan
- * 04-07): with a patch change in the same call, one apply over the new patch (npiq_fm_set_patch reads the block). */
+/* a word of a block, read through a type that may alias any object (gcc and clang: may_alias), so a block is
+ * compared and copied a word at a time (plan 04-08) */
+typedef uint32_t npiq_word __attribute__((__may_alias__));
+#define FM_SOUND_WORDS ((uint32_t)(sizeof(npiq_fm_sound) / 4u))
+#define CLOUD_SOUND_WORDS ((uint32_t)(sizeof(npiq_cloud_sound) / 4u))
+typedef char npiq_sound_words[sizeof(npiq_fm_sound) % 4u == 0u && sizeof(npiq_cloud_sound) % 4u == 0u ? 1 : -1];
+
+/* the live pattern's sound block against the engine's copy (plan 04-08): a fixed compare of every word (no early
+ * exit: the same cost each call); when they differ the copy takes it (volatile stores: not a memcpy call) and 1 is
+ * returned */
+static NPIQ_HOT NPIQ_NOINLINE uint32_t sound_take(npiq_engine *e, volatile npiq_word *in, const npiq_word *src,
+                                                  uint32_t words)
+{
+    uint32_t i, d = 0;
+    for (i = 0; i < words; i++)
+        d |= in[i] ^ src[i];
+    if (d == 0u)
+        return 0;
+    for (i = 0; i < words; i++)
+        in[i] = src[i];
+    e->sound_applies = e->sound_applies + 1u;
+    return 1;
+}
+
+/* Then the TRACK's sound and PITCH blocks, when the live pattern's differ from those in force (at most once a call:
+ * plans 04-07, 04-08). The patch in force: the sound block's own patch with own 1 (it wins over a factory request,
+ * which is remembered for own 0), else the factory patch chosen. A new patch, or an edit of the own patch, is one
+ * set_patch (it re-applies the PITCH block over it); else a PITCH change alone is one set_pitch. A change of play
+ * mode stops the voices (npiq_fm_set_patch), so the owners and gates go with them. */
 static NPIQ_HOT NPIQ_NOINLINE void fm_begin(npiq_engine *e, uint32_t stopped, uint32_t panicked)
 {
-    uint32_t want = e->fm_patch_req, pc;
+    uint32_t want = e->fm_patch_req, pc, sc;
+    const npiq_fm_patch *np;
     if (panicked) {
         npiq_fm_all_off(&e->fm);
         route_forget(&e->fm_r);
@@ -156,22 +186,29 @@ static NPIQ_HOT NPIQ_NOINLINE void fm_begin(npiq_engine *e, uint32_t stopped, ui
         route_stop(&e->fm_r);
     }
     pc = pitch_take(e, NPIQ_TRACK_FM, &e->pitch_in[0]);
-    if (want < NPIQ_FM_FACTORY && want != e->fm_patch) {
-        if (npiq_fm_factory[want].mode != npiq_fm_factory[e->fm_patch].mode)
-            route_forget(&e->fm_r);
-        npiq_fm_set_patch(&e->fm, &npiq_fm_factory[want]);
+    sc = sound_take(e, (volatile npiq_word *)&e->fm_sound_in, (const npiq_word *)&e->pat[e->live & 1u].fm_sound,
+                    FM_SOUND_WORDS);
+    if (want < NPIQ_FM_FACTORY)
         e->fm_patch = want;
+    np = e->fm_sound_in.own ? &e->fm_sound_in.patch : &npiq_fm_factory[e->fm_patch];
+    if (np != e->fm_cur || (sc && e->fm_sound_in.own)) {
+        if (np->mode != e->fm.mode)
+            route_forget(&e->fm_r);
+        npiq_fm_set_patch(&e->fm, np);
+        e->fm_cur = np;
     } else if (pc) {
         npiq_fm_set_pitch(&e->fm, &e->pitch_in[0]);
     }
 }
 
 /* The CLOUD TRACK at a call's start, as the FM's: a stop releases the sequencer's notes, a panic fades the pool out.
- * Then a factory patch asked for (at most once a call, only when it changed: RT-02 of 04-04): voices take it at
- * their next note, so a change never cuts a sounding note (npiq_cloud_set_patch). */
+ * Then the sound and PITCH blocks and a factory patch asked for, as the FM's (at most once a call, only when it
+ * changed: RT-02 of 04-04): voices take a new patch at their next note, so a change never cuts a sounding note
+ * (npiq_cloud_set_patch). */
 static NPIQ_HOT NPIQ_NOINLINE void cloud_begin(npiq_engine *e, uint32_t stopped, uint32_t panicked)
 {
-    uint32_t want = e->cloud_patch_req, pc;
+    uint32_t want = e->cloud_patch_req, pc, sc;
+    const npiq_cloud_patch *np;
     if (panicked) {
         NPIQ_CLOUD_FAR(npiq_cloud_all_off)(&e->cloud);
         route_forget(&e->cloud_r);
@@ -179,9 +216,14 @@ static NPIQ_HOT NPIQ_NOINLINE void cloud_begin(npiq_engine *e, uint32_t stopped,
         route_stop(&e->cloud_r);
     }
     pc = pitch_take(e, NPIQ_TRACK_CLOUD, &e->pitch_in[1]);   /* the PITCH block, as the FM's */
-    if (want < NPIQ_CLOUD_FACTORY && want != e->cloud_patch) {
-        NPIQ_CLOUD_FAR(npiq_cloud_set_patch)(&e->cloud, &npiq_cloud_factory[want]);
+    sc = sound_take(e, (volatile npiq_word *)&e->cloud_sound_in, (const npiq_word *)&e->pat[e->live & 1u].cloud_sound,
+                    CLOUD_SOUND_WORDS);
+    if (want < NPIQ_CLOUD_FACTORY)
         e->cloud_patch = want;
+    np = e->cloud_sound_in.own ? &e->cloud_sound_in.patch : &npiq_cloud_factory[e->cloud_patch];
+    if (np != e->cloud_cur || (sc && e->cloud_sound_in.own)) {
+        NPIQ_CLOUD_FAR(npiq_cloud_set_patch)(&e->cloud, np);
+        e->cloud_cur = np;
     } else if (pc) {
         NPIQ_CLOUD_FAR(npiq_cloud_set_pitch)(&e->cloud, &e->pitch_in[1]);
     }

@@ -22,3 +22,4 @@ rewrites them; `make golden` refuses to overwrite without `GOLDEN_UPDATE=1 REASO
 | 2026-12-19T22:38Z | pitch_beat none | pitch_beat 66e60cb9b2539e019e5824d85ee44a916d239a476c9a1d6b628890c6819aeed8 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | initial pitch_beat golden (plan 04-07) |
 | 2026-12-19T22:56Z | ui bf1fef1bf48c4b4e | ui f3c25fa20590466b | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | 04-07: PITCH scenes appended (pitch-fm, pitch-cloud, pitch2-cloud, pitch-kit); the 9 old scenes unchanged |
 | 2026-12-19T23:06Z | ui f3c25fa20590466b | ui 56c2e34d1c7ec1de | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | 04-07: PITCH scenes redrawn (KNOB 4 label unison as AC-4 names it); the 9 old scenes unchanged |
+| 2026-12-19T23:57Z | sound_beat none | sound_beat f9cbb2086fe5ccea26d9ddaeac40f597bbfbe839524ea992dcfbf87a8e285923 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | initial sound_beat golden (plan 04-08) |

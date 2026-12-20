@@ -146,14 +146,20 @@ typedef struct npiq_engine {
     /* the FM TRACK (plan 04-03): the render's own */
     npiq_fm fm;
     npiq_route fm_r;
-    uint32_t fm_patch;                      /* the factory patch the FM pool plays */
+    uint32_t fm_patch;                      /* the factory patch chosen (plays while the sound block is own 0) */
     /* the CLOUD TRACK (plan 04-06): the render's own */
     npiq_cloud cloud;
     npiq_route cloud_r;
-    uint32_t cloud_patch;                   /* the factory patch the CLOUD pool plays */
+    uint32_t cloud_patch;                   /* the factory patch chosen (plays while own 0) */
     /* PITCH per TRACK (plan 04-07): the blocks last applied, FM and CLOUD (the pools point here); compared with the
      * live pattern's at each call's start, applied only when they differ */
     npiq_track_pitch pitch_in[NPIQ_PITCHED];
+    /* the sound blocks last taken (plan 04-08): the engine's own copies, compared with the live pattern's at each
+     * call's start; with own 1 the pool plays the copy's patch (never a pattern the UI may edit) */
+    npiq_fm_sound fm_sound_in;
+    npiq_cloud_sound cloud_sound_in;
+    const npiq_fm_patch *fm_cur;            /* the patch the FM pool plays: a factory patch or &fm_sound_in.patch */
+    const npiq_cloud_patch *cloud_cur;      /* likewise for the CLOUD */
 
     /* written by the UI only, read by the render at a block start */
     volatile uint32_t published;   /* publishes so far */
@@ -173,6 +179,7 @@ typedef struct npiq_engine {
     volatile int32_t kit_dev;      /* the last KIT hit's DEVIATION, samples (+ late) */
     volatile int32_t inst_dev[NPIQ_KIT_INSTR];   /* each KIT instrument's last DEVIATION, samples */
     volatile uint32_t pitch_applies;   /* PITCH blocks applied since init (a changed block; plan 04-07) */
+    volatile uint32_t sound_applies;   /* sound blocks taken since init (a changed block; plan 04-08) */
     /* the PITCH screen's words, written once a call (at its end): per pitched TRACK and voice, the note, sounding,
      * and the whole DEVIATION from 12-TET (core/voice/vpitch.h npiq_vpitch_word); and DRIFT alone in tenths of a
      * cent (the FM: the voice's walk at its next tick boundary; the CLOUD: its oscillators' mean). Each a single

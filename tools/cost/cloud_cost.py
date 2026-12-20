@@ -58,7 +58,7 @@ WAVES = ["saw", "pulse"]
 
 def constants(core):
     k = {}
-    for f in ("voice/cloud.h", "pitch/pmod.h"):
+    for f in ("voice/cloud.h", "voice/cloud_patch.h", "pitch/pmod.h"):
         for m in re.finditer(r"#define\s+(NPIQ_\w+)\s+(\d+)u?\b", open(os.path.join(core, f)).read()):
             k[m.group(1)] = int(m.group(2))
     for name in ("NPIQ_CLOUD_VOICES_MAX", "NPIQ_CLOUD_OSC_MAX", "NPIQ_CLOUD_EV_MAX", "NPIQ_CLOUD_XFADE",

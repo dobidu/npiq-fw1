@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-07 concluído (tela PITCH, desvio de PITCH por TRACK, RICOCHET rise); próximo 04-08 (tela SOUND)
-Status: Loop closed, ready for next PLAN
-Last activity: 2026-12-19 — unify de 04-07
+Plan: 04-08 criado + auditado (tela SOUND, patch salvo no padrão), aguardando aprovação
+Status: PLAN created + audited, ready for APPLY
+Last activity: 2026-12-19 — audit de 04-08-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -32,12 +32,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [04-07 fechado — pronto para o PLAN de 04-08]
+  ✓        ◐        ○     [04-08 APPLY: Task 1 feita (core); Task 2 UI a seguir]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-19: Enterprise audit on 04-08-PLAN.md. Applied 3 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 4 | edição vale na próxima nota (vozes copiam o patch no note-on; documentado, testado, levado ao checkpoint), own 1 vence pedido de fábrica (lembrado para own 0), render seguro com bloco qualquer (guardas no prepare, teste aleatório sob sanitize), byte factory no bloco, bandas 3–4 definidas, teste de knob visível só nas bandas 1–4
 - 2026-12-19: 04-07 UNIFY: PITCH por TRACK concluído (6 ACs pass); 7 correções automáticas (rótulo unison, rótulo único no vazio, foco redesenha knobs, vpitch always_inline, NPIQ_FAR em live_pitch, modelo de custo, RT-08); 3 adiados do audit | Phase 4 | 04-07-SUMMARY.md
 - 2026-12-19 (Carlos, checkpoint 04-07): "ouvi e vi, tudo ok": pitch_demo.wav e cenas PITCH aprovadas; FM_POOL_WAIVER 846,8 → 848,6 (rise + clamp por note-on) e CLOUD_GLUE_MAX 84,0 → 87,9 (compare/apply do bloco PITCH + palavras) aceitos; core/budget.h sem mudança | Phase 4 | 04-07-EVIDENCE.md
 - 2026-12-19: 04-07 APPLY Tasks 1–3: bloco PITCH por TRACK (aplicado no início da chamada quando muda), RICOCHET rise em FM e CLOUD, palavras de pitch; golden pitch_beat 66e60cb9 (antigos iguais); tela PITCH páginas 1–2, 4 cenas novas (9 antigas iguais); app: LFO, KNOB 1–4, SEL+KNOB 1, SEL+LFO; pitch.txt 66/66; RAM code 31 052 B; emu-smoke pass; mutantes pitch 20/20 | Phase 4 | 04-07-EVIDENCE.md
@@ -230,9 +231,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-19
-Stopped at: 04-07 fechado (UNIFY)
-Next action: /paul:plan para a 04-08 (tela SOUND; patch salvo no padrão)
-Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-07-SUMMARY.md
+Stopped at: plano 04-08 criado e auditado
+Next action: /paul:apply .paul/phases/04-fm-cloud-e-desvio-de-tom/04-08-PLAN.md
+Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-08-PLAN.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
 - 04-03 fechado: FM na track 1 (motor + app); RAM code 29 464 de 32 768 (sobram 3 304 B); NPIQ_RAM_FREE 18 432

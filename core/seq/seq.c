@@ -4,6 +4,8 @@
 #include "../util/hash.h"
 #include "../pitch/pmod.h"
 #include "../pitch/tuning.h"
+#include "../voice/fm_patches.h"
+#include "../voice/cloud_patches.h"
 
 /* ticks per step for each divisor, 384 ticks per beat */
 static const uint16_t npiq_div_ticks[NPIQ_DIVS] = { 48u, 64u, 96u, 128u, 192u, 384u };
@@ -182,6 +184,43 @@ int npiq_pattern_pitch_set(npiq_pattern *p, uint32_t track, const npiq_track_pit
     d->vib_rate = (uint16_t)lim_u(b->vib_rate, NPIQ_PMOD_VIB_RATE_MIN, NPIQ_PMOD_VIB_RATE_MAX, &n);
     d->vib_delay_ms = (uint16_t)lim_u(b->vib_delay_ms, 0u, NPIQ_PMOD_VIB_DELAY_MAX, &n);
     return n;
+}
+
+/* the UI side's copy of a block into the pattern, byte by byte (core/ links no memcpy) */
+static void copy_bytes(void *dst, const void *src, uint32_t n)
+{
+    volatile uint8_t *d = (volatile uint8_t *)dst;
+    const uint8_t *q = (const uint8_t *)src;
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        d[i] = q[i];
+}
+
+int npiq_pattern_fm_sound_set(npiq_pattern *p, const npiq_fm_sound *b)
+{
+    npiq_fm_sound *d = &p->fm_sound;
+    int n = 0;
+    copy_bytes(d, b, (uint32_t)sizeof *d);
+    d->own = (uint8_t)lim_u(b->own, 0u, 1u, &n);
+    d->factory = (uint8_t)lim_u(b->factory, 0u, NPIQ_FM_FACTORY - 1u, &n);
+    d->pad[0] = d->pad[1] = 0;
+    d->patch.pad = 0;
+    d->patch.pmod.pad[0] = d->patch.pmod.pad[1] = 0;
+    return n + npiq_fm_patch_clamp(&d->patch);
+}
+
+int npiq_pattern_cloud_sound_set(npiq_pattern *p, const npiq_cloud_sound *b)
+{
+    npiq_cloud_sound *d = &p->cloud_sound;
+    int n = 0;
+    copy_bytes(d, b, (uint32_t)sizeof *d);
+    d->own = (uint8_t)lim_u(b->own, 0u, 1u, &n);
+    d->factory = (uint8_t)lim_u(b->factory, 0u, NPIQ_CLOUD_FACTORY - 1u, &n);
+    d->pad[0] = d->pad[1] = 0;
+    d->patch.pad = 0;
+    d->patch.amp.pad = d->patch.flt.pad = 0;
+    d->patch.pmod.pad[0] = d->patch.pmod.pad[1] = 0;
+    return n + npiq_cloud_patch_clamp(&d->patch);
 }
 
 NPIQ_HOT int npiq_track_pitch_same(const npiq_track_pitch *a, const npiq_track_pitch *b)

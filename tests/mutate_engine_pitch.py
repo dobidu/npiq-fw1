@@ -52,7 +52,8 @@ M = [
     ("CLOUD DRIFT depth from the patch", "    cl->prep.depth = (float)cl_lim(c.drift_depth, NPIQ_PMOD_DRIFT_DEPTH_MAX);",
      "    cl->prep.depth = (float)cl_lim(p->pmod.drift_depth, NPIQ_PMOD_DRIFT_DEPTH_MAX);", CL),
     ("no MIDI 127 clamp", "    return c > NPIQ_VPITCH_HI ? NPIQ_VPITCH_HI : c;", "    return c;", VP),
-    ("own clamp missing", "    d->own = (uint8_t)lim_u(b->own, 0u, 1u, &n);", "    d->own = b->own;", Q),
+    ("own clamp missing", "    d = &p->trk[track].pitch;\n    d->own = (uint8_t)lim_u(b->own, 0u, 1u, &n);",
+     "    d = &p->trk[track].pitch;\n    d->own = b->own;", Q),
     ("own not copied", "    in->own = tp->own;\n", "\n", E),
 ]
 

@@ -69,6 +69,10 @@ _spec.loader.exec_module(cbd)
 FM_POOL_WAIVER = 848.6
 # The engine's FM code (fm_chunk + fm_begin + fm_live), x2, cycles/frame: the figure measured when it went in (04-03 Task 2),
 # accepted at the 04-03 checkpoint (Carlos, 2026-12-18). The check fails if it grows past it.
+# the sound blocks' words (plan 04-08): sizeof(npiq_fm_sound) / 4 and sizeof(npiq_cloud_sound) / 4, asserted in
+# core/seq/pattern.h (76 and 52 bytes)
+FM_SOUND_WORDS = 19
+CLOUD_SOUND_WORDS = 13
 FM_GLUE_MAX = 142.3
 # The engine's CLOUD code (cloud_chunk + cloud_begin + route_live + the pools_* dispatch), x2, cycles/frame: the
 # figure measured when it went in (plan 04-06 Task 1), accepted at the 04-06 checkpoint (Carlos, 2026-12-19). The
@@ -165,10 +169,13 @@ def fm_part(funcs, k, block):
                        {"npiq_fm_prepare": c["PREP"], "npiq_pmod_set": pm, "npiq_fm_all_off": c["OFF"],
                         "npiq_fm_voice_kill": kill, "pitch_apply": c["PA"]})
     c["TAKE"] = fmc.path(funcs, "pitch_take")
+    # plan 04-08: the sound block's compare and copy (sound_take, its two loops over the block's words: 76 / 4,
+    # sizeof asserted in core/seq/pattern.h), on every path, the copy counted taken
+    c["STAKE"] = fmc.one(funcs, "sound_take", ["%d" % FM_SOUND_WORDS, "%d" % FM_SOUND_WORDS])
     c["BEGIN"] = fmc.path(funcs, "fm_begin", {"npiq_fm_set_patch": c["SET"], "npiq_fm_all_off": c["OFF"],
                                               "npiq_fm_set_pitch": fmc.path(funcs, "npiq_fm_set_pitch",
                                                                             {"pitch_apply": c["PA"]}),
-                                              "pitch_take": c["TAKE"]})
+                                              "pitch_take": c["TAKE"], "sound_take": c["STAKE"]})
     c["WORDS"] = fmc.path(funcs, "fm_words")   # its loop over the V voices is unrolled by the compiler
     c["P"] = fmc.compose(funcs, block, k["NPIQ_FM_EV_MAX"], v)["P"][k["NPIQ_FM_EV_MAX"]]
     return c
@@ -193,7 +200,10 @@ def cloud_part(funcs, k, block, core):
     c["BEGIN"] = fmc.path(funcs, "cloud_begin", {"npiq_cloud_set_patch": c["SET"], "npiq_cloud_all_off": c["OFF"],
                                                  "npiq_cloud_set_pitch": fmc.path(funcs, "npiq_cloud_set_pitch",
                                                                                   {"cl_pitch_apply": c["PA"]}),
-                                                 "pitch_take": fmc.path(funcs, "pitch_take")})
+                                                 "pitch_take": fmc.path(funcs, "pitch_take"),
+                                                 "sound_take": fmc.one(funcs, "sound_take",
+                                                                       ["%d" % CLOUD_SOUND_WORDS,
+                                                                        "%d" % CLOUD_SOUND_WORDS])})
     c["WORDS"] = fmc.one(funcs, "cloud_words", ["%d" % v, "@%d" % (2 * v)])
     # the two calls that put both pools behind one call of the render each: their own code is the CLOUD's
     c["POOLS"] = (fmc.path(funcs, "pools_chunk", {"fm_chunk": 0, "cloud_chunk": 0}) +

@@ -317,6 +317,46 @@ Golden: `tests/golden/pitch_beat.sha256`, `npiq_render --instrument --pitch-demo
 demo beat with FM in just intonation + DRIFT + a rising RICOCHET step, CLOUD 12-TET + spread 30 + DRIFT), equal at
 blocks 1, 7, 64, 128, 256, 1000 and random; gcc and clang agree.
 
+## Sound per TRACK (plan 04-08)
+
+The pattern holds one sound block each for the FM and the CLOUD (`npiq_fm_sound`, 76 B; `npiq_cloud_sound`, 52 B;
+`core/seq/pattern.h`): `own`, `factory` and a whole patch. The patch structs live in `core/voice/fm_patch.h` and
+`core/voice/cloud_patch.h` so the pattern can hold them (`fm.h` and `cloud.h` include them).
+
+- **own 0** plays the factory patch chosen by the engine's request (`npiq_fm_patch_select`, as before 04-08).
+  `factory` records which one, so a stored pattern says it; the app writes both together. Loading a project sets the
+  request from the block (phase 7).
+- **own 1** plays the block's patch. It wins over a factory request: the request is remembered (`fm_patch`,
+  `cloud_patch`) and plays when the block goes back to own 0.
+
+At a call's start `fm_begin` / `cloud_begin` run `sound_take` beside `pitch_take`:
+
+- **Compare.** It compares the live pattern's block with the engine's copy (`fm_sound_in`, `cloud_sound_in`), every
+  word, with no early exit, through a `may_alias` word type. When they differ it copies the block (volatile stores,
+  no memcpy) and counts it in `sound_applies`.
+- **Apply.** The patch in force is the copy's patch with own 1, else the chosen factory patch (`fm_cur`,
+  `cloud_cur`). A new patch in force, or an edit of the own patch, is one `set_patch`, which also re-applies the PITCH
+  block over it. Otherwise a PITCH change alone is one `set_pitch`. Either way it is at most one apply a TRACK a call.
+- **The pool's pointer.** The pool points at the engine's copy, never at a pattern the UI may edit.
+- **FM play mode.** A play-mode change stops the FM voices and forgets the routes, as a factory change does.
+
+**An edit acts at each voice's next note.** The voices copy the prepared patch at note-on (`op_note`,
+`cl_voice_note`), so a sounding note keeps its sound to its end. Only the pitch modulation settings act at once (the
+patch's own, under a PITCH block with own 0).
+
+The render is safe with any bytes in a block. Every field the voices index, count or divide by is bounded in
+`npiq_fm_prepare` / `npiq_cloud_prepare`, `npiq_tuning_get`, `npiq_pitch_cents` and `npiq_pmod_set`.
+`tests/test_sound_track.c` writes 10 000 seeded random blocks into the live pattern under `make sanitize`. The UI
+side clamps with `npiq_pattern_fm_sound_set` / `npiq_pattern_cloud_sound_set`.
+
+**Goldens.**
+
+- `tests/golden/sound_beat.sha256` is `npiq_render --instrument --sound-demo`: an edited KEYS and an edited WARM in
+  the pattern, and a second edit handed over at `NPIQ_SOUND_DEMO_SWITCH` frames, between notes. It is equal at
+  blocks 1, 7, 64, 128, 256, 1000 and random, and gcc and clang agree.
+- `--own-copy` (own 1 holding byte copies of the factory patches, no factory request) renders fm_beat and
+  cloud_beat bit for bit.
+
 ## Rules for every file in core/
 
 1. **C99 only.** The only headers allowed are `<stdint.h>`, `<stddef.h>` and `<stdbool.h>`, plus

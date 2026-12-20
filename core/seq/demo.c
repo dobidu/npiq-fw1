@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* npiq FW-1 - the demo pattern (demo.h). Changing it changes the KIT golden: it is test data as much as a demo. */
 #include "demo.h"
+#include "../voice/fm_patches.h"
+#include "../voice/cloud_patches.h"
 
 static void on(npiq_pattern *p, uint32_t t, uint32_t k, uint32_t kit, uint32_t vel)
 {
@@ -65,4 +67,58 @@ uint32_t npiq_pattern_pitch_demo(npiq_pattern *p)
     (void)npiq_pattern_pitch_set(p, 1, &fm);
     (void)npiq_pattern_pitch_set(p, 2, &cl);
     return bpm100;
+}
+
+/* a struct copy, byte by byte (core/ links no memcpy, which the compiler would call for a struct assignment) */
+static void demo_copy(void *dst, const void *src, uint32_t n)
+{
+    volatile uint8_t *d = (volatile uint8_t *)dst;
+    const uint8_t *q = (const uint8_t *)src;
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        d[i] = q[i];
+}
+
+uint32_t npiq_pattern_sound_demo(npiq_pattern *p)
+{
+    npiq_fm_sound fm;
+    npiq_cloud_sound cl;
+    uint32_t bpm100 = npiq_pattern_demo_beat(p);
+    fm.own = 1u;
+    fm.factory = NPIQ_FM_P_KEYS;
+    fm.pad[0] = fm.pad[1] = 0;
+    demo_copy(&fm.patch, &npiq_fm_factory[NPIQ_FM_P_KEYS], (uint32_t)sizeof fm.patch);
+    fm.patch.alg = 1u;                 /* 2 > 1 with 3 > 1, 4 > 2: a brighter stack than KEYS' algorithm 5 */
+    fm.patch.fb = 4u;
+    fm.patch.op[1].coarse = 3u;
+    fm.patch.op[3].level = 75u;
+    fm.patch.op[0].decay = 250u;
+    fm.patch.op[0].sustain = 50u;
+    cl.own = 1u;
+    cl.factory = NPIQ_CLOUD_P_WARM;
+    cl.pad[0] = cl.pad[1] = 0;
+    demo_copy(&cl.patch, &npiq_cloud_factory[NPIQ_CLOUD_P_WARM], (uint32_t)sizeof cl.patch);
+    cl.patch.cutoff = 64u;
+    cl.patch.reso = 70u;
+    cl.patch.fenv = 36;
+    cl.patch.flt.decay = 600u;
+    (void)npiq_pattern_fm_sound_set(p, &fm);
+    (void)npiq_pattern_cloud_sound_set(p, &cl);
+    return bpm100;
+}
+
+void npiq_pattern_sound_edit(npiq_pattern *p)
+{
+    npiq_fm_sound fm;
+    npiq_cloud_sound cl;
+    demo_copy(&fm, &p->fm_sound, (uint32_t)sizeof fm);
+    demo_copy(&cl, &p->cloud_sound, (uint32_t)sizeof cl);
+    fm.patch.alg = 6u;
+    fm.patch.fb = 6u;
+    cl.patch.wave = NPIQ_CLOUD_PULSE;
+    cl.patch.width = 30u;
+    cl.patch.cutoff = 80u;
+    cl.patch.osc = 1u;
+    (void)npiq_pattern_fm_sound_set(p, &fm);
+    (void)npiq_pattern_cloud_sound_set(p, &cl);
 }
