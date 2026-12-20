@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 4 of 8 (FM, CLOUD e desvio de tom) — Planning (fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 04-08 concluído (tela SOUND, patch salvo no padrão); próximo 04-09 fechamento
-Status: Loop complete, ready for next PLAN
-Last activity: 2026-12-19 — unify de 04-08
+Plan: 04-09 criado (fechamento: auditoria de aliasing, MTS SysEx, pendências), aguardando aprovação
+Status: PLAN created, ready for AUDIT
+Last activity: 2026-12-19 — criado 04-09-PLAN.md
 
 Progress:
 - Milestone: [██░░░░░░░░] 22%
@@ -32,7 +32,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete - ready for next PLAN (04-09)]
+  ✓        ○        ○     [04-09 plano criado, aguardando audit e aprovação]
 ```
 
 ## Accumulated Context
@@ -243,9 +243,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-19
-Stopped at: 04-08 concluído (unify)
-Next action: /paul:plan para a 04-09 (fechamento: /aliasing-auditor, MTS SysEx, adiados, transição)
-Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-08-SUMMARY.md
+Stopped at: plano 04-09 criado
+Next action: /paul:audit .paul/phases/04-fm-cloud-e-desvio-de-tom/04-09-PLAN.md
+Resume file: .paul/phases/04-fm-cloud-e-desvio-de-tom/04-09-PLAN.md
 Resume context:
 - 04-02 fechado: voz FM pronta no core/, fora do motor; V = 2 provisório; linha 230 até o M0 (Deferred Issues)
 - 04-03 fechado: FM na track 1 (motor + app); RAM code 29 464 de 32 768 (sobram 3 304 B); NPIQ_RAM_FREE 18 432
