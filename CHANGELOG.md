@@ -19,7 +19,8 @@ Until then, entries are by plan (see `.paul/phases/`).
     patch;
   - new golden `sound_beat`; own 1 with factory copies is `fm_beat` / `cloud_beat` bit for bit; five new UI scenes;
     every earlier golden and the 13 UI scenes unchanged;
-  - `make cost`: the engine's FM code 143.5 (line 142.3) and CLOUD code 89.5 (line 87.9), shown at the checkpoint;
+  - `make cost`: the engine's FM code 143.5 and CLOUD code 89.5, accepted at the checkpoint as `FM_GLUE_MAX` and
+    `CLOUD_GLUE_MAX`;
     RAM code 31 324 B of 32 768; the pattern 2 736 B.
 - **04-07** PITCH per TRACK and the PITCH screen:
   - each pattern TRACK has a PITCH block (TUNING table and reference, DRIFT, glide, vibrato, the CLOUD's unison

@@ -73,12 +73,14 @@ FM_POOL_WAIVER = 848.6
 # core/seq/pattern.h (76 and 52 bytes)
 FM_SOUND_WORDS = 19
 CLOUD_SOUND_WORDS = 13
-FM_GLUE_MAX = 142.3
+# 142.3 -> 143.5 at the 04-08 checkpoint (Carlos, 2026-12-19): the sound block's per-call compare (sound_take)
+FM_GLUE_MAX = 143.5
 # The engine's CLOUD code (cloud_chunk + cloud_begin + route_live + the pools_* dispatch), x2, cycles/frame: the
 # figure measured when it went in (plan 04-06 Task 1), accepted at the 04-06 checkpoint (Carlos, 2026-12-19). The
 # check fails if it grows past it. 84.0 -> 87.9 at the 04-07 checkpoint (Carlos, 2026-12-19): the PITCH block's
-# compare and apply and the voices' pitch words.
-CLOUD_GLUE_MAX = 87.9
+# compare and apply and the voices' pitch words. 87.9 -> 89.5 at the 04-08 checkpoint (Carlos, 2026-12-19): the sound
+# block's per-call compare (sound_take).
+CLOUD_GLUE_MAX = 89.5
 
 LINES = ("NPIQ_CYC_SEQ", "NPIQ_CYC_KIT", "NPIQ_CYC_MIX", "NPIQ_CYC_LIMITER")
 

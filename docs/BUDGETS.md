@@ -668,7 +668,8 @@ sound change, a PITCH change and a factory request on the same TRACK: one `set_p
 - `sizeof(npiq_pattern)` is 2 736 B (was 2 608; docs/FLASH-MAP.md).
 - The UI's `stage.o` grew from 7 318 to 12 306 B of XIP text (the four figures).
 
-The two glue figures over their lines go to the 04-08 checkpoint.
+**Decision (Carlos, 2026-12-19, the 04-08 checkpoint):** both accepted. `FM_GLUE_MAX` 142.3 → **143.5**,
+`CLOUD_GLUE_MAX` 87.9 → **89.5**. No line in `core/budget.h` moves; the TRACK lines stay decided at M0.
 
 ### Calibration [M0]
 

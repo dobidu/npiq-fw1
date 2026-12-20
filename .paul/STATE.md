@@ -32,7 +32,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [04-08 APPLY: Tasks 1–3 feitas; checkpoint human-verify aguardando Carlos]
+  ✓        ◐        ○     [04-08 APPLY completo: checkpoint aprovado; próximo /paul:unify]
 ```
 
 ## Accumulated Context

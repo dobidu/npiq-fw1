@@ -280,3 +280,14 @@ emu-smoke: pass (a hint, not an acceptance criterion)
 2. RAM code has 1 444 B free of 32 768.
 3. **Next-note rule:** an edit is heard from each voice's next note, so a filter sweep on a held note is not heard.
    Live mid-note changes are deferred (audit).
+
+## Checkpoint (human-verify): approved
+
+Carlos, 2026-12-19: "sim". The demo was heard and the shots were looked at. Both glue figures were accepted:
+`FM_GLUE_MAX` 142.3 → 143.5 and `CLOUD_GLUE_MAX` 87.9 → 89.5, in `tools/cost/render_cost.py`. No `core/budget.h`
+line moved. After the change, `make cost` passes (output below).
+```
+engine FM code:    143.5 cycles/frame x2; recorded 143.5
+engine CLOUD code:  89.5 cycles/frame x2; recorded 89.5
+make cost: rc 0
+```
