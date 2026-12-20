@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 5 of 8 (Desvio de sinal) — In progress, 1 de 6 (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 05-01 complete (UNIFY)
-Status: Ready for next PLAN (05-02 WEAR)
-Last activity: 2026-12-20 — 05-01 UNIFY: mix bus + limiter closed
+Plan: 05-02 created, awaiting approval (WEAR)
+Status: PLAN created, ready for AUDIT/APPLY
+Last activity: 2026-12-20 — Created .paul/phases/05-desvio-de-sinal/05-02-PLAN.md
 
 Progress:
 - Milestone: [███░░░░░░░] 30%
@@ -33,7 +33,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [05-01 fechado; pronto para o PLAN de 05-02]
+  ✓        ○        ○     [05-02 criado, aguardando aprovação]
 ```
 
 ## Accumulated Context
@@ -265,9 +265,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: 05-01 UNIFY concluído (mix bus + limitador; checkpoint aprovado)
-Next action: /paul:plan para 05-02 (WEAR)
-Resume file: .paul/phases/05-desvio-de-sinal/05-01-SUMMARY.md
+Stopped at: 05-02 PLAN criado (WEAR)
+Next action: aprovação de Carlos; /paul:audit e /paul:apply .paul/phases/05-desvio-de-sinal/05-02-PLAN.md
+Resume file: .paul/phases/05-desvio-de-sinal/05-02-PLAN.md
 Resume context:
 - 05-01: bloco SIGNAL por TRACK no padrão (PUMP reservado), mix com pan de potência constante, sends mono (eco/reverb, ainda mudos), limitador −1 dBFS antes do MASTER; mix_beat 2010241f; goldens antigos iguais
 - Margens: KIT+SEQ 3 062,0 de 3 063; caminho do instrumento 3 421,9; render inteiro ×2 5 391,0 contra 4 496 (M0); RAM code 33 316 de 36 864 (sobram 3 548 B); sizeof(npiq_engine) 23 304 de 24 576 (sobram 1 272 B)
