@@ -7,6 +7,22 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 5 — SIGNAL deviation (host, before M1)
 
+- **05-02** WEAR on the master bus (docs/WEAR.md):
+  - **Master block** (`npiq_master_signal`, 8 B; the pattern grows to 2 776 B): the WEAR macro (0–100 %) and six
+    per-stage overrides, each 0–100 % or FOLLOW. `npiq_pattern_master_set` clamps and counts. Default: off.
+  - **Chain** between the mix bus and the limiter: saturation (cubic soft clip, first-order ADAA, make-up), rate
+    (sample-and-hold to 2 kHz), bits (to 4), wow/flutter (128-frame int16 ring), noise/crackle (own seeded LCG),
+    compressor (stereo-linked peak, −24 dBFS, 10:1, +12 dB). The macro walks the chain in order over overlapping
+    stretches.
+  - **Control** on a 32-frame tick of WEAR's own frame count: block-size independent, ramps without zipper, a stage
+    skipped once off, WEAR skipped with one compare. NaN / Inf sanitised at the entry while on.
+  - **Checks.** Every old golden and the 18 UI scenes are unchanged. New golden: wear_beat 605a4d60. `tests/test_wear.c`
+    (2 012 checks); WEAR mutants 27 of 27 caught; the earlier mutant scripts still catch every mutant.
+  - **Measured** (to the 05-02 checkpoint): WEAR 1 135.0 cycles a frame (× 2) against 230; `.app_ram` 37 680 B against
+    36 864; saturation aliasing fails the 04-04 threshold in 12 of 16 cases (ADAA1 and the plain curve alike, ADAA1
+    0–19 dB better).
+  - **Demo.** `make demo-wear` writes `build/demo-wear/wear_demo.wav`: the macro swept 0 → 100 % over 20 s, then each
+    stage alone at 100 % for 3 s.
 - **05-01** The mix bus and the master limiter (docs/MIX.md):
   - **SIGNAL block per TRACK** (`npiq_track_signal`, 8 B; the pattern grows to 2 768 B): level in half-dB
     (−63.5 … +6 dB, or off), pan, echo and reverb sends, PUMP reserved. `npiq_pattern_signal_set` clamps and counts.

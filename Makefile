@@ -63,7 +63,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat golden-wear-beat demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix emu-smoke
+.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat golden-wear-beat demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix alias-wear demo-wear emu-smoke
 
 all: test
 
@@ -349,6 +349,22 @@ demo-mix:
 	build/gcc/npiq_render --instrument --mix-tour --no-limiter --fm-patch 4 --cloud-patch 1 --seconds 30 --out build/demo-mix/mix_demo_clip.wav
 	@echo "build/demo-mix/mix_demo.wav: 0-10 s defaults, 10-20 s levelled and panned, 20-30 s pushed into the limiter"
 	@echo "build/demo-mix/mix_demo_clip.wav: the same without the limiter (hard clip)"
+
+$(B)/wear_tone: host/wear_tone.c $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/wear_tone.c $(CORE_OBJ) -lm -o $@
+
+# WEAR's aliasing (plan 05-02, docs/WEAR.md "Aliasing"; numpy; not part of make test)
+alias-wear:
+	$(MAKE) --no-print-directory build/gcc/wear_tone HCC=gcc
+	$(PYTHON) tools/alias/wear_aliasing.py build/gcc/wear_tone --out build/gcc/wear_alias.txt
+
+# WEAR heard (plan 05-02): the MIX demo with the macro swept 0 -> 100 % over 20 s, then each stage alone at 100 %
+# for 3 s, in chain order
+demo-wear:
+	$(MAKE) --no-print-directory build/gcc/npiq_render HCC=gcc
+	@mkdir -p build/demo-wear
+	build/gcc/npiq_render --instrument --wear-tour --fm-patch 4 --cloud-patch 1 --seconds 40 --out build/demo-wear/wear_demo.wav
+	@echo "build/demo-wear/wear_demo.wav: 0-20 s the macro 0 -> 100 %; then 3 s each alone at 100 %: saturation, rate, bits, wow/flutter, noise/crackle, compressor; 38-40 s off"
 
 $(B)/kit_tone: host/kit_tone.c $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/kit_tone.c $(CORE_OBJ) -o $@

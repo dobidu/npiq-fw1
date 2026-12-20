@@ -56,7 +56,8 @@ It rounds half away from zero and clamps again as an integer.
    ("CLOUD TRACK", below).
    **Mix and limiter** (plan 05-01, docs/MIX.md): the KIT's chunk is levelled and panned in place, the FM and CLOUD
    pools' mono outputs are levelled, panned and added, and the send buses are filled while a send is on. The dry
-   bus then goes through the master limiter, then MASTER and the output stage.
+   bus then goes through WEAR (plan 05-02, docs/WEAR.md; skipped with one compare while off), the master limiter,
+   then MASTER and the output stage.
    The result is the same, bit for bit, in every block size (`tests/test_engine.c`, `tests/test_engine_fm.c`,
    `tests/test_engine_cloud.c`).
 
@@ -377,6 +378,16 @@ Each TRACK's SIGNAL block (level, pan, echo and reverb sends, PUMP reserved) liv
 taken at a call's start and ramped over 64 samples. The dry bus goes through a −1 dBFS stereo-linked peak limiter
 before MASTER. Law, buses, limiter and numbers: docs/MIX.md. `tests/test_mix.c`, `tests/mutate_mix.py`; golden
 `tests/golden/mix_beat.sha256` (`host/render --instrument --mix-demo`).
+
+## WEAR (plan 05-02)
+
+The master block (WEAR's macro and six stage overrides, 8 B) lives at the end of the pattern. It is taken at a call's
+start (`wear_take`, compared a word at a time like the SIGNAL blocks) and acts at the next 32-frame tick of WEAR's own
+frame count. The chain runs on the dry bus between the mix and the limiter, inside `bus_chunk`: saturation, rate,
+bits, wow/flutter, noise/crackle, compressor. While off, it is one compare and the bus is untouched. Init clears it;
+a panic, a stop, a pattern or patch change keeps it. Chain, stretches, ranges, control and numbers: docs/WEAR.md.
+`tests/test_wear.c`, `tests/mutate_wear.py`; golden `tests/golden/wear_beat.sha256` (`host/render --instrument
+--wear-demo`).
 
 ## Rules for every file in core/
 

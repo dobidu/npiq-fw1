@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 5 of 8 (Desvio de sinal) — In progress, 1 de 6 (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 05-02 created + audited, awaiting approval (WEAR)
-Status: PLAN created, ready for AUDIT/APPLY
-Last activity: 2026-12-20 — Enterprise audit on 05-02-PLAN.md
+Plan: 05-02 APPLY Tasks 1–2 done, Task 3 checkpoint waiting for Carlos (WEAR)
+Status: APPLY at checkpoint (human-verify)
+Last activity: 2026-12-20 — 05-02 APPLY Tasks 1–2, checkpoint
 
 Progress:
 - Milestone: [███░░░░░░░] 30%
@@ -33,12 +33,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [05-02 criado, aguardando aprovação]
+  ✓        ◐        ○     [05-02 APPLY no checkpoint da Task 3]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-20: 05-02 APPLY Tasks 1–2: core/wear (6 estágios, tick de 32, ADAA1, anel int16 128, LCG próprio), bloco master 8 B (padrão 2 776), golden wear_beat 605a4d60 (antigos e 18 cenas iguais), test_wear 2 012 checagens, mutantes WEAR 27/27 e antigos todos; custo WEAR 1 135,0 vs 230; motor 24 056 de 24 576; .app_ram 37 680 > 36 864; alias saturação 12/16 falham (ADAA1 e plain); RT aprovado com S3; emu-smoke pass | Phase 5 | 05-02-EVIDENCE.md
 - 2026-12-20: Enterprise audit on 05-02-PLAN.md. Applied 3 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 5 | números fixados no plano antes de medir (trechos do macro, alvos por estágio), continuidade em 0 e sem clique ao ligar/desligar (crossfade, pular só com alvo e suavizado em 0, estado limpo ao ligar), entrada saneada (NaN não envenena o estado), LCG próprio, RAM ≤ 900 B com assert, golden com troca fora do tick e volta a 0, custo por estágio
 - 2026-12-20: 05-01 UNIFY: mix bus + limitador concluídos (5 ACs pass); 4 correções automáticas (ganho do limitador como d = 1 − g, helper bus_chunk, KIT escreve os sends primeiro, mutantes antigos re-apontados); peak hold de 5 ms adiado para 05-06 | Phase 5 | 05-01-SUMMARY.md
 - 2026-12-20 (Carlos, checkpoint 05-01): "aprovado" com as recomendações: custo MIX 205,4 / LIMITER 154,4 / caminho do instrumento 3 421,9 registrados para o M0 (nenhuma linha de ciclos muda, reserva 407); NPIQ_RAM_RAMCODE 32 768 → 36 864 (NPIQ_RAM_FREE 18 432 → 14 336); aliasing do limitador aceito, peak hold de 5 ms na 05-06; demos aprovados | Phase 5 | docs/BUDGETS.md "Decision"

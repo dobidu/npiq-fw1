@@ -114,6 +114,8 @@ def compose(funcs, a):
     fixed.update(pools_chunk=0, pools_begin=0, pools_live=0, pools_words=0)
     # the mix bus (plan 05-01): composed on its own against NPIQ_CYC_MIX (mix_part)
     fixed.update(signal_take=0, bus_chunk=0)
+    # WEAR (plan 05-02): composed on its own against NPIQ_CYC_WEAR (wear_part)
+    fixed.update(wear_take=0)
     r, rows, classes = tc.per_block_cost(funcs, "npiq_render", bounds(a.render_trips), trips, fixed, cb)
     frames = sum((k_of[f] - a_of[f]) * n for f, n in kinds.items())
     return dict(S=s, O=o, K=k_of, A=a_of, KIT=kit, R=r, frames=frames, fixed=fixed, voices=voices,
@@ -171,12 +173,54 @@ def mix_part(funcs, k, block):
     c["ST"] = fmc.one(funcs, "npiq_mix_stereo", ["@%d" % ramp, "%d" % block, "0"])
     c["MO"] = fmc.one(funcs, "npiq_mix_mono", ["@%d" % ramp, "%d" % block, "0"])
     # bus_chunk's own code (the calls to the KIT's pass, the pools and the limiter, each counted on its own line)
-    c["BUS"] = fmc.path(funcs, "bus_chunk", {"npiq_mix_stereo": 0, "pools_chunk": 0, "npiq_limit": 0})
+    c["BUS"] = fmc.path(funcs, "bus_chunk", {"npiq_mix_stereo": 0, "pools_chunk": 0, "npiq_limit": 0,
+                                             "npiq_wear_run": 0})
     c["MIX"] = c["TAKE"] + c["BUS"] + c["ST"] + (tracks - 1) * c["MO"]
     c["tracks"] = tracks
     # the master limiter at its worst: every frame over the threshold (its one loop: the block's frames; the attack's
     # division taken every frame)
     c["LIM"] = fmc.one(funcs, "npiq_limit", ["%d" % block])
+    return c
+
+
+WEAR_STAGES = (("SAT", "wear_sat", 1), ("RATE", "wear_rate", 1), ("BITS", "wear_bits", 2), ("WOW", "wear_wow", 1),
+               ("NOISE", "wear_noise", 1), ("COMP", "wear_comp", 1))
+
+
+def wear_part(funcs, block, tick=32):
+    """WEAR (plan 05-02, docs/WEAR.md "Cost"), one block, at its worst: every stage on at 100 %, its ramps running,
+    a crackle every tick, a changed master block taken at the call's start. A block not aligned to the tick is cut into
+    block / tick + 1 runs, each with a tick: each stage's function is called once a run (its per-call cost that many
+    times) over the block's frames (or samples: the entry and the bits loop over both channels); the tick with every
+    stage's control on every run, and the wow's ring zeroed once (a turn-on: 128 words; the targets change only at a
+    call's start, so a stage turns on at most once a block). One line per stage, so the
+    checkpoint can choose cuts with numbers (audit S1)."""
+    runs = block // tick + 1
+    c = {}
+    stage_fns = {fn: 0 for _, fn, _ in WEAR_STAGES}
+    stage_fns.update(wear_entry=0, wear_tick=0)
+    c["RUN"] = fmc.one(funcs, "npiq_wear_run", ["%d" % runs], fixed=stage_fns)
+    # npiq_wear_set: one loop over the 6 stages, which clang lays out as 5 overlapping loops; each bounded as a
+    # whole 6 ("@6": no instruction counted more than 6 times)
+    set_loops = len(tc.loops_of("npiq_wear_set", funcs["npiq_wear_set"]))
+    c["TAKE"] = fmc.path(funcs, "wear_take", {"npiq_wear_set": fmc.one(funcs, "npiq_wear_set", ["@6"] * set_loops)})
+    # wear_tick: the ring's zeroing (the shortest loop: a store and a step, 128 words) and the stages' loop (6)
+    loops = tc.loops_of("wear_tick", funcs["wear_tick"])
+    if len(loops) != 2:
+        raise tc.CostError(f"wear_tick: {len(loops)} loops, the model expects 2 (the ring's zeroing, the stages)")
+    short = min(range(2), key=lambda i: loops[i][1] - loops[i][0])
+    # the targets change only at a call's start, so a stage turns on at most once a call: the ring is zeroed at most
+    # once a block, the rest of the tick runs every run
+    c["TICK1"] = fmc.one(funcs, "wear_tick", ["0" if i == short else "6" for i in range(2)])
+    c["ZERO"] = fmc.one(funcs, "wear_tick", ["128" if i == short else "6" for i in range(2)]) - c["TICK1"]
+    c["TICK"] = runs * c["TICK1"] + c["ZERO"]
+    a0, a1 = fmc.lin(funcs, "wear_entry")
+    c["ENTRY"] = runs * a0 + 2 * block * a1
+    for key, fn, per in WEAR_STAGES:
+        a0, a1 = fmc.lin(funcs, fn)
+        c[key] = runs * a0 + per * block * a1
+    c["WEAR"] = c["RUN"] + c["TAKE"] + c["TICK"] + c["ENTRY"] + sum(c[k] for k, _, _ in WEAR_STAGES)
+    c["runs"] = runs
     return c
 
 
@@ -431,6 +475,27 @@ def main(argv=None):
     print(f"LIMITER:         {limc:7.1f} cycles/frame x{factor} = {100.0 * limc / lim_l:.0f} % of NPIQ_CYC_LIMITER "
           f"({lim_l}){': over (shown at the 05-01 checkpoint)' if limc > lim_l else ''}")
     mix += limc
+
+    # WEAR (plan 05-02): on its own line, printed, not a gate (decided at the 05-02 checkpoint)
+    try:
+        w = wear_part(funcs, a.block)
+    except (tc.CostError, fmc.tc.CostError, KeyError, ValueError) as e:
+        print(f"FAIL WEAR part: {e}")
+        return 1
+    lim_w = budget["NPIQ_CYC_WEAR"]
+    wear = w["WEAR"] / a.block * factor
+    print(f"\nWEAR, one block of {a.block} (worst: every stage at 100 %, ramps running, a crackle every tick, a block "
+          f"taken, {w['runs']} runs each with a tick, the ring zeroed once; docs/WEAR.md \"Cost\"), cycles a block and "
+          f"cycles/frame x{factor}:")
+    rows_w = [("TAKE", "wear_take (compare, copy, npiq_wear_set)"), ("RUN", "npiq_wear_run's own code"),
+              ("TICK", f"wear_tick x {w['runs']} (control, exp2, log2) + ring zeroed once"),
+              ("ENTRY", "wear_entry (NaN / Inf / huge)"), ("SAT", "saturation (ADAA1)"), ("RATE", "rate (S&H)"),
+              ("BITS", "bits"), ("WOW", "wow/flutter (ring, interpolated read)"), ("NOISE", "noise/crackle"),
+              ("COMP", "compressor")]
+    for key, label in rows_w:
+        print(f"  {key:6s}{label:48s} {w[key]:8d} {w[key] / a.block * factor:8.1f}")
+    print(f"WEAR:            {wear:7.1f} cycles/frame x{factor} = {100.0 * wear / lim_w:.0f} % of NPIQ_CYC_WEAR ({lim_w})"
+          f"{': over (shown at the 05-02 checkpoint)' if wear > lim_w else ''}")
     inst = render_per * factor + mix
     lim_i = sum(budget[y] for y in LINES)
     print(f"instrument path x{factor}: KIT + SEQ {render_per * factor:.1f} + MIX + LIMITER {mix:.1f} = {inst:.1f} cycles/frame "
@@ -440,10 +505,10 @@ def main(argv=None):
     # platform. Printed, never failing: the FM and CLOUD parts are over their lines by Carlos's waivers, decided at
     # the M0 calibration; this line keeps their sum in sight.
     kit_seq = render_per * factor
-    whole = kit_seq + pool + glue + cpool + cglue + mix
+    whole = kit_seq + pool + glue + cpool + cglue + mix + wear
     room = budget["NPIQ_CYC_CEILING"] - budget["NPIQ_CYC_PLATFORM"]
     print(f"\nwhole instrument render x{factor}: KIT + SEQ {kit_seq:.1f} + FM {pool + glue:.1f} + CLOUD "
-          f"{cpool + cglue:.1f} + MIX + LIMITER {mix:.1f} = {whole:.1f} cycles/frame against NPIQ_CYC_CEILING - "
+          f"{cpool + cglue:.1f} + MIX + LIMITER {mix:.1f} + WEAR {wear:.1f} = {whole:.1f} cycles/frame against NPIQ_CYC_CEILING - "
           f"NPIQ_CYC_PLATFORM = {room} ({100.0 * whole / room:.0f} %){': over' if whole > room else ''} "
           f"(reported, not a gate: M0 decides)")
     return 0 if ok else 1

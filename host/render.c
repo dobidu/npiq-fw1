@@ -32,6 +32,8 @@
  *            at 60 %), its edits handed over at exactly NPIQ_WEAR_DEMO_SWITCH (macro 100 %, rate held at 30 %) and
  *            NPIQ_WEAR_DEMO_OFF frames (WEAR off; a call ends at each); with --fm-patch 4 --cloud-patch 1 the WEAR
  *            golden (tests/golden/wear_beat.sha256, plan 05-02)
+ * --wear-tour instrument mode (make demo-wear, plan 05-02): the MIX demo with WEAR's macro swept 0 -> 100 % over 20 s
+ *            (a step every 0.2 s), then each stage alone at 100 % for 3 s in chain order, then WEAR off
  * --no-limiter  host demos only: the master limiter bypassed (the bus goes to MASTER and the output stage's clamp),
  *            for make demo-mix's comparison file */
 #include <stdio.h>
@@ -94,7 +96,7 @@ static int usage(void)
 {
     fprintf(stderr, "usage: npiq_render --out F.wav [--seed S] [--seconds T] "
                     "[--block N | --random-blocks] [--master Q] [--instrument [--fm-patch P] [--cloud-patch P] "
-                    "[--pitch-demo | --sound-demo | --own-copy | --mix-demo | --mix-tour | --wear-demo] [--no-limiter]]\n");
+                    "[--pitch-demo | --sound-demo | --own-copy | --mix-demo | --mix-tour | --wear-demo | --wear-tour] [--no-limiter]]\n");
     return 2;
 }
 
@@ -103,7 +105,8 @@ int main(int argc, char **argv)
     uint32_t seed = NPIQ_RNG_DEFAULT_SEED, seconds = 10u, block = 256u, master = NPIQ_MASTER_UNITY, fm_patch = 0u;
     uint32_t cloud_patch = 0u;
     int random_blocks = 0, instrument = 0, pitch_demo = 0, sound_demo = 0, own_copy = 0, mix_demo = 0, seed_given = 0, i;
-    int mix_tour = 0, no_limiter = 0, stage = 0, wear_demo = 0, wear_sw = 0;
+    int mix_tour = 0, no_limiter = 0, stage = 0, wear_demo = 0, wear_sw = 0, wear_tour = 0;
+    npiq_master_signal tour_last;
     static const uint32_t wear_at[2] = { NPIQ_WEAR_DEMO_SWITCH, NPIQ_WEAR_DEMO_OFF };
     int switched = 0;
     const char *out = NULL;
@@ -124,6 +127,7 @@ int main(int argc, char **argv)
         if (strcmp(a, "--mix-tour") == 0) { mix_tour = 1; continue; }
         if (strcmp(a, "--no-limiter") == 0) { no_limiter = 1; continue; }
         if (strcmp(a, "--wear-demo") == 0) { wear_demo = 1; continue; }
+        if (strcmp(a, "--wear-tour") == 0) { wear_tour = 1; continue; }
         if (v == NULL) return usage();
         if (strcmp(a, "--out") == 0) out = v;
         else if (strcmp(a, "--seed") == 0) { if (!parse_u32(v, &seed)) return usage(); seed_given = 1; }
@@ -139,8 +143,8 @@ int main(int argc, char **argv)
         else return usage();
         i++;
     }
-    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy || mix_demo || mix_tour || no_limiter || wear_demo) && !instrument) ||
-        pitch_demo + sound_demo + own_copy + mix_demo + mix_tour + wear_demo > 1)
+    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy || mix_demo || mix_tour || no_limiter || wear_demo || wear_tour) && !instrument) ||
+        pitch_demo + sound_demo + own_copy + mix_demo + mix_tour + wear_demo + wear_tour > 1)
         return usage();
 
     frames = seconds * NPIQ_FS_NOMINAL;
@@ -160,7 +164,8 @@ int main(int argc, char **argv)
         uint32_t bpm100 = pitch_demo ? npiq_pattern_pitch_demo(&demo)
                         : sound_demo ? npiq_pattern_sound_demo(&demo)
                         : mix_demo ? npiq_pattern_mix_demo(&demo)
-                        : wear_demo ? npiq_pattern_wear_demo(&demo) : npiq_pattern_demo_beat(&demo);
+                        : wear_demo ? npiq_pattern_wear_demo(&demo)
+                        : wear_tour ? npiq_pattern_mix_demo(&demo) : npiq_pattern_demo_beat(&demo);
         if (own_copy) {
             npiq_fm_sound fs;
             npiq_cloud_sound cs;
@@ -212,6 +217,29 @@ int main(int argc, char **argv)
                 return 1;
             }
             wear_sw++;
+        }
+        if (wear_tour) {                     /* the block this moment wants; published when it differs */
+            npiq_master_signal b;
+            uint32_t t10 = (uint32_t)((uint64_t)done * 10u / NPIQ_FS_NOMINAL), k;   /* tenths of a second */
+            b.wear = 0u;
+            b.pad = 0u;
+            for (k = 0; k < NPIQ_WEAR_STAGES; k++)
+                b.stage[k] = (uint8_t)NPIQ_WEAR_FOLLOW;
+            if (t10 < 200u)
+                b.wear = (uint8_t)(t10 / 2u * 100u / 99u > 100u ? 100u : t10 / 2u * 100u / 99u);
+            else if (t10 < 380u)
+                for (k = 0; k < NPIQ_WEAR_STAGES; k++)
+                    b.stage[k] = (uint8_t)(k == (t10 - 200u) / 30u ? 100u : 0u);
+            if (done == 0u || memcmp(&b, &tour_last, sizeof b) != 0) {
+                npiq_pattern *p;
+                (void)npiq_edit_sync(&eng);
+                p = npiq_edit_begin(&eng);
+                if (p != NULL) {
+                    (void)npiq_pattern_master_set(p, &b);
+                    if (npiq_edit_publish(&eng) == 0)
+                        tour_last = b;
+                }
+            }
         }
         if (mix_tour && stage < 2 && done >= (uint32_t)(stage + 1) * 10u * NPIQ_FS_NOMINAL) {
             npiq_pattern *p;

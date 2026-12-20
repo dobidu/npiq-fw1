@@ -745,6 +745,37 @@ helper keeps the loop as it was.
   14 336). The audio path stays out of the XIP cache's way; `.app_ram` 33 316 B leaves 3 548 B.
 - The limiter's aliasing: accepted for now; the 5 ms peak hold (docs/MIX.md) goes to a later plan.
 
+### WEAR (05-02, 2026-12-20)
+
+`make cost` gives WEAR its own part, one line per stage (docs/WEAR.md "Cost"). It is not a gate: the figures go to
+the 05-02 checkpoint. Worst case: every stage at 100 %, ramps running, a crackle every tick, a block taken, 9 runs a
+block each with a tick, the wow ring zeroed once.
+
+| | cycles/frame × 2 | line |
+|---|---|---|
+| saturation (ADAA1) | 476.9 | |
+| wow/flutter | 178.3 | |
+| the ticks (× 9) and the ring zeroed | 114.8 | |
+| noise/crackle | 90.4 | |
+| bits | 82.4 | |
+| compressor | 69.2 | |
+| entry (NaN / Inf) | 65.3 | |
+| rate | 43.6 | |
+| take, run | 14.1 | |
+| **WEAR** | **1 135.0** | `NPIQ_CYC_WEAR` 230: 493 % |
+| KIT + SEQ (the gate) | 3 061.5 | 3 063: 1.5 left, unchanged |
+| **the whole instrument render** | **6 525.6** | 4 496: 145 %, over (reported, not a gate) |
+
+WEAR off is one compare a call; the render's own loop is unchanged (WEAR is called from `bus_chunk`).
+
+**RAM (`make target`, `make app-device`, built and not installed):**
+- `sizeof(npiq_wear)` is **724 B** (900 asserted), 512 of them the wow ring. `sizeof(npiq_engine)` is **24 056 B** of
+  24 576 (was 23 304): 520 B left for 05-03 and 05-04.
+- The pattern is **2 776 B** (was 2 768): the 8 B master block.
+- `.app_ram` is **37 680 B** in 126 functions of 36 864: **over by 816** (was 33 316). wear.o is 4 344 B of .text, all
+  on the audio path; `exp2` and `sin` were moved out of line for it (−704 B). The `packed` layout fits it: SRAM free
+  344 872 B.
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

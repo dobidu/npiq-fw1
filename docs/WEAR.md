@@ -148,7 +148,29 @@ clears it.
 - wear.o is 4 344 B of .text, all RAM code (every stage is on the audio path), and 108 B of .rodata (the make-up
   table, the stretches).
 
-<!-- the cost and the aliasing results are filled in by Task 2's runs -->
+## Cost
+
+`make cost` gives WEAR its own part (tools/cost/render_cost.py `wear_part`). It is a model, not a measurement, and
+not a gate: the figures go to the 05-02 checkpoint. Worst case, one block of 256 frames: every stage at 100 %, ramps
+running, a crackle every tick, a changed block taken, 9 runs (a block not aligned to the tick), each with a tick, and
+the wow ring zeroed once (a stage turns on at most once a call).
+
+| Part | cycles / block | cycles/frame × 2 |
+|---|---|---|
+| `wear_take` (compare, copy, `npiq_wear_set`) | 1 119 | 8.7 |
+| `npiq_wear_run` (own code) | 687 | 5.4 |
+| `wear_tick` × 9 + ring zeroed once | 14 696 | 114.8 |
+| `wear_entry` | 8 354 | 65.3 |
+| saturation (ADAA1) | 61 046 | 476.9 |
+| rate | 5 579 | 43.6 |
+| bits | 10 546 | 82.4 |
+| wow/flutter | 22 821 | 178.3 |
+| noise/crackle | 11 575 | 90.4 |
+| compressor | 8 862 | 69.2 |
+| **WEAR** | | **1 135.0**, against `NPIQ_CYC_WEAR` 230: 493 % |
+
+Saturation is 42 % of it: the ADAA1 crossing path (a division) is counted on every sample. WEAR off costs one
+compare a call.
 
 ## Aliasing
 
@@ -170,3 +192,39 @@ with `make alias-wear`.
    - A 55 Hz burst (decay 150 ms, every 0.5 s) and a 1 kHz sine, both at −12 dBFS (+12 dB over its threshold).
    - It reports the power from 2 to 16 kHz against the whole signal, compressed and dry.
 4. **The whole macro** at 33, 66 and 100 %, 1 kHz at −12 dBFS: reported.
+
+### Results (`make alias-wear`, 2026-12-20)
+
+**Saturation alone** (gated, SAR ≥ 60 dB and AMAX ≤ −70 dB):
+
+| % | f0 | in | ADAA1 SAR / AMAX | plain SAR / AMAX |
+|---|---|---|---|---|
+| 50 | 1 kHz | −12 | 90.2 / −94.1 pass | 90.2 / −94.1 pass |
+| 50 | 1 kHz | 0 | 85.6 / −88.7 pass | 77.2 / −80.9 pass |
+| 50 | 5 kHz | −12 | 88.9 / −92.7 pass | 88.9 / −92.7 pass |
+| 50 | 5 kHz | 0 | 62.1 / −63.3 FAIL | 43.2 / −43.1 FAIL |
+| 50 | 10 kHz | −12 | 57.7 / −58.2 FAIL | 40.2 / −40.7 FAIL |
+| 50 | 10 kHz | 0 | 32.7 / −33.9 FAIL | 21.2 / −22.2 FAIL |
+| 50 | 15 kHz | −12 | 48.3 / −48.1 FAIL | 40.2 / −40.0 FAIL |
+| 50 | 15 kHz | 0 | 28.8 / −28.7 FAIL | 21.2 / −21.5 FAIL |
+| 100 | 1 kHz | −12 | 85.3 / −88.0 pass | 77.2 / −80.9 pass |
+| 100 | 1 kHz | 0 | 55.7 / −58.2 FAIL | 46.4 / −50.8 FAIL |
+| 100 | 5 kHz | −12 | 56.4 / −56.7 FAIL | 42.9 / −42.8 FAIL |
+| 100 | 5 kHz | 0 | 31.0 / −31.1 FAIL | 16.4 / −17.8 FAIL |
+| 100 | 10 kHz | −12 | 29.1 / −29.8 FAIL | 14.2 / −14.8 FAIL |
+| 100 | 10 kHz | 0 | 18.5 / −19.8 FAIL | 8.3 / −10.4 FAIL |
+| 100 | 15 kHz | −12 | 20.7 / −20.6 FAIL | 14.2 / −14.1 FAIL |
+| 100 | 15 kHz | 0 | 16.7 / −16.8 FAIL | 8.3 / −9.6 FAIL |
+
+ADAA1 fails 12 of 16, the plain curve 12 of 16; ADAA1 is 0 … 19 dB better in every case and its worst alias under
+2 kHz (A2k) is lower in every case but one (5 kHz at −12, 50 %: −152.8 against −153.8, both far below audibility). The
+threshold of 04-04 is not met at high drive above 1 kHz by either method; meeting it needs oversampling or a
+second-order ADAA (the checkpoint decides).
+
+**Rate and bits alone** (reported): at 100 % the rate's images reach +14 dB over the 5 kHz tone (SAR −15.9 dB), the
+bits' −18.7 dB; at 50 % the bits stay below −83 dB. These are the effect.
+
+**Compressor alone at 100 %** (power 2 … 16 kHz against the whole): burst −102.1 dB (dry −110.8), 1 kHz sine −90.5 dB
+(dry −115.2). The gain moves once a tick, interpolated; what it adds stays below −90 dB.
+
+**The whole macro**, 1 kHz at −12 dBFS: SAR 20.7 dB at 33 %, 9.5 at 66 %, −3.8 at 100 % (rate and bits dominate).
