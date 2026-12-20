@@ -138,6 +138,23 @@ typedef struct npiq_track_signal {
 
 typedef char npiq_track_signal_size[sizeof(npiq_track_signal) == 8u ? 1 : -1];
 
+/* The master block (plan 05-02, docs/WEAR.md): WEAR on the master bus. wear is the macro, 0..100 %, walking the six
+ * stages in order (core/wear/wear.h); stage[k] sets stage k on its own (0..100 %), or follows the macro
+ * (NPIQ_WEAR_FOLLOW). npiq_pattern_init sets macro 0 with every stage following it: WEAR off. A zeroed block is WEAR
+ * off too (macro 0, every stage held at 0). Either way the sound before 05-02, bit for bit. Clamped by
+ * npiq_pattern_master_set. */
+#define NPIQ_WEAR_MAX     100u
+#define NPIQ_WEAR_FOLLOW  0xFFu
+#define NPIQ_WEAR_STAGES  6u
+
+typedef struct npiq_master_signal {
+    uint8_t wear;                          /* the WEAR macro, 0..100 % */
+    uint8_t stage[NPIQ_WEAR_STAGES];       /* per stage: 0..100 %, or NPIQ_WEAR_FOLLOW */
+    uint8_t pad;
+} npiq_master_signal;                      /* 8 bytes: two words, compared a word at a time by the render */
+
+typedef char npiq_master_signal_size[sizeof(npiq_master_signal) == 8u ? 1 : -1];
+
 /* Everything the UI edits that the render reads: the four TRACKS, the KIT's per-instrument DRAG and RICOCHET, and
  * its instruments' sound settings. The sequencer and the KIT read it through a pointer (never a copy); the engine
  * holds two and hands the edited one to the render at a block start (docs/CORE.md, "Pattern handover"). */
@@ -152,6 +169,7 @@ typedef struct npiq_pattern {
     npiq_fm_sound fm_sound;               /* the FM TRACK's sound (plan 04-08) */
     npiq_cloud_sound cloud_sound;         /* the CLOUD TRACK's sound (plan 04-08) */
     npiq_track_signal signal[NPIQ_TRACKS];/* each TRACK's level, pan and sends (plan 05-01; the TAPE's stored only) */
+    npiq_master_signal master;            /* the master bus: WEAR (plan 05-02) */
 } npiq_pattern;
 
 /* Defaults: every TRACK 16 steps at 1/16, all steps off, velocity 100, probability 100 %; default RICOCHET and
@@ -185,6 +203,11 @@ int npiq_pattern_cloud_sound_set(npiq_pattern *p, const npiq_cloud_sound *b);
 /* SIGNAL block of a TRACK (plan 05-01), clamped to its ranges (the pad zeroed). Returns how many fields were clamped,
  * or -1 for a bad TRACK. Not for the audio path. */
 int npiq_pattern_signal_set(npiq_pattern *p, uint32_t track, const npiq_track_signal *b);
+
+/* The master block (plan 05-02): wear clamped to 0..100, each stage to 0..100 or NPIQ_WEAR_FOLLOW kept (any value
+ * above 100 other than NPIQ_WEAR_FOLLOW is clamped to 100), the pad zeroed. Returns how many fields were clamped.
+ * Not for the audio path. */
+int npiq_pattern_master_set(npiq_pattern *p, const npiq_master_signal *b);
 
 /* 1 if two PITCH blocks are equal, field by field (the render's per-call compare: 12 loads, no loop) */
 int npiq_track_pitch_same(const npiq_track_pitch *a, const npiq_track_pitch *b);

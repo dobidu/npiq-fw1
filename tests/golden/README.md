@@ -25,3 +25,4 @@ rewrites them; `make golden` refuses to overwrite without `GOLDEN_UPDATE=1 REASO
 | 2026-12-19T23:57Z | sound_beat none | sound_beat f9cbb2086fe5ccea26d9ddaeac40f597bbfbe839524ea992dcfbf87a8e285923 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | initial sound_beat golden (plan 04-08) |
 | 2026-12-20T00:17Z | ui 56c2e34d1c7ec1de | ui d1e4b9c99c0a3328 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | SOUND screen scenes appended (plan 04-08); the 13 earlier scenes unchanged |
 | 2026-12-20T21:04Z | mix_beat none | mix_beat 2010241f90472a26f2b2a6ab566c970baa1db6905c8693d8f8f5412f943b9e5f | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | 05-01 mix_beat: new golden |
+| 2026-12-20T22:23Z | wear_beat none | wear_beat 605a4d60e4d39866a1bb6c62378ec1f0d0f7f8a58efa96599519232ce06116a2 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | initial wear_beat golden (plan 05-02) |

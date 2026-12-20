@@ -36,3 +36,8 @@ const unsigned char npiq_cloud_size_probe[sizeof(npiq_cloud)] = { 0 };
 /* plan 04-07: the pattern with the PITCH blocks (4 x 16 B); a project file is 12 KiB (docs/FLASH-MAP.md) */
 typedef char pattern_fits_project[(sizeof(npiq_pattern) <= 12288u) ? 1 : -1];
 const unsigned char npiq_pattern_size_probe[sizeof(npiq_pattern)] = { 0 };
+
+/* plan 05-02: WEAR's state (the chain and its 512 B ring) stays within 900 B (also asserted in core/wear/wear.h) */
+#include "../core/wear/wear.h"
+typedef char wear_fits[(sizeof(npiq_wear) <= 900u) ? 1 : -1];
+const unsigned char npiq_wear_size_probe[sizeof(npiq_wear)] = { 0 };

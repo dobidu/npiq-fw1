@@ -40,4 +40,17 @@ uint32_t npiq_pattern_mix_demo(npiq_pattern *p);
 void npiq_pattern_mix_edit(npiq_pattern *p);
 #define NPIQ_MIX_DEMO_SWITCH 220000u
 
+/* p = the WEAR demo (plan 05-02; the golden tests/golden/wear_beat.sha256): the MIX demo with WEAR's macro at 60 %.
+ * Returns its tempo. Not for the audio path. */
+uint32_t npiq_pattern_wear_demo(npiq_pattern *p);
+
+/* The WEAR demo's edits, handed over by host/render --wear-demo at exactly these frames (a call ends there; neither a
+ * multiple of the 32-frame tick, so the next tick is where they act): at NPIQ_WEAR_DEMO_SWITCH the macro at 100 %
+ * with the rate stage held at 30 %; at NPIQ_WEAR_DEMO_OFF WEAR off (macro 0, every stage following it): the ramp out
+ * and the skip. Not for the audio path. */
+void npiq_pattern_wear_edit(npiq_pattern *p);
+void npiq_pattern_wear_off(npiq_pattern *p);
+#define NPIQ_WEAR_DEMO_SWITCH 150005u
+#define NPIQ_WEAR_DEMO_OFF 300003u
+
 #endif

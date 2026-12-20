@@ -150,3 +150,32 @@ void npiq_pattern_mix_edit(npiq_pattern *p)
     signal(p, 1u, -12, 40, 60u, 20u);      /* FM echo 60 % */
     signal(p, 2u, -18, 20, 0u, 50u);       /* CLOUD panned +20 */
 }
+
+static void master(npiq_pattern *p, uint32_t macro, uint32_t rate)
+{
+    npiq_master_signal b;
+    uint32_t k;
+    b.wear = (uint8_t)macro;
+    for (k = 0; k < NPIQ_WEAR_STAGES; k++)
+        b.stage[k] = (uint8_t)NPIQ_WEAR_FOLLOW;
+    b.stage[1] = (uint8_t)rate;            /* the rate stage (core/wear/wear.h NPIQ_WEAR_RATE) */
+    b.pad = 0;
+    (void)npiq_pattern_master_set(p, &b);
+}
+
+uint32_t npiq_pattern_wear_demo(npiq_pattern *p)
+{
+    uint32_t bpm100 = npiq_pattern_mix_demo(p);
+    master(p, 60u, NPIQ_WEAR_FOLLOW);
+    return bpm100;
+}
+
+void npiq_pattern_wear_edit(npiq_pattern *p)
+{
+    master(p, 100u, 30u);
+}
+
+void npiq_pattern_wear_off(npiq_pattern *p)
+{
+    master(p, 0u, NPIQ_WEAR_FOLLOW);
+}

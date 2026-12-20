@@ -64,6 +64,27 @@ static NPIQ_HOT NPIQ_NOINLINE void signal_take(npiq_engine *e)
     sends_update(e);
 }
 
+/* the master block (plan 05-02): compared a word at a time with the live pattern's; a change is copied and turned into
+ * WEAR's targets (in force from the next tick) */
+#define WEAR_WORDS ((uint32_t)(sizeof e->wear_in / 4u))
+/* both copies are read a word at a time: word aligned (the block itself is all bytes) */
+typedef char npiq_wear_in_aligned[(__builtin_offsetof(npiq_engine, wear_in) & 3u) == 0u ? 1 : -1];
+typedef char npiq_master_aligned[(__builtin_offsetof(npiq_pattern, master) & 3u) == 0u ? 1 : -1];
+static NPIQ_HOT NPIQ_NOINLINE void wear_take(npiq_engine *e)
+{
+    volatile npiq_word *in = (volatile npiq_word *)&e->wear_in;
+    const npiq_word *src = (const npiq_word *)&e->pat[e->live & 1u].master;
+    uint32_t i, d = 0;
+    for (i = 0; i < WEAR_WORDS; i++)
+        d |= in[i] ^ src[i];
+    if (d != 0u) {
+        for (i = 0; i < WEAR_WORDS; i++)
+            in[i] = src[i];
+        npiq_wear_set(&e->wear, &e->wear_in);
+        e->wear_applies = e->wear_applies + 1u;
+    }
+}
+
 /* at init: the pattern's blocks in force at once (no ramp); the buses are zeros (the engine was zeroed). Not the
  * audio path: the mix's RAM code is called through NPIQ_FAR, as the pools' set-up is */
 static void signal_init(npiq_engine *e)
@@ -126,6 +147,16 @@ void npiq_init_instrument(npiq_engine *e, uint32_t seed, uint32_t bpm100, const 
         e->rico_k[t] = NPIQ_RICO_K_NONE;
     signal_init(e);
     npiq_limit_init(&e->lim);
+    /* WEAR cleared, then the pattern's master block (in force from the first tick, frame 0) */
+    npiq_wear_init(&e->wear);
+    {
+        volatile npiq_word *in = (volatile npiq_word *)&e->wear_in;
+        const npiq_word *src = (const npiq_word *)&e->pat[0].master;
+        uint32_t i;
+        for (i = 0; i < (uint32_t)(sizeof e->wear_in / 4u); i++)
+            in[i] = src[i];
+    }
+    NPIQ_FAR(npiq_wear_set)(&e->wear, &e->wear_in);
 }
 
 /* ---- the render's side ---- */
@@ -585,12 +616,13 @@ static NPIQ_HOT NPIQ_NOINLINE void pools_chunk(npiq_engine *e, float *mix, uint3
 }
 
 /* the bus after the KIT's voices (plan 05-01): the KIT's level, pan and sends (first on the bus, so it sets the send
- * buses), the pools added, then the master limiter on the dry bus. One call from the chunk, so the render's own loop
+ * buses), the pools added, WEAR (plan 05-02), then the master limiter on the dry bus. One call from the chunk, so the render's own loop
  * keeps its registers (make cost counts this function's own code in the MIX line) */
 static NPIQ_HOT NPIQ_NOINLINE void bus_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne)
 {
     npiq_mix_stereo(&e->mixch[NPIQ_TRACK_KIT], mix, m, e->sends_on, e->send_echo, e->send_rev);
     pools_chunk(e, mix, m, ne);
+    npiq_wear_run(&e->wear, mix, m);
     npiq_limit(&e->lim, mix, m);
 }
 
@@ -742,6 +774,7 @@ NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t mast
         take_pattern(e);
         bank_take(e);
         signal_take(e);
+        wear_take(e);
         {
             uint32_t stopped = take_transport(e);
             pools_begin(e, stopped, take_panic(e));

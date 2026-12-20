@@ -49,6 +49,31 @@ NPIQ_INLINE float npiq_exp2(float x)
                  + f * 0.00133336f)))));
 }
 
+/* log2(x) (plan 05-02: WEAR's compressor, once a tick): the exponent from the float's bits, the mantissa m folded into
+ * [sqrt(1/2), sqrt(2)), then log2(1 + f) = f p(f), f = m - 1, p of degree 5 fitted on Chebyshev nodes over that
+ * range (error 3.8e-6 in double; < 1e-4 in float, tested against libm in tests/test_wear.c). x <= 1e-30, a
+ * subnormal, zero, a negative or NaN gives -100 (a level far below anything the bus carries); +Inf gives 128. */
+NPIQ_INLINE float npiq_log2(float x)
+{
+    union { float f; uint32_t u; } s;
+    int32_t e;
+    float f;
+    if (!(x > 1e-30f))                     /* NaN fails this too */
+        return -100.0f;
+    s.f = x;
+    e = (int32_t)((s.u >> 23) & 0xFFu) - 127;
+    if (e == 128)
+        return 128.0f;
+    s.u = (s.u & 0x007FFFFFu) | 0x3F800000u;   /* m in [1, 2) */
+    if (s.f > 1.41421356f) {
+        s.f *= 0.5f;
+        e++;
+    }
+    f = s.f - 1.0f;
+    return (float)e + f * (1.44270180f + f * (-0.72120847f + f * (0.47979388f + f * (-0.36641326f
+                     + f * (0.31840712f + f * -0.20685812f)))));
+}
+
 /* tan(pi x) for x in [0, 0.49] (clamped): the TPT filter's prewarp (plan 04-04, core/voice/cloud.c, once a tick).
  * sin and cos of t = pi x by their Taylor series to t^13 and t^14, in nested form, then one division. The first terms
  * left out are t^15 / 15! < 5e-10 and t^16 / 16! < 5e-11 at t = 0.49 pi; float rounding dominates: relative error

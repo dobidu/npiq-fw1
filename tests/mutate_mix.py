@@ -24,7 +24,7 @@ CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c
         "core/clock/clock.c", "core/seq/seq.c", "core/seq/demo.c", "core/voice/kit.c", "core/voice/fm.c",
         "core/voice/fm_sine.c", "core/voice/fm_patches.c", "core/pitch/tuning.c", "core/pitch/pmod.c",
         "core/pitch/mts.c", "core/voice/cloud.c", "core/voice/cloud_saw.c", "core/voice/cloud_patches.c",
-        "core/mix/limiter.c"]
+        "core/mix/limiter.c", "core/wear/wear.c"]
 KIT_MIX = "    npiq_mix_stereo(&e->mixch[NPIQ_TRACK_KIT], mix, m, e->sends_on, e->send_echo, e->send_rev);\n"
 # (name, text, mutant, file)
 M = [
@@ -76,8 +76,8 @@ M += [
      "    npiq_out_block(mix, lr, 2u * m, gain);",
      "    {\n        uint32_t q;\n        for (q = 0; q < 2u * m; q++)\n            mix[q] *= gain;\n    }\n"
      "    bus_chunk(e, mix, m, ne);\n    npiq_out_block(mix, lr, 2u * m, 1.0f);", E),
-    ("limiter skipped", "    pools_chunk(e, mix, m, ne);\n    npiq_limit(&e->lim, mix, m);\n",
-     "    pools_chunk(e, mix, m, ne);\n", E),
+    ("limiter skipped", "    npiq_wear_run(&e->wear, mix, m);\n    npiq_limit(&e->lim, mix, m);\n",
+     "    npiq_wear_run(&e->wear, mix, m);\n", E),
 ]
 
 

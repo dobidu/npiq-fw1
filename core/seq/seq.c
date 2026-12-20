@@ -211,6 +211,19 @@ int npiq_pattern_signal_set(npiq_pattern *p, uint32_t track, const npiq_track_si
     return n;
 }
 
+int npiq_pattern_master_set(npiq_pattern *p, const npiq_master_signal *b)
+{
+    npiq_master_signal *d = &p->master;
+    uint32_t k;
+    int n = 0;
+    d->wear = (uint8_t)lim_u(b->wear, 0u, NPIQ_WEAR_MAX, &n);
+    for (k = 0; k < NPIQ_WEAR_STAGES; k++)
+        d->stage[k] = (uint8_t)(b->stage[k] == NPIQ_WEAR_FOLLOW ? NPIQ_WEAR_FOLLOW
+                                                                : lim_u(b->stage[k], 0u, NPIQ_WEAR_MAX, &n));
+    d->pad = 0;
+    return n;
+}
+
 /* the UI side's copy of a block into the pattern, byte by byte (core/ links no memcpy) */
 static void copy_bytes(void *dst, const void *src, uint32_t n)
 {
@@ -262,6 +275,8 @@ void npiq_pattern_init(npiq_pattern *p)
                                                      * and core/ links no libc (not the audio path) */
     for (i = 0; i < (uint32_t)sizeof *p; i++)
         b[i] = 0;
+    for (i = 0; i < NPIQ_WEAR_STAGES; i++)   /* WEAR: macro 0, every stage following it (plan 05-02) */
+        p->master.stage[i] = NPIQ_WEAR_FOLLOW;
     for (t = 0; t < NPIQ_TRACKS; t++) {
         p->trk[t].length = 16;
         p->trk[t].div = NPIQ_DIV_16;

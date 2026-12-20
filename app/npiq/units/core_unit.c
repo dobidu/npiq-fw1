@@ -17,6 +17,7 @@
 #include "../../../core/mix/out.c"
 #include "../../../core/mix/mix.c"
 #include "../../../core/mix/limiter.c"
+#include "../../../core/wear/wear.c"
 #include "../../../core/util/fixed.c"
 #include "../../../core/clock/clock.c"
 #include "../../../core/seq/seq.c"
