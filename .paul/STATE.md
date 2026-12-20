@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 5 of 8 (Desvio de sinal) — In progress, 1 de 6 (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 05-02 created, awaiting approval (WEAR)
+Plan: 05-02 created + audited, awaiting approval (WEAR)
 Status: PLAN created, ready for AUDIT/APPLY
-Last activity: 2026-12-20 — Created .paul/phases/05-desvio-de-sinal/05-02-PLAN.md
+Last activity: 2026-12-20 — Enterprise audit on 05-02-PLAN.md
 
 Progress:
 - Milestone: [███░░░░░░░] 30%
@@ -39,6 +39,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-20: Enterprise audit on 05-02-PLAN.md. Applied 3 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 5 | números fixados no plano antes de medir (trechos do macro, alvos por estágio), continuidade em 0 e sem clique ao ligar/desligar (crossfade, pular só com alvo e suavizado em 0, estado limpo ao ligar), entrada saneada (NaN não envenena o estado), LCG próprio, RAM ≤ 900 B com assert, golden com troca fora do tick e volta a 0, custo por estágio
 - 2026-12-20: 05-01 UNIFY: mix bus + limitador concluídos (5 ACs pass); 4 correções automáticas (ganho do limitador como d = 1 − g, helper bus_chunk, KIT escreve os sends primeiro, mutantes antigos re-apontados); peak hold de 5 ms adiado para 05-06 | Phase 5 | 05-01-SUMMARY.md
 - 2026-12-20 (Carlos, checkpoint 05-01): "aprovado" com as recomendações: custo MIX 205,4 / LIMITER 154,4 / caminho do instrumento 3 421,9 registrados para o M0 (nenhuma linha de ciclos muda, reserva 407); NPIQ_RAM_RAMCODE 32 768 → 36 864 (NPIQ_RAM_FREE 18 432 → 14 336); aliasing do limitador aceito, peak hold de 5 ms na 05-06; demos aprovados | Phase 5 | docs/BUDGETS.md "Decision"
 - 2026-12-20: Enterprise audit on 05-01-PLAN.md. Applied 2 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 5 | rampa fixa NPIQ_MIX_RAMP 64 amostras entre chamadas (mix_beat igual em todo bloco e random-blocks; troca no limite de chamada), limitador ≤ thr exato em float, sends pós-nível pré-pan, barramentos zerados ao desligar, estado do limitador (1.0 no init, panic não reinicia), divisão no pior caso, tabelas medidas
@@ -266,7 +267,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 Last session: 2026-12-20
 Stopped at: 05-02 PLAN criado (WEAR)
-Next action: aprovação de Carlos; /paul:audit e /paul:apply .paul/phases/05-desvio-de-sinal/05-02-PLAN.md
+Next action: aprovação de Carlos; /paul:apply .paul/phases/05-desvio-de-sinal/05-02-PLAN.md
 Resume file: .paul/phases/05-desvio-de-sinal/05-02-PLAN.md
 Resume context:
 - 05-01: bloco SIGNAL por TRACK no padrão (PUMP reservado), mix com pan de potência constante, sends mono (eco/reverb, ainda mudos), limitador −1 dBFS antes do MASTER; mix_beat 2010241f; goldens antigos iguais
