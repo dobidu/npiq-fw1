@@ -113,7 +113,7 @@ def compose(funcs, a):
     # the FM and CLOUD TRACKS: composed on their own (route_part)
     fixed.update(pools_chunk=0, pools_begin=0, pools_live=0, pools_words=0)
     # the mix bus (plan 05-01): composed on its own against NPIQ_CYC_MIX (mix_part)
-    fixed.update(signal_take=0, npiq_mix_stereo=0)
+    fixed.update(signal_take=0, bus_chunk=0)
     r, rows, classes = tc.per_block_cost(funcs, "npiq_render", bounds(a.render_trips), trips, fixed, cb)
     frames = sum((k_of[f] - a_of[f]) * n for f, n in kinds.items())
     return dict(S=s, O=o, K=k_of, A=a_of, KIT=kit, R=r, frames=frames, fixed=fixed, voices=voices,
@@ -157,20 +157,26 @@ def route_common(funcs, k, block, pre, render):
 
 def mix_part(funcs, k, block):
     """The mix bus (plan 05-01, docs/MIX.md "Cost"), one block, at its worst: a changed block on every TRACK and
-    the send buses cleared in the same call (signal_take: the compares and copies unrolled, npiq_mix_set x TRACKS,
-    its one loop = the buses' clear, NPIQ_ENGINE_CHUNK); the KIT's stereo pass and each pool's mono pass with a ramp
+    the send buses cleared in the same call (signal_take: the compares and copies unrolled, no loop of its own;
+    npiq_mix_set x TRACKS; sends_clear, its own function, one loop of NPIQ_ENGINE_CHUNK); the KIT's stereo pass and each pool's mono pass with a ramp
     of NPIQ_MIX_RAMP samples and every send on for the whole block (the ramp loop counted whole, the sends loop for
     the block, the no-sends loop 0: exclusive with it and cheaper)."""
     ramp, chunk, tracks = k["NPIQ_MIX_RAMP"], k["NPIQ_ENGINE_CHUNK"], k["NPIQ_MIX_TRACKS"]
     c = {}
     c["SET"] = fmc.one(funcs, "npiq_mix_set", [])
     c["SENDS"] = fmc.one(funcs, "npiq_mix_sends", [])
-    c["TAKE"] = fmc.one(funcs, "signal_take", ["%d" % chunk],
-                        {"npiq_mix_set": c["SET"], "npiq_mix_sends": c["SENDS"]})
+    c["CLEAR"] = fmc.one(funcs, "sends_clear", ["%d" % chunk])
+    c["TAKE"] = fmc.path(funcs, "signal_take",
+                         {"npiq_mix_set": c["SET"], "npiq_mix_sends": c["SENDS"], "sends_clear": c["CLEAR"]})
     c["ST"] = fmc.one(funcs, "npiq_mix_stereo", ["@%d" % ramp, "%d" % block, "0"])
     c["MO"] = fmc.one(funcs, "npiq_mix_mono", ["@%d" % ramp, "%d" % block, "0"])
-    c["MIX"] = c["TAKE"] + c["ST"] + (tracks - 1) * c["MO"]
+    # bus_chunk's own code (the calls to the KIT's pass, the pools and the limiter, each counted on its own line)
+    c["BUS"] = fmc.path(funcs, "bus_chunk", {"npiq_mix_stereo": 0, "pools_chunk": 0, "npiq_limit": 0})
+    c["MIX"] = c["TAKE"] + c["BUS"] + c["ST"] + (tracks - 1) * c["MO"]
     c["tracks"] = tracks
+    # the master limiter at its worst: every frame over the threshold (its one loop: the block's frames; the attack's
+    # division taken every frame)
+    c["LIM"] = fmc.one(funcs, "npiq_limit", ["%d" % block])
     return c
 
 
@@ -416,11 +422,18 @@ def main(argv=None):
     print(f"  TAKE  signal_take (compare, copy, SET x {x['tracks']}, SENDS x {x['tracks']}, clear) {x['TAKE']:8d}")
     print(f"  ST    npiq_mix_stereo, the KIT (ramp + sends)          {x['ST']:8d}")
     print(f"  MO    npiq_mix_mono, a pool (ramp + sends) x {x['tracks'] - 1}        {x['MO']:8d}")
+    print(f"  BUS   bus_chunk's own code (the calls)                    {x['BUS']:8d}")
     print(f"MIX:             {mix:7.1f} cycles/frame x{factor} = {100.0 * mix / lim_m:.0f} % of NPIQ_CYC_MIX ({lim_m})"
           f"{': over (shown at the 05-01 checkpoint)' if mix > lim_m else ''}")
+    lim_l = budget["NPIQ_CYC_LIMITER"]
+    limc = x["LIM"] / a.block * factor
+    print(f"  LIM   npiq_limit, every frame over the threshold      {x['LIM']:8d}")
+    print(f"LIMITER:         {limc:7.1f} cycles/frame x{factor} = {100.0 * limc / lim_l:.0f} % of NPIQ_CYC_LIMITER "
+          f"({lim_l}){': over (shown at the 05-01 checkpoint)' if limc > lim_l else ''}")
+    mix += limc
     inst = render_per * factor + mix
     lim_i = sum(budget[y] for y in LINES)
-    print(f"instrument path x{factor}: KIT + SEQ {render_per * factor:.1f} + MIX {mix:.1f} = {inst:.1f} cycles/frame "
+    print(f"instrument path x{factor}: KIT + SEQ {render_per * factor:.1f} + MIX + LIMITER {mix:.1f} = {inst:.1f} cycles/frame "
           f"against {' + '.join(LINES)} = {lim_i}{': over (shown at the 05-01 checkpoint)' if inst > lim_i else ''}")
 
     # The whole instrument render (plan 04-06 AC-6): every part at x2 against what the ceiling leaves after the
@@ -430,7 +443,7 @@ def main(argv=None):
     whole = kit_seq + pool + glue + cpool + cglue + mix
     room = budget["NPIQ_CYC_CEILING"] - budget["NPIQ_CYC_PLATFORM"]
     print(f"\nwhole instrument render x{factor}: KIT + SEQ {kit_seq:.1f} + FM {pool + glue:.1f} + CLOUD "
-          f"{cpool + cglue:.1f} + MIX {mix:.1f} = {whole:.1f} cycles/frame against NPIQ_CYC_CEILING - "
+          f"{cpool + cglue:.1f} + MIX + LIMITER {mix:.1f} = {whole:.1f} cycles/frame against NPIQ_CYC_CEILING - "
           f"NPIQ_CYC_PLATFORM = {room} ({100.0 * whole / room:.0f} %){': over' if whole > room else ''} "
           f"(reported, not a gate: M0 decides)")
     return 0 if ok else 1

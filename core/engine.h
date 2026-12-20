@@ -13,6 +13,7 @@
 #include "voice/cloud.h"
 #include "voice/cloud_patches.h"
 #include "mix/mix.h"
+#include "mix/limiter.h"
 
 /* Live notes (docs/CORE.md, "Live notes"): the UI queues them, the render takes them at a call start and plays them at
  * its offset 0, at most NPIQ_NOTE_PER_CALL a call and one per KIT voice (a later one waits for the next call, and so
@@ -181,6 +182,8 @@ typedef struct npiq_engine {
     uint32_t sends_on;
     float send_echo[NPIQ_ENGINE_CHUNK];
     float send_rev[NPIQ_ENGINE_CHUNK];
+    /* the master limiter on the dry bus, before MASTER (plan 05-01): its gain, 1.0f at init */
+    npiq_limiter lim;
 
     /* written by the UI only, read by the render at a block start */
     volatile uint32_t published;   /* publishes so far */

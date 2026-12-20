@@ -5,6 +5,30 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ## [Unreleased]
 
+### Phase 5 — SIGNAL deviation (host, before M1)
+
+- **05-01** The mix bus and the master limiter (docs/MIX.md):
+  - **SIGNAL block per TRACK** (`npiq_track_signal`, 8 B; the pattern grows to 2 768 B): level in half-dB
+    (−63.5 … +6 dB, or off), pan, echo and reverb sends, PUMP reserved. `npiq_pattern_signal_set` clamps and counts.
+  - **Mix.**
+    - Constant-power pan with a unity centre, from const tables.
+    - A changed block is taken at a call's start and ramps over 64 samples, across chunks and calls.
+    - Sends are post-level and pre-pan, into two mono buses; the buses are cleared once when the last send goes off.
+  - **Master limiter** on the dry bus, before MASTER:
+    - −1 dBFS, stereo-linked peak, instant attack, 80 ms release;
+    - no sample above the threshold in float;
+    - bit for bit below it.
+  - **Checks.**
+    - Every old golden and the 18 UI scenes are unchanged. New golden: mix_beat 2010241f.
+    - Mix and limiter mutants: 25 of 25 caught. The earlier mutant scripts still catch every mutant.
+  - **Measured, for the checkpoint.**
+    - Limiter aliasing (`make alias-limiter`): all 16 cases fail the 04-04 threshold, though each is 12 … 40 dB better than
+      the hard clip it replaces. A 5 ms peak hold is proposed.
+    - Cost: MIX 205.4 and LIMITER 154.4 cycles a frame against 60 each.
+    - `.app_ram` 33 316 B, 548 over its line.
+  - **Demos.** `make demo-mix` writes `build/demo-mix/mix_demo.wav` (defaults, then levelled and panned, then pushed
+    into the limiter) and `mix_demo_clip.wav` (the same without the limiter).
+
 ### Phase 4 — FM, CLOUD and PITCH deviation (host, before M1)
 
 - **04-09** Phase 4 close: the aliasing audit and MTS SysEx.

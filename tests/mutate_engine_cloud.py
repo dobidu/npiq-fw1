@@ -17,7 +17,7 @@ S = tempfile.mkdtemp(prefix="npiq-mut-")
 E = os.path.join(ROOT, "core/engine.c")
 H = os.path.join(ROOT, "core/engine.h")
 Q = os.path.join(ROOT, "core/seq/seq.c")
-CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/util/fixed.c", "core/clock/clock.c",
+CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/mix/limiter.c", "core/util/fixed.c", "core/clock/clock.c",
         "core/seq/seq.c", "core/seq/demo.c", "core/voice/kit.c", "core/voice/fm.c", "core/voice/fm_sine.c",
         "core/voice/fm_patches.c", "core/pitch/tuning.c", "core/pitch/pmod.c", "core/voice/cloud.c",
         "core/voice/cloud_saw.c", "core/voice/cloud_patches.c"]
@@ -44,7 +44,8 @@ M = [
     ("CLOUD patch never set", "        NPIQ_CLOUD_FAR(npiq_cloud_set_patch)(&e->cloud, np);\n", "\n"),
     ("panic leaves the CLOUD pool", "        NPIQ_CLOUD_FAR(npiq_cloud_all_off)(&e->cloud);\n        route_forget(&e->cloud_r);",
      "        route_forget(&e->cloud_r);"),
-    ("CLOUD not mixed", "    route_mix(e->cloud_r.out, mix, m);", "    (void)mix;"),
+    ("CLOUD not mixed", "    npiq_mix_mono(&e->mixch[NPIQ_TRACK_CLOUD], e->cloud_r.out, mix, m, e->sends_on, e->send_echo, e->send_rev);",
+     "    (void)mix;"),
     ("pending table of 2", "    if (r->n_off < NPIQ_ENGINE_FM_PENDING) {", "    if (r->n_off < 2u) {"),
     ("CLOUD live cap one more", "    if (r->nlive >= NPIQ_ENGINE_FM_LIVE_MAX)", "    if (r->nlive > NPIQ_ENGINE_FM_LIVE_MAX)"),
     ("CLOUD seeded apart from the engine", "&e->bank,\n                              seed);",

@@ -24,7 +24,12 @@
  *            (fm_beat, cloud_beat; plan 04-08 AC-1)
  * --mix-demo instrument mode: the MIX demo (core/seq/demo.c npiq_pattern_mix_demo, SIGNAL blocks per TRACK), its
  *            second edit handed over at exactly NPIQ_MIX_DEMO_SWITCH frames (a call ends there); with --fm-patch 4
- *            --cloud-patch 1 the MIX golden (tests/golden/mix_beat.sha256, plan 05-01) */
+ *            --cloud-patch 1 the MIX golden (tests/golden/mix_beat.sha256, plan 05-01)
+ * --mix-tour instrument mode (make demo-mix, plan 05-01): the demo beat at the defaults for 10 s, then the TRACKS
+ *            levelled and panned (the MIX demo's blocks), then from 20 s every TRACK +6 dB with the KIT's eight
+ *            instruments on each beat at full velocity: pushed into the limiter
+ * --no-limiter  host demos only: the master limiter bypassed (the bus goes to MASTER and the output stage's clamp),
+ *            for make demo-mix's comparison file */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,11 +55,42 @@ static int parse_u32(const char *s, uint32_t *out)
     return 1;
 }
 
+/* the MIX tour's edits (host only): 0 = the MIX demo's blocks, 1 = everything +6 dB and the KIT on every beat */
+static void tour_sig(npiq_pattern *p, uint32_t t, int32_t gain2, int32_t pan, uint32_t echo, uint32_t reverb)
+{
+    npiq_track_signal b;
+    memset(&b, 0, sizeof b);
+    b.gain2 = (int8_t)gain2;
+    b.pan = (int8_t)pan;
+    b.echo = (uint8_t)echo;
+    b.reverb = (uint8_t)reverb;
+    (void)npiq_pattern_signal_set(p, t, &b);
+}
+
+static void tour_edit(npiq_pattern *p, int stage)
+{
+    uint32_t k;
+    if (stage == 0) {
+        tour_sig(p, 0u, 6, 0, 10u, 0u);
+        tour_sig(p, 1u, -12, 40, 30u, 20u);
+        tour_sig(p, 2u, -18, -40, 0u, 50u);
+        return;
+    }
+    for (k = 0; k < 16u; k += 4u) {
+        p->trk[0].step[k].on = 1u;
+        p->trk[0].step[k].kit = 0xFFu;
+        p->trk[0].step[k].vel = 127u;
+    }
+    tour_sig(p, 0u, 12, 0, 0u, 0u);
+    tour_sig(p, 1u, 12, 20, 0u, 0u);
+    tour_sig(p, 2u, 12, -20, 0u, 0u);
+}
+
 static int usage(void)
 {
     fprintf(stderr, "usage: npiq_render --out F.wav [--seed S] [--seconds T] "
                     "[--block N | --random-blocks] [--master Q] [--instrument [--fm-patch P] [--cloud-patch P] "
-                    "[--pitch-demo | --sound-demo | --own-copy | --mix-demo]]\n");
+                    "[--pitch-demo | --sound-demo | --own-copy | --mix-demo | --mix-tour] [--no-limiter]]\n");
     return 2;
 }
 
@@ -63,6 +99,7 @@ int main(int argc, char **argv)
     uint32_t seed = NPIQ_RNG_DEFAULT_SEED, seconds = 10u, block = 256u, master = NPIQ_MASTER_UNITY, fm_patch = 0u;
     uint32_t cloud_patch = 0u;
     int random_blocks = 0, instrument = 0, pitch_demo = 0, sound_demo = 0, own_copy = 0, mix_demo = 0, seed_given = 0, i;
+    int mix_tour = 0, no_limiter = 0, stage = 0;
     int switched = 0;
     const char *out = NULL;
     uint32_t frames, done = 0u;
@@ -79,6 +116,8 @@ int main(int argc, char **argv)
         if (strcmp(a, "--sound-demo") == 0) { sound_demo = 1; continue; }
         if (strcmp(a, "--own-copy") == 0) { own_copy = 1; continue; }
         if (strcmp(a, "--mix-demo") == 0) { mix_demo = 1; continue; }
+        if (strcmp(a, "--mix-tour") == 0) { mix_tour = 1; continue; }
+        if (strcmp(a, "--no-limiter") == 0) { no_limiter = 1; continue; }
         if (v == NULL) return usage();
         if (strcmp(a, "--out") == 0) out = v;
         else if (strcmp(a, "--seed") == 0) { if (!parse_u32(v, &seed)) return usage(); seed_given = 1; }
@@ -94,8 +133,8 @@ int main(int argc, char **argv)
         else return usage();
         i++;
     }
-    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy || mix_demo) && !instrument) ||
-        pitch_demo + sound_demo + own_copy + mix_demo > 1)
+    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy || mix_demo || mix_tour || no_limiter) && !instrument) ||
+        pitch_demo + sound_demo + own_copy + mix_demo + mix_tour > 1)
         return usage();
 
     frames = seconds * NPIQ_FS_NOMINAL;
@@ -134,6 +173,7 @@ int main(int argc, char **argv)
         npiq_fm_patch_select(&eng, fm_patch);
         npiq_cloud_patch_select(&eng, cloud_patch);
         npiq_transport(&eng, 1u);
+        eng.lim.off = no_limiter ? 1u : 0u;   /* host demos only (core/mix/limiter.h) */
     } else {
         npiq_init(&eng, seed);
     }
@@ -144,6 +184,17 @@ int main(int argc, char **argv)
             n = frames - done;
         if (mix_demo && !switched && done < NPIQ_MIX_DEMO_SWITCH && n > NPIQ_MIX_DEMO_SWITCH - done)
             n = NPIQ_MIX_DEMO_SWITCH - done;   /* a call ends at the switch: the edit is taken at that very sample */
+        if (mix_tour && stage < 2 && done >= (uint32_t)(stage + 1) * 10u * NPIQ_FS_NOMINAL) {
+            npiq_pattern *p;
+            (void)npiq_edit_sync(&eng);
+            p = npiq_edit_begin(&eng);
+            if (p == NULL || (tour_edit(p, stage), npiq_edit_publish(&eng)) != 0) {
+                fprintf(stderr, "npiq_render: the MIX tour's edit was refused\n");
+                fclose(f);
+                return 1;
+            }
+            stage++;
+        }
         if (mix_demo && !switched && done == NPIQ_MIX_DEMO_SWITCH) {
             npiq_pattern *p;
             (void)npiq_edit_sync(&eng);

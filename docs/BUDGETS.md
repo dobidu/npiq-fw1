@@ -696,6 +696,49 @@ frame.
 - The MTS parser (`npiq_mts_parse`), `app_sysex` and `npiq_tuning_publish` are XIP `.text`: none is RAM code.
 - `sizeof(npiq_engine)` on the target is **20 988 B** of 24 576 (was 20 592): two banks of 192 B, three words.
 
+### The mix bus and the limiter (05-01, 2026-12-20)
+
+`make cost` gives the mix its own part. It is not a gate: the figures go to the 05-01 checkpoint.
+
+The worst case is one block of 256 frames in which:
+- every TRACK's block changed, so `signal_take` copies them and `npiq_mix_set` runs ×3;
+- the send buses are cleared (`sends_clear`, 256 × 2 stores);
+- a 64-sample ramp runs;
+- every send is on for the whole block;
+- the limiter attacks on every frame (one division each).
+
+| Part | cycles / block | note |
+|---|---|---|
+| `npiq_mix_set` | 105 | a block's gains from the tables, a ramp started |
+| `npiq_mix_sends` | 18 | |
+| `signal_take` | 1 780 | compare, copy, SET × 3, SENDS × 3, the clear |
+| `bus_chunk` (own code) | 50 | the three calls; it keeps the render's own loop unchanged |
+| `npiq_mix_stereo` (KIT) | 6 743 | ramp + sends |
+| `npiq_mix_mono` (a pool) | 8 862 | ramp + sends, × 2 |
+| `npiq_limit` | 19 765 | every frame over the threshold |
+
+| | cycles/frame × 2 | line |
+|---|---|---|
+| MIX | **205.4** | `NPIQ_CYC_MIX` 60: 342 % |
+| LIMITER | **154.4** | `NPIQ_CYC_LIMITER` 60: 257 % |
+| KIT + SEQ (the gate) | **3 062.0** | 3 063 (3 061.5 at 04-09): 1.0 left |
+| instrument path (KIT + SEQ + MIX + LIMITER) | **3 421.9** | 3 063 (SEQ + KIT + MIX + LIMITER): over by 358.9 |
+| the engine's FM code | 121.5 | `FM_GLUE_MAX` 143.5 (`npiq_mix_mono` is counted in MIX now) |
+| the engine's CLOUD code | 67.5 | `CLOUD_GLUE_MAX` 89.5 |
+| **the whole instrument render** | **5 391.0** | 4 496: 120 %, over (reported, not a gate) |
+
+`bus_chunk` exists for the model and the code alike. Calling the limiter straight from the chunk changed the register
+allocation of the render's whole loop: +172 cycles a block, enough to push KIT + SEQ over its line. One call to one
+helper keeps the loop as it was.
+
+**RAM (`make app-device`, built and not installed):**
+- `.app_ram` is **33 316 B** in 113 functions of 32 768: **over by 548** (was 31 548). The mix and the limiter
+  added 1 768 B. The `packed` layout fits it: SRAM free 349 992 B. The line, `NPIQ_RAM_RAMCODE`, is for the
+  checkpoint.
+- The two mix tables (1 588 B) are `.rodata` in XIP, read once per changed block (docs/MIX.md), not RAM.
+- `sizeof(npiq_engine)` on the target is **23 304 B** of 24 576 (was 20 988): the signal copy, three mix channels,
+  two send buses of 1 KiB and the limiter.
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

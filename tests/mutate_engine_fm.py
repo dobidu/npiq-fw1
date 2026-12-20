@@ -15,7 +15,7 @@ S = tempfile.mkdtemp(prefix="npiq-mut-")
 E = os.path.join(ROOT, "core/engine.c")
 H = os.path.join(ROOT, "core/engine.h")
 Q = os.path.join(ROOT, "core/seq/seq.c")
-CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/util/fixed.c", "core/clock/clock.c",
+CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/mix/limiter.c", "core/util/fixed.c", "core/clock/clock.c",
         "core/seq/seq.c", "core/seq/demo.c", "core/voice/kit.c", "core/voice/fm.c", "core/voice/fm_sine.c",
         "core/voice/fm_patches.c", "core/pitch/tuning.c", "core/pitch/pmod.c", "core/voice/cloud.c",
         "core/voice/cloud_saw.c", "core/voice/cloud_patches.c"]
@@ -46,7 +46,8 @@ M = [
     ("retrigger keeps the old gate", "    i = off_find(r, n);                    /* a retrigger",
      "    i = NPIQ_ENGINE_FM_PENDING;            /* a retrigger"),
     ("live cap one more", "    if (r->nlive >= NPIQ_ENGINE_FM_LIVE_MAX)", "    if (r->nlive > NPIQ_ENGINE_FM_LIVE_MAX)"),
-    ("FM into the left channel only", "        mix[2u * i + 1u] += y;\n", "\n"),
+    ("FM not mixed", "    npiq_mix_mono(&e->mixch[NPIQ_TRACK_FM], e->fm_r.out, mix, m, e->sends_on, e->send_echo, e->send_rev);",
+     "    (void)mix;"),
     ("live retrigger takes the note", "    if (own_get(r->live_own, n))           /* a live note held there",
      "    if (0)                                 /* a live note held there"),
 ]

@@ -19,7 +19,7 @@
 CFLAGS_HOST := -std=c99 -pedantic -Wall -Wextra -Werror -O2 -ffp-contract=off
 SAN_FLAGS   := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all
 
-CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/mix/mix.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/seq/demo.c core/voice/kit.c core/voice/fm.c core/voice/fm_sine.c core/voice/fm_patches.c \
+CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/mix/mix.c core/mix/limiter.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/seq/demo.c core/voice/kit.c core/voice/fm.c core/voice/fm_sine.c core/voice/fm_patches.c \
             core/pitch/tuning.c core/pitch/pmod.c core/pitch/mts.c core/voice/cloud.c core/voice/cloud_saw.c core/voice/cloud_patches.c
 CORE_HDR := $(wildcard core/*.h core/*/*.h)
 HOST_SRC := host/wav.c
@@ -59,7 +59,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit emu-smoke
+.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix emu-smoke
 
 all: test
 
@@ -312,6 +312,24 @@ alias-audit: alias-fm alias-cloud
 	$(PYTHON) tools/alias/cloud_aliasing.py build/gcc/cloud_tone --audit --out build/gcc/cloud_audit.txt
 	$(PYTHON) tools/alias/kit_aliasing.py build/gcc/kit_tone --out build/gcc/kit_audit.txt
 
+$(B)/limiter_tone: host/limiter_tone.c $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/limiter_tone.c $(CORE_OBJ) -lm -o $@
+
+# the master limiter's aliasing (plan 05-01, docs/MIX.md "Limiter aliasing"; numpy; not part of make test)
+alias-limiter:
+	$(MAKE) --no-print-directory build/gcc/limiter_tone HCC=gcc
+	$(PYTHON) tools/alias/limiter_aliasing.py build/gcc/limiter_tone --out build/gcc/limiter_alias.txt
+
+# the mix bus heard (plan 05-01): defaults, then levelled and panned, then pushed into the limiter; the same without
+# the limiter (the output stage's hard clip) for the comparison
+demo-mix:
+	$(MAKE) --no-print-directory build/gcc/npiq_render HCC=gcc
+	@mkdir -p build/demo-mix
+	build/gcc/npiq_render --instrument --mix-tour --fm-patch 4 --cloud-patch 1 --seconds 30 --out build/demo-mix/mix_demo.wav
+	build/gcc/npiq_render --instrument --mix-tour --no-limiter --fm-patch 4 --cloud-patch 1 --seconds 30 --out build/demo-mix/mix_demo_clip.wav
+	@echo "build/demo-mix/mix_demo.wav: 0-10 s defaults, 10-20 s levelled and panned, 20-30 s pushed into the limiter"
+	@echo "build/demo-mix/mix_demo_clip.wav: the same without the limiter (hard clip)"
+
 $(B)/kit_tone: host/kit_tone.c $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/kit_tone.c $(CORE_OBJ) -o $@
 
@@ -380,7 +398,8 @@ target: $(TARGET_OBJ) build/target/sizeof_engine.o $(TARGET_UI_OBJ)
 	@echo "sizeof(npiq_pattern) on target: $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_pattern_size_probe/ { print $$2 }') ))"
 	@echo "sizeof(npiq_pmod) on target: $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_pmod_size_probe/ { print $$2 }') )); sizeof(npiq_tuning_bank): $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_tuning_bank_size_probe/ { print $$2 }') )); tuning.o rodata: $$($(TARGET_OBJDUMP) -h build/target/core/pitch/tuning.o | awk '$$2 ~ /^[.]rodata/ { t += strtonum("0x" $$3) } END { print t + 0 }')"
 	@echo "sizeof(npiq_cloud_voice) on target: $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_cloud_voice_size_probe/ { print $$2 }') )); sizeof(npiq_cloud): $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_cloud_size_probe/ { print $$2 }') )); cloud.o text/rodata: $$($(TARGET_OBJDUMP) -h build/target/core/voice/cloud.o | awk '$$2 ~ /^[.](text|rodata)/ { printf "%s=%d ", $$2, strtonum("0x" $$3) }'); cloud_saw.o rodata: $$($(TARGET_OBJDUMP) -h build/target/core/voice/cloud_saw.o | awk '$$2 ~ /^[.]rodata/ { t += strtonum("0x" $$3) } END { print t + 0 }')"
-	@echo "sizeof(npiq_fm_voice) on target: $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_fm_voice_size_probe/ { print $$2 }') )); sizeof(npiq_fm): $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_fm_size_probe/ { print $$2 }') )); fm.o text/rodata: $$($(TARGET_OBJDUMP) -h build/target/core/voice/fm.o | awk '$$2 ~ /^[.](text|rodata)/ { printf "%s=%d ", $$2, strtonum("0x" $$3) }')"
+	@echo "mix.o / limiter.o text and rodata (plan 05-01): $$($(TARGET_OBJDUMP) -h build/target/core/mix/mix.o | awk '$$2 ~ /^[.](text|rodata)/ { printf "mix %s=%d ", $$2, strtonum("0x" $$3) }')$$($(TARGET_OBJDUMP) -h build/target/core/mix/limiter.o | awk '$$2 ~ /^[.](text|rodata)/ { printf "limiter %s=%d ", $$2, strtonum("0x" $$3) }')"
+	@echo "sizeof(npiq_fm_voice) on target:$$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_fm_voice_size_probe/ { print $$2 }') )); sizeof(npiq_fm): $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_fm_size_probe/ { print $$2 }') )); fm.o text/rodata: $$($(TARGET_OBJDUMP) -h build/target/core/voice/fm.o | awk '$$2 ~ /^[.](text|rodata)/ { printf "%s=%d ", $$2, strtonum("0x" $$3) }')"
 
 # core/'s target objects linked into one ELF so every call names its target (no libraries: core/ needs none)
 build/target/cost.elf: $(TARGET_OBJ)

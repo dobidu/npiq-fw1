@@ -44,12 +44,14 @@ A project must fit a `plat_file` copy's room (n − 32-byte head). A store objec
 | SCENES A and B (three DEVIATIONS × 4 TRACKS + mutes) | 2 | 32 | 64 |
 | PITCH per TRACK (`npiq_track_pitch`: own, TUNING table and reference, DRIFT, glide, vibrato, spread; plan 04-07) | 4 | 16 | 64 |
 | Sound per pitched TRACK (`npiq_fm_sound` 76 B, `npiq_cloud_sound` 52 B: own, factory, the whole patch; plan 04-08) | 1 + 1 | 76 / 52 | 128 |
-| **Total** | | | **9 872** |
+| SIGNAL per TRACK (`npiq_track_signal`: level, pan, echo and reverb sends, PUMP; plan 05-01) | 4 | 8 | 32 |
+| **Total** | | | **9 904** |
 
 A step is 10 bytes: note, velocity, flags (on, RICOCHET), chance/condition, micro offset, length, and
 RICOCHET's grav, bounce, count, decay. A 12 KiB file (three sectors a copy) leaves 12 256 B of room:
-24 % above the estimate. The pattern as built (`npiq_pattern`, 64 steps a TRACK, 16 locks a TRACK) is 2 736 B on
-the target since plan 04-08 (2 544 + the four PITCH blocks + the two sound blocks; 2 608 B after 04-07); `tests/sizeof_engine.c` fails the target build if it
+24 % above the estimate (9 904 B since 05-01). The pattern as built (`npiq_pattern`, 64 steps a TRACK, 16 locks a TRACK) is 2 768 B on
+the target since plan 05-01 (2 544 + the four PITCH blocks + the two sound blocks + the four SIGNAL blocks; 2 608 B
+after 04-07, 2 736 B after 04-08); `tests/sizeof_engine.c` fails the target build if it
 ever passes 12 288 B. The working copy in RAM is `NPIQ_RAM_PROJECT` = 12 288 B (docs/BUDGETS.md).
 
 Files need **`companion = true`** in npiq's `fm1.toml` (02-04): fm1-base compiles `plat_file_*` only

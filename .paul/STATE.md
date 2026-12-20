@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 5 of 8 (Desvio de sinal) — Planning (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 05-01 created + audited, awaiting approval (barramento de mix + limitador)
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-20 — Enterprise audit on 05-01-PLAN.md
+Plan: 05-01 APPLY — Tasks 1-2 done; Task 3 checkpoint (human-verify) waiting for Carlos
+Status: APPLY in progress, checkpoint
+Last activity: 2026-12-20 — 05-01 Task 2: master limiter, aliasing, cost, demo-mix, docs, EVIDENCE
 
 Progress:
 - Milestone: [███░░░░░░░] 30%
@@ -33,7 +33,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [05-01 criado, aguardando aprovação]
+  ✓        ◐        ○     [05-01 apply: checkpoint da Task 3]
 ```
 
 ## Accumulated Context
@@ -256,8 +256,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: plano 05-01 criado e auditado
-Next action: /paul:apply .paul/phases/05-desvio-de-sinal/05-01-PLAN.md
+Stopped at: 05-01 Task 3 checkpoint (human-verify): ouvir demo-mix; decidir custo MIX/LIMITER, .app_ram 33 316 vs 32 768, veredito do aliasing
+Next action: resposta do Carlos no checkpoint; depois /paul:unify .paul/phases/05-desvio-de-sinal/05-01-PLAN.md
 Resume file: .paul/phases/05-desvio-de-sinal/05-01-PLAN.md
 Resume context:
 - Fase 4 fechada no host: FM (track 1), CLOUD (track 2), PITCH por TRACK, SOUND no padrão, aliasing auditado e aceito (docs/ALIASING.md), MTS SysEx nas tabelas de usuário (docs/MIDI.md); [M0] custo e escuta no aparelho

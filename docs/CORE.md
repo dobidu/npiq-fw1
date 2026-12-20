@@ -34,7 +34,9 @@ It rounds half away from zero and clamps again as an integer.
 ## Instrument mode: one render call
 
 1. **Handover** (once a call): a published pattern becomes the live one (below). Then a published tuning bank
-   becomes the render's (`bank_take`, plan 04-09: docs/PITCH.md, "The engine's tuning bank").
+   becomes the render's (`bank_take`, plan 04-09: docs/PITCH.md, "The engine's tuning bank"). Then the live pattern's
+   SIGNAL blocks are compared with the engine's copy (`signal_take`, plan 05-01): a changed block starts a 64-sample
+   gain ramp on its TRACK (docs/MIX.md).
 2. **Transport** (once a call): `play_req` is a level. Start: every TRACK at step 0, loop 0, the KIT's noise
    reseeded (a start sounds the same every time). Stop: nothing more is emitted; queued hits and RICOCHET balls
    are dropped, sounding voices ring out; playheads `NPIQ_PLAYHEAD_NONE`.
@@ -52,6 +54,9 @@ It rounds half away from zero and clamps again as an integer.
    Then the FM TRACK's events for the chunk go to one `npiq_fm_render` call, whose mono sound is added into both
    channels ("FM TRACK", below), and then the CLOUD TRACK's to one `npiq_cloud_render` call, added the same way
    ("CLOUD TRACK", below).
+   **Mix and limiter** (plan 05-01, docs/MIX.md): the KIT's chunk is levelled and panned in place, the FM and CLOUD
+   pools' mono outputs are levelled, panned and added, and the send buses are filled while a send is on. The dry
+   bus then goes through the master limiter, then MASTER and the output stage.
    The result is the same, bit for bit, in every block size (`tests/test_engine.c`, `tests/test_engine_fm.c`,
    `tests/test_engine_cloud.c`).
 
@@ -365,6 +370,13 @@ request/acknowledgement pattern as the pattern handover: `bank_req` written only
 `bank_takes` only by the render, each one aligned word, a compiler barrier on each side of the copy. The render never
 reads `bank_in` unless a request is pending, and the UI never writes it while one is. The MTS parser
 (`core/pitch/mts.c`) is UI-side and writes only the bank it is given. Details in docs/PITCH.md.
+
+## Mix bus and limiter (plan 05-01)
+
+Each TRACK's SIGNAL block (level, pan, echo and reverb sends, PUMP reserved) lives at the end of the pattern. It is
+taken at a call's start and ramped over 64 samples. The dry bus goes through a −1 dBFS stereo-linked peak limiter
+before MASTER. Law, buses, limiter and numbers: docs/MIX.md. `tests/test_mix.c`, `tests/mutate_mix.py`; golden
+`tests/golden/mix_beat.sha256` (`host/render --instrument --mix-demo`).
 
 ## Rules for every file in core/
 

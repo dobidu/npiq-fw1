@@ -13,6 +13,7 @@
 #include "t.h"
 #include "../core/npiq.h"
 #include "../core/seq/demo.h"
+#include "../core/mix/out.h"
 
 #define SEED 0x6B697431u
 #define S 8388607.0
@@ -435,6 +436,164 @@ static void test_random(void)
     T_CHECK(bad == 0u, "1000 random blocks: finite and bounded (%u bad)", bad);
 }
 
+/* ---- the master limiter (AC-4) ---- */
+
+static float frand(double a) { return (float)(((double)rnd() / RAND_MAX * 2.0 - 1.0) * a); }
+
+static void test_lim_constants(void)
+{
+    double fs = 24e6 / 544.0;
+    T_CHECK(fabs(NPIQ_LIM_REL - exp(-1.0 / (0.080 * fs))) < 1e-7, "release = exp(-1 / (80 ms x Fs))");
+    T_CHECK(fabs(NPIQ_LIM_THR - pow(10.0, -1.0 / 20.0)) < 1e-7, "threshold = -1 dBFS");
+    T_CHECK(fabs(NPIQ_LIM_SNAP - 1e-6) < 1e-12, "snap within 1e-6 of 1");
+}
+
+/* 10 000 random blocks: overloads to +40 dB, single-sample spikes, full-scale squares; nothing above thr */
+static void test_lim_never_over(void)
+{
+    static float x[512];
+    npiq_limiter l;
+    uint32_t it, i, over = 0, bad = 0, engaged = 0;
+    npiq_limit_init(&l);
+    for (it = 0; it < 10000u; it++) {
+        uint32_t m = 1u + rnd() % 256u, kind = rnd() % 4u;
+        double a = kind == 0 ? 1.0 : kind == 1 ? 100.0 : kind == 2 ? 0.5 : 10.0;
+        for (i = 0; i < 2u * m; i++)
+            x[i] = kind == 3 ? ((i / 40u) & 1u ? 10.0f : -10.0f) : frand(a);
+        if (kind == 2 && m > 3u)
+            x[2u * (rnd() % m)] = (rnd() & 1u) ? 300.0f : -300.0f;   /* one spike */
+        npiq_limit(&l, x, m);
+        for (i = 0; i < 2u * m; i++) {
+            if (x[i] > NPIQ_LIM_THR || x[i] < -NPIQ_LIM_THR)
+                over++;
+            if (!(x[i] == x[i]))
+                bad++;
+        }
+        engaged += (1.0f - l.d) < 1.0f;
+        if (!((1.0f - l.d) > 0.0f && (1.0f - l.d) <= 1.0f))
+            bad++;
+    }
+    T_CHECK(over == 0u, "no sample above the threshold, exactly (%u over)", over);
+    T_CHECK(bad == 0u, "finite outputs and gain in (0, 1] (%u bad)", bad);
+    T_CHECK(engaged > 1000u, "the limiter worked (%u blocks)", engaged);
+}
+
+static void test_lim_release_and_snap(void)
+{
+    static float x[2u * 4096u];
+    npiq_limiter l;
+    uint32_t i, n = 3529u;
+    float g0;
+    npiq_limit_init(&l);
+    x[0] = x[1] = 2.0f * NPIQ_LIM_THR;          /* +6 dB: g = 0.5 */
+    npiq_limit(&l, x, 1u);
+    g0 = (1.0f - l.d);
+    T_CHECK(fabsf(g0 - 0.5f) < 1e-6f && x[0] <= NPIQ_LIM_THR, "+6 dB: gain 0.5 at once (%g)", g0);
+    for (i = 0; i < 2u * n; i++)
+        x[i] = 0.0f;
+    npiq_limit(&l, x, n);
+    T_CHECK(fabs((1.0 - (1.0f - l.d)) / (1.0 - g0) - exp(-1.0)) < 1e-3, "80 ms later the gap to 1 is 1/e (%g)",
+            (1.0 - (1.0f - l.d)) / (1.0 - g0));
+    for (i = 0; i < 40u; i++)
+        npiq_limit(&l, x, 4096u);
+    T_CHECK(l.d == 0.0f, "back to exactly 1.0f: the distance to 1 is exactly 0, no denormal tail (%.9g)", l.d);
+    for (i = 0; i < 4096u; i++)                /* below the threshold: bit for bit */
+        x[2u * i] = x[2u * i + 1u] = 0.7f * (float)sin(2.0 * 3.14159265358979 * 1000.0 * i / 44117.647);
+    {
+        static float y[2u * 4096u];
+        memcpy(y, x, sizeof y);
+        npiq_limit(&l, x, 4096u);
+        T_CHECK(memcmp(x, y, sizeof y) == 0 && (1.0f - l.d) == 1.0f, "a signal below the threshold passes untouched");
+    }
+}
+
+static void test_lim_nan_inf(void)
+{
+    float x[8];
+    npiq_limiter l;
+    npiq_limit_init(&l);
+    x[0] = (float)NAN; x[1] = 0.5f;
+    x[2] = (float)INFINITY; x[3] = 0.0f;
+    x[4] = -(float)INFINITY; x[5] = (float)NAN;
+    x[6] = 0.3f; x[7] = -0.2f;
+    npiq_limit(&l, x, 4u);
+    T_CHECK(!(x[0] == x[0]) && npiq_out_sample(x[0], 1.0f) == 0, "NaN in: 0 out of the output stage");
+    T_CHECK(x[2] == NPIQ_LIM_THR && x[3] == 0.0f, "+Inf held at the threshold");
+    T_CHECK(x[4] == -NPIQ_LIM_THR, "-Inf held at -threshold");
+    T_CHECK((1.0f - l.d) > 0.0f && (1.0f - l.d) < 1.0f && (1.0f - l.d) == (1.0f - l.d), "the gain finite (%g)", (1.0f - l.d));
+    T_CHECK(fabsf(x[6]) <= NPIQ_LIM_THR && x[6] == x[6], "the next frame finite");
+}
+
+static void test_lim_blocks(void)
+{
+    static float src[2u * 20000u], ref[2u * 20000u], y[2u * 20000u];
+    const uint32_t splits[] = { 1u, 7u, 64u, 256u, 1000u, 0u };
+    npiq_limiter l;
+    uint32_t i, s;
+    for (i = 0; i < 2u * 20000u; i++)
+        src[i] = frand((i / 3000u) & 1u ? 3.0 : 0.6);
+    memcpy(ref, src, sizeof ref);
+    npiq_limit_init(&l);
+    npiq_limit(&l, ref, 20000u);
+    for (s = 0; s < sizeof splits / sizeof splits[0]; s++) {
+        uint32_t done = 0;
+        memcpy(y, src, sizeof y);
+        npiq_limit_init(&l);
+        while (done < 20000u) {
+            uint32_t m = splits[s] ? splits[s] : 1u + rnd() % 600u;
+            if (m > 20000u - done)
+                m = 20000u - done;
+            npiq_limit(&l, &y[2u * done], m);
+            done += m;
+        }
+        T_CHECK(memcmp(y, ref, sizeof y) == 0, "the same output at split %u", splits[s]);
+    }
+}
+
+/* the engine: pushed into the limiter, MASTER after it, and the state kept across panic and stop */
+static void loud(npiq_pattern *p)
+{
+    uint32_t t, k;
+    for (k = 0; k < 16u; k += 4u) {        /* every KIT instrument on each beat, full velocity */
+        p->trk[0].step[k].on = 1u;
+        p->trk[0].step[k].kit = 0xFFu;
+        p->trk[0].step[k].vel = 127u;
+    }
+    for (t = 0; t < NPIQ_MIX_TRACKS; t++)
+        set_sig(p, t, 12, 63, 0u, 0u);   /* +6 dB, all hard right: +9 dB on R */
+}
+
+static void test_lim_engine(void)
+{
+    uint32_t c, i, over = 0, engaged = 0, half = 0;
+    int32_t top = (int32_t)(NPIQ_LIM_THR * 8388607.0 + 0.5), top2 = (int32_t)(NPIQ_LIM_THR * 0.5 * 8388607.0 + 1.0);
+    npiq_pattern_demo_beat(&P);
+    loud(&P);
+    start(&E, &P);
+    start(&F, &P);
+    for (c = 0; c < 400u; c++) {
+        npiq_render(&E, buf, 256u, NPIQ_MASTER_UNITY);
+        npiq_render(&F, buf2, 256u, NPIQ_MASTER_UNITY / 2u);
+        engaged += (1.0f - E.lim.d) < 1.0f;
+        for (i = 0; i < 512u; i++) {
+            over += buf[i] > top || buf[i] < -top;
+            half += buf2[i] > top2 || buf2[i] < -top2;
+        }
+    }
+    T_CHECK(engaged > 20u, "the loud demo reaches the limiter (%u calls)", engaged);
+    T_CHECK(over == 0u, "output at or under the threshold (%u over)", over);
+    T_CHECK(half == 0u, "MASTER 1/2 after the limiter: under half the threshold (%u over)", half);
+    {
+        float g = (1.0f - E.lim.d);
+        npiq_panic(&E);
+        npiq_render(&E, buf, 1u, NPIQ_MASTER_UNITY);
+        T_CHECK((1.0f - E.lim.d) != 1.0f || g == 1.0f, "a panic does not reset the gain");
+    }
+    npiq_init(&F, 1u);   /* probe mode: not routed through the limiter (core d065e8d6, make test) */
+    npiq_render(&F, buf2, 256u, NPIQ_MASTER_UNITY);
+    T_CHECK(F.mode == NPIQ_MODE_PROBE, "probe mode");
+}
+
 int main(void)
 {
     srand(5011u);
@@ -446,5 +605,11 @@ int main(void)
     T_RUN(test_sends_not_heard);
     T_RUN(test_counter_and_keep);
     T_RUN(test_random);
+    T_RUN(test_lim_constants);
+    T_RUN(test_lim_never_over);
+    T_RUN(test_lim_release_and_snap);
+    T_RUN(test_lim_nan_inf);
+    T_RUN(test_lim_blocks);
+    T_RUN(test_lim_engine);
     return T_EXIT();
 }

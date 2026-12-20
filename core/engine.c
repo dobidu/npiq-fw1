@@ -25,7 +25,7 @@ typedef uint32_t npiq_word __attribute__((__may_alias__));
 typedef char npiq_signal_words[sizeof(npiq_track_signal) * NPIQ_TRACKS % 4u == 0u ? 1 : -1];
 
 /* the send buses to zero (volatile stores: not a memset call); once, when the last send goes off */
-static void sends_clear(npiq_engine *e)
+static NPIQ_HOT NPIQ_NOINLINE void sends_clear(npiq_engine *e)
 {
     volatile float *a = e->send_echo, *b = e->send_rev;
     uint32_t i;
@@ -64,18 +64,20 @@ static NPIQ_HOT NPIQ_NOINLINE void signal_take(npiq_engine *e)
     sends_update(e);
 }
 
-/* at init: the pattern's blocks in force at once (no ramp) */
+/* at init: the pattern's blocks in force at once (no ramp); the buses are zeros (the engine was zeroed). Not the
+ * audio path: the mix's RAM code is called through NPIQ_FAR, as the pools' set-up is */
 static void signal_init(npiq_engine *e)
 {
     volatile npiq_word *in = (volatile npiq_word *)e->signal_in;
     const npiq_word *src = (const npiq_word *)e->pat[0].signal;
-    uint32_t i, t;
+    uint32_t i, t, on = 0;
     for (i = 0; i < SIGNAL_WORDS; i++)
         in[i] = src[i];
-    for (t = 0; t < NPIQ_MIX_TRACKS; t++)
-        npiq_mix_set(&e->mixch[t], &e->signal_in[t], 1u);
-    e->sends_on = 0;
-    sends_update(e);
+    for (t = 0; t < NPIQ_MIX_TRACKS; t++) {
+        NPIQ_FAR(npiq_mix_set)(&e->mixch[t], &e->signal_in[t], 1u);
+        on |= NPIQ_FAR(npiq_mix_sends)(&e->mixch[t]);
+    }
+    e->sends_on = on;
 }
 
 void npiq_init(npiq_engine *e, uint32_t seed)
@@ -123,6 +125,7 @@ void npiq_init_instrument(npiq_engine *e, uint32_t seed, uint32_t bpm100, const 
     for (t = 0; t < NPIQ_VOICES; t++)
         e->rico_k[t] = NPIQ_RICO_K_NONE;
     signal_init(e);
+    npiq_limit_init(&e->lim);
 }
 
 /* ---- the render's side ---- */
@@ -581,6 +584,16 @@ static NPIQ_HOT NPIQ_NOINLINE void pools_chunk(npiq_engine *e, float *mix, uint3
     cloud_chunk(e, mix, m, ne);
 }
 
+/* the bus after the KIT's voices (plan 05-01): the KIT's level, pan and sends (first on the bus, so it sets the send
+ * buses), the pools added, then the master limiter on the dry bus. One call from the chunk, so the render's own loop
+ * keeps its registers (make cost counts this function's own code in the MIX line) */
+static NPIQ_HOT NPIQ_NOINLINE void bus_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne)
+{
+    npiq_mix_stereo(&e->mixch[NPIQ_TRACK_KIT], mix, m, e->sends_on, e->send_echo, e->send_rev);
+    pools_chunk(e, mix, m, ne);
+    npiq_limit(&e->lim, mix, m);
+}
+
 /* the PITCH screen's words (plan 04-07): the FM's voices, once a call. A voice's DEVIATION = the pitch its next sample
  * takes minus the note's 12-TET pitch (TUNING offset + DRIFT + glide + vibrato + rise) */
 static NPIQ_HOT NPIQ_NOINLINE void fm_words(npiq_engine *e)
@@ -713,9 +726,8 @@ NPIQ_INLINE void instrument_chunk(npiq_engine *e, int32_t *lr, uint32_t m, float
         VOICE_RUN(NPIQ_KIT_CLICK, npiq_kit_click)
 #undef VOICE_RUN
     }
-    /* the KIT's level, pan and sends (plan 05-01): first on the bus, so it sets the send buses */
-    npiq_mix_stereo(&e->mixch[NPIQ_TRACK_KIT], mix, m, e->sends_on, e->send_echo, e->send_rev);
-    pools_chunk(e, mix, m, ne);
+    bus_chunk(e, mix, m, ne);
+    /* MASTER and the output stage's clamp, after the limiter (HANDOFF 5.5.5) */
     npiq_out_block(mix, lr, 2u * m, gain);
 }
 
