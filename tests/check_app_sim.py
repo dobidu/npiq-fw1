@@ -410,6 +410,49 @@ def pitch(d, ref):
           "2; the KIT empty")
 
 
+def sound(d, ref):
+    """SOUND (plan 04-08): no red; bands 0-4 of the first shot (FM page 1 on the KEYS factory patch, marked) equal to
+    host/ui_render's sound-keys scene, pixel for pixel; the four knob columns labelled on FM pages 1 and 2 and CLOUD page
+    1; each figure in its TRACK's colour in bands 1-2 and value rows in bands 3-4; on the KIT the knob row empty and
+    one label"""
+    fails = []
+    WHITE, FMC, CLC = (to565((255, 255, 255)), to565(csp.c565(0x00E5FF)), to565(csp.c565(0xFF2BD6)))
+    RED = to565(csp.RED)
+    shots = ("sound_patch.png", "sound_fm.png", "sound2_fm.png", "sound_cloud.png", "sound2_cloud.png",
+             "sound_kit.png", "sound_stage.png")
+    img = {n: [[to565(c) for c in row] for row in csp.read_png(os.path.join(d, n))] for n in shots}
+    refimg = [[to565(c) for c in row] for row in csp.read_png(ref)]
+    for n in shots:
+        red = sum(1 for y in range(240) for x in range(240) if img[n][y][x] == RED)
+        if red:
+            fails.append(f"{n}: {red} red pixels")
+    diff = sum(1 for y in range(0, 200) for x in range(240) if img["sound_patch.png"][y][x] != refimg[y][x])
+    if diff:
+        fails.append(f"sound_patch.png: bands 0-4 differ from the sound-keys scene in {diff} pixels")
+    for n in ("sound_patch.png", "sound_fm.png", "sound2_fm.png", "sound_cloud.png", "sound2_cloud.png"):
+        cols = 3 if n == "sound2_fm.png" else 4    # (shot after SEL's release: page 2's four envelope knobs)
+        for k in range(cols):
+            if not any(img[n][y][x] == WHITE for y in range(2, 14) for x in range(60 * k, 60 * k + 56)):
+                fails.append(f"{n}: KNOB {k + 1} has no label")
+        c = CLC if "cloud" in n else FMC
+        lit = sum(1 for y in range(40, 120) for x in range(48, 240) if img[n][y][x] == c)
+        if lit < 40:
+            fails.append(f"{n}: the figure has {lit} px of its TRACK's colour")
+        rows = sum(1 for y in range(120, 200) for x in range(240) if img[n][y][x] == WHITE)
+        if rows < 200:
+            fails.append(f"{n}: the value rows have {rows} white px")
+    kit = img["sound_kit.png"]
+    ink = [sum(1 for y in range(40 * b, 40 * b + 40) for x in range(240) if kit[y][x] != kit[0][239]) for b in range(5)]
+    if ink[0] or sum(1 for n in ink[1:] if n) != 1 or not ink[2]:
+        fails.append(f"sound_kit.png: ink per band 0-4 {ink}: want the knob row empty and one label in band 2")
+    for f in fails:
+        print("FAIL " + f)
+    if fails:
+        sys.exit(1)
+    print("sound ok: no red; the KEYS page equal to the sound-keys scene; knob labels; each figure in its TRACK's "
+          "colour with its value rows; the KIT empty")
+
+
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "png":
         png(sys.argv[2], sys.argv[3])
@@ -427,8 +470,10 @@ def main():
         time2(sys.argv[2])
     elif len(sys.argv) == 4 and sys.argv[1] == "pitch":
         pitch(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) == 4 and sys.argv[1] == "sound":
+        sound(sys.argv[2], sys.argv[3])
     else:
-        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR | keys DIR | time DIR | time2 DIR | pitch DIR REF.png")
+        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR | keys DIR | time DIR | time2 DIR | pitch DIR REF.png | sound DIR REF.png")
 
 
 if __name__ == "__main__":

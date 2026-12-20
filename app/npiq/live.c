@@ -257,19 +257,19 @@ void live_stage_init(ui_stage *m, const npiq_pattern *p, uint32_t bpm100)
 
 /* ---- PITCH (plan 04-07) ---- */
 
-void live_pitch_patch(uint32_t t, uint32_t fm_patch, uint32_t cloud_patch, npiq_track_pitch *out)
+void live_pitch_patch(uint32_t t, const npiq_fm_patch *fm, const npiq_cloud_patch *cl, npiq_track_pitch *out)
 {
     const npiq_pmod_cfg *c;
     out->own = 0;
     out->pad[0] = out->pad[1] = 0;
     if (t == NPIQ_TRACK_CLOUD) {
-        const npiq_cloud_patch *p = &npiq_cloud_factory[cloud_patch < NPIQ_CLOUD_FACTORY ? cloud_patch : 0u];
+        const npiq_cloud_patch *p = cl;
         out->table = p->table;
         out->ref = p->ref;
         out->spread = p->spread;
         c = &p->pmod;
     } else {
-        const npiq_fm_patch *p = &npiq_fm_factory[fm_patch < NPIQ_FM_FACTORY ? fm_patch : 0u];
+        const npiq_fm_patch *p = fm;
         out->table = p->table;
         out->ref = p->ref;
         out->spread = 0;

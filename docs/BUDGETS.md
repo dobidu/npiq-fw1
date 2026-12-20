@@ -645,6 +645,31 @@ XIP. `sizeof(npiq_engine)` on the target **20 196 B** of 24 576 (was 19 976); `s
 **Decision (Carlos, 2026-12-19, the 04-07 checkpoint):** both accepted. `FM_POOL_WAIVER` 846.8 → **848.6**,
 `CLOUD_GLUE_MAX` 84.0 → **87.9**. No line in `core/budget.h` moves; the TRACK lines stay decided at M0.
 
+### The sound block per TRACK (04-08, 2026-12-19)
+
+The engine compares each pitched TRACK's sound block with its own copy at every call's start (`sound_take`: 19
+words FM, 13 CLOUD, all compared, copied when they differ) and applies a changed one with the PITCH block in one
+`set_patch` (docs/CORE.md, "Sound per TRACK"). `make cost` counts it on every path at × 2. The worst call start is a
+sound change, a PITCH change and a factory request on the same TRACK: one `set_patch` with the PITCH apply, as before.
+
+| | cycles/frame | line |
+|---|---|---|
+| KIT + SEQ | 3 060.5 | 3 063 |
+| the engine's FM code (+ `sound_take`, 240 cycles a block) | **143.5** | `FM_GLUE_MAX` 142.3: **over by 1.2** |
+| the FM pool | 848.6 | waiver 848.6 |
+| the CLOUD pool | 931.6 | waiver 948.0 |
+| the engine's CLOUD code (+ `sound_take`) | **89.5** | `CLOUD_GLUE_MAX` 87.9: **over by 1.6** |
+| **the whole instrument render** | **5 073.6** | 4 496: 113 %, over (reported, not a gate) |
+
+**RAM code (`make app-device`, built and not installed):**
+- `.app_ram` is **31 324 B** in 104 functions of 32 768, so 1 444 left (was 31 052).
+- The CLOUD pool is still in XIP.
+- `sizeof(npiq_engine)` on the target is **20 592 B** of 24 576 (was 20 196): the two copies and the two pointers.
+- `sizeof(npiq_pattern)` is 2 736 B (was 2 608; docs/FLASH-MAP.md).
+- The UI's `stage.o` grew from 7 318 to 12 306 B of XIP text (the four figures).
+
+The two glue figures over their lines go to the 04-08 checkpoint.
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

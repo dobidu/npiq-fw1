@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# make demo-app (plan 04-08 checkpoint): the demo beat with the FM on keys and the CLOUD on warm, for listening and
+# looking at the SOUND screen. Not a test. Writes sound_demo.wav: the FM through its eight algorithms (3 s each), then
+# its feedback 0 to 7 on algorithm 1 (2 s each); then the CLOUD's cutoff swept up in steps of 6 notes (1 s each), its
+# resonance raised in steps of 30, and its oscillators 2 -> 1 -> 2. Each edit is heard from each voice's next note.
+# Shots sound-demo-*.png.
+master 4096
+wait 1000
+press SEL
+turn SELECT 1
+release SEL
+press SEL
+turn ALGO -1
+release SEL
+press SEL
+turn SELECT 1
+release SEL
+press SEL
+turn ALGO 1
+release SEL
+press SEL
+turn SELECT -1
+release SEL
+tap EDIT
+wav sound_demo.wav
+tap PLAY
+# FM: algorithm 1 .. 8 (keys plays algorithm 6 from the factory; the first turn copies it)
+spin K1 -5
+wait 3000
+shot sound-demo-1-alg1.png
+spin K1 1
+wait 3000
+spin K1 1
+wait 3000
+spin K1 1
+wait 3000
+spin K1 1
+wait 3000
+spin K1 1
+wait 3000
+spin K1 1
+wait 3000
+spin K1 1
+wait 3000
+shot sound-demo-2-alg8.png
+# feedback 0 .. 7 on algorithm 1
+spin K1 -7
+spin K2 1
+wait 2000
+spin K2 1
+wait 2000
+spin K2 1
+wait 2000
+spin K2 2
+wait 2000
+spin K2 3
+wait 2000
+shot sound-demo-3-fb7.png
+spin K2 -7
+# the CLOUD: cutoff from note 42 up in steps of 6, then resonance, then one oscillator and two again
+press SEL
+turn SELECT 1
+release SEL
+tap EDIT
+wait 200
+spin K1 -30
+wait 1000
+spin K1 6
+wait 1000
+spin K1 6
+wait 1000
+spin K1 6
+wait 1000
+spin K1 6
+wait 1000
+spin K1 6
+wait 1000
+shot sound-demo-4-cutoff.png
+spin K1 6
+wait 1000
+spin K1 -18
+spin K2 30
+wait 2000
+spin K2 30
+wait 2000
+shot sound-demo-5-reso.png
+spin K2 -60
+spin K4 -1
+wait 3000
+spin K4 1
+wait 3000
+shot sound-demo-6-osc.png
+wavstop
+tap PLAY
+wait 200

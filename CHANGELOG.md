@@ -7,6 +7,20 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 4 — FM, CLOUD and PITCH deviation (host, before M1)
 
+- **04-08** The sound per TRACK and the SOUND screen:
+  - the pattern holds a sound block for the FM and the CLOUD (own, the factory index, the whole patch): own 0 plays
+    the factory patch chosen, own 1 the pattern's own patch; the engine applies a changed block once at the next call,
+    with the PITCH block over it; an edit is heard from each voice's next note; own 1 wins over a factory request,
+    which plays again at own 0;
+  - the SOUND screen (EDIT): FM page 1 the algorithm (operators, wires, levels, ratios, the feedback loop), page 2
+    the focus operator's envelope; CLOUD page 1 the filter (Hz and dB rulers, the resonance peak, the envelope's
+    reach) and the oscillators, page 2 the two envelopes; value rows under each figure; KNOB 1–4 and SEL + KNOB 1–4
+    edit the block (the first turn copies the factory patch); SEL + EDIT and SEL + ALGORITHM go back to a factory
+    patch;
+  - new golden `sound_beat`; own 1 with factory copies is `fm_beat` / `cloud_beat` bit for bit; five new UI scenes;
+    every earlier golden and the 13 UI scenes unchanged;
+  - `make cost`: the engine's FM code 143.5 (line 142.3) and CLOUD code 89.5 (line 87.9), shown at the checkpoint;
+    RAM code 31 324 B of 32 768; the pattern 2 736 B.
 - **04-07** PITCH per TRACK and the PITCH screen:
   - each pattern TRACK has a PITCH block (TUNING table and reference, DRIFT, glide, vibrato, the CLOUD's unison
     spread; own 0 plays the patch's pitch); the engine applies a changed block at the next call, over the patch;

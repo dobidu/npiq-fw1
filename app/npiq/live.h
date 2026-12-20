@@ -66,9 +66,10 @@ void live_stage_init(ui_stage *m, const npiq_pattern *p, uint32_t bpm100);
 void live_pitch(const npiq_track_pitch *shown, const npiq_tuning_bank *bank, uint32_t t, const volatile uint32_t *word,
                 const volatile int32_t *drift, uint32_t page, ui_stage *m);
 
-/* The patch's pitch settings as a PITCH block (own = 0): the FM's factory patch fm_patch for t = 1, the CLOUD's
- * cloud_patch for t = 2. What the knobs show, and what the first knob turn copies (own = 1). */
-void live_pitch_patch(uint32_t t, uint32_t fm_patch, uint32_t cloud_patch, npiq_track_pitch *out);
+/* The patch's pitch settings as a PITCH block (own = 0): the FM's patch in force fm for t = 1, the CLOUD's cl for
+ * t = 2 (the sound block's own patch, else the factory patch requested: plan 04-08). What the knobs show, and what the
+ * first knob turn copies (own = 1). */
+void live_pitch_patch(uint32_t t, const npiq_fm_patch *fm, const npiq_cloud_patch *cl, npiq_track_pitch *out);
 
 /* The SOUND screen (plan 04-08, docs/UI.md) of TRACK t, page 1 or 2, from the pattern's sound blocks fm and cl: the
  * block's patch when it owns its sound (own 1), else the factory patch chosen (fm_patch, cloud_patch), whose values

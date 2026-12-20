@@ -107,6 +107,11 @@ static struct {
      * first turn copies the patch's values and sets own = 1, SEL + LFO sets own = 0); pset: waiting for the handover */
     npiq_track_pitch pblk[NPIQ_PITCHED];
     uint8_t pset[NPIQ_PITCHED];
+    /* SOUND (plan 04-08): the FM's and the CLOUD's sound block as the knobs left it, whole (the first turn copies the
+     * factory patch in force and sets own = 1; SEL + EDIT and SEL + ALGORITHM set own = 0); sset: waiting */
+    npiq_fm_sound fsnd;
+    npiq_cloud_sound csnd;
+    uint8_t sset[NPIQ_PITCHED];
     int any;
 } want;
 
@@ -150,6 +155,9 @@ static struct {
     uint8_t ppage;                       /* PITCH's page: 1 the pitch classes, 2 the DRIFT figure (plan 04-07) */
     uint32_t pw_seen[NPIQ_PW_VOICES];    /* PITCH: the focus TRACK's pitch words last drawn */
     int32_t pd_seen[NPIQ_PW_VOICES];
+    uint8_t spage;                       /* SOUND's page: 1 the algorithm / filter, 2 the envelopes (plan 04-08) */
+    uint8_t sop;                         /* SOUND: the FM's focus operator 0..3 */
+    uint8_t ssel;                        /* SOUND: SEL as the knob row last showed it */
     uint32_t lit;                        /* the buttons last lit (host checks: lit_env, lit_lfo) */
 } ui;
 
@@ -194,7 +202,7 @@ static void steps_changed(void)
 static void lane_build(int t)
 {
     const npiq_pattern *p = shown();
-    if (ui.m.screen == UI_SCREEN_PITCH)  /* PITCH: built whole once a frame (pitch_build) */
+    if (ui.m.screen == UI_SCREEN_PITCH || ui.m.screen == UI_SCREEN_SOUND)   /* built whole once a frame */
         return;
     if (ui.m.screen == UI_SCREEN_TIME) {   /* TIME: the four bands are the focus TRACK opened (live_time) */
         uint32_t f = ui.m.focus, sp = st.mode == STEPS_MODE_STEPS ? st.page : LIVE_NO_PAGE;
@@ -287,8 +295,30 @@ static int pslot(int t)
     return t == (int)NPIQ_TRACK_FM ? 0 : t == (int)NPIQ_TRACK_CLOUD ? 1 : -1;
 }
 
+/* SOUND (plan 04-08): the sound blocks as the knobs show them: what waits for the handover, else the pattern's */
+static const npiq_fm_sound *cur_fm_sound(void)
+{
+    return want.sset[0] ? &want.fsnd : &view()->fm_sound;
+}
+static const npiq_cloud_sound *cur_cloud_sound(void)
+{
+    return want.sset[1] ? &want.csnd : &view()->cloud_sound;
+}
+
+/* the patch in force as the UI shows it: the block's own patch (own 1), else the factory patch requested */
+static const npiq_fm_patch *fm_in_force(void)
+{
+    const npiq_fm_sound *b = cur_fm_sound();
+    return b->own ? &b->patch : &npiq_fm_factory[eng.fm_patch_req < NPIQ_FM_FACTORY ? eng.fm_patch_req : 0u];
+}
+static const npiq_cloud_patch *cloud_in_force(void)
+{
+    const npiq_cloud_sound *b = cur_cloud_sound();
+    return b->own ? &b->patch : &npiq_cloud_factory[eng.cloud_patch_req < NPIQ_CLOUD_FACTORY ? eng.cloud_patch_req : 0u];
+}
+
 /* the PITCH settings of pitched TRACK t as the knobs show them: what waits for the handover, else the pattern's block
- * when it owns the pitch, else the requested patch's values (own = 0) */
+ * when it owns the pitch, else the values of the patch in force (own = 0) */
 static void cur_pitch(int t, npiq_track_pitch *out)
 {
     int s = pslot(t);
@@ -298,7 +328,7 @@ static void cur_pitch(int t, npiq_track_pitch *out)
     }
     *out = view()->trk[t].pitch;
     if (!out->own)
-        live_pitch_patch((uint32_t)t, eng.fm_patch_req, eng.cloud_patch_req, out);
+        live_pitch_patch((uint32_t)t, fm_in_force(), cloud_in_force(), out);
 }
 
 static int step_of(int v, int lo_step, int mid, int mid_step, int hi, int hi_step)
@@ -372,6 +402,153 @@ static void pitch_to_patch(int t)
     ui.dirty |= 0x1Fu;
 }
 
+/* SOUND (plan 04-08): a ms value's step (the PITCH glide's: 5 ms under 100, 20 under 1 000, then 100) */
+static int ms_turn(int v, int e, int max)
+{
+    return clampi(v + step_of(v, 5, 100, 20, 1000, 100) * e, 0, max);
+}
+
+static void sound_wait_fm(const npiq_fm_sound *b)
+{
+    want.fsnd = *b;
+    want.sset[0] = 1;
+    want.any = 1;
+}
+static void sound_wait_cloud(const npiq_cloud_sound *b)
+{
+    want.csnd = *b;
+    want.sset[1] = 1;
+    want.any = 1;
+}
+
+/* one knob turned e detents on SOUND for TRACK t (sel: SEL held). FM page 1: algorithm, feedback, the focus operator
+ * (the view's: no edit), its level; SEL: coarse, fine, detune, velocity. FM page 2: the focus operator's attack,
+ * decay, sustain, release; SEL: play mode, voice level, band cap. CLOUD page 1: cutoff (a note a detent), resonance,
+ * filter envelope (semitones), oscillators; SEL: wave, width, tune (cents), key follow. CLOUD page 2: the amplitude
+ * envelope; SEL: the filter envelope. ms with the glide's steps, the rest one unit a detent. The first edit copies the
+ * factory patch in force (own = 1); the block waits for the handover like the STAGE's deltas */
+static void sound_knob(int k, int t, int sel, int e)
+{
+    int v = 0;
+    if (t == (int)NPIQ_TRACK_FM) {
+        npiq_fm_sound b;
+        npiq_fm_op_set *o;
+        if (ui.spage != 2u && !sel && k == 2) {   /* the focus operator: what the screen shows, not the patch */
+            ui.sop = (uint8_t)clampi(ui.sop + e, 0, (int)NPIQ_FM_OPS - 1);
+            show_edit(2, ui.sop + 1, UI_KNOB_BLANK);
+            ui.dirty |= 0x1Fu;
+            return;
+        }
+        if (ui.spage == 2u && sel && k == 3)
+            return;
+        b = *cur_fm_sound();
+        if (!b.own) {
+            b.patch = *fm_in_force();
+            b.factory = (uint8_t)eng.fm_patch_req;
+            b.own = 1;
+        }
+        o = &b.patch.op[ui.sop & 3u];
+        if (ui.spage == 2u && sel) {
+            if (k == 0)
+                v = b.patch.mode = (uint8_t)(e > 0 ? NPIQ_FM_MONO : NPIQ_FM_POLY);
+            else if (k == 1)
+                v = b.patch.level = (uint8_t)clampi(b.patch.level + e, 0, (int)NPIQ_FM_LEVEL_MAX);
+            else
+                v = b.patch.bandlimit = (uint8_t)(e > 0);
+        } else if (ui.spage == 2u) {
+            if (k == 0)
+                v = o->attack = (uint16_t)ms_turn(o->attack, e, (int)NPIQ_FM_TIME_MAX);
+            else if (k == 1)
+                v = o->decay = (uint16_t)ms_turn(o->decay, e, (int)NPIQ_FM_TIME_MAX);
+            else if (k == 2)
+                v = o->sustain = (uint8_t)clampi(o->sustain + e, 0, (int)NPIQ_FM_LEVEL_MAX);
+            else
+                v = o->release = (uint16_t)ms_turn(o->release, e, (int)NPIQ_FM_TIME_MAX);
+        } else if (sel) {
+            if (k == 0)
+                v = o->coarse = (uint8_t)clampi(o->coarse + e, 0, (int)NPIQ_FM_COARSE_MAX);
+            else if (k == 1)
+                v = o->fine = (uint8_t)clampi(o->fine + e, 0, (int)NPIQ_FM_FINE_MAX);
+            else if (k == 2)
+                v = o->detune = (int8_t)clampi(o->detune + e, -NPIQ_FM_DETUNE_MAX, NPIQ_FM_DETUNE_MAX);
+            else
+                v = o->vel_sens = (uint8_t)clampi(o->vel_sens + e, 0, (int)NPIQ_FM_VEL_MAX);
+        } else {
+            if (k == 0)
+                v = (b.patch.alg = (uint8_t)clampi(b.patch.alg + e, 0, (int)NPIQ_FM_ALGS - 1)) + 1;
+            else if (k == 1)
+                v = b.patch.fb = (uint8_t)clampi(b.patch.fb + e, 0, (int)NPIQ_FM_FB_MAX);
+            else
+                v = o->level = (uint8_t)clampi(o->level + e, 0, (int)NPIQ_FM_LEVEL_MAX);
+        }
+        sound_wait_fm(&b);
+    } else if (t == (int)NPIQ_TRACK_CLOUD) {
+        npiq_cloud_sound b = *cur_cloud_sound();
+        if (!b.own) {
+            b.patch = *cloud_in_force();
+            b.factory = (uint8_t)eng.cloud_patch_req;
+            b.own = 1;
+        }
+        if (ui.spage == 2u) {
+            npiq_cloud_env_set *en = sel ? &b.patch.flt : &b.patch.amp;
+            if (k == 0)
+                v = en->attack = (uint16_t)ms_turn(en->attack, e, (int)NPIQ_CLOUD_TIME_MAX);
+            else if (k == 1)
+                v = en->decay = (uint16_t)ms_turn(en->decay, e, (int)NPIQ_CLOUD_TIME_MAX);
+            else if (k == 2)
+                v = en->sustain = (uint8_t)clampi(en->sustain + e, 0, 99);
+            else
+                v = en->release = (uint16_t)ms_turn(en->release, e, (int)NPIQ_CLOUD_TIME_MAX);
+        } else if (sel) {
+            if (k == 0)
+                v = b.patch.wave = (uint8_t)(e > 0 ? NPIQ_CLOUD_PULSE : NPIQ_CLOUD_SAW);
+            else if (k == 1)
+                v = b.patch.width = (uint8_t)clampi(b.patch.width + e, (int)NPIQ_CLOUD_WIDTH_MIN,
+                                                    (int)NPIQ_CLOUD_WIDTH_MAX);
+            else if (k == 2)
+                v = b.patch.tune = (int16_t)clampi(b.patch.tune + e, -NPIQ_CLOUD_TUNE_MAX, NPIQ_CLOUD_TUNE_MAX);
+            else
+                v = b.patch.key = (uint8_t)clampi(b.patch.key + e, 0, (int)NPIQ_CLOUD_KEY_MAX);
+        } else {
+            if (k == 0)
+                v = b.patch.cutoff = (uint8_t)clampi(b.patch.cutoff + e, 0, 127);
+            else if (k == 1)
+                v = b.patch.reso = (uint8_t)clampi(b.patch.reso + e, 0, (int)NPIQ_CLOUD_RESO_MAX);
+            else if (k == 2)
+                v = b.patch.fenv = (int8_t)clampi(b.patch.fenv + e, -NPIQ_CLOUD_FENV_MAX, NPIQ_CLOUD_FENV_MAX);
+            else
+                v = b.patch.osc = (uint8_t)clampi(b.patch.osc + e, 1, (int)NPIQ_CLOUD_OSC_MAX);
+        }
+        sound_wait_cloud(&b);
+    } else {
+        return;
+    }
+    show_edit(k, v, UI_KNOB_BLANK);      /* on SOUND: the column turned is drawn in the TRACK colour */
+    ui.dirty |= 0x1Fu;
+}
+
+/* SEL + EDIT on SOUND, and SEL + ALGORITHM: TRACK t back to a factory patch (own = 0, the factory index recorded). The
+ * block is published at this frame's handover with the request set in the same frame; until the render takes it the
+ * pattern's patch plays on (own 1 wins), so no call plays a mix of the two */
+static void sound_to_factory(int t)
+{
+    if (t == (int)NPIQ_TRACK_FM) {
+        npiq_fm_sound b = *cur_fm_sound();
+        b.own = 0;
+        b.factory = (uint8_t)eng.fm_patch_req;
+        sound_wait_fm(&b);
+    } else if (t == (int)NPIQ_TRACK_CLOUD) {
+        npiq_cloud_sound b = *cur_cloud_sound();
+        b.own = 0;
+        b.factory = (uint8_t)eng.cloud_patch_req;
+        sound_wait_cloud(&b);
+    } else {
+        return;
+    }
+    ui.m.edit = -1;
+    ui.dirty |= 0x1Fu;
+}
+
 #ifdef PLAT_HOST
 /* host fixture (expect rico_fixture): the focus voice made inverted with rise +120 ct at the next handover. No control
  * edits rise (PITCH, phase 4) or dir (phase 7) yet; the checks and the demo need such a ball. Not on the device */
@@ -429,6 +606,14 @@ static void handover(void)
             (void)npiq_pattern_pitch_set(w, t ? NPIQ_TRACK_CLOUD : NPIQ_TRACK_FM, &want.pblk[t]);
             want.pset[t] = 0;
         }
+    if (want.sset[0]) {                              /* SOUND (plan 04-08): the whole block, clamped by core/ */
+        (void)npiq_pattern_fm_sound_set(w, &want.fsnd);
+        want.sset[0] = 0;
+    }
+    if (want.sset[1]) {
+        (void)npiq_pattern_cloud_sound_set(w, &want.csnd);
+        want.sset[1] = 0;
+    }
 #ifdef PLAT_HOST
     if (fixture_voice >= 0) {
         npiq_rico *rr = fixture_voice < (int)NPIQ_KIT_INSTR ? &w->kit_rico[fixture_voice]
@@ -588,11 +773,16 @@ static void set_screen(int screen)
             ui.ppage = (uint8_t)(ui.ppage == 2u ? 1u : 2u);
             ui.m.edit = -1;
             ui.dirty |= 0x3Fu;
+        } else if (screen == UI_SCREEN_SOUND) {   /* EDIT again: the other page (plan 04-08) */
+            ui.spage = (uint8_t)(ui.spage == 2u ? 1u : 2u);
+            ui.m.edit = -1;
+            ui.dirty |= 0x3Fu;
         }
         return;
     }
     ui.tpage = 1;                        /* TIME opens on page 1; the STAGE forgets the page */
     ui.ppage = 1;
+    ui.spage = 1;
     ui.mark = -1;
     ui.m.screen = (uint8_t)screen;
     ui.m.step_ms10 = live_step_ms10(view(), ui.m.focus, bpm100);
@@ -607,9 +797,9 @@ static void set_focus(int f)
     steps_cancel_hold(&st);
     steps_fit(&st, (uint32_t)cur_length(f));
     lanes_all();                         /* every LANE: focus, dimming and the LENS text move */
-    if (ui.m.screen == UI_SCREEN_PITCH) {
+    if (ui.m.screen == UI_SCREEN_PITCH || ui.m.screen == UI_SCREEN_SOUND) {
         ui.m.edit = -1;
-        ui.dirty |= 1u;                  /* PITCH: the knob row is the focus TRACK's too */
+        ui.dirty |= 0x1Fu;               /* PITCH, SOUND: the knob row and the figure are the focus TRACK's too */
     }
 }
 
@@ -649,7 +839,7 @@ static void labels(void)
     }
     if (full_until && plat_ms() >= full_until)
         full_until = 0;
-    for (i = 0; i < 4 && ui.m.screen != UI_SCREEN_PITCH; i++)   /* PITCH: live_pitch sets its own */
+    for (i = 0; i < 4 && ui.m.screen != UI_SCREEN_PITCH && ui.m.screen != UI_SCREEN_SOUND; i++)   /* their own */
         if (ui.m.knob_label[i] != want_l[i]) {
             ui.m.knob_label[i] = want_l[i];
             ui.dirty |= 1u;
@@ -669,7 +859,8 @@ static void lights(uint32_t btn)
 {
     uint32_t b = btn | (eng.playing ? 1u << B_PLAY : 0u) | (st.mode == STEPS_MODE_STEPS ? 1u << B_SEQ : 0u) |
                  (ks.armed ? 1u << B_REC : 0u) | (ui.m.screen == UI_SCREEN_TIME ? 1u << B_ENV : 0u) |
-                 (ui.m.screen == UI_SCREEN_PITCH ? 1u << B_LFO : 0u);
+                 (ui.m.screen == UI_SCREEN_PITCH ? 1u << B_LFO : 0u) |
+                 (ui.m.screen == UI_SCREEN_SOUND ? 1u << B_EDIT : 0u);
     if (st.mode == STEPS_MODE_STEPS)
         steps_leds(&st, shown(), ui.m.focus, eng.playhead[ui.m.focus], &ui.led_bright, &ui.led_mid, &ui.led_dim);
     else
@@ -702,6 +893,18 @@ static void input(void)
             pitch_to_patch(f);
         else
             set_screen(UI_SCREEN_PITCH);
+    }
+    /* EDIT: SOUND (plan 04-08), EDIT again its page; SEL + EDIT on SOUND: the focus TRACK back to its factory patch */
+    if (down >> B_EDIT & 1u) {
+        if (sel && ui.m.screen == UI_SCREEN_SOUND)
+            sound_to_factory(f);
+        else
+            set_screen(UI_SCREEN_SOUND);
+    }
+    if (ui.m.screen == UI_SCREEN_SOUND && (uint8_t)sel != ui.ssel) {   /* SEL held: the knob row shows its LAYER */
+        ui.ssel = (uint8_t)sel;
+        ui.m.edit = -1;
+        ui.dirty |= 1u;
     }
 
     /* SEQ toggles KEYS / STEPS. REC: a tap arms recording (keys.c), a hold is the LAYER (REC + a key in STEPS clears a
@@ -771,11 +974,15 @@ static void input(void)
             uint32_t p = (eng.fm_patch_req + (uint32_t)(e % (int)NPIQ_FM_FACTORY + (int)NPIQ_FM_FACTORY)) %
                          NPIQ_FM_FACTORY;
             npiq_fm_patch_select(&eng, p);
+            if (cur_fm_sound()->own || cur_fm_sound()->factory != p)
+                sound_to_factory(f);     /* plan 04-08: the block drops its patch and records the factory one */
             show_edit(0, (int)p, UI_S_FMP_OFF + (int)p);
         } else if (sel && f == NPIQ_TRACK_CLOUD) { /* SEL + ALGORITHM on CLOUD: its factory patch (plan 04-06) */
             uint32_t p = (eng.cloud_patch_req + (uint32_t)(e % (int)NPIQ_CLOUD_FACTORY + (int)NPIQ_CLOUD_FACTORY)) %
                          NPIQ_CLOUD_FACTORY;
             npiq_cloud_patch_select(&eng, p);
+            if (cur_cloud_sound()->own || cur_cloud_sound()->factory != p)
+                sound_to_factory(f);
             show_edit(0, (int)p, UI_S_CLP_OFF + (int)p);
         } else if (sel) {                /* SEL + ALGORITHM: the printed "sound", the KIT's focus instrument */
             steps_inst(&st, e);
@@ -804,6 +1011,8 @@ static void input(void)
             time_knob(k, ui.m.focus, st.inst, e);
         else if (ui.m.screen == UI_SCREEN_PITCH)
             pitch_knob(k, ui.m.focus, sel, e);
+        else if (ui.m.screen == UI_SCREEN_SOUND)
+            sound_knob(k, ui.m.focus, sel, e);
         else
             knob(k, ui.m.focus, e);
     }
@@ -883,6 +1092,10 @@ void app_say(const char *a, const char *b)    /* the platform's messages, in the
     ui.dirty |= 1u;
 }
 
+#ifdef PLAT_HOST
+static uint32_t band_hash[UI_BANDS], band_snap[UI_BANDS];   /* the last drawn bands' hashes; a snapshot of them */
+#endif
+
 static void draw_band(int k)
 {
     ui_band b;
@@ -897,6 +1110,14 @@ static void draw_band(int k)
         ui_fill(&b, 0, 0, UI_W, UI_BAND_H, UI_C_BLACK);
         ui_text(&b, 4, 14, UI_TEXT_LABEL, ui.say, UI_C_TEXT, UI_C_BLACK, UI_W - 1);
     }
+#ifdef PLAT_HOST
+    {                                    /* host checks (expect band_snap / bands_moved): each band's pixels, hashed */
+        uint32_t h = 2166136261u;
+        for (i = 0; i < UI_BAND_PX; i++)
+            h = (h ^ cv_px[i]) * 16777619u;
+        band_hash[k] = h;
+    }
+#endif
     for (i = 0; i < UI_BAND_PX; i++)     /* fm1-base's lcd_blit sends the bytes as they are: the panel's order */
         cv_px[i] = swap16(cv_px[i]);
     lcd_blit(0, (uint32_t)(k * UI_BAND_H), UI_W, UI_BAND_H, cv_px);
@@ -921,7 +1142,9 @@ static void follow_render(void)
         uint8_t ph = (uint8_t)eng.playhead[t];
         if (ph != ui.seen_ph[t]) {
             ui.seen_ph[t] = ph;
-            if (ui.m.screen != UI_SCREEN_TIME)
+            if (ui.m.screen == UI_SCREEN_SOUND)
+                ;                        /* SOUND: no LANE */
+            else if (ui.m.screen != UI_SCREEN_TIME)
                 ui.dirty |= (uint8_t)(1u << (t + 1));
             else if (t == ui.m.focus)
                 ui.dirty |= ui.tpage == 2u ? 1u << 3 : 0x1Eu;   /* TIME: the focus TRACK's playhead; page 2: band 3 */
@@ -964,6 +1187,9 @@ static void follow_render(void)
             live_pitch(&b, eng.fm.bank, ui.m.focus, ui.pw_seen, ui.pd_seen, ui.ppage, &ui.m);
         }
     }
+    if (ui.m.screen == UI_SCREEN_SOUND && (ui.dirty & 0x1Fu))   /* SOUND (plan 04-08): built whole when it changes */
+        live_sound(cur_fm_sound(), cur_cloud_sound(), eng.fm_patch_req, eng.cloud_patch_req, ui.m.focus, ui.spage,
+                   ui.sop, ui.ssel, &ui.m);
     if ((uint8_t)eng.playing != ui.seen_play) {
         ui.seen_play = (uint8_t)eng.playing;
         ui.m.play = ui.seen_play;
@@ -1042,7 +1268,15 @@ void app_file_changed(uint32_t obj)
  *   (1: a block waits for the handover); the render's words for the focus TRACK: pw_on0..1, pw_note0..1, pw_dev0..1
  *   (tenths of a cent), pw_drift0..1 (tenths); pitch_applies (core/'s count); the view: pv_on0..1, pv_class0..1,
  *   pv_dev0..1 (what PITCH draws), pv_patch (the "patch" mark), pv_label0..3 (knob labels, enum ui_str_id); lit_lfo,
- *   lit_env (1: the button's light on) */
+ *   lit_env (1: the button's light on)
+ *   SOUND (plan 04-08), the focus TRACK's (FM or CLOUD): snd_page (0 off SOUND), snd_op (the FM's focus operator);
+ *   the block as the knobs show it: snd_own, snd_factory, snd_pending (1: waiting for the handover); the pattern's:
+ *   snd_pat_own, snd_pat_factory; snd_req (the factory request, fm_patch_req / cloud_patch_req); the patch in force
+ *   as the UI shows it: snd_alg, snd_fb, snd_level, snd_coarse, snd_atk (the focus operator's or the CLOUD's
+ *   amplitude), snd_fatk (the CLOUD's filter), snd_mode, snd_band, snd_cut, snd_reso, snd_osc, snd_wave; snd_playing
+ *   (1: the render plays the pattern's own patch); snd_held_alg (the held FM voice's algorithm, -1 none); the view:
+ *   snd_patch (the "patch" mark, -1 off SOUND), snd_label0..3; sound_applies (core/'s count); lit_edit; "expect
+ *   band_snap 0" takes a snapshot of the drawn bands' hashes, bands_moved is then a bit per band 1-4 drawn otherwise */
 /* the focus voice's ball on the pattern as shown, and its first gap in samples (bounce 1 at the hit + this) */
 static uint32_t fig_gaps(uint32_t g[NPIQ_RICO_COUNT_MAX], int32_t *gap1)
 {
@@ -1196,6 +1430,59 @@ int app_expect(const char *what, int *got)
         else if (!strncmp(what, "pv_dev", 6)) *got = ui.m.pitch.v_dev10[j];
         else return 0;
     }
+    else if (!strncmp(what, "snd_", 4) && pslot(f) >= 0) {   /* SOUND (plan 04-08), the focus TRACK's */
+        const char *w = what + 4;
+        const npiq_fm_patch *fp = fm_in_force();
+        const npiq_cloud_patch *cp = cloud_in_force();
+        const npiq_fm_op_set *o = &fp->op[ui.sop & 3u];
+        int fm = f == (int)NPIQ_TRACK_FM;
+        if (!strcmp(w, "page")) *got = ui.m.screen == UI_SCREEN_SOUND ? ui.spage : 0;
+        else if (!strcmp(w, "op")) *got = ui.sop;
+        else if (!strcmp(w, "own")) *got = fm ? cur_fm_sound()->own : cur_cloud_sound()->own;
+        else if (!strcmp(w, "factory")) *got = fm ? cur_fm_sound()->factory : cur_cloud_sound()->factory;
+        else if (!strcmp(w, "req")) *got = (int)(fm ? eng.fm_patch_req : eng.cloud_patch_req);
+        else if (!strcmp(w, "pat_own")) *got = fm ? view()->fm_sound.own : view()->cloud_sound.own;
+        else if (!strcmp(w, "pat_factory")) *got = fm ? view()->fm_sound.factory : view()->cloud_sound.factory;
+        else if (!strcmp(w, "pending")) *got = want.sset[pslot(f)];
+        else if (!strcmp(w, "alg")) *got = fp->alg;
+        else if (!strcmp(w, "fb")) *got = fp->fb;
+        else if (!strcmp(w, "level")) *got = o->level;
+        else if (!strcmp(w, "coarse")) *got = o->coarse;
+        else if (!strcmp(w, "atk")) *got = fm ? o->attack : cp->amp.attack;
+        else if (!strcmp(w, "fatk")) *got = cp->flt.attack;
+        else if (!strcmp(w, "mode")) *got = fp->mode;
+        else if (!strcmp(w, "band")) *got = fp->bandlimit;
+        else if (!strcmp(w, "cut")) *got = cp->cutoff;
+        else if (!strcmp(w, "reso")) *got = cp->reso;
+        else if (!strcmp(w, "osc")) *got = cp->osc;
+        else if (!strcmp(w, "wave")) *got = cp->wave;
+        else if (!strcmp(w, "playing")) /* the render's patch in force is the pattern's own (1) or a factory one (0) */
+            *got = fm ? eng.fm_cur == &eng.fm_sound_in.patch : eng.cloud_cur == &eng.cloud_sound_in.patch;
+        else if (!strcmp(w, "held_alg")) {   /* the algorithm of the FM voice holding a note (-1 none) */
+            uint32_t v;
+            *got = -1;
+            for (v = 0; v < eng.fm.nv; v++)
+                if (eng.fm.v[v].on && eng.fm.v[v].gate)
+                    *got = (int)eng.fm.v[v].alg;
+        } else if (!strcmp(w, "patch")) *got = ui.m.screen == UI_SCREEN_SOUND ? ui.m.sound.patch : -1;
+        else if (!strncmp(w, "label", 5) && w[5] >= '0' && w[5] <= '3' && !w[6]) *got = ui.m.knob_label[w[5] - '0'];
+        else return 0;
+    } else if (!strcmp(what, "sound_applies"))
+        *got = (int)eng.sound_applies;
+    else if (!strcmp(what, "band_snap")) {   /* snapshot of bands 0-5 as last drawn (always 0) */
+        int k;
+        for (k = 0; k < UI_BANDS; k++)
+            band_snap[k] = band_hash[k];
+        *got = 0;
+    } else if (!strcmp(what, "bands_moved")) {   /* bands 1-4 changed since the snapshot (bit per band) */
+        int k;
+        *got = 0;
+        for (k = 1; k <= 4; k++)
+            if (band_hash[k] != band_snap[k])
+                *got |= 1 << k;
+    }
+    else if (!strcmp(what, "lit_edit"))
+        *got = (int)(ui.lit >> B_EDIT & 1u);
     else if (!strcmp(what, "tpage"))
         *got = ui.m.screen == UI_SCREEN_TIME ? ui.tpage : 0;
     else if (!strcmp(what, "igrav"))

@@ -1,0 +1,351 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The SOUND screen (plan 04-08, docs/CONTROLS.md "SOUND"). EDIT opens it for the focus TRACK, EDIT again turns its page,
+# HOME / ENV / LFO leave it. KNOB 1-4 and SEL + KNOB 1-4 edit the focus TRACK's sound block through the PITCH knobs'
+# path: the first turn copies the factory patch in force (own 1), the block is published at the next handover; SEL +
+# EDIT and SEL + ALGORITHM go back to a factory patch (own 0, the factory recorded). Every knob slot moves pixels in
+# bands 1-4; a held note keeps its sound across an edit, the next note has it. Knob labels are enum ui_str_id values
+# (ui/strings.h): alg 80, fb 81, op 82, level 83, coarse 84, atk 88, mode 92, cutoff 100, wave 104.
+master 4096
+wait 1000
+# FM on keys (4), the CLOUD on warm (1)
+press SEL
+turn SELECT 1
+release SEL
+press SEL
+turn ALGO -1
+release SEL
+press SEL
+turn SELECT 1
+release SEL
+press SEL
+turn ALGO 1
+release SEL
+press SEL
+turn SELECT -1
+release SEL
+wait 50
+expect focus 1
+expect fm_patch 4
+expect cloud_patch 1
+expect snd_req 4
+expect snd_factory 4
+# EDIT: SOUND page 1 on FM, the factory patch's values shown and marked
+tap EDIT
+wait 100
+expect screen 3
+expect snd_page 1
+expect lit_edit 1
+expect lit_lfo 0
+expect lit_env 0
+expect snd_own 0
+expect snd_patch 1
+expect snd_alg 5
+expect snd_label0 80
+expect snd_label1 81
+expect snd_label2 82
+expect snd_label3 83
+shot sound_patch.png
+# SEL held: the knob row shows its LAYER, back on release
+press SEL
+wait 50
+expect snd_label0 84
+release SEL
+wait 50
+expect snd_label0 80
+# play; every knob slot moves pixels in bands 1-4 (the knob band excluded). FM page 1: algorithm 5 -> 6 (own 1 from
+# the first turn), feedback, level of operator 1, then the focus operator 1 -> 2
+tap PLAY
+wait 300
+expect band_snap 0
+spin K1 1
+wait 100
+expect bands_moved >0
+expect snd_pending 0
+expect snd_pat_own 1
+expect snd_own 1
+expect snd_alg 6
+expect snd_patch 0
+expect snd_playing 1
+expect band_snap 0
+spin K2 1
+wait 100
+expect bands_moved >0
+expect snd_fb 1
+expect band_snap 0
+spin K4 -1
+wait 100
+expect bands_moved >0
+expect snd_level 98
+expect band_snap 0
+spin K3 1
+wait 100
+expect bands_moved >0
+expect snd_op 1
+# SEL + KNOB 1-4 on operator 2: coarse, fine, detune, velocity
+press SEL
+wait 50
+expect band_snap 0
+spin K1 1
+wait 100
+expect bands_moved >0
+expect snd_coarse 3
+expect band_snap 0
+spin K2 1
+wait 100
+expect bands_moved >0
+expect band_snap 0
+spin K3 1
+wait 100
+expect bands_moved >0
+expect band_snap 0
+spin K4 1
+wait 100
+expect bands_moved >0
+release SEL
+wait 50
+shot sound_fm.png
+# EDIT again: page 2, operator 2's envelope; KNOB 1-4 attack, decay, sustain, release
+tap EDIT
+wait 100
+expect snd_page 2
+expect snd_label0 88
+expect band_snap 0
+spin K1 1
+wait 100
+expect bands_moved >0
+expect snd_atk 5
+expect band_snap 0
+spin K2 1
+wait 100
+expect bands_moved >0
+expect band_snap 0
+spin K3 -1
+wait 100
+expect bands_moved >0
+expect band_snap 0
+spin K4 1
+wait 100
+expect bands_moved >0
+# SEL + KNOB 1-3: play mode (poly -> mono), voice level, band cap off
+press SEL
+wait 50
+expect snd_label0 92
+expect band_snap 0
+spin K1 1
+wait 100
+expect bands_moved >0
+expect snd_mode 1
+expect band_snap 0
+spin K2 1
+wait 100
+expect bands_moved >0
+expect band_snap 0
+spin K3 -1
+wait 100
+expect bands_moved >0
+expect snd_band 0
+release SEL
+wait 50
+shot sound2_fm.png
+# back to poly for the rest
+press SEL
+spin K1 -1
+release SEL
+wait 100
+expect snd_mode 0
+# SEL + EDIT: back to the factory patch (own 0, keys recorded)
+press SEL
+tap EDIT
+release SEL
+wait 100
+expect snd_own 0
+expect snd_pat_own 0
+expect snd_pat_factory 4
+expect snd_playing 0
+expect snd_patch 1
+expect snd_alg 5
+expect snd_page 2
+# the CLOUD: SEL + SELECT moves the focus; EDIT turns to page 1
+press SEL
+turn SELECT 1
+release SEL
+wait 100
+expect focus 2
+tap EDIT
+wait 100
+expect snd_page 1
+expect snd_label0 100
+expect snd_own 0
+expect snd_cut 72
+# CLOUD page 1: cutoff, resonance, filter envelope, oscillators 2 -> 1
+expect band_snap 0
+spin K1 1
+wait 100
+expect bands_moved >0
+expect snd_cut 73
+expect snd_own 1
+expect snd_pat_own 1
+expect snd_playing 1
+expect band_snap 0
+spin K2 1
+wait 100
+expect bands_moved >0
+expect snd_reso 16
+expect band_snap 0
+spin K3 1
+wait 100
+expect bands_moved >0
+expect band_snap 0
+spin K4 -1
+wait 100
+expect bands_moved >0
+expect snd_osc 1
+# SEL + KNOB 1-4: wave (pulse), width, tune, key follow
+press SEL
+wait 50
+expect snd_label0 104
+expect band_snap 0
+spin K1 1
+wait 100
+expect bands_moved >0
+expect snd_wave 1
+expect band_snap 0
+spin K2 1
+wait 100
+expect bands_moved >0
+expect band_snap 0
+spin K3 1
+wait 100
+expect bands_moved >0
+expect band_snap 0
+spin K4 1
+wait 100
+expect bands_moved >0
+release SEL
+wait 50
+shot sound_cloud.png
+# page 2: the amplitude envelope; SEL: the filter's
+tap EDIT
+wait 100
+expect snd_page 2
+expect band_snap 0
+spin K1 1
+wait 100
+expect bands_moved >0
+expect snd_atk 1300
+expect band_snap 0
+spin K2 1
+wait 100
+expect bands_moved >0
+expect band_snap 0
+spin K3 -1
+wait 100
+expect bands_moved >0
+expect band_snap 0
+spin K4 1
+wait 100
+expect bands_moved >0
+press SEL
+wait 50
+expect band_snap 0
+spin K1 1
+wait 100
+expect bands_moved >0
+expect snd_fatk 2100
+expect band_snap 0
+spin K2 1
+wait 100
+expect bands_moved >0
+expect band_snap 0
+spin K3 1
+wait 100
+expect bands_moved >0
+expect band_snap 0
+spin K4 1
+wait 100
+expect bands_moved >0
+release SEL
+wait 50
+shot sound2_cloud.png
+# SEL + ALGORITHM with own 1: the factory patch and own 0 land together. The render held: the request is set at once,
+# the block (own 0, glass recorded) waits; the render still plays the pattern's patch until it takes both in one call
+expect render_hold 0
+press SEL
+turn ALGO 1
+release SEL
+wait 50
+expect snd_req 2
+expect snd_factory 2
+expect snd_own 0
+expect snd_playing 1
+expect cloud_patch 1
+expect sound_applies >0
+expect render_go 0
+wait 100
+expect cloud_patch 2
+expect snd_playing 0
+expect snd_pat_own 0
+expect snd_pat_factory 2
+expect snd_req 2
+# a held FM note keeps its sound across an edit; the next note has it (KEYS, stopped)
+tap PLAY
+wait 200
+expect play 0
+press SEL
+turn SELECT -1
+release SEL
+wait 100
+expect focus 1
+tap EDIT
+wait 100
+expect snd_page 1
+tap SEQ
+wait 50
+expect keysmode 1
+key w5 down
+wait 200
+expect snd_held_alg 5
+spin K1 -1
+wait 200
+expect snd_own 1
+expect snd_alg 4
+expect snd_playing 1
+expect snd_held_alg 5
+key w5 up
+wait 100
+key w5 down
+wait 200
+expect snd_held_alg 4
+key w5 up
+wait 100
+tap SEQ
+wait 50
+# the KIT: no patch, one label; the knobs do nothing
+press SEL
+turn SELECT -1
+release SEL
+wait 100
+expect focus 0
+expect band_snap 0
+spin K1 3
+wait 100
+expect bands_moved 0
+shot sound_kit.png
+# HOME: the STAGE; LFO: PITCH (its patch values now the pattern's: own 1 on FM); EDIT from PITCH: SOUND page 1
+tap HOME
+wait 200
+expect screen 0
+expect lit_edit 0
+tap LFO
+wait 100
+expect screen 2
+tap EDIT
+wait 100
+expect screen 3
+expect lit_edit 1
+expect lit_lfo 0
+tap HOME
+wait 200
+expect dropped 0
+expect bands_max <3
+shot sound_stage.png

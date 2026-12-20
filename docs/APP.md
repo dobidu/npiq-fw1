@@ -181,6 +181,41 @@ On the device `live_pitch` reads the TUNING table through `NPIQ_FAR(npiq_tuning_
 **RAM added**: `want` + 36 B (two 16-byte blocks, two flags), `ui` + 24 B (page, the words seen, the buttons lit),
 `ui_stage` 3 198 → 3 266 B (`ui_pitch`, 68 B). The canvas is unchanged.
 
+## SOUND (plan 04-08)
+
+EDIT opens SOUND (`UI_SCREEN_SOUND`, `ui.spage` 1), EDIT again turns its page; HOME, ENV and LFO leave it. The view
+is built whole once a frame, with `live_sound` (docs/UI.md), when anything in bands 0–4 is dirty. It is built from:
+- the sound blocks the knobs show (`cur_fm_sound`, `cur_cloud_sound`: what waits in `want`, else the pattern's);
+- the factory requests;
+- the FM's focus operator (`ui.sop`);
+- SEL as the knob row last showed it (`ui.ssel`: a press or release redraws the knob row with the LAYER's labels).
+
+A playhead does not redraw SOUND (no LANE), and `lane_build` does nothing on it.
+
+KNOB 1–4 go to `sound_knob`. As on PITCH, an edit is not a delta. The whole block the knobs show is kept in
+`want.fsnd` / `want.csnd` with `want.sset[2]`:
+- The first turn on a TRACK that plays a factory patch copies that patch (`fm_in_force`, `cloud_in_force`), records
+  its index in `factory` and sets own 1.
+- The FM's focus operator knob changes only `ui.sop`.
+- **SEL + EDIT** keeps the block with own 0 and the current request as `factory`.
+- **SEL + ALGORITHM** on FM or CLOUD sets the request and, in the same frame, the block with own 0 and the new
+  factory index. Until the render takes the block, own 1 keeps the pattern's patch playing, so the switch happens in
+  one call.
+
+The handover writes the blocks with `npiq_pattern_fm_sound_set` / `npiq_pattern_cloud_sound_set` (core/ clamps).
+While a publish is pending they wait in `want`. The render applies a changed block at its next call, and each voice
+hears it from its next note (docs/CORE.md, "Sound per TRACK"). PITCH's `patch` values (`live_pitch_patch`) now come
+from the patch in force: the block's own, else the requested factory patch.
+
+**RAM added:**
+- `want` + 130 B (the two blocks, two flags);
+- `ui` + 3 B (page, focus operator, SEL seen);
+- `ui_stage` 3 266 → 3 384 B (`ui_sound`, 118 B).
+
+The canvas is unchanged. On the host only, the drawn bands are also hashed (`band_snap` / `bands_moved`, the
+knob-moves-pixels check in `app/npiq/tests/sound.txt`).
+
+## What render and UI share
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and

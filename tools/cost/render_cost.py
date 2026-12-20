@@ -318,6 +318,7 @@ def main(argv=None):
     print(f"  SET   npiq_fm_set_patch (PREP, {v} voices)               {f['SET']:8d}")
     print(f"  PA    pitch_apply (the PITCH block, {v} voices)            {f['PA']:8d}")
     print(f"  TAKE  pitch_take (the per-call compare and copy)       {f['TAKE']:8d}")
+    print(f"  STAKE sound_take (the sound block's compare and copy)  {f['STAKE']:8d}")
     print(f"  BEGIN fm_begin, costliest path (patch + PITCH apply)  {f['BEGIN']:8d}")
     print(f"  WORDS fm_words (the voices' pitch words, a call)      {f['WORDS']:8d}")
     print(f"  LIVE  route_live x {k['NPIQ_ENGINE_FM_LIVE_MAX'] + 1}                                    {f['LIVE']:8d}")

@@ -192,3 +192,91 @@ Count: S1 0, S2 0, S3 2. Black boxes: none. **Verdict: approved with S3.**
 The pixel test that every knob slot moves pixels in bands 1–4 (AC-5) moves to Task 3. A knob slot's effect is the
 app's edit function, which does not exist before Task 3. That test will turn each of the 16 slots per engine through
 the real edit path and `live_sound`, then draw. Done at view level in test_ui, it would only restate the view.
+
+## Task 3: the app, cost, docs, emu-smoke
+
+### What was built
+
+- **`app/npiq/app.c`**
+  - **Screen and lights.** EDIT opens SOUND, and EDIT again turns its page. The EDIT LED is lit on SOUND. HOME, ENV
+    and LFO leave SOUND.
+  - **Knobs.** `sound_knob` handles KNOB 1–4 and SEL + KNOB 1–4 on both pages and both engines:
+    - the first edit copies the factory patch in force and sets own 1;
+    - ms values use the glide's steps, the cutoff moves a note a detent, everything else one unit;
+    - the FM's focus operator knob changes only the view.
+  - **Back to factory.** SEL + EDIT sets own 0. SEL + ALGORITHM sets the request and the block (own 0, factory) in
+    the same frame.
+  - **SEL layer.** While SEL is held the knob row shows the LAYER's labels, and goes back on release.
+  - **Handover.** The handover writes the whole blocks with `npiq_pattern_*_sound_set`.
+  - **Pitch.** `cur_pitch` takes the patch in force: `live_pitch_patch` now takes patch pointers.
+  - **Probes:** snd_*, sound_applies, lit_edit, band_snap / bands_moved (host only: a hash of each drawn band).
+- **`app/npiq/tests/sound.txt`:** every expectation passes.
+  - **All 31 knob slots move pixels in bands 1–4** (AC-5), checked through the real path: knob, then handover, then
+    render, then `live_sound`, then the drawn bands:
+    - FM: 8 on page 1 and 7 on page 2;
+    - CLOUD: 8 on each page.
+  - **Edits land as stated:** own 1 from the first turn, the block in the pattern one frame later, and the render
+    playing the pattern's patch (`snd_playing 1`).
+  - **SEL layer labels** appear and go back on release.
+  - **SEL + EDIT** returns to keys: own 0, keys recorded, the render back on the factory patch.
+  - **SEL + ALGORITHM with own 1, render held.** The request and the recorded factory agree at once (`snd_factory 2`
+    = `snd_req 2`). The render keeps the pattern's patch (`snd_playing 1`, `cloud_patch 1`). Released, it takes
+    both in one call: `cloud_patch 2`, `snd_playing 0`.
+  - **Held note.** A held FM note (KEYS) keeps algorithm 5 across an edit to 4; the next note has 4.
+  - **KIT:** knobs do nothing (`bands_moved 0`), one label.
+  - **Navigation:** HOME, LFO, then EDIT works.
+- **`check_app_sim.py sound`:** no red in any shot.
+  - Bands 0–4 of `sound_patch.png` (FM page 1 on the KEYS factory patch, marked) are equal to
+    `ui_render --scene sound-keys`, pixel for pixel. That scene is a reference only, not part of the golden.
+  - The knob labels are there, each figure is in its TRACK colour, and the value rows are drawn.
+  - The KIT shot is empty apart from one label.
+- **`app/npiq/tests/sound_demo.txt`** is part of `make demo-app` and writes `sound_demo.wav`:
+  - 51.5 s, peak 24 965, no clipping;
+  - the FM's 8 algorithms, then feedback 0–7, then the CLOUD's cutoff sweep, resonance and oscillators;
+  - shots `sound-demo-*.png`.
+- **Docs:** CONTROLS (EDIT, the SOUND knob rows, SEL + ALGORITHM now drops own), APP ("SOUND", RAM added), BUDGETS
+  (the 04-08 cost section), CHANGELOG. `check_budget_doc`: 35 rows ok.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| `make test` | rc 0. Every golden unchanged; sound_beat ok; ui golden ok, 18 scenes, gcc and clang |
+| simulator scripts | all 11 ok |
+| `make sanitize` | rc 0 |
+| `make target` | rc 0 |
+| `make ui-rules` | ok |
+| `make demo-app` | rc 0 |
+| `make app-device` | rc 0 (build only, nothing installed) |
+| `make cost` | rc 2: the two glue lines below |
+
+`make app-device`:
+- `.app_ram` 31 324 B in 104 functions, of 32 768: **1 444 B left** (was 1 716).
+- Image 207 656 B; SRAM 120 088 of 475 136 B.
+
+`make cost` (× 2, cycles a frame):
+
+| Figure | Now | Line |
+|---|---|---|
+| Engine FM code | 143.5 | 142.3: **over by 1.2** |
+| Engine CLOUD code | 89.5 | 87.9: **over by 1.6** |
+| `sound_take` | 240 cycles a block | — |
+| Whole render | 5 073.6 | 4 496 (113 %, reported, M0) |
+
+`make emu-smoke` (run under `unshare -rn`, a hint only): pass.
+
+```
+boot: first non-blank frame at 160 ms
+screen at 1900 ms vs ref_demo.png: identical (0 of 57600 pixels differ)
+screen at 11500 ms (playing): 7 colours, 210 pixels changed since 1900 ms
+audio vs host_instrument.wav: correlation 1.0000 at lag 1965 samples (44.5 ms)
+emu-smoke: pass (a hint, not an acceptance criterion)
+```
+
+### For the checkpoint (AC-6: nothing hidden)
+
+1. Engine FM code is 143.5 against `FM_GLUE_MAX` 142.3, and engine CLOUD code is 89.5 against `CLOUD_GLUE_MAX` 87.9.
+   Both come from the per-call compare, `sound_take`. The decision is Carlos's; no line moved.
+2. RAM code has 1 444 B free of 32 768.
+3. **Next-note rule:** an edit is heard from each voice's next note, so a filter sweep on a held note is not heard.
+   Live mid-note changes are deferred (audit).
