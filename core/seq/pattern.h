@@ -155,6 +155,26 @@ typedef struct npiq_master_signal {
 
 typedef char npiq_master_signal_size[sizeof(npiq_master_signal) == 8u ? 1 : -1];
 
+/* The FX block (plan 05-03, docs/FX.md): the echo and the reverb on the two send buses. A zeroed block is both returns
+ * at 0: neither effect runs, whatever the TRACKS' sends (the sound before 05-03, bit for bit). Ranges (clamped by
+ * npiq_pattern_fx_set): */
+#define NPIQ_FX_SYNC_MAX   12u     /* echo_sync: 0 = echo_time in ms; 1..12 = a note value (core/fx/fx.h) */
+#define NPIQ_FX_FB_MAX    120u     /* echo_fb, %: over 100 the loop self-oscillates (bounded by its soft clip) */
+#define NPIQ_FX_PCT_MAX   100u     /* tone, returns, decay, damp: 0..100 */
+
+typedef struct npiq_fx_signal {
+    uint8_t echo_time;     /* 0..255: 20 ms -> 1 000 ms, exponential (used while echo_sync is 0) */
+    uint8_t echo_sync;     /* 0, or 1..12 */
+    uint8_t echo_fb;       /* feedback, 0..120 % */
+    uint8_t echo_tone;     /* 0 = open, 1..100: the loop's lowpass 8 kHz -> 1.5 kHz */
+    uint8_t echo_ret;      /* the echo's return, 0..100 % */
+    uint8_t rev_decay;     /* 0..100: T60 0.3 s -> 8 s, exponential */
+    uint8_t rev_damp;      /* 0 = open, 1..100: each line's lowpass 8 kHz -> 2 kHz */
+    uint8_t rev_ret;       /* the reverb's return, 0..100 % */
+} npiq_fx_signal;          /* 8 bytes: two words, compared a word at a time by the render */
+
+typedef char npiq_fx_signal_size[sizeof(npiq_fx_signal) == 8u ? 1 : -1];
+
 /* Everything the UI edits that the render reads: the four TRACKS, the KIT's per-instrument DRAG and RICOCHET, and
  * its instruments' sound settings. The sequencer and the KIT read it through a pointer (never a copy); the engine
  * holds two and hands the edited one to the render at a block start (docs/CORE.md, "Pattern handover"). */
@@ -170,6 +190,7 @@ typedef struct npiq_pattern {
     npiq_cloud_sound cloud_sound;         /* the CLOUD TRACK's sound (plan 04-08) */
     npiq_track_signal signal[NPIQ_TRACKS];/* each TRACK's level, pan and sends (plan 05-01; the TAPE's stored only) */
     npiq_master_signal master;            /* the master bus: WEAR (plan 05-02) */
+    npiq_fx_signal fx;                    /* the echo and the reverb on the sends (plan 05-03) */
 } npiq_pattern;
 
 /* Defaults: every TRACK 16 steps at 1/16, all steps off, velocity 100, probability 100 %; default RICOCHET and
@@ -208,6 +229,10 @@ int npiq_pattern_signal_set(npiq_pattern *p, uint32_t track, const npiq_track_si
  * above 100 other than NPIQ_WEAR_FOLLOW is clamped to 100), the pad zeroed. Returns how many fields were clamped.
  * Not for the audio path. */
 int npiq_pattern_master_set(npiq_pattern *p, const npiq_master_signal *b);
+
+/* The FX block (plan 05-03): echo_sync to 0..12, echo_fb to 0..120, tone, returns, decay and damp to 0..100 (echo_time
+ * takes any byte). Returns how many fields were clamped. Not for the audio path. */
+int npiq_pattern_fx_set(npiq_pattern *p, const npiq_fx_signal *b);
 
 /* 1 if two PITCH blocks are equal, field by field (the render's per-call compare: 12 loads, no loop) */
 int npiq_track_pitch_same(const npiq_track_pitch *a, const npiq_track_pitch *b);

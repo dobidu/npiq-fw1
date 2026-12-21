@@ -18,6 +18,9 @@
 #include "../../../core/mix/mix.c"
 #include "../../../core/mix/limiter.c"
 #include "../../../core/wear/wear.c"
+#include "../../../core/fx/fx.c"      /* the echo and the reverb (plan 05-03) */
+#include "../../../core/fx/echo.c"
+#include "../../../core/fx/reverb.c"
 #include "../../../core/util/fixed.c"
 #include "../../../core/clock/clock.c"
 #include "../../../core/seq/seq.c"

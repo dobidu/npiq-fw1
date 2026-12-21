@@ -224,6 +224,21 @@ int npiq_pattern_master_set(npiq_pattern *p, const npiq_master_signal *b)
     return n;
 }
 
+int npiq_pattern_fx_set(npiq_pattern *p, const npiq_fx_signal *b)
+{
+    npiq_fx_signal *d = &p->fx;
+    int n = 0;
+    d->echo_time = b->echo_time;
+    d->echo_sync = (uint8_t)lim_u(b->echo_sync, 0u, NPIQ_FX_SYNC_MAX, &n);
+    d->echo_fb = (uint8_t)lim_u(b->echo_fb, 0u, NPIQ_FX_FB_MAX, &n);
+    d->echo_tone = (uint8_t)lim_u(b->echo_tone, 0u, NPIQ_FX_PCT_MAX, &n);
+    d->echo_ret = (uint8_t)lim_u(b->echo_ret, 0u, NPIQ_FX_PCT_MAX, &n);
+    d->rev_decay = (uint8_t)lim_u(b->rev_decay, 0u, NPIQ_FX_PCT_MAX, &n);
+    d->rev_damp = (uint8_t)lim_u(b->rev_damp, 0u, NPIQ_FX_PCT_MAX, &n);
+    d->rev_ret = (uint8_t)lim_u(b->rev_ret, 0u, NPIQ_FX_PCT_MAX, &n);
+    return n;
+}
+
 /* the UI side's copy of a block into the pattern, byte by byte (core/ links no memcpy) */
 static void copy_bytes(void *dst, const void *src, uint32_t n)
 {

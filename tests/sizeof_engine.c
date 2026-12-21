@@ -41,3 +41,8 @@ const unsigned char npiq_pattern_size_probe[sizeof(npiq_pattern)] = { 0 };
 #include "../core/wear/wear.h"
 typedef char wear_fits[(sizeof(npiq_wear) <= 900u) ? 1 : -1];
 const unsigned char npiq_wear_size_probe[sizeof(npiq_wear)] = { 0 };
+
+/* plan 05-03: the FX's state (echo, reverb, converters; not their lines) and its block within 360 B (audit S2) */
+#include "../core/fx/fx.h"
+typedef char fx_fits[(sizeof(npiq_fx) + sizeof(npiq_fx_signal) <= 360u) ? 1 : -1];
+const unsigned char npiq_fx_size_probe[sizeof(npiq_fx)] = { 0 };

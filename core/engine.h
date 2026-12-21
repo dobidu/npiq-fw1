@@ -15,6 +15,7 @@
 #include "mix/mix.h"
 #include "mix/limiter.h"
 #include "wear/wear.h"
+#include "fx/fx.h"
 
 /* Live notes (docs/CORE.md, "Live notes"): the UI queues them, the render takes them at a call start and plays them at
  * its offset 0, at most NPIQ_NOTE_PER_CALL a call and one per KIT voice (a later one waits for the next call, and so
@@ -190,6 +191,10 @@ typedef struct npiq_engine {
      * or a pattern change keeps it */
     npiq_master_signal wear_in;
     npiq_wear wear;
+    /* the echo and the reverb on the sends (plan 05-03, docs/FX.md): the FX block last taken (compared with the live
+     * pattern's at each call's start) and the effects' state; the lines are the caller's (npiq_engine_fx_attach) */
+    npiq_fx_signal fx_in;
+    npiq_fx fx;
 
     /* written by the UI only, read by the render at a block start */
     volatile uint32_t published;   /* publishes so far */
@@ -215,6 +220,7 @@ typedef struct npiq_engine {
     volatile uint32_t sound_applies;   /* sound blocks taken since init (a changed block; plan 04-08) */
     volatile uint32_t signal_applies;  /* calls that took a changed SIGNAL block since init (plan 05-01) */
     volatile uint32_t wear_applies;    /* calls that took a changed master block since init (plan 05-02) */
+    volatile uint32_t fx_applies;      /* calls that took a changed FX block since init (plan 05-03) */
     /* the PITCH screen's words, written once a call (at its end): per pitched TRACK and voice, the note, sounding,
      * and the whole DEVIATION from 12-TET (core/voice/vpitch.h npiq_vpitch_word); and DRIFT alone in tenths of a
      * cent (the FM: the voice's walk at its next tick boundary; the CLOUD: its oscillators' mean). Each a single

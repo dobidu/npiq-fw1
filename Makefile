@@ -19,7 +19,7 @@
 CFLAGS_HOST := -std=c99 -pedantic -Wall -Wextra -Werror -O2 -ffp-contract=off
 SAN_FLAGS   := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined,float-cast-overflow -fno-sanitize-recover=all
 
-CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/mix/mix.c core/mix/limiter.c core/wear/wear.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/seq/demo.c core/voice/kit.c core/voice/fm.c core/voice/fm_sine.c core/voice/fm_patches.c \
+CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/mix/mix.c core/mix/limiter.c core/wear/wear.c core/fx/fx.c core/fx/echo.c core/fx/reverb.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/seq/demo.c core/voice/kit.c core/voice/fm.c core/voice/fm_sine.c core/voice/fm_patches.c \
             core/pitch/tuning.c core/pitch/pmod.c core/pitch/mts.c core/voice/cloud.c core/voice/cloud_saw.c core/voice/cloud_patches.c
 CORE_HDR := $(wildcard core/*.h core/*/*.h)
 HOST_SRC := host/wav.c
@@ -148,13 +148,16 @@ $(B)/test_mix: tests/test_mix.c tests/t.h $(CORE_OBJ)
 $(B)/test_wear: tests/test_wear.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_wear.c $(CORE_OBJ) -lm -o $@
 
+$(B)/test_echo: tests/test_echo.c tests/t.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_echo.c $(CORE_OBJ) -lm -o $@
+
 $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/seq_render.c $(SEQ_HOST) $(CORE_OBJ) -o $@
 
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_wear $(B)/test_live $(B)/test_steps $(B)/test_keys
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_wear $(B)/test_echo $(B)/test_live $(B)/test_steps $(B)/test_keys
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
@@ -184,6 +187,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	$(B)/test_mts
 	$(B)/test_mix
 	$(B)/test_wear
+	$(B)/test_echo
 	$(B)/test_live
 	$(B)/test_steps
 	$(B)/test_keys
@@ -437,6 +441,7 @@ target: $(TARGET_OBJ) build/target/sizeof_engine.o $(TARGET_UI_OBJ)
 	@echo "mix.o / limiter.o text and rodata (plan 05-01): $$($(TARGET_OBJDUMP) -h build/target/core/mix/mix.o | awk '$$2 ~ /^[.](text|rodata)/ { printf "mix %s=%d ", $$2, strtonum("0x" $$3) }')$$($(TARGET_OBJDUMP) -h build/target/core/mix/limiter.o | awk '$$2 ~ /^[.](text|rodata)/ { printf "limiter %s=%d ", $$2, strtonum("0x" $$3) }')"
 	@echo "sizeof(npiq_wear) on target (plan 05-02): $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_wear_size_probe/ { print $$2 }') )) of 900; npiq_engine leaves $$(( 24576 - 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_engine_size_probe/ { print $$2 }') )) B of 24 576 for 05-03 / 05-04; wear.o $$($(TARGET_OBJDUMP) -h build/target/core/wear/wear.o | awk '$$2 ~ /^[.](text|rodata)/ { printf "%s=%d ", $$2, strtonum("0x" $$3) }')"
 	@echo "sizeof(npiq_fm_voice) on target:$$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_fm_voice_size_probe/ { print $$2 }') )); sizeof(npiq_fm): $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_fm_size_probe/ { print $$2 }') )); fm.o text/rodata: $$($(TARGET_OBJDUMP) -h build/target/core/voice/fm.o | awk '$$2 ~ /^[.](text|rodata)/ { printf "%s=%d ", $$2, strtonum("0x" $$3) }')"
+	@echo "sizeof(npiq_fx) on target (plan 05-03): $$(( 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_fx_size_probe/ { print $$2 }') )) (+ 8 B block, <= 360); npiq_engine leaves $$(( 24576 - 0x$$($(TARGET_NM) -S build/target/sizeof_engine.o | awk '/npiq_engine_size_probe/ { print $$2 }') )) B of 24 576 for 05-04; fx/echo/reverb.o $$(for o in fx echo reverb; do $(TARGET_OBJDUMP) -h build/target/core/fx/$$o.o | awk -v o=$$o '$$2 ~ /^[.](text|rodata)/ { printf "%s%s=%d ", o, $$2, strtonum("0x" $$3) }'; done)"
 
 # core/'s target objects linked into one ELF so every call names its target (no libraries: core/ needs none)
 build/target/cost.elf: $(TARGET_OBJ)

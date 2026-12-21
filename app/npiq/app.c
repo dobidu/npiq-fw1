@@ -14,6 +14,7 @@
  *
  * The render and the UI share only those words and the two patterns (docs/CORE.md, "Pattern handover"). */
 #include "../../core/npiq.h"
+#include "../../core/budget.h"
 #include "../../core/seq/demo.h"
 #include "../../core/pitch/mts.h"
 #include "../../ui/draw.h"
@@ -131,6 +132,12 @@ typedef char fm_patch_names_fit[(UI_S_FMP_KEYS - UI_S_FMP_OFF + 1 == NPIQ_FM_FAC
 typedef char cloud_patch_names_fit[(UI_S_CLP_BREATH - UI_S_CLP_OFF + 1 == NPIQ_CLOUD_FACTORY) ? 1 : -1];
 static uint32_t notes_full;              /* pushes refused: core/'s queue was full (nothing waits: the note is dropped) */
 static npiq_note_stamp rec_last;         /* the last stamp recorded (host checks: rec_*) */
+
+/* the FX's delay lines (plan 05-03): attached once at init; within their RAM lines (core/budget.h) */
+static int16_t fx_echo_line[NPIQ_ECHO_LEN];
+static int16_t fx_rev_line[NPIQ_REV_LEN];
+typedef char fx_echo_line_fits[sizeof fx_echo_line <= NPIQ_RAM_ECHO ? 1 : -1];
+typedef char fx_rev_line_fits[sizeof fx_rev_line <= NPIQ_RAM_REVERB ? 1 : -1];
 
 static int16_t pitch[UI_TRACKS];         /* cents (PRESETS: the PITCH DEVIATION; no sound until phase 4) */
 static int16_t wear[UI_TRACKS];          /* % (ALGORITHM: the SIGNAL DEVIATION; phase 5) */
@@ -674,6 +681,7 @@ void app_init(void)
     steps_init(&st);
     keys_init(&ks);
     npiq_init_instrument(&eng, KIT_SEED, bpm100, &boot_pat);
+    (void)npiq_engine_fx_attach(&eng, fx_echo_line, NPIQ_ECHO_LEN, fx_rev_line, NPIQ_REV_LEN);
     npiq_tuning_bank_init(&tbank);       /* 12-TET, as the engine's: nothing to publish */
     tbank_dirty = 0;
     settings_load();

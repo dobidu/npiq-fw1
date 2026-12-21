@@ -26,6 +26,11 @@ void npiq_init(npiq_engine *e, uint32_t seed);
  * TRACKS 1-3 are sequenced but have no voices yet. Stopped. Not for the audio path. */
 void npiq_init_instrument(npiq_engine *e, uint32_t seed, uint32_t bpm100, const npiq_pattern *p);
 
+/* The FX's delay lines (plan 05-03, docs/FX.md): the caller's static int16 buffers, attached once after
+ * npiq_init_instrument (not the audio path: they are zeroed here). echo needs NPIQ_ECHO_LEN samples, rev NPIQ_REV_LEN;
+ * NULL or shorter: that effect stays off. Returns a bit per effect attached (1 echo, 2 reverb). */
+uint32_t npiq_engine_fx_attach(npiq_engine *e, int16_t *echo, uint32_t echo_len, int16_t *rev, uint32_t rev_len);
+
 /* Render n stereo frames, interleaved L R, 24-bit in int32 (+-8388607): the same shape as fm1-base's
  * app_render (plat.h), which calls it from the audio interrupt. master_q12: 0..4096 (4096 = unity,
  * higher values count as 4096), read once per call. Any n, including 0 (writes nothing); the output

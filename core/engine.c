@@ -85,6 +85,27 @@ static NPIQ_HOT NPIQ_NOINLINE void wear_take(npiq_engine *e)
     }
 }
 
+/* the FX block (plan 05-03): as the master block, compared a word at a time; a change is copied and given to the FX (in
+ * force from the next tick). The clock's increment goes along every call (a synced echo time follows the tempo) */
+#define FX_WORDS ((uint32_t)(sizeof e->fx_in / 4u))
+typedef char npiq_fx_in_aligned[(__builtin_offsetof(npiq_engine, fx_in) & 3u) == 0u ? 1 : -1];
+typedef char npiq_fx_blk_aligned[(__builtin_offsetof(npiq_pattern, fx) & 3u) == 0u ? 1 : -1];
+static NPIQ_HOT NPIQ_NOINLINE void fx_take(npiq_engine *e)
+{
+    volatile npiq_word *in = (volatile npiq_word *)&e->fx_in;
+    const npiq_word *src = (const npiq_word *)&e->pat[e->live & 1u].fx;
+    uint32_t i, d = 0;
+    for (i = 0; i < FX_WORDS; i++)
+        d |= in[i] ^ src[i];
+    if (d != 0u) {
+        for (i = 0; i < FX_WORDS; i++)
+            in[i] = src[i];
+        npiq_fx_set(&e->fx, &e->fx_in, 0u);
+        e->fx_applies = e->fx_applies + 1u;
+    }
+    e->fx.tempo_now = e->seq.clock.inc;
+}
+
 /* at init: the pattern's blocks in force at once (no ramp); the buses are zeros (the engine was zeroed). Not the
  * audio path: the mix's RAM code is called through NPIQ_FAR, as the pools' set-up is */
 static void signal_init(npiq_engine *e)
@@ -157,6 +178,24 @@ void npiq_init_instrument(npiq_engine *e, uint32_t seed, uint32_t bpm100, const 
             in[i] = src[i];
     }
     NPIQ_FAR(npiq_wear_set)(&e->wear, &e->wear_in);
+    /* the FX off, no lines (npiq_engine_fx_attach), then the pattern's FX block (in force at once from frame 0) */
+    npiq_fx_init(&e->fx);
+    {
+        volatile npiq_word *in = (volatile npiq_word *)&e->fx_in;
+        const npiq_word *src = (const npiq_word *)&e->pat[0].fx;
+        uint32_t i;
+        for (i = 0; i < (uint32_t)(sizeof e->fx_in / 4u); i++)
+            in[i] = src[i];
+    }
+    NPIQ_FAR(npiq_fx_set)(&e->fx, &e->fx_in, 1u);
+    e->fx.tempo_now = e->seq.clock.inc;
+}
+
+uint32_t npiq_engine_fx_attach(npiq_engine *e, int16_t *echo, uint32_t echo_len, int16_t *rev, uint32_t rev_len)
+{
+    uint32_t got = npiq_fx_attach(&e->fx, echo, echo_len, rev, rev_len);
+    NPIQ_FAR(npiq_fx_set)(&e->fx, &e->fx_in, 1u);   /* the block again: which returns can sound depends on the lines */
+    return got;
 }
 
 /* ---- the render's side ---- */
@@ -384,6 +423,7 @@ NPIQ_INLINE uint32_t take_panic(npiq_engine *e)
     if (p == e->panic_ack)
         return 0;
     npiq_kit_silence(&e->kit);
+    npiq_fx_panic(&e->fx);                 /* the returns fade, then the lines clear (plan 05-03) */
     e->note_tail = e->note_head;           /* notes pushed before the panic never sound */
     e->panic_ack = p;
     return 1;
@@ -616,12 +656,13 @@ static NPIQ_HOT NPIQ_NOINLINE void pools_chunk(npiq_engine *e, float *mix, uint3
 }
 
 /* the bus after the KIT's voices (plan 05-01): the KIT's level, pan and sends (first on the bus, so it sets the send
- * buses), the pools added, WEAR (plan 05-02), then the master limiter on the dry bus. One call from the chunk, so the render's own loop
+ * buses), the pools added, the FX returns (plan 05-03), WEAR (plan 05-02), then the master limiter on the dry bus. One call from the chunk, so the render's own loop
  * keeps its registers (make cost counts this function's own code in the MIX line) */
 static NPIQ_HOT NPIQ_NOINLINE void bus_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne)
 {
     npiq_mix_stereo(&e->mixch[NPIQ_TRACK_KIT], mix, m, e->sends_on, e->send_echo, e->send_rev);
     pools_chunk(e, mix, m, ne);
+    npiq_fx_run(&e->fx, mix, e->send_echo, e->send_rev, m);
     npiq_wear_run(&e->wear, mix, m);
     npiq_limit(&e->lim, mix, m);
 }
@@ -775,6 +816,7 @@ NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t mast
         bank_take(e);
         signal_take(e);
         wear_take(e);
+        fx_take(e);
         {
             uint32_t stopped = take_transport(e);
             pools_begin(e, stopped, take_panic(e));

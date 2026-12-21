@@ -48,6 +48,8 @@
 
 static int32_t buf[2u * MAX_BLOCK];
 static uint8_t bytes[2u * MAX_BLOCK * 3u];
+static int16_t fx_echo_line[NPIQ_ECHO_LEN];   /* the FX's delay lines (plan 05-03), as the app's */
+static int16_t fx_rev_line[NPIQ_REV_LEN];
 static npiq_engine eng;
 static npiq_pattern demo;
 
@@ -182,6 +184,7 @@ int main(int argc, char **argv)
         if (!seed_given)
             seed = 0x6B697431u;
         npiq_init_instrument(&eng, seed, bpm100, &demo);
+        (void)npiq_engine_fx_attach(&eng, fx_echo_line, NPIQ_ECHO_LEN, fx_rev_line, NPIQ_REV_LEN);
         npiq_fm_patch_select(&eng, fm_patch);
         npiq_cloud_patch_select(&eng, cloud_patch);
         npiq_transport(&eng, 1u);

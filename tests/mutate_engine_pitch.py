@@ -19,7 +19,7 @@ FM = os.path.join(ROOT, "core/voice/fm.c")
 CL = os.path.join(ROOT, "core/voice/cloud.c")
 VP = os.path.join(ROOT, "core/voice/vpitch.h")
 Q = os.path.join(ROOT, "core/seq/seq.c")
-CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/mix/limiter.c", "core/wear/wear.c", "core/util/fixed.c", "core/clock/clock.c",
+CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/mix/limiter.c", "core/wear/wear.c", "core/fx/fx.c", "core/fx/echo.c", "core/fx/reverb.c", "core/util/fixed.c", "core/clock/clock.c",
         "core/seq/seq.c", "core/seq/demo.c", "core/voice/kit.c", "core/voice/fm.c", "core/voice/fm_sine.c",
         "core/voice/fm_patches.c", "core/pitch/tuning.c", "core/pitch/pmod.c", "core/voice/cloud.c",
         "core/voice/cloud_saw.c", "core/voice/cloud_patches.c"]
