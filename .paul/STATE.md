@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 5 of 8 (Desvio de sinal) — In progress, 2 de 6 (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 05-02 closed (WEAR); next 05-03 (echo + reverb)
-Status: loop closed, ready for PLAN
-Last activity: 2026-12-20 — 05-02 UNIFY
+Phase: 5 of 8 (Desvio de sinal) — Planning 05-03, 2 de 6 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 05-03 created + audited (echo + reverb on the sends), awaiting approval
+Status: PLAN created, ready for APPLY (audit recommended)
+Last activity: 2026-12-20 — Audited .paul/phases/05-desvio-de-sinal/05-03-PLAN.md
 
 Progress:
 - Milestone: [███░░░░░░░] 30%
@@ -33,12 +33,14 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [05-02 fechado; próximo: PLAN 05-03]
+  ✓        ○        ○     [05-03 criado, aguardando aprovação]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-20: Enterprise audit on 05-03-PLAN.md. Applied 5 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 5 | linha do eco sem potência de 2 (44 KiB), latência e fase ímpar dos conversores Fs/2, regra exata de rodar/pular (bloco FX zerado nunca roda, mesmo com sends), tempo sincronizado preso e contado, tabela de sync com 12 entradas, estado ≤ 360 B (sobra p/ PUMP), limites da cabeça, sem pre-delay, buffers do app contra as linhas de RAM, sequência do panic
+- 2026-12-20 (Carlos): rascunho da 05-03 aprovado: bloco FX 8 B (padrão 2 784), linhas fora do motor via npiq_engine_fx_attach (buffers estáticos do app/host), eco e reverb a Fs/2 em int16, eco com saturação no laço (120 % auto-oscila limitado), FDN 4 linhas Hadamard, retornos antes do WEAR (ordem no checkpoint), números fixados antes de medir | Phase 5 | 05-03-PLAN.md
 - 2026-12-20 (Carlos): checkpoint 05-02 aprovado com as recomendações: demo ouvido; custo WEAR 1 135,0 registrado para o M0 (nenhuma linha de ciclos muda); NPIQ_RAM_RAMCODE 36 864 → 40 960 (NPIQ_RAM_FREE 14 336 → 10 240); ADAA1 mantido, aliasing da saturação em drive alto vai para 05-06; imagens de rate/bits são o efeito | Phase 5 | 05-02-SUMMARY.md
 - 2026-12-20: 05-02 APPLY Tasks 1–2: core/wear (6 estágios, tick de 32, ADAA1, anel int16 128, LCG próprio), bloco master 8 B (padrão 2 776), golden wear_beat 605a4d60 (antigos e 18 cenas iguais), test_wear 2 012 checagens, mutantes WEAR 27/27 e antigos todos; custo WEAR 1 135,0 vs 230; motor 24 056 de 24 576; .app_ram 37 680 > 36 864; alias saturação 12/16 falham (ADAA1 e plain); RT aprovado com S3; emu-smoke pass | Phase 5 | 05-02-EVIDENCE.md
 - 2026-12-20: Enterprise audit on 05-02-PLAN.md. Applied 3 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 5 | números fixados no plano antes de medir (trechos do macro, alvos por estágio), continuidade em 0 e sem clique ao ligar/desligar (crossfade, pular só com alvo e suavizado em 0, estado limpo ao ligar), entrada saneada (NaN não envenena o estado), LCG próprio, RAM ≤ 900 B com assert, golden com troca fora do tick e volta a 0, custo por estágio
@@ -268,9 +270,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: 05-02 UNIFY (WEAR fechado)
-Next action: /paul:plan para 05-03 (eco de fita + reverb FDN em send)
-Resume file: .paul/phases/05-desvio-de-sinal/05-02-SUMMARY.md
+Stopped at: Plan 05-03 created
+Next action: /paul:apply .paul/phases/05-desvio-de-sinal/05-03-PLAN.md
+Resume file: .paul/phases/05-desvio-de-sinal/05-03-PLAN.md
 Resume context:
 - 05-02: WEAR no master entre mix e limitador (6 estágios, macro + overrides no bloco master de 8 B, tick de 32); wear_beat 605a4d60; goldens antigos iguais
 - Margens: KIT+SEQ 3 061,5 de 3 063; WEAR 1 135,0 ×2 (linha 230); render inteiro ×2 6 525,6 contra 4 496 (145 %, M0); RAM code 37 680 de 40 960 (sobram 3 280 B); sizeof(npiq_engine) 24 056 de 24 576 (sobram 520 B: linhas de eco/reverb fora do struct do motor)

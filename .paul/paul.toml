@@ -21,9 +21,9 @@ status = "in_progress"
 plans_completed = 2
 
 [loop]
-position = "UNIFY"
-plan = "05-02"
-plan_path = "phases/05-desvio-de-sinal/05-02-PLAN.md"
+position = "PLAN"
+plan = "05-03"
+plan_path = "phases/05-desvio-de-sinal/05-03-PLAN.md"
 
 [satellite]
 groom = true
@@ -31,4 +31,4 @@ groom = true
 [stats]
 total_plans = 20
 total_phases = 8
-last_activity = "2026-12-20T20:05:44-03:00"
+last_activity = "2026-12-20T21:00:00-03:00"
