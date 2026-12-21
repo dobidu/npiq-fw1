@@ -34,6 +34,13 @@
  *            golden (tests/golden/wear_beat.sha256, plan 05-02)
  * --wear-tour instrument mode (make demo-wear, plan 05-02): the MIX demo with WEAR's macro swept 0 -> 100 % over 20 s
  *            (a step every 0.2 s), then each stage alone at 100 % for 3 s in chain order, then WEAR off
+ * --fx-demo  instrument mode: the FX demo (core/seq/demo.c npiq_pattern_fx_demo: the MIX demo with sends, the echo
+ *            and the reverb on), its edits handed over at exactly NPIQ_FX_DEMO_SWITCH (echo 1/4, feedback 115 %) and
+ *            NPIQ_FX_DEMO_OFF frames (returns at 0; a call ends at each); with --fm-patch 4 --cloud-patch 1 the FX
+ *            golden (tests/golden/fx_beat.sha256, plan 05-03)
+ * --fx-tour  instrument mode (make demo-fx, plan 05-03): dub on the FX demo: 0-8 s feedback 40 %, then rising to
+ *            120 % by 24 s until it self-oscillates, a time glide at 24 s (1/8D -> 1/2), the echo's return cut at 30 s
+ *            (its loop runs on unheard), the transport stopped at 32 s: the reverb's tail
  * --no-limiter  host demos only: the master limiter bypassed (the bus goes to MASTER and the output stage's clamp),
  *            for make demo-mix's comparison file */
 #include <stdio.h>
@@ -98,7 +105,7 @@ static int usage(void)
 {
     fprintf(stderr, "usage: npiq_render --out F.wav [--seed S] [--seconds T] "
                     "[--block N | --random-blocks] [--master Q] [--instrument [--fm-patch P] [--cloud-patch P] "
-                    "[--pitch-demo | --sound-demo | --own-copy | --mix-demo | --mix-tour | --wear-demo | --wear-tour] [--no-limiter]]\n");
+                    "[--pitch-demo | --sound-demo | --own-copy | --mix-demo | --mix-tour | --wear-demo | --wear-tour | --fx-demo | --fx-tour] [--no-limiter]]\n");
     return 2;
 }
 
@@ -107,7 +114,9 @@ int main(int argc, char **argv)
     uint32_t seed = NPIQ_RNG_DEFAULT_SEED, seconds = 10u, block = 256u, master = NPIQ_MASTER_UNITY, fm_patch = 0u;
     uint32_t cloud_patch = 0u;
     int random_blocks = 0, instrument = 0, pitch_demo = 0, sound_demo = 0, own_copy = 0, mix_demo = 0, seed_given = 0, i;
-    int mix_tour = 0, no_limiter = 0, stage = 0, wear_demo = 0, wear_sw = 0, wear_tour = 0;
+    int mix_tour = 0, no_limiter = 0, stage = 0, wear_demo = 0, wear_sw = 0, wear_tour = 0, fx_demo = 0, fx_sw = 0, fx_tour = 0;
+    npiq_fx_signal fx_last;
+    static const uint32_t fx_at[2] = { NPIQ_FX_DEMO_SWITCH, NPIQ_FX_DEMO_OFF };
     npiq_master_signal tour_last;
     static const uint32_t wear_at[2] = { NPIQ_WEAR_DEMO_SWITCH, NPIQ_WEAR_DEMO_OFF };
     int switched = 0;
@@ -130,6 +139,8 @@ int main(int argc, char **argv)
         if (strcmp(a, "--no-limiter") == 0) { no_limiter = 1; continue; }
         if (strcmp(a, "--wear-demo") == 0) { wear_demo = 1; continue; }
         if (strcmp(a, "--wear-tour") == 0) { wear_tour = 1; continue; }
+        if (strcmp(a, "--fx-demo") == 0) { fx_demo = 1; continue; }
+        if (strcmp(a, "--fx-tour") == 0) { fx_tour = 1; continue; }
         if (v == NULL) return usage();
         if (strcmp(a, "--out") == 0) out = v;
         else if (strcmp(a, "--seed") == 0) { if (!parse_u32(v, &seed)) return usage(); seed_given = 1; }
@@ -145,8 +156,8 @@ int main(int argc, char **argv)
         else return usage();
         i++;
     }
-    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy || mix_demo || mix_tour || no_limiter || wear_demo || wear_tour) && !instrument) ||
-        pitch_demo + sound_demo + own_copy + mix_demo + mix_tour + wear_demo + wear_tour > 1)
+    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy || mix_demo || mix_tour || no_limiter || wear_demo || wear_tour || fx_demo || fx_tour) && !instrument) ||
+        pitch_demo + sound_demo + own_copy + mix_demo + mix_tour + wear_demo + wear_tour + fx_demo + fx_tour > 1)
         return usage();
 
     frames = seconds * NPIQ_FS_NOMINAL;
@@ -167,6 +178,7 @@ int main(int argc, char **argv)
                         : sound_demo ? npiq_pattern_sound_demo(&demo)
                         : mix_demo ? npiq_pattern_mix_demo(&demo)
                         : wear_demo ? npiq_pattern_wear_demo(&demo)
+                        : fx_demo || fx_tour ? npiq_pattern_fx_demo(&demo)
                         : wear_tour ? npiq_pattern_mix_demo(&demo) : npiq_pattern_demo_beat(&demo);
         if (own_copy) {
             npiq_fm_sound fs;
@@ -220,6 +232,53 @@ int main(int argc, char **argv)
                 return 1;
             }
             wear_sw++;
+        }
+        if (fx_demo && fx_sw < 2 && done < fx_at[fx_sw] && n > fx_at[fx_sw] - done)
+            n = fx_at[fx_sw] - done;         /* a call ends at each FX edit */
+        if (fx_demo && fx_sw < 2 && done == fx_at[fx_sw]) {
+            npiq_pattern *p;
+            (void)npiq_edit_sync(&eng);
+            p = npiq_edit_begin(&eng);
+            if (p == NULL) {
+                fprintf(stderr, "npiq_render: the FX demo's edit was refused\n");
+                fclose(f);
+                return 1;
+            }
+            if (fx_sw == 0)
+                npiq_pattern_fx_edit(p);
+            else
+                npiq_pattern_fx_off(p);
+            if (npiq_edit_publish(&eng) != 0) {
+                fprintf(stderr, "npiq_render: the FX demo's edit was refused\n");
+                fclose(f);
+                return 1;
+            }
+            fx_sw++;
+        }
+        if (fx_tour) {                       /* the block this moment wants; published when it differs */
+            npiq_fx_signal b = demo.fx;
+            uint32_t t10 = (uint32_t)((uint64_t)done * 10u / NPIQ_FS_NOMINAL);   /* tenths of a second */
+            b.echo_fb = 40u;
+            if (t10 >= 80u)
+                b.echo_fb = (uint8_t)(t10 >= 240u ? 120u : 40u + (t10 - 80u) / 5u * 80u / 32u);
+            if (t10 >= 240u)
+                b.echo_sync = 11u;
+            if (t10 >= 300u)
+                b.echo_ret = 0u;
+            if (t10 >= 320u && fx_tour == 1) {
+                npiq_transport(&eng, 0u);    /* once: the reverb's tail */
+                fx_tour = 2;
+            }
+            if (done == 0u || memcmp(&b, &fx_last, sizeof b) != 0) {
+                npiq_pattern *p;
+                (void)npiq_edit_sync(&eng);
+                p = npiq_edit_begin(&eng);
+                if (p != NULL) {
+                    (void)npiq_pattern_fx_set(p, &b);
+                    if (npiq_edit_publish(&eng) == 0)
+                        fx_last = b;
+                }
+            }
         }
         if (wear_tour) {                     /* the block this moment wants; published when it differs */
             npiq_master_signal b;

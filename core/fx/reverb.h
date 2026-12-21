@@ -38,6 +38,7 @@
 #define NPIQ_REV_LEN 6784u              /* samples the buffer must hold (13 568 B of NPIQ_RAM_REVERB 16 384) */
 /* every read is all zeros once this many samples in a row were written as 0 (the longest line, plus one) */
 #define NPIQ_REV_QUIET 1694u
+#define NPIQ_REV_ROUND 16.0f            /* steps: rounded above (-60 dB of +-2.0), truncated below */
 /* the input into each line */
 #define NPIQ_REV_IN 0.35f
 /* T60: 0.3 s (decay 0) -> 8 s (100), exponential: 1/T60 = (1/0.3) x 2^(log2(0.3/8) x decay/100) */

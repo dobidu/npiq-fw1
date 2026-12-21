@@ -304,6 +304,8 @@ static void test_runaway(void)
     static float x[2u * 256u];
     clear_sends(n);
     burst(0u, 4410u, 440.0, 0.5);
+    for (i = 0; i < 4410u; i++)
+        se[i] += 0.3f;                     /* a DC offset in the burst: the loop's DC blocker must take it out */
     setup(&X, eline, rline, blk(120u, 0u, 120u, 0u, 100u, 0u, 0u, 0u), INC120);
     for (call = 0; call * 256u < n; call++) {
         uint32_t at = call * 256u, m = n - at < 256u ? n - at : 256u;
@@ -440,6 +442,45 @@ static void test_glide(void)
             own);
 }
 
+/* the return at 0 with the loop ringing: it runs on unheard; raised again, the oscillation is back. Once the line is
+ * quiet the echo is skipped, and a skipped echo's line is all zeros */
+static void test_unheard(void)
+{
+    uint32_t n = 44118u, i, c, heard = 1, clean = 1, k;
+    double d = 2.0 * (double)npiq_fx_echo_target(100u, 0u, INC120, &c);
+    clear_sends(4u * n);
+    burst(0u, 2205u, 440.0, 0.4);
+    zx(400000u);
+    setup(&X, eline, rline, blk(100u, 0u, 110u, 0u, 100u, 0u, 0u, 0u), INC120);
+    run(&X, xa, 0, n, 256u);
+    {
+        npiq_fx_signal b = blk(100u, 0u, 110u, 0u, 0u, 0u, 0u, 0u);
+        npiq_fx_set(&X, &b, 0u);
+    }
+    run(&X, xa + 2u * n, n, n, 256u);
+    T_CHECK((X.on & 1u) && X.echo.ret == 0.0f && (X.open & 1u) == 0u,
+            "return 0, the loop at 110 %%: the echo runs on, input closed, unheard");
+    for (i = n + n / 2u; i < 2u * n; i++)
+        heard &= xa[2u * i] == 0.0f;
+    T_CHECK(heard, "and nothing reaches the bus");
+    {
+        npiq_fx_signal b = blk(100u, 0u, 110u, 0u, 100u, 0u, 0u, 0u);
+        npiq_fx_set(&X, &b, 0u);
+    }
+    run(&X, xa + 4u * n, 2u * n, (uint32_t)d + 2000u, 256u);
+    T_CHECK(peak(xa, 2u * n + 2000u, 2u * n + (uint32_t)d + 2000u) > 0.3f, "raised again: the oscillation is back");
+    /* feedback 0, return 0: the line runs out, then the echo is skipped with a clean line */
+    {
+        npiq_fx_signal b = blk(100u, 0u, 0u, 0u, 0u, 0u, 0u, 0u);
+        npiq_fx_set(&X, &b, 0u);
+    }
+    for (k = 0; k < 400u && X.on; k++)
+        npiq_fx_run(&X, xa, se + 3u * n, sr + 3u * n, 256u);
+    for (i = 0; i < NPIQ_ECHO_LEN; i++)
+        clean &= eline[i] == 0;
+    T_CHECK(X.on == 0u && clean, "then skipped, its line all zeros (%u calls)", k);
+}
+
 /* ---- AC-4: block independence, entry sanitising, panic ---- */
 
 #define BI_N 90000u
@@ -559,7 +600,7 @@ static void test_panic(void)
         for (j = 0; j < 64u; j++)
             x[j] = 0.0f;
         npiq_fx_run(&X, x, se + t, sr + t, m);
-        after = X.state == NPIQ_FX_CLEARING ? X.clear : before;
+        after = X.state == NPIQ_FX_FADING ? 0u : X.clear;   /* the tick that ends the clear counts too */
         if (after > before && after - before > worst)
             worst = after - before;
         for (j = 0; j < 2u * m; j++)
@@ -727,6 +768,7 @@ int main(void)
     T_RUN(test_tone);
     T_RUN(test_wow);
     T_RUN(test_glide);
+    T_RUN(test_unheard);
     T_RUN(test_blocks);
     T_RUN(test_nan);
     T_RUN(test_panic);

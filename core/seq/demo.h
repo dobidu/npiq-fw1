@@ -53,4 +53,17 @@ void npiq_pattern_wear_off(npiq_pattern *p);
 #define NPIQ_WEAR_DEMO_SWITCH 150005u
 #define NPIQ_WEAR_DEMO_OFF 300003u
 
+/* p = the FX demo (plan 05-03; the golden tests/golden/fx_beat.sha256): the MIX demo with sends on the KIT, the FM and
+ * the CLOUD, the echo at 1/8D with feedback 70 %, the reverb at 2.5 s. Returns its tempo. Not for the audio path. */
+uint32_t npiq_pattern_fx_demo(npiq_pattern *p);
+
+/* The FX demo's edits, handed over by host/render --fx-demo at exactly these frames (a call ends there; neither a
+ * multiple of the 32-frame tick): at NPIQ_FX_DEMO_SWITCH the echo at 1/4 with feedback 115 % (a glide, then a bounded
+ * self-oscillation); at NPIQ_FX_DEMO_OFF both returns at 0 (the ramp out; the loop runs on unheard). Not for the
+ * audio path. */
+void npiq_pattern_fx_edit(npiq_pattern *p);
+void npiq_pattern_fx_off(npiq_pattern *p);
+#define NPIQ_FX_DEMO_SWITCH 160007u
+#define NPIQ_FX_DEMO_OFF 330011u
+
 #endif

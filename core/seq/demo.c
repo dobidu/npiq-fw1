@@ -179,3 +179,37 @@ void npiq_pattern_wear_off(npiq_pattern *p)
 {
     master(p, 0u, NPIQ_WEAR_FOLLOW);
 }
+
+static void fx(npiq_pattern *p, uint32_t sync, uint32_t fb, uint32_t ret, uint32_t rret)
+{
+    npiq_fx_signal b;
+    b.echo_time = 0u;
+    b.echo_sync = (uint8_t)sync;
+    b.echo_fb = (uint8_t)fb;
+    b.echo_tone = 30u;
+    b.echo_ret = (uint8_t)ret;
+    b.rev_decay = 65u;                     /* T60 2.5 s */
+    b.rev_damp = 40u;
+    b.rev_ret = (uint8_t)rret;
+    (void)npiq_pattern_fx_set(p, &b);
+}
+
+uint32_t npiq_pattern_fx_demo(npiq_pattern *p)
+{
+    uint32_t bpm100 = npiq_pattern_mix_demo(p);
+    signal(p, 0u, 6, 0, 25u, 20u);         /* KIT: echo 25 %, reverb 20 % */
+    signal(p, 1u, -12, 40, 40u, 25u);      /* FM: echo 40 %, reverb 25 % */
+    signal(p, 2u, -18, -40, 0u, 40u);      /* CLOUD: reverb 40 % */
+    fx(p, 7u, 70u, 80u, 70u);              /* echo 1/8D (3/16), feedback 70 %; returns 80 % and 70 % */
+    return bpm100;
+}
+
+void npiq_pattern_fx_edit(npiq_pattern *p)
+{
+    fx(p, 9u, 115u, 80u, 70u);             /* echo 1/4, feedback 115 %: the glide and the loop's soft clip */
+}
+
+void npiq_pattern_fx_off(npiq_pattern *p)
+{
+    fx(p, 9u, 115u, 0u, 0u);               /* both returns at 0: the ramp out; the echo's loop runs on unheard */
+}

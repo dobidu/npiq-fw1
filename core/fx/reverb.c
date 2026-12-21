@@ -17,7 +17,9 @@ NPIQ_HOT void npiq_reverb_decay(npiq_reverb *r, uint32_t decay)
         r->g[i] = npiq_exp2(NPIQ_REV_G_L2 * (float)fx_rev_len[i] * it60);
 }
 
-/* as the echo's: +-2.0 full range, truncated toward zero (the tail reaches 0 exactly) */
+/* +-2.0 full range. Rounded to the nearest step above NPIQ_REV_ROUND steps (no bias: truncation would take half a step
+ * off every pass, and a long T60 would come out short at low levels); truncated toward zero below it, so the tail
+ * still reaches 0 exactly, never a limit cycle */
 NPIQ_INLINE int16_t fx_rev_q(float v)
 {
     float s = v * NPIQ_FX_SCALE;
@@ -25,6 +27,10 @@ NPIQ_INLINE int16_t fx_rev_q(float v)
         s = 32767.0f;
     else if (s < -32767.0f)
         s = -32767.0f;
+    if (s > NPIQ_REV_ROUND)
+        s += 0.5f;
+    else if (s < -NPIQ_REV_ROUND)
+        s -= 0.5f;
     return (int16_t)(int32_t)s;
 }
 
