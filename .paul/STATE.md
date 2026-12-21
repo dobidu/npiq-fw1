@@ -11,34 +11,36 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 5 (desvio de SIGNAL) no host; fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 5 (desvio de SIGNAL) no host, próximo 05-04 PUMP; fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 5 of 8 (Desvio de sinal) — Planning 05-03, 2 de 6 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 05-03 APPLY in progress (echo + reverb on the sends)
-Status: APPLY Tasks 1–3 done; Task 4 checkpoint (human-verify) waiting for Carlos
-Last activity: 2026-12-20 — 05-03 Task 1
+Phase: 5 of 8 (Desvio de sinal) — 3 de 6 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 05-03 complete (echo + reverb on the sends)
+Status: Loop closed; ready for 05-04 PLAN
+Last activity: 2026-12-21 — 05-03 UNIFY
 
 Progress:
 - Milestone: [███░░░░░░░] 30%
 - Phase 2: [████████░░] 80% (02-05 [M0])
 - Phase 3: [█████████░] 88% (7 de 8)
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
-- Phase 5: [███░░░░░░░] 33% (2 de 6)
+- Phase 5: [█████░░░░░] 50% (3 de 6)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [05-03 APPLY: Tasks 1–3 feitas, checkpoint]
+  ✓        ✓        ✓     [05-03 loop fechado; pronto para PLAN 05-04]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-21: 05-03 UNIFY: eco + reverb nos sends concluídos (5 ACs pass); 9 correções automáticas (teto 0,8, snap do glide, arredondamento do reverb, T60 por ruído interrompido, LSB 2^-14, limpeza por tick, fase do wow, alias com seno contínuo, mutantes reforçados); ADAA1 do laço do eco adiado para 05-06 | Phase 5 | 05-03-SUMMARY.md
+- 2026-12-21 (Carlos, checkpoint 05-03): "aprovado" com as recomendações: demo ouvido, ordem mix → retornos → WEAR → limitador mantida; custo ECHO 378,4 / REVERB 580,7 registrado para o M0 (nenhuma linha de ciclos muda); NPIQ_RAM_RAMCODE 40 960 → 45 056 (NPIQ_RAM_FREE 10 240 → 6 144); alias do soft clip do laço aceito, ADAA1 na 05-06 | Phase 5 | docs/BUDGETS.md "Decision"
 - 2026-12-21: 05-03 APPLY Tasks 2–3: reverb (arredonda acima de 16 passos; T60 ±3 % de 0,3 a 8 s), golden fx_beat c14492f1, mutantes FX 35/35 e antigos todos; custo ECHO 378,4 vs 120, REVERB 580,7 vs 140 (conversores = metade); .app_ram 43 124 > 40 960; round trip 6/6, laço do eco com alias do soft clip a Fs/2 (ADAA1 é a cura barata); RT aprovado com S3; emu-smoke pass | Phase 5 | 05-03-EVIDENCE.md
 - 2026-12-20: 05-03 APPLY Task 1: core/fx (bloco 8 B, attach, half-band IIR polifásico, eco int16 22 528 a Fs/2, driver com regra de rodar/pular, panic em pedaços); goldens antigos e 18 cenas iguais; test_echo 104 checagens (tempo ±0,08 amostra, wow ±0,2000 %, 120 % pico 0,916 em 60 s); motor 24 368 no alvo (sobram 208); .app_ram 42 816 > 40 960 (checkpoint); teto do laço 0,9 → 0,8 (overshoot do interpolador) | Phase 5 | 05-03-PLAN.md
 - 2026-12-20: Enterprise audit on 05-03-PLAN.md. Applied 5 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 5 | linha do eco sem potência de 2 (44 KiB), latência e fase ímpar dos conversores Fs/2, regra exata de rodar/pular (bloco FX zerado nunca roda, mesmo com sends), tempo sincronizado preso e contado, tabela de sync com 12 entradas, estado ≤ 360 B (sobra p/ PUMP), limites da cabeça, sem pre-delay, buffers do app contra as linhas de RAM, sequência do panic
@@ -271,15 +273,16 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 ## Session Continuity
 
-Last session: 2026-12-20
-Stopped at: 05-03 APPLY Task 4 checkpoint
-Next action: Carlos: ouvir build/demo-fx/fx_demo.wav e decidir custo, RAM code, aliasing do laço
-Resume file: .paul/phases/05-desvio-de-sinal/05-03-PLAN.md
+Last session: 2026-12-21
+Stopped at: 05-03 UNIFY concluído
+Next action: /paul:plan para a 05-04 (PUMP)
+Resume file: .paul/phases/05-desvio-de-sinal/05-03-SUMMARY.md
 Resume context:
+- 05-03: eco de fita + reverb FDN nos sends a Fs/2 (half-band IIR polifásico), retornos antes do WEAR; linhas estáticas fora do motor (npiq_engine_fx_attach); fx_beat c14492f1
 - 05-02: WEAR no master entre mix e limitador (6 estágios, macro + overrides no bloco master de 8 B, tick de 32); wear_beat 605a4d60; goldens antigos iguais
-- Margens: KIT+SEQ 3 061,5 de 3 063; WEAR 1 135,0 ×2 (linha 230); render inteiro ×2 6 525,6 contra 4 496 (145 %, M0); RAM code 37 680 de 40 960 (sobram 3 280 B); sizeof(npiq_engine) 24 056 de 24 576 (sobram 520 B: linhas de eco/reverb fora do struct do motor)
-- Linhas da fase 5 ainda não gastas: REVERB 140, ECHO 120, PUMP 30
-- 05-06 inclui o peak hold de 5 ms do limitador e o aliasing da saturação do WEAR; fase 5 exige /aliasing-auditor antes de fechar
+- Margens: KIT+SEQ 3 062,7 de 3 063; WEAR 1 135,0, ECHO 378,4, REVERB 580,7 ×2; render inteiro ×2 7 485,9 contra 4 496 (167 %, M0); RAM code 43 124 de 45 056 (sobram 1 932 B); NPIQ_RAM_FREE 6 144; sizeof(npiq_engine) 24 368 de 24 576 (sobram 208 B para o PUMP)
+- Linha da fase 5 ainda não gasta: PUMP 30
+- 05-06 inclui o peak hold de 5 ms do limitador, o aliasing da saturação do WEAR e ADAA1 no soft clip do laço do eco; fase 5 exige /aliasing-auditor antes de fechar
 - Git strategy: branch phase-1-recon
 
 ---

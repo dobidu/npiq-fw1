@@ -18,17 +18,15 @@ phases = 8
 number = 5
 name = "Desvio de sinal"
 status = "in_progress"
-plans_completed = 2
+plans_completed = 3
 
 [loop]
-position = "APPLY"
-plan = "05-03"
-plan_path = "phases/05-desvio-de-sinal/05-03-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 20
+total_plans = 21
 total_phases = 8
-last_activity = "2026-12-20T21:00:00-03:00"
+last_activity = "2026-12-21T09:00:00-03:00"
