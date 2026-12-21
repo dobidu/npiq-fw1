@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 5 of 8 (Desvio de sinal) — 4 de 7 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 05-05 created (tela SIGNAL), awaiting approval / audit
+Plan: 05-05 created + audited (tela SIGNAL), awaiting approval
 Status: PLAN created
-Last activity: 2026-12-21 — 05-05 PLAN
+Last activity: 2026-12-21 — 05-05 AUDIT
 
 Progress:
 - Milestone: [███░░░░░░░] 32%
@@ -39,6 +39,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-21: Enterprise audit on 05-05-PLAN.md. Applied 4 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 5 | fase da dizimação carregada (motor sem contador de quadros), cópia do anel à prova de rasgo (≤ 64 entradas), FX segurado não liga passo em STEPS, tap só com a página 1 do SIGNAL aberta (scope_on), RMS do resíduo × WEAR (wow atrasa 48 quadros), bandas 0/5 sem fome, scripts antigos com ALGORITHM, régua de sync, regra de parada do .app_ram
 - 2026-12-21 (Carlos, rascunho 05-05): "aprovado": fase 5 em 7 planos (05-05 tela SIGNAL + tap do resíduo + hit manual; 05-06 desgaste visual + CLEAN SCREEN, AC-15/AC-19; 05-07 fechamento); bloco FX no SEL LAYER (eco na página 1, reverb + chave da PUMP na página 2); resíduo = entrada do WEAR vs saída do limitador | Phase 5 | 05-05-PLAN.md
 - 2026-12-21: 05-04 UNIFY: PUMP concluído (5 ACs pass); 8 correções automáticas (máscara na pilha, tabelas geradas, uma divisão por evento-chave, estado compactado, init/UI fora do HOT, no máx. 2 TRACKS abaixadas no custo, tour mais alto, sem libm no render); pump_beat a77518bb | Phase 5 | 05-04-SUMMARY.md
 - 2026-12-21 (Carlos, checkpoint 05-04): demo ouvido, tudo ok; RAM opção b: pump_take, npiq_pump_set/targets/hit e leituras de tabela em XIP, npiq_render no ram_code_allow (.app_ram 45 516 → 44 872 de 45 056, nenhuma linha muda); custo opção a: PUMP 453,1 ×2 contra 30 registrado para o M0 (render inteiro 7 939,5 contra 4 496); buffer de envelope por pedaço não adotado | Phase 5 | docs/BUDGETS.md, 05-04-EVIDENCE.md
@@ -287,7 +288,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 Last session: 2026-12-21
 Stopped at: 05-04 UNIFY (loop closed)
-Next action: /paul:audit no 05-05-PLAN.md, depois /paul:apply
+Next action: /paul:apply .paul/phases/05-desvio-de-sinal/05-05-PLAN.md
 Resume file: .paul/phases/05-desvio-de-sinal/05-04-SUMMARY.md
 Resume context:
 - 05-04: PUMP por evento-chave antes do mix (sends abaixados, retornos não; TRACK da chave nunca); npiq_engine_pump_hit e npiq_engine_pump_word prontos para a 05-05; pump_beat a77518bb
