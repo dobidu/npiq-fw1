@@ -98,6 +98,13 @@ void npiq_fm_patch_select(npiq_engine *e, uint32_t patch);
  * is ignored). Voices take it at their next note: a change never cuts a sounding note (plan 04-06). */
 void npiq_cloud_patch_select(npiq_engine *e, uint32_t patch);
 
+/* PUMP (plan 05-04, docs/PUMP.md). A manual hit: the envelope fires at the next render call's first sample, as a key
+ * event (hits asked for between two calls are one hit; ignored while PUMP is off). One word, UI side only. */
+void npiq_engine_pump_hit(npiq_engine *e);
+
+/* depth x the envelope, 0..255, at the last render call's end (one aligned word written by the render only) */
+uint32_t npiq_engine_pump_word(const npiq_engine *e);
+
 /* Tempo, BPM x 100 (one word; taken at the next block while playing, or at the next start). */
 void npiq_set_bpm(npiq_engine *e, uint32_t bpm100);
 

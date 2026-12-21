@@ -66,4 +66,17 @@ void npiq_pattern_fx_off(npiq_pattern *p);
 #define NPIQ_FX_DEMO_SWITCH 160007u
 #define NPIQ_FX_DEMO_OFF 330011u
 
+/* p = the PUMP demo (plan 05-04; the golden tests/golden/pump_beat.sha256): the MIX demo with the kick as the key,
+ * depth 80 %, attack 2 ms, hold 30 ms, release 250 ms (an eighth at 120 BPM); amounts KIT 100 (ignored: the key's own
+ * TRACK), FM 100, CLOUD 70. Returns its tempo. Not for the audio path. */
+uint32_t npiq_pattern_pump_demo(npiq_pattern *p);
+
+/* The PUMP demo's edits, handed over by host/render --pump-demo at exactly these frames (a call ends there; neither a
+ * multiple of 32): at NPIQ_PUMP_DEMO_SWITCH the snare as the key with a 126 ms release; at NPIQ_PUMP_DEMO_OFF depth 0
+ * (the ramp out, then the skip). Not for the audio path. */
+void npiq_pattern_pump_edit(npiq_pattern *p);
+void npiq_pattern_pump_off(npiq_pattern *p);
+#define NPIQ_PUMP_DEMO_SWITCH 150007u
+#define NPIQ_PUMP_DEMO_OFF 300011u
+
 #endif

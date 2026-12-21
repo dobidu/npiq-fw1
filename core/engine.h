@@ -16,6 +16,7 @@
 #include "mix/limiter.h"
 #include "wear/wear.h"
 #include "fx/fx.h"
+#include "pump/pump.h"
 
 /* Live notes (docs/CORE.md, "Live notes"): the UI queues them, the render takes them at a call start and plays them at
  * its offset 0, at most NPIQ_NOTE_PER_CALL a call and one per KIT voice (a later one waits for the next call, and so
@@ -195,6 +196,11 @@ typedef struct npiq_engine {
      * pattern's at each call's start) and the effects' state; the lines are the caller's (npiq_engine_fx_attach) */
     npiq_fx_signal fx_in;
     npiq_fx fx;
+    /* PUMP (plan 05-04, docs/PUMP.md): the block last taken (compared with the live pattern's at each call's start) and
+     * the envelope; the amounts are the SIGNAL blocks' pump bytes (signal_in). Init clears it; a panic takes env to 0
+     * (a 32-sample fall); a stop, a pattern change or a key change keep it */
+    npiq_pump_signal pump_in;
+    npiq_pump pump;
 
     /* written by the UI only, read by the render at a block start */
     volatile uint32_t published;   /* publishes so far */
@@ -203,6 +209,7 @@ typedef struct npiq_engine {
     volatile uint32_t fm_patch_req;   /* the FM TRACK's factory patch (enum npiq_fm_factory), taken at a block start */
     volatile uint32_t cloud_patch_req;   /* the CLOUD TRACK's factory patch (enum npiq_cloud_factory), likewise */
     volatile uint32_t bank_req;    /* tuning banks published so far (npiq_tuning_publish) */
+    volatile uint32_t pump_hit_req;   /* manual PUMP hits asked for so far (npiq_engine_pump_hit) */
     /* written by the render only, read by the UI */
     volatile uint32_t ack;         /* the last publish taken */
     volatile uint32_t panic_ack;   /* the last panic taken */
@@ -221,6 +228,11 @@ typedef struct npiq_engine {
     volatile uint32_t signal_applies;  /* calls that took a changed SIGNAL block since init (plan 05-01) */
     volatile uint32_t wear_applies;    /* calls that took a changed master block since init (plan 05-02) */
     volatile uint32_t fx_applies;      /* calls that took a changed FX block since init (plan 05-03) */
+    volatile uint32_t pump_applies;    /* calls that took a changed PUMP block or amount since init (plan 05-04) */
+    volatile uint32_t pump_hit_ack;    /* the last manual hit request taken */
+    volatile uint32_t pump_hits;       /* calls that took manual hits since init (each fires once); the requests merged
+                                        * into one (several between two calls) are pump_hit_ack - pump_hits */
+    volatile uint32_t pump_word;       /* depth x env, 0..255, at the last call's end (the SIGNAL screen's curve) */
     /* the PITCH screen's words, written once a call (at its end): per pitched TRACK and voice, the note, sounding,
      * and the whole DEVIATION from 12-TET (core/voice/vpitch.h npiq_vpitch_word); and DRIFT alone in tenths of a
      * cent (the FM: the voice's walk at its next tick boundary; the CLOUD: its oscillators' mean). Each a single

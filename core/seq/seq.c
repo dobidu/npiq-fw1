@@ -239,6 +239,19 @@ int npiq_pattern_fx_set(npiq_pattern *p, const npiq_fx_signal *b)
     return n;
 }
 
+int npiq_pattern_pump_set(npiq_pattern *p, const npiq_pump_signal *b)
+{
+    npiq_pump_signal *d = &p->pump;
+    int n = 0;
+    d->key = (uint8_t)lim_u(b->key, 0u, NPIQ_PUMP_KEY_MAX, &n);
+    d->depth = (uint8_t)lim_u(b->depth, 0u, NPIQ_PUMP_PCT_MAX, &n);
+    d->attack = (uint8_t)lim_u(b->attack, 0u, NPIQ_PUMP_PCT_MAX, &n);
+    d->hold = (uint8_t)lim_u(b->hold, 0u, NPIQ_PUMP_PCT_MAX, &n);
+    d->release = (uint8_t)lim_u(b->release, 0u, NPIQ_PUMP_PCT_MAX, &n);
+    d->pad[0] = d->pad[1] = d->pad[2] = 0;
+    return n;
+}
+
 /* the UI side's copy of a block into the pattern, byte by byte (core/ links no memcpy) */
 static void copy_bytes(void *dst, const void *src, uint32_t n)
 {
@@ -292,6 +305,7 @@ void npiq_pattern_init(npiq_pattern *p)
         b[i] = 0;
     for (i = 0; i < NPIQ_WEAR_STAGES; i++)   /* WEAR: macro 0, every stage following it (plan 05-02) */
         p->master.stage[i] = NPIQ_WEAR_FOLLOW;
+    /* PUMP (plan 05-04): the zeroed block is key 0 (the kick), depth 0 (off), every TRACK's amount 0 */
     for (t = 0; t < NPIQ_TRACKS; t++) {
         p->trk[t].length = 16;
         p->trk[t].div = NPIQ_DIV_16;

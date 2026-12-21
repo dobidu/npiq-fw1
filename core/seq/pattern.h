@@ -125,14 +125,14 @@ typedef char npiq_cloud_sound_size[sizeof(npiq_cloud_sound) == 52u ? 1 : -1];
 #define NPIQ_SIGNAL_PAN_MIN    (-64)   /* hard left */
 #define NPIQ_SIGNAL_PAN_MAX      63    /* hard right; 0 = centre */
 #define NPIQ_SIGNAL_SEND_MAX    100u   /* echo, reverb: % of the TRACK's level (post-level, pre-pan) */
-#define NPIQ_SIGNAL_PUMP_MAX    100u   /* reserved for PUMP (plan 05-04): stored and clamped, not read yet */
+#define NPIQ_SIGNAL_PUMP_MAX    100u   /* PUMP amount, % (plan 05-04): how far the key pulls this TRACK down */
 
 typedef struct npiq_track_signal {
     int8_t gain2;          /* level, half-dB; NPIQ_SIGNAL_GAIN2_OFF = off */
     int8_t pan;            /* -64 .. +63 */
     uint8_t echo;          /* echo send, 0..100 % */
     uint8_t reverb;        /* reverb send, 0..100 % */
-    uint8_t pump;          /* reserved (05-04) */
+    uint8_t pump;          /* PUMP amount, 0..100 % (plan 05-04, docs/PUMP.md); the key's own TRACK ignores it */
     uint8_t pad[3];
 } npiq_track_signal;       /* 8 bytes: two words, compared a word at a time by the render */
 
@@ -175,6 +175,25 @@ typedef struct npiq_fx_signal {
 
 typedef char npiq_fx_signal_size[sizeof(npiq_fx_signal) == 8u ? 1 : -1];
 
+/* The PUMP block (plan 05-04, docs/PUMP.md): a key fires a ducking envelope that pulls the other TRACKS down, each by
+ * its signal[].pump amount. depth 0 is off: a zeroed block is the sound before 05-04, bit for bit. Ranges (clamped by
+ * npiq_pattern_pump_set): */
+#define NPIQ_PUMP_KEY_FM     8u    /* key: 0..7 a KIT instrument, 8 the FM TRACK, 9 the CLOUD TRACK */
+#define NPIQ_PUMP_KEY_CLOUD  9u
+#define NPIQ_PUMP_KEY_MAX    9u
+#define NPIQ_PUMP_PCT_MAX  100u    /* depth (%), attack, hold, release (0..100 each, mapped in core/pump/pump.h) */
+
+typedef struct npiq_pump_signal {
+    uint8_t key;           /* what fires the envelope (0: the kick) */
+    uint8_t depth;         /* 0..100 %: 0 = PUMP off */
+    uint8_t attack;        /* 0..100: 0.5 ms -> 50 ms, exponential */
+    uint8_t hold;          /* 0..100: 0 -> 200 ms, linear */
+    uint8_t release;       /* 0..100: 20 ms -> 2 s to 1/e, exponential */
+    uint8_t pad[3];
+} npiq_pump_signal;        /* 8 bytes: two words, compared a word at a time by the render */
+
+typedef char npiq_pump_signal_size[sizeof(npiq_pump_signal) == 8u ? 1 : -1];
+
 /* Everything the UI edits that the render reads: the four TRACKS, the KIT's per-instrument DRAG and RICOCHET, and
  * its instruments' sound settings. The sequencer and the KIT read it through a pointer (never a copy); the engine
  * holds two and hands the edited one to the render at a block start (docs/CORE.md, "Pattern handover"). */
@@ -191,6 +210,7 @@ typedef struct npiq_pattern {
     npiq_track_signal signal[NPIQ_TRACKS];/* each TRACK's level, pan and sends (plan 05-01; the TAPE's stored only) */
     npiq_master_signal master;            /* the master bus: WEAR (plan 05-02) */
     npiq_fx_signal fx;                    /* the echo and the reverb on the sends (plan 05-03) */
+    npiq_pump_signal pump;                /* PUMP (plan 05-04) */
 } npiq_pattern;
 
 /* Defaults: every TRACK 16 steps at 1/16, all steps off, velocity 100, probability 100 %; default RICOCHET and
@@ -233,6 +253,10 @@ int npiq_pattern_master_set(npiq_pattern *p, const npiq_master_signal *b);
 /* The FX block (plan 05-03): echo_sync to 0..12, echo_fb to 0..120, tone, returns, decay and damp to 0..100 (echo_time
  * takes any byte). Returns how many fields were clamped. Not for the audio path. */
 int npiq_pattern_fx_set(npiq_pattern *p, const npiq_fx_signal *b);
+
+/* The PUMP block (plan 05-04): key to 0..9, depth, attack, hold and release to 0..100, the pad zeroed. Returns how many
+ * fields were clamped. Not for the audio path. */
+int npiq_pattern_pump_set(npiq_pattern *p, const npiq_pump_signal *b);
 
 /* 1 if two PITCH blocks are equal, field by field (the render's per-call compare: 12 loads, no loop) */
 int npiq_track_pitch_same(const npiq_track_pitch *a, const npiq_track_pitch *b);

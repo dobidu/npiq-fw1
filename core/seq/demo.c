@@ -213,3 +213,47 @@ void npiq_pattern_fx_off(npiq_pattern *p)
 {
     fx(p, 9u, 115u, 0u, 0u);               /* both returns at 0: the ramp out; the echo's loop runs on unheard */
 }
+
+static void pump(npiq_pattern *p, uint32_t key, uint32_t depth, uint32_t release)
+{
+    npiq_pump_signal b;
+    b.key = (uint8_t)key;
+    b.depth = (uint8_t)depth;
+    b.attack = 30u;                        /* 0.5 ms x 100^0.30 = 1.99 ms */
+    b.hold = 15u;                          /* 30 ms */
+    b.release = (uint8_t)release;
+    b.pad[0] = b.pad[1] = b.pad[2] = 0;
+    (void)npiq_pattern_pump_set(p, &b);
+}
+
+static void pump_amount(npiq_pattern *p, uint32_t t, uint32_t amount)
+{
+    npiq_track_signal b;                   /* field by field: no struct copy (core/ links no memcpy) */
+    b.gain2 = p->signal[t].gain2;
+    b.pan = p->signal[t].pan;
+    b.echo = p->signal[t].echo;
+    b.reverb = p->signal[t].reverb;
+    b.pump = (uint8_t)amount;
+    b.pad[0] = b.pad[1] = b.pad[2] = 0;
+    (void)npiq_pattern_signal_set(p, t, &b);
+}
+
+uint32_t npiq_pattern_pump_demo(npiq_pattern *p)
+{
+    uint32_t bpm100 = npiq_pattern_mix_demo(p);
+    pump_amount(p, 0u, 100u);              /* the KIT: the key's own TRACK, never ducked by its key */
+    pump_amount(p, 1u, 100u);
+    pump_amount(p, 2u, 70u);
+    pump(p, 0u, 80u, 55u);                 /* the kick; release 20 ms x 100^0.55 = 251 ms */
+    return bpm100;
+}
+
+void npiq_pattern_pump_edit(npiq_pattern *p)
+{
+    pump(p, 1u, 80u, 40u);                 /* the snare; release 20 ms x 100^0.40 = 126 ms */
+}
+
+void npiq_pattern_pump_off(npiq_pattern *p)
+{
+    pump(p, 1u, 0u, 40u);
+}

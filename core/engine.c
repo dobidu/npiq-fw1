@@ -106,6 +106,43 @@ static NPIQ_HOT NPIQ_NOINLINE void fx_take(npiq_engine *e)
     e->fx.tempo_now = e->seq.clock.inc;
 }
 
+/* PUMP (plan 05-04): the block compared a word at a time with the live pattern's (a change is copied and gives the new
+ * coefficients and key), then the targets (depth, and the amounts from the SIGNAL blocks just taken), then a manual
+ * hit asked for (requests since the last call are one hit) */
+#define PUMP_WORDS ((uint32_t)(sizeof e->pump_in / 4u))
+typedef char npiq_pump_in_aligned[(__builtin_offsetof(npiq_engine, pump_in) & 3u) == 0u ? 1 : -1];
+typedef char npiq_pump_blk_aligned[(__builtin_offsetof(npiq_pattern, pump) & 3u) == 0u ? 1 : -1];
+NPIQ_INLINE void pump_amounts(const npiq_engine *e, uint8_t a[NPIQ_PUMP_TRACKS])
+{
+    a[0] = e->signal_in[NPIQ_TRACK_KIT].pump;
+    a[1] = e->signal_in[NPIQ_TRACK_FM].pump;
+    a[2] = e->signal_in[NPIQ_TRACK_CLOUD].pump;
+}
+typedef char npiq_pump_tracks_3[NPIQ_PUMP_TRACKS == 3u && NPIQ_PUMP_TRACKS == NPIQ_MIX_TRACKS ? 1 : -1];
+
+static NPIQ_HOT NPIQ_NOINLINE void pump_take(npiq_engine *e)
+{
+    volatile npiq_word *in = (volatile npiq_word *)&e->pump_in;
+    const npiq_word *src = (const npiq_word *)&e->pat[e->live & 1u].pump;
+    uint32_t i, d = 0, q = e->pump_hit_req, ack = e->pump_hit_ack;
+    uint8_t a[NPIQ_PUMP_TRACKS];
+    for (i = 0; i < PUMP_WORDS; i++)
+        d |= in[i] ^ src[i];
+    if (d != 0u) {
+        for (i = 0; i < PUMP_WORDS; i++)
+            in[i] = src[i];
+        npiq_pump_set(&e->pump, &e->pump_in);
+    }
+    pump_amounts(e, a);
+    if ((npiq_pump_targets(&e->pump, e->pump_in.depth, a) | d) != 0u)
+        e->pump_applies = e->pump_applies + 1u;
+    if (q != ack) {                        /* manual hits since the last call: one hit (merged: ack - hits) */
+        e->pump_hits = e->pump_hits + 1u;
+        e->pump_hit_ack = q;
+        npiq_pump_hit(&e->pump);
+    }
+}
+
 /* at init: the pattern's blocks in force at once (no ramp); the buses are zeros (the engine was zeroed). Not the
  * audio path: the mix's RAM code is called through NPIQ_FAR, as the pools' set-up is */
 static void signal_init(npiq_engine *e)
@@ -189,6 +226,19 @@ void npiq_init_instrument(npiq_engine *e, uint32_t seed, uint32_t bpm100, const 
     }
     NPIQ_FAR(npiq_fx_set)(&e->fx, &e->fx_in, 1u);
     e->fx.tempo_now = e->seq.clock.inc;
+    /* PUMP idle, then the pattern's block and amounts in force at once */
+    npiq_pump_init(&e->pump);
+    {
+        volatile npiq_word *in = (volatile npiq_word *)&e->pump_in;
+        const npiq_word *src = (const npiq_word *)&e->pat[0].pump;
+        uint8_t a[NPIQ_PUMP_TRACKS];
+        uint32_t i;
+        for (i = 0; i < (uint32_t)(sizeof e->pump_in / 4u); i++)
+            in[i] = src[i];
+        NPIQ_FAR(npiq_pump_set)(&e->pump, &e->pump_in);
+        pump_amounts(e, a);
+        npiq_pump_targets_now(&e->pump, e->pump_in.depth, a);
+    }
 }
 
 uint32_t npiq_engine_fx_attach(npiq_engine *e, int16_t *echo, uint32_t echo_len, int16_t *rev, uint32_t rev_len)
@@ -424,6 +474,7 @@ NPIQ_INLINE uint32_t take_panic(npiq_engine *e)
         return 0;
     npiq_kit_silence(&e->kit);
     npiq_fx_panic(&e->fx);                 /* the returns fade, then the lines clear (plan 05-03) */
+    npiq_pump_panic(&e->pump);             /* the envelope falls to 0 over 32 samples (plan 05-04) */
     e->note_tail = e->note_head;           /* notes pushed before the panic never sound */
     e->panic_ack = p;
     return 1;
@@ -632,27 +683,47 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t route_chunk(npiq_route *r, const npiq_eve
 
 /* the FM TRACK's chunk (plan 04-03): its events, one npiq_fm_render call, its sound into the bus after the KIT's
  * (its gains and sends: plan 05-01; o is all zeros when the pool renders: init, then zeroed by npiq_mix_mono) */
-static NPIQ_HOT NPIQ_NOINLINE void fm_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne)
+static NPIQ_HOT NPIQ_NOINLINE void fm_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne, uint32_t duck,
+                                         const npiq_pump_mask pm)
 {
     uint32_t nf = route_chunk(&e->fm_r, e->ev, m, ne, NPIQ_TRACK_FM);
     npiq_fm_render(&e->fm, e->fm_r.ev, nf, m, e->fm_r.out);
+    if (duck & (1u << NPIQ_TRACK_FM))      /* PUMP before the mix: the sends are ducked with it (plan 05-04) */
+        npiq_pump_duck(&e->pump, pm, e->fm_r.out, m, 0u, NPIQ_TRACK_FM);
     npiq_mix_mono(&e->mixch[NPIQ_TRACK_FM], e->fm_r.out, mix, m, e->sends_on, e->send_echo, e->send_rev);
 }
 
 /* the CLOUD TRACK's chunk (plan 04-06): the same, after the FM's */
-static NPIQ_HOT NPIQ_NOINLINE void cloud_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne)
+static NPIQ_HOT NPIQ_NOINLINE void cloud_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne, uint32_t duck,
+                                            const npiq_pump_mask pm)
 {
     uint32_t nf = route_chunk(&e->cloud_r, e->ev, m, ne, NPIQ_TRACK_CLOUD);
     NPIQ_CLOUD_FAR(npiq_cloud_render)(&e->cloud, e->cloud_r.ev, nf, m, e->cloud_r.out);
+    if (duck & (1u << NPIQ_TRACK_CLOUD))
+        npiq_pump_duck(&e->pump, pm, e->cloud_r.out, m, 0u, NPIQ_TRACK_CLOUD);
     npiq_mix_mono(&e->mixch[NPIQ_TRACK_CLOUD], e->cloud_r.out, mix, m, e->sends_on, e->send_echo, e->send_rev);
 }
 
 /* both pools' chunks, FM then CLOUD (one call from the render: what the CLOUD adds to the call is counted in the
  * CLOUD's own code, make cost) */
-static NPIQ_HOT NPIQ_NOINLINE void pools_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne)
+static NPIQ_HOT NPIQ_NOINLINE void pools_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne, uint32_t duck,
+                                            const npiq_pump_mask pm)
 {
-    fm_chunk(e, mix, m, ne);
-    cloud_chunk(e, mix, m, ne);
+    fm_chunk(e, mix, m, ne, duck, pm);
+    cloud_chunk(e, mix, m, ne, duck, pm);
+}
+
+/* PUMP's key events at a chunk's sample 0 that are not in ev: the FM or CLOUD key's live note-ons (first chunk only:
+ * the route empties its live notes there) */
+static NPIQ_HOT NPIQ_NOINLINE uint32_t pump_live0(const npiq_engine *e)
+{
+    const npiq_route *r = e->pump.key == NPIQ_PUMP_KEY_FM ? &e->fm_r
+                        : (e->pump.key == NPIQ_PUMP_KEY_CLOUD ? &e->cloud_r : 0);
+    uint32_t k, on = 0;
+    if (r)
+        for (k = 0; k < r->nlive; k++)
+            on |= r->live[k].type == NPIQ_VEV_ON;
+    return on;
 }
 
 /* the bus after the KIT's voices (plan 05-01): the KIT's level, pan and sends (first on the bus, so it sets the send
@@ -660,8 +731,15 @@ static NPIQ_HOT NPIQ_NOINLINE void pools_chunk(npiq_engine *e, float *mix, uint3
  * keeps its registers (make cost counts this function's own code in the MIX line) */
 static NPIQ_HOT NPIQ_NOINLINE void bus_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne)
 {
+    /* PUMP (plan 05-04): the chunk's key events, then each TRACK it ducks just before its mix call; the envelope
+     * committed after the last */
+    npiq_pump_mask pm;                     /* the chunk's key events: 32 B on the stack (the engine has no room) */
+    uint32_t duck = npiq_pump_begin(&e->pump, pm, e->ev, ne, pump_live0(e), m);
+    if (duck & (1u << NPIQ_TRACK_KIT))
+        npiq_pump_duck(&e->pump, pm, mix, m, 1u, NPIQ_TRACK_KIT);
     npiq_mix_stereo(&e->mixch[NPIQ_TRACK_KIT], mix, m, e->sends_on, e->send_echo, e->send_rev);
-    pools_chunk(e, mix, m, ne);
+    pools_chunk(e, mix, m, ne, duck, pm);
+    npiq_pump_end(&e->pump, pm, m);
     npiq_fx_run(&e->fx, mix, e->send_echo, e->send_rev, m);
     npiq_wear_run(&e->wear, mix, m);
     npiq_limit(&e->lim, mix, m);
@@ -817,6 +895,7 @@ NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t mast
         signal_take(e);
         wear_take(e);
         fx_take(e);
+        pump_take(e);                      /* after signal_take: the amounts are its pump bytes */
         {
             uint32_t stopped = take_transport(e);
             pools_begin(e, stopped, take_panic(e));
@@ -829,6 +908,7 @@ NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t mast
             n -= m;
         }
         pools_words(e);
+        e->pump_word = npiq_pump_word(&e->pump);
         return;
     }
     for (i = 0u; i < n; i++) {
@@ -975,6 +1055,16 @@ int npiq_tuning_publish(npiq_engine *e, const npiq_tuning_bank *b)
 uint32_t npiq_tuning_pending(const npiq_engine *e)
 {
     return e->bank_req != e->bank_ack;
+}
+
+void npiq_engine_pump_hit(npiq_engine *e)
+{
+    e->pump_hit_req = e->pump_hit_req + 1u;
+}
+
+uint32_t npiq_engine_pump_word(const npiq_engine *e)
+{
+    return e->pump_word;
 }
 
 void npiq_set_bpm(npiq_engine *e, uint32_t bpm100)

@@ -130,7 +130,7 @@ static void test_block(void)
     npiq_fx_signal b;
     npiq_pattern_init(&P);
     b = P.fx;
-    T_CHECK(sizeof(npiq_fx_signal) == 8u && sizeof(npiq_pattern) == 2784u, "8 B block, pattern 2 784 B");
+    T_CHECK(sizeof(npiq_fx_signal) == 8u && sizeof(npiq_pattern) == 2792u, "8 B block, pattern 2 792 B (+ PUMP, plan 05-04)");
     T_CHECK(b.echo_time == 0u && b.echo_sync == 0u && b.echo_fb == 0u && b.echo_tone == 0u && b.echo_ret == 0u &&
                 b.rev_decay == 0u && b.rev_damp == 0u && b.rev_ret == 0u,
             "zeroed by default: no FX");

@@ -97,7 +97,7 @@ static void test_block_default_and_clamp(void)
     T_CHECK(P.master.wear == 0u, "macro 0 by default");
     for (k = 0; k < 6u; k++)
         T_CHECK(P.master.stage[k] == NPIQ_WEAR_FOLLOW, "stage %u follows the macro by default", k);
-    T_CHECK(sizeof(npiq_master_signal) == 8u && sizeof(npiq_pattern) == 2784u, "8 B block, pattern 2 784 B (plan 05-03: + the FX block)");
+    T_CHECK(sizeof(npiq_master_signal) == 8u && sizeof(npiq_pattern) == 2792u, "8 B block, pattern 2 792 B (plan 05-04: + the PUMP block)");
     b = blk(200u, 150, 101, NPIQ_WEAR_FOLLOW, 100, 0, 254);
     b.pad = 9u;
     T_CHECK(npiq_pattern_master_set(&P, &b) == 4, "four fields clamped (macro, 150, 101, 254)");

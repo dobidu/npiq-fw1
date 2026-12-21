@@ -379,7 +379,7 @@ static void test_clamp(void)
     T_CHECK(b.own == 1u && b.table == 15u && b.ref == 11u && b.drift_depth == 100u && b.vib_depth == 100u &&
             b.spread == 100u && b.pad[0] == 0u && b.drift_rate == NPIQ_PMOD_DRIFT_RATE_MIN && b.glide_ms == 10000u &&
             b.vib_rate == NPIQ_PMOD_VIB_RATE_MIN && b.vib_delay_ms == 5000u, "clamped values");
-    T_CHECK(sizeof(npiq_pattern) == 2784u, "sizeof(npiq_pattern) %u (2544 + 4 x 16 PITCH + 76 + 52 sound + 4 x 8 SIGNAL + 8 master + 8 FX, plan 05-03)",
+    T_CHECK(sizeof(npiq_pattern) == 2792u, "sizeof(npiq_pattern) %u (2544 + 4 x 16 PITCH + 76 + 52 sound + 4 x 8 SIGNAL + 8 master + 8 FX + 8 PUMP, plan 05-04)",
             (unsigned)sizeof(npiq_pattern));
 }
 
