@@ -14,7 +14,7 @@ This is SIGNAL's first part: WEAR, PUMP, the echo and the reverb come in the nex
 | `pan` | −64 … +63 | left … right; 0 is the centre |
 | `echo` | 0 … 100 | % send to the echo bus |
 | `reverb` | 0 … 100 | % send to the reverb bus |
-| `pump` | 0 … 100 | PUMP depth, reserved: read from 05-03, heard nowhere yet |
+| `pump` | 0 … 100 | this TRACK's PUMP amount: how far the key ducks it (plan 05-04, docs/PUMP.md) |
 | `pad[3]` | 0 | |
 
 The default block (all zero) is 0 dB, centre, no sends. That leaves the old goldens unchanged bit for bit.
@@ -46,7 +46,7 @@ linear ramp of `NPIQ_MIX_RAMP` = 64 samples (1.45 ms) on all four of its gains (
 - A new target in the middle of a ramp starts a fresh ramp from the gain reached.
 - g = target − step × samples left, so the ramp lands on the target exactly and never overshoots (no
   accumulated error).
-- A change to `pump` alone starts no ramp: nothing sounds different.
+- A change to `pump` alone starts no mix ramp: PUMP ramps the amount itself over the same 64 samples (docs/PUMP.md).
 
 The output does not depend on the block size. mix_beat is checked at blocks 1, 7, 64, 128, 256 and 1 000, and at
 random block sizes; `host/render.c --mix-demo` makes a call end exactly at the edit's frame, so the edit lands on

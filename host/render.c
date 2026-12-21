@@ -41,6 +41,14 @@
  * --fx-tour  instrument mode (make demo-fx, plan 05-03): dub on the FX demo: 0-8 s feedback 40 %, then rising to
  *            120 % by 24 s until it self-oscillates, a time glide at 24 s (1/8D -> 1/2), the echo's return cut at 30 s
  *            (its loop runs on unheard), the transport stopped at 32 s: the reverb's tail
+ * --pump-demo instrument mode: the PUMP demo (core/seq/demo.c npiq_pattern_pump_demo: the MIX demo with the kick as
+ *            the key, depth 80 %), its edits handed over at exactly NPIQ_PUMP_DEMO_SWITCH (the snare as the key, a
+ *            shorter release) and NPIQ_PUMP_DEMO_OFF frames (depth 0; a call ends at each); with --fm-patch 4
+ *            --cloud-patch 1 the PUMP golden (tests/golden/pump_beat.sha256, plan 05-04)
+ * --pump-tour instrument mode (make demo-pump, plan 05-04): the PUMP demo: 0-8 s off; 8-16 s depth 50 %, release an
+ *            eighth; 16-24 s depth 90 %, release a quarter; 24-28 s the snare as the key; 28-32 s manual hits on every
+ *            beat with the kick muted (an unplayed instrument as the key). The FM at 0 dB and the CLOUD at -3 dB, so the
+ *            pump is heard. Peak, RMS and the mean depth x env every 2 s on stdout
  * --no-limiter  host demos only: the master limiter bypassed (the bus goes to MASTER and the output stage's clamp),
  *            for make demo-mix's comparison file */
 #include <stdio.h>
@@ -101,11 +109,24 @@ static void tour_edit(npiq_pattern *p, int stage)
     tour_sig(p, 2u, 12, -20, 0u, 0u);
 }
 
+/* a square root by Newton's method (the renderer links no libm, like the mutation scripts' builds of it) */
+static double root(double x)
+{
+    double r = x > 1.0 ? x : 1.0;
+    int k;
+    if (x <= 0.0)
+        return 0.0;
+    for (k = 0; k < 200; k++)
+        r = 0.5 * (r + x / r);
+    return r;
+}
+
 static int usage(void)
 {
     fprintf(stderr, "usage: npiq_render --out F.wav [--seed S] [--seconds T] "
                     "[--block N | --random-blocks] [--master Q] [--instrument [--fm-patch P] [--cloud-patch P] "
-                    "[--pitch-demo | --sound-demo | --own-copy | --mix-demo | --mix-tour | --wear-demo | --wear-tour | --fx-demo | --fx-tour] [--no-limiter]]\n");
+                    "[--pitch-demo | --sound-demo | --own-copy | --mix-demo | --mix-tour | --wear-demo | --wear-tour | --fx-demo | --fx-tour | "
+                    "--pump-demo | --pump-tour] [--no-limiter]]\n");
     return 2;
 }
 
@@ -115,6 +136,12 @@ int main(int argc, char **argv)
     uint32_t cloud_patch = 0u;
     int random_blocks = 0, instrument = 0, pitch_demo = 0, sound_demo = 0, own_copy = 0, mix_demo = 0, seed_given = 0, i;
     int mix_tour = 0, no_limiter = 0, stage = 0, wear_demo = 0, wear_sw = 0, wear_tour = 0, fx_demo = 0, fx_sw = 0, fx_tour = 0;
+    int pump_demo = 0, pump_sw = 0, pump_tour = 0;
+    static const uint32_t pump_at[2] = { NPIQ_PUMP_DEMO_SWITCH, NPIQ_PUMP_DEMO_OFF };
+    npiq_pump_signal pump_last;
+    uint32_t kick_last = 1000u, beat_last = 0u, win = 0u;
+    double win_sq = 0.0, win_word = 0.0;
+    int32_t win_peak = 0;
     npiq_fx_signal fx_last;
     static const uint32_t fx_at[2] = { NPIQ_FX_DEMO_SWITCH, NPIQ_FX_DEMO_OFF };
     npiq_master_signal tour_last;
@@ -141,6 +168,8 @@ int main(int argc, char **argv)
         if (strcmp(a, "--wear-tour") == 0) { wear_tour = 1; continue; }
         if (strcmp(a, "--fx-demo") == 0) { fx_demo = 1; continue; }
         if (strcmp(a, "--fx-tour") == 0) { fx_tour = 1; continue; }
+        if (strcmp(a, "--pump-demo") == 0) { pump_demo = 1; continue; }
+        if (strcmp(a, "--pump-tour") == 0) { pump_tour = 1; continue; }
         if (v == NULL) return usage();
         if (strcmp(a, "--out") == 0) out = v;
         else if (strcmp(a, "--seed") == 0) { if (!parse_u32(v, &seed)) return usage(); seed_given = 1; }
@@ -156,8 +185,9 @@ int main(int argc, char **argv)
         else return usage();
         i++;
     }
-    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy || mix_demo || mix_tour || no_limiter || wear_demo || wear_tour || fx_demo || fx_tour) && !instrument) ||
-        pitch_demo + sound_demo + own_copy + mix_demo + mix_tour + wear_demo + wear_tour + fx_demo + fx_tour > 1)
+    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy || mix_demo || mix_tour || no_limiter || wear_demo || wear_tour || fx_demo || fx_tour || pump_demo || pump_tour) && !instrument) ||
+        pitch_demo + sound_demo + own_copy + mix_demo + mix_tour + wear_demo + wear_tour + fx_demo + fx_tour + pump_demo +
+        pump_tour > 1)
         return usage();
 
     frames = seconds * NPIQ_FS_NOMINAL;
@@ -179,6 +209,7 @@ int main(int argc, char **argv)
                         : mix_demo ? npiq_pattern_mix_demo(&demo)
                         : wear_demo ? npiq_pattern_wear_demo(&demo)
                         : fx_demo || fx_tour ? npiq_pattern_fx_demo(&demo)
+                        : pump_demo || pump_tour ? npiq_pattern_pump_demo(&demo)
                         : wear_tour ? npiq_pattern_mix_demo(&demo) : npiq_pattern_demo_beat(&demo);
         if (own_copy) {
             npiq_fm_sound fs;
@@ -254,6 +285,68 @@ int main(int argc, char **argv)
                 return 1;
             }
             fx_sw++;
+        }
+        if (pump_demo && pump_sw < 2 && done < pump_at[pump_sw] && n > pump_at[pump_sw] - done)
+            n = pump_at[pump_sw] - done;     /* a call ends at each PUMP edit */
+        if (pump_demo && pump_sw < 2 && done == pump_at[pump_sw]) {
+            npiq_pattern *p;
+            (void)npiq_edit_sync(&eng);
+            p = npiq_edit_begin(&eng);
+            if (p == NULL) {
+                fprintf(stderr, "npiq_render: the PUMP demo's edit was refused\n");
+                fclose(f);
+                return 1;
+            }
+            if (pump_sw == 0)
+                npiq_pattern_pump_edit(p);
+            else
+                npiq_pattern_pump_off(p);
+            if (npiq_edit_publish(&eng) != 0) {
+                fprintf(stderr, "npiq_render: the PUMP demo's edit was refused\n");
+                fclose(f);
+                return 1;
+            }
+            pump_sw++;
+        }
+        if (pump_tour) {                     /* the block and the kick's level this moment wants; published when they differ */
+            npiq_pump_signal b = demo.pump;
+            uint32_t t10 = (uint32_t)((uint64_t)done * 10u / NPIQ_FS_NOMINAL), kick = demo.kit[0].level;
+            uint32_t beat = (uint32_t)((uint64_t)done * 124u / (60u * NPIQ_FS_NOMINAL));   /* 124 BPM */
+            b.depth = 0u;
+            if (t10 >= 80u) {
+                b.depth = 50u;
+                b.release = 55u;             /* 251 ms: an eighth at 120 BPM */
+            }
+            if (t10 >= 160u) {
+                b.depth = 90u;
+                b.release = 69u;             /* 479 ms: a quarter at 124 BPM */
+            }
+            if (t10 >= 240u)
+                b.key = 1u;                  /* the snare */
+            if (t10 >= 280u) {
+                b.key = 7u;                  /* the click: the demo never plays it, so only the hits key */
+                kick = 0u;
+                if (beat != beat_last)
+                    npiq_engine_pump_hit(&eng);
+            }
+            beat_last = beat;
+            if (done == 0u || memcmp(&b, &pump_last, sizeof b) != 0 || kick != kick_last) {
+                npiq_pattern *p;
+                (void)npiq_edit_sync(&eng);
+                p = npiq_edit_begin(&eng);
+                if (p != NULL) {
+                    (void)npiq_pattern_pump_set(p, &b);
+                    p->kit[0].level = (uint8_t)kick;
+                    p->signal[1].gain2 = 0;  /* the tour: the FM at 0 dB and the CLOUD at -3 dB, so the pump is heard */
+                    p->signal[2].gain2 = -6;
+                    if (npiq_edit_publish(&eng) == 0) {
+                        pump_last = b;
+                        kick_last = kick;
+                    }
+                }
+            }
+            if (n > 1024u)
+                n = 1024u;                   /* the hits and the edits land within 23 ms */
         }
         if (fx_tour) {                       /* the block this moment wants; published when it differs */
             npiq_fx_signal b = demo.fx;
@@ -337,6 +430,25 @@ int main(int argc, char **argv)
             switched = 1;
         }
         npiq_render(&eng, buf, n, master);
+        if (pump_tour) {                     /* peak and RMS every 2 s */
+            uint32_t k;
+            for (k = 0; k < 2u * n; k++) {
+                int32_t a = buf[k] < 0 ? -buf[k] : buf[k];
+                win_peak = a > win_peak ? a : win_peak;
+                win_sq += (double)buf[k] * (double)buf[k];
+            }
+            win += n;
+            win_word += (double)npiq_engine_pump_word(&eng) * n;
+            if (win >= 2u * NPIQ_FS_NOMINAL || done + n == frames) {
+                printf("pump-tour %2u-%2u s: peak %.3f rms %.3f, mean depth x env %.2f\n", (done + n - win) / NPIQ_FS_NOMINAL,
+                       (done + n + NPIQ_FS_NOMINAL / 2u) / NPIQ_FS_NOMINAL, win_peak / 8388607.0,
+                       root(win_sq / (2.0 * win)) / 8388607.0, win_word / win / 255.0);
+                win = 0u;
+                win_sq = 0.0;
+                win_word = 0.0;
+                win_peak = 0;
+            }
+        }
         wav_pack24(bytes, buf, 2u * n);
         if (fwrite(bytes, 1, 6u * n, f) != 6u * n) {
             perror(out);

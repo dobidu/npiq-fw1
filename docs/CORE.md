@@ -402,6 +402,17 @@ fades the returns and clears the lines 64 B a tick; a stop or a pattern change k
 converters, run rule and numbers: docs/FX.md. `tests/test_echo.c`, `tests/test_reverb.c`, `tests/mutate_fx.py`; golden
 `tests/golden/fx_beat.sha256` (`host/render --instrument --fx-demo`).
 
+## PUMP (plan 05-04)
+
+The PUMP block (8 B: key, depth, attack, hold, release) lives after the FX block, at the end of the pattern
+(2 792 B); each TRACK's amount is its SIGNAL block's `pump` byte. It is taken at a call's start (`pump_take`, after
+`signal_take`, compared a word at a time; the amounts ramp over 64 samples). In `bus_chunk`, `npiq_pump_begin` puts the
+chunk's key events in a 256-bit mask on the stack, each TRACK except the key's own is ducked just before its mix call
+(its sends ducked with it), `npiq_pump_end` commits the envelope, then the FX returns (never ducked), WEAR and the
+limiter. A zeroed block is depth 0: nothing is ducked. A manual hit (`npiq_engine_pump_hit`) keys at the next chunk;
+a panic gives the envelope a 32-sample fall. Envelope, tables, routing and numbers: docs/PUMP.md. `tests/test_pump.c`,
+`tests/mutate_pump.py`; golden `tests/golden/pump_beat.sha256` (`host/render --instrument --pump-demo`).
+
 ## Rules for every file in core/
 
 1. **C99 only.** The only headers allowed are `<stdint.h>`, `<stddef.h>` and `<stdbool.h>`, plus

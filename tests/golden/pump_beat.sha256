@@ -1,0 +1,1 @@
+a77518bbbd3170fa1f5e6590c422e3aa73f2f79dbd33fd4554fd8d1b17e60ea5  pump_beat npiq_render --instrument --pump-demo --fm-patch 4 --cloud-patch 1 --seconds 10 rate=44118 block=256 seed=0x6B697431

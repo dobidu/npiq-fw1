@@ -7,6 +7,24 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 5 — SIGNAL deviation (host, before M1)
 
+- **05-04** PUMP: key-driven ducking per TRACK (docs/PUMP.md):
+  - **PUMP block** (`npiq_pump_signal`, 8 B; the pattern grows to 2 792 B): key (a KIT instrument, any FM note-on or
+    any CLOUD note-on), depth, attack (0.5–50 ms), hold (0–200 ms), release (20 ms–2 s to 1/e).
+    `npiq_pattern_pump_set` clamps and counts. Each TRACK's amount is its SIGNAL block's `pump` byte, read at last.
+  - **Envelope**: attack from where it is (a retrigger never jumps), hold, exponential release floored at 1e-6,
+    a 32-sample fall on panic. Depth and amounts ramp over 64 samples. Attack and release by generated tables
+    (`tools/pump/gen_pump_tables.py`): no exp2 on the audio path.
+  - **Routing**: each TRACK ducked just before its mix call (its sends with it); the FX returns never; the key's own
+    TRACK never. One envelope for all, the key events in a 256-bit mask on the render's stack.
+  - **Manual hit** (`npiq_engine_pump_hit`) and the STAGE's word (`npiq_engine_pump_word`, depth × env).
+  - **Checks.** Every old golden and the 18 UI scenes are unchanged. New golden: pump_beat a77518bb.
+    `tests/test_pump.c` (277 checks, a sample-by-sample reference model, every split bit for bit); PUMP mutants
+    35 of 35 caught; the earlier mutant scripts still catch every mutant.
+  - **Measured** (to the 05-04 checkpoint): PUMP 453.1 cycles a frame (× 2) against 30; `.app_ram` 45 516 B against
+    45 056; the folded sidebands of a −12 dBFS sine are below −87 dBFS at the shortest attack (reported).
+  - **Demo.** `make demo-pump` writes `build/demo-pump/pump_demo.wav`: off, an eighth, a quarter at 90 %, the snare as
+    the key, manual hits.
+
 - **05-03** The tape echo and the reverb on the send buses (docs/FX.md):
   - **FX block** (`npiq_fx_signal`, 8 B; the pattern grows to 2 784 B): echo time (20–1 000 ms) or sync (12 note
     values), feedback 0–120 %, tone, return; reverb decay (T60 0.3–8 s), damp, return. `npiq_pattern_fx_set` clamps

@@ -826,6 +826,32 @@ but every frame still goes through a decimator and an interpolator.
 - Aliasing: the round trip passes; the echo loop's soft clip aliasing at Fs/2 is accepted for now, and first-order
   ADAA on the loop's clip goes to 05-06 with WEAR's saturation.
 
+### PUMP (05-04, 2026-12-21)
+
+`make cost` gives PUMP its own part (`pump_part`, docs/PUMP.md "Cost"). It is not a gate: the figures go to the 05-04
+checkpoint. Worst case: a block and amounts taken, a manual hit, `NPIQ_ENGINE_EV_MAX` (63) key events, the live lists
+scanned, two TRACKS ducked (the most: the key's own never is; the stereo walk counted for both) with the ramps running, the UI word and a panic. The walk's loop is counted at its
+longest path every sample except its key-event block (the attack's division), counted on the 63 event samples.
+
+| | cycles/frame × 2 | line |
+|---|---|---|
+| walk × 2 (envelope, ramps, gain) | 431.7 | |
+| npiq_pump_begin (mask, events) | 17.3 | |
+| take, live lists, ducks, end, word, panic | 4.0 | |
+| **PUMP** | **453.1** | `NPIQ_CYC_PUMP` 30: 1 510 %, over |
+| KIT + SEQ (the gate) | 3 062.4 | 3 063: 0.6 left |
+| **the whole instrument render** | **7 939.5** | 4 496: 177 %, over (reported, not a gate) |
+
+Off (depth 0) or idle, PUMP costs one test a chunk.
+
+**RAM (`make target`, `make app-device`, built and not installed):**
+- `sizeof(npiq_pump)` is **40 B** on the target (+ 8 B block + the 32 B mask on the stack, 128 asserted).
+  `sizeof(npiq_engine)` is **24 452 B** of 24 576 (was 24 368): **124 B** left. On the host (8-byte pointers) it is
+  exactly 24 576: the state was compacted to fit (u8 targets, derived values, u16 counters, the mask on the stack).
+- The pattern is **2 792 B** (was 2 784): the 8 B PUMP block.
+- `.app_ram` is **45 516 B** against `NPIQ_RAM_RAMCODE` 45 056: **over by 460** (was 43 124). The attack and release
+  tables are rodata in flash (no exp2 in RAM code); the init-only and UI-only functions are not HOT (checkpoint).
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

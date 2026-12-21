@@ -819,6 +819,38 @@ static void test_routing(void)
         diff += memcmp(buf, buf2, sizeof buf[0] * 512u) != 0;
     }
     T_CHECK(diff == 0u, "a TRACK with amount 0 is bit for bit (%u calls differ)", diff);
+    /* the FM as the key, the FM and CLOUD off, manual hits: the KIT ducked on both channels (depth 100, amount 100:
+     * in hold the bus is silent while the same beat without PUMP sounds) */
+    {
+        uint32_t loud = 0, left = 0, i;
+        npiq_pattern_mix_demo(&P);
+        sig(&P, 1u, NPIQ_SIGNAL_GAIN2_OFF, 0u, 0u, 0u);
+        sig(&P, 2u, NPIQ_SIGNAL_GAIN2_OFF, 0u, 0u, 0u);
+        npiq_pattern_copy(&Q, &P);
+        sig(&Q, 0u, 0, 0u, 0u, 100u);
+        sig(&P, 0u, 0, 0u, 0u, 0u);
+        set_pump(&Q, 8u, 100u, 0u, 100u, 40u);
+        start(&E, &P);
+        start(&F, &Q);
+        for (c = 0; c < 20u; c++) {
+            npiq_render(&E, buf, 256u, NPIQ_MASTER_UNITY);
+            npiq_render(&F, buf2, 256u, NPIQ_MASTER_UNITY);
+        }
+        npiq_engine_pump_hit(&F);
+        npiq_render(&E, buf, 64u, NPIQ_MASTER_UNITY);   /* the attack (22 samples) */
+        npiq_render(&F, buf2, 64u, NPIQ_MASTER_UNITY);
+        for (c = 0; c < 30u; c++) {                     /* 174 ms of the 200 ms hold */
+            npiq_render(&E, buf, 256u, NPIQ_MASTER_UNITY);
+            npiq_render(&F, buf2, 256u, NPIQ_MASTER_UNITY);
+            for (i = 0; i < 512u; i++) {
+                loud += buf[i] != 0;
+                left += buf2[i] != 0;
+            }
+        }
+        T_CHECK(F.pump.ph == NPIQ_PUMP_HOLD && loud > 1000u && left == 0u,
+                "the FM key: the KIT ducked to silence on both channels (%u samples left, %u without PUMP)",
+                left, loud);
+    }
 }
 
 static void edit_on(npiq_pattern *p);
@@ -868,6 +900,7 @@ static void edit_key_fm(npiq_pattern *p) { set_pump(p, 8u, 100u, 0u, 0u, 60u); }
 static void edit_unrelated(npiq_pattern *p) { p->trk[0].length = 15; }
 static void edit_depth0(npiq_pattern *p) { set_pump(p, 0u, 0u, 0u, 100u, 60u); }
 static void edit_depth100(npiq_pattern *p) { set_pump(p, 0u, 100u, 0u, 100u, 60u); }
+static void edit_depth50(npiq_pattern *p) { set_pump(p, 0u, 50u, 0u, 100u, 60u); }
 
 static void test_hit_panic_stop(void)
 {
@@ -907,6 +940,12 @@ static void test_hit_panic_stop(void)
             (double)npiq_pump_env(&E.pump));
     npiq_render(&E, buf, 16u, NPIQ_MASTER_UNITY);
     T_CHECK(npiq_pump_env(&E.pump) == 0.0f && E.pump.ph == NPIQ_PUMP_IDLE, "0 and idle after 32");
+    /* a hit requested with a panic in the same call never fires */
+    npiq_engine_pump_hit(&E);
+    npiq_panic(&E);
+    npiq_render(&E, buf, 64u, NPIQ_MASTER_UNITY);
+    T_CHECK(E.pump.ph == NPIQ_PUMP_IDLE && E.pump_word == 0u && E.pump_hits == 2u,
+            "a hit taken with a panic never fires (hits %u)", E.pump_hits);
     /* a live kick with the transport stopped keys */
     n.track = 0;
     n.inst = 0;
@@ -960,6 +999,12 @@ static void test_hit_panic_stop(void)
     publish(&E, edit_depth100);
     npiq_render(&E, buf, 64u, NPIQ_MASTER_UNITY);
     T_CHECK(E.pump.ph == NPIQ_PUMP_IDLE && npiq_pump_env(&E.pump) == 0.0f, "on again: env 0, nothing stale");
+    /* the UI word is depth x env: depth 50 in hold reads 128 */
+    publish(&E, edit_depth50);
+    npiq_render(&E, buf, 64u, NPIQ_MASTER_UNITY);
+    npiq_engine_pump_hit(&E);
+    npiq_render(&E, buf, 64u, NPIQ_MASTER_UNITY);
+    T_CHECK(E.pump.ph == NPIQ_PUMP_HOLD && E.pump_word == 128u, "depth 50 in hold: word 128 (%u)", E.pump_word);
 }
 
 /* the engine under every block split, the PUMP demo's edits at fixed call boundaries (manual hits land at a call's

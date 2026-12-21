@@ -55,6 +55,10 @@ FX_BEAT_GOLDEN := tests/golden/fx_beat.sha256
 # the FX golden's render (plan 05-03): the MIX demo with sends, the echo (1/8D, 70 %) and the reverb (2.5 s), then the
 # echo at 1/4 with feedback 115 %, then both returns at 0, each edit handed over at a call boundary that is not a tick
 FX_BEAT_ARGS := --instrument --fx-demo --fm-patch 4 --cloud-patch 1 --seconds 10
+PUMP_BEAT_GOLDEN := tests/golden/pump_beat.sha256
+# the PUMP golden's render (plan 05-04): the MIX demo with the kick pumping the FM and the CLOUD (depth 80 %), then the
+# snare as the key with a shorter release, then depth 0, each edit handed over at a call boundary not on a multiple of 32
+PUMP_BEAT_ARGS := --instrument --pump-demo --fm-patch 4 --cloud-patch 1 --seconds 10
 CLOUD_GOLDEN := tests/golden/cloud_demo.sha256
 SEED       := 0x6E706971
 PYTHON     := python3 -I
@@ -67,7 +71,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat golden-wear-beat golden-fx-beat demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix alias-wear demo-wear alias-fx demo-fx emu-smoke
+.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat golden-wear-beat golden-fx-beat golden-pump-beat demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix alias-wear demo-wear alias-fx demo-fx demo-pump alias-pump emu-smoke
 
 all: test
 
@@ -291,6 +295,17 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 $(B)/npiq_render $(FX_BEAT_ARGS) --random-blocks --out $(B)/engine.wav || exit 1; \
 	 cmp -s $(B)/engine.wav $(B)/fx_beat.wav || { echo "FAIL engine (FX) --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/engine.wav; echo "fx_beat golden at blocks 1 7 64 128 256 1000 random ($(HCC))"
+	$(B)/npiq_render $(PUMP_BEAT_ARGS) --out $(B)/pump_beat.wav
+	@want=$$(cut -c1-64 $(PUMP_BEAT_GOLDEN)); got=$$(sha256sum $(B)/pump_beat.wav | cut -c1-64); \
+	 if [ "$$got" = "$$want" ]; then echo "pump_beat golden ok ($(HCC)): $$got"; \
+	 else echo "FAIL pump_beat golden ($(HCC)): renderer $$got, golden $$want"; exit 1; fi
+	@for b in 1 7 64 128 256 1000; do \
+	   $(B)/npiq_render $(PUMP_BEAT_ARGS) --block $$b --out $(B)/engine.wav || exit 1; \
+	   cmp -s $(B)/engine.wav $(B)/pump_beat.wav || { echo "FAIL engine (PUMP) --block $$b differs from the pump_beat golden"; exit 1; }; \
+	 done; \
+	 $(B)/npiq_render $(PUMP_BEAT_ARGS) --random-blocks --out $(B)/engine.wav || exit 1; \
+	 cmp -s $(B)/engine.wav $(B)/pump_beat.wav || { echo "FAIL engine (PUMP) --random-blocks differs"; exit 1; }; \
+	 rm -f $(B)/engine.wav; echo "pump_beat golden at blocks 1 7 64 128 256 1000 random ($(HCC))"
 	@$(B)/npiq_render $(CLOUD_BEAT_ARGS) --own-copy --out $(B)/own_copy.wav || exit 1; \
 	 cmp -s $(B)/own_copy.wav $(B)/cloud_beat.wav || { echo "FAIL own 1 with the factory patches copied differs from cloud_beat"; exit 1; }; \
 	 $(B)/npiq_render --instrument --fm-patch 4 --seconds 10 --own-copy --out $(B)/own_copy.wav || exit 1; \
@@ -402,6 +417,14 @@ alias-fx:
 	$(MAKE) --no-print-directory build/gcc/fx_tone HCC=gcc
 	$(PYTHON) tools/alias/fx_aliasing.py build/gcc/fx_tone --out build/gcc/fx_alias.txt
 
+# PUMP's gain alone, for its sidebands (plan 05-04; numpy; not part of make test; reported, not gated)
+$(B)/pump_tone: host/pump_tone.c $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/pump_tone.c $(CORE_OBJ) -o $@
+
+alias-pump:
+	$(MAKE) --no-print-directory build/gcc/pump_tone HCC=gcc
+	$(PYTHON) tools/alias/pump_aliasing.py build/gcc/pump_tone --out build/gcc/pump_alias.txt
+
 # the FX heard (plan 05-03): dub on the FX demo, feedback 40 -> 120 % until it self-oscillates, a time glide, the
 # echo cut, the reverb's tail
 demo-fx:
@@ -409,6 +432,14 @@ demo-fx:
 	@mkdir -p build/demo-fx
 	build/gcc/npiq_render --instrument --fx-tour --fm-patch 4 --cloud-patch 1 --seconds 40 --out build/demo-fx/fx_demo.wav
 	@echo "build/demo-fx/fx_demo.wav: 0-8 s feedback 40 %; 8-24 s rising to 120 % (self-oscillation); 24 s glide 1/8D -> 1/2; 30 s echo return cut; 32 s stop: the reverb's tail"
+
+# PUMP heard (plan 05-04): the kick pumping the FM and the CLOUD, off, an eighth, a quarter at 90 %, the snare as the
+# key, then manual hits on every beat with the kick muted; peak, RMS and the mean depth x env every 2 s
+demo-pump:
+	$(MAKE) --no-print-directory build/gcc/npiq_render HCC=gcc
+	@mkdir -p build/demo-pump
+	build/gcc/npiq_render --instrument --pump-tour --fm-patch 4 --cloud-patch 1 --seconds 32 --out build/demo-pump/pump_demo.wav
+	@echo "build/demo-pump/pump_demo.wav: 0-8 s off; 8-16 s depth 50 %, release 1/8; 16-24 s depth 90 %, release 1/4; 24-28 s the snare as the key; 28-32 s manual hits on every beat, the kick muted"
 
 $(B)/kit_tone: host/kit_tone.c $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/kit_tone.c $(CORE_OBJ) -o $@
@@ -669,6 +700,21 @@ golden-fx-beat:
 	 printf '%s  fx_beat npiq_render $(FX_BEAT_ARGS) rate=44118 block=256 seed=0x6B697431\n' "$$new" > $(FX_BEAT_GOLDEN); \
 	 printf '| %s | fx_beat %s | fx_beat %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial fx_beat golden (plan 05-03))" >> $(GOLDEN_LOG); \
 	 echo "fx_beat golden: $$old -> $$new"
+
+golden-pump-beat:
+	@if [ -f $(PUMP_BEAT_GOLDEN) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \
+	   echo "refusing: $(PUMP_BEAT_GOLDEN) exists. Regenerate only on purpose: make golden-pump-beat GOLDEN_UPDATE=1 REASON=\"why\""; exit 1; fi
+	@if [ -f $(PUMP_BEAT_GOLDEN) ] && [ -z "$(REASON)" ]; then echo "refusing: REASON=\"...\" is required to replace a golden"; exit 1; fi
+	$(MAKE) --no-print-directory build/gcc/npiq_render HCC=gcc
+	$(MAKE) --no-print-directory build/clang/npiq_render HCC=clang
+	build/gcc/npiq_render $(PUMP_BEAT_ARGS) --out build/gcc/pump_beat_golden.wav
+	build/clang/npiq_render $(PUMP_BEAT_ARGS) --out build/clang/pump_beat_golden.wav
+	@cmp -s build/gcc/pump_beat_golden.wav build/clang/pump_beat_golden.wav || { echo "refusing: gcc and clang renders differ"; exit 1; }
+	@old=$$( [ -f $(PUMP_BEAT_GOLDEN) ] && cut -c1-64 $(PUMP_BEAT_GOLDEN) || echo none ); \
+	 new=$$(sha256sum build/gcc/pump_beat_golden.wav | cut -c1-64); \
+	 printf '%s  pump_beat npiq_render $(PUMP_BEAT_ARGS) rate=44118 block=256 seed=0x6B697431\n' "$$new" > $(PUMP_BEAT_GOLDEN); \
+	 printf '| %s | pump_beat %s | pump_beat %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial pump_beat golden (plan 05-04))" >> $(GOLDEN_LOG); \
+	 echo "pump_beat golden: $$old -> $$new"
 
 golden-cloud:
 	@if [ -f $(CLOUD_GOLDEN) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \

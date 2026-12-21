@@ -27,3 +27,4 @@ rewrites them; `make golden` refuses to overwrite without `GOLDEN_UPDATE=1 REASO
 | 2026-12-20T21:04Z | mix_beat none | mix_beat 2010241f90472a26f2b2a6ab566c970baa1db6905c8693d8f8f5412f943b9e5f | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | 05-01 mix_beat: new golden |
 | 2026-12-20T22:23Z | wear_beat none | wear_beat 605a4d60e4d39866a1bb6c62378ec1f0d0f7f8a58efa96599519232ce06116a2 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | initial wear_beat golden (plan 05-02) |
 | 2026-12-21T02:42Z | fx_beat none | fx_beat c14492f1db112145dc5042242e8a035a9a5a9ece46dfd77c1d59a9ba0489a584 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | initial fx_beat golden (plan 05-03) |
+| 2026-12-21T06:09Z | pump_beat none | pump_beat a77518bbbd3170fa1f5e6590c422e3aa73f2f79dbd33fd4554fd8d1b17e60ea5 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | initial pump_beat golden (plan 05-04) |

@@ -45,6 +45,7 @@
 import argparse
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 
@@ -118,6 +119,8 @@ def compose(funcs, a):
     fixed.update(wear_take=0)
     # the FX (plan 05-03): composed on their own against NPIQ_CYC_ECHO and NPIQ_CYC_REVERB (fx_part)
     fixed.update(fx_take=0)
+    # PUMP (plan 05-04): composed on its own against NPIQ_CYC_PUMP (pump_part)
+    fixed.update(pump_take=0, npiq_pump_panic=0, npiq_pump_word=0)
     r, rows, classes = tc.per_block_cost(funcs, "npiq_render", bounds(a.render_trips), trips, fixed, cb)
     frames = sum((k_of[f] - a_of[f]) * n for f, n in kinds.items())
     return dict(S=s, O=o, K=k_of, A=a_of, KIT=kit, R=r, frames=frames, fixed=fixed, voices=voices,
@@ -154,7 +157,7 @@ def route_common(funcs, k, block, pre, render):
         dict(helpers, route_seq_note=c["SN"]), {"route_seq_note": seq})[0]
     chunk = "fm_chunk" if pre == "FM" else "cloud_chunk"
     # the pool's sound onto the bus (npiq_mix_mono, plan 05-01) is the mix's: counted in mix_part
-    c["CH"] = fmc.path(funcs, chunk, {"route_chunk": c["RC"], "npiq_mix_mono": 0, render: 0})
+    c["CH"] = fmc.path(funcs, chunk, {"route_chunk": c["RC"], "npiq_mix_mono": 0, render: 0, "npiq_pump_duck": 0})
     c["LIVE"] = (live + 1) * fmc.path(funcs, "route_live")
     return c
 
@@ -176,7 +179,8 @@ def mix_part(funcs, k, block):
     c["MO"] = fmc.one(funcs, "npiq_mix_mono", ["@%d" % ramp, "%d" % block, "0"])
     # bus_chunk's own code (the calls to the KIT's pass, the pools and the limiter, each counted on its own line)
     c["BUS"] = fmc.path(funcs, "bus_chunk", {"npiq_mix_stereo": 0, "pools_chunk": 0, "npiq_limit": 0,
-                                             "npiq_wear_run": 0, "npiq_fx_run": 0})
+                                             "npiq_wear_run": 0, "npiq_fx_run": 0, "npiq_pump_begin": 0,
+                                             "npiq_pump_duck": 0, "npiq_pump_end": 0, "pump_live0": 0})
     c["MIX"] = c["TAKE"] + c["BUS"] + c["ST"] + (tracks - 1) * c["MO"]
     c["tracks"] = tracks
     # the master limiter at its worst: every frame over the threshold (its one loop: the block's frames; the attack's
@@ -260,6 +264,64 @@ def fx_part(funcs, block, tick=32):
     c["R"] = c["REVERB"] + c["DECAY"] + shared / 2.0
     c["FX"] = c["E"] + c["R"]
     c["runs"] = runs
+    return c
+
+
+def trigger_cost(funcs, name):
+    """The cost of the straight run of instructions around a function's one float division, between the branch before
+    it and the next branch (or branch target): a block taken only on some loop trips."""
+    insns = funcs[name]
+    divs = [i for i, (_, t) in enumerate(insns) if tc.classify(t)[0] == "fdiv"]
+    if len(divs) != 1:
+        raise tc.CostError(f"{name}: {len(divs)} float divisions, the model expects 1 (the attack's step)")
+    targets = set()
+    for _, t in insns:
+        m = re.search(r"goto -?\d+ <[^:>]*: ([0-9a-f]+) >", t)
+        if m:
+            targets.add(int(m.group(1), 16))
+    lo = divs[0]
+    while lo > 0 and "goto" not in insns[lo - 1][1] and insns[lo][0] not in targets:
+        lo -= 1
+    hi = divs[0]
+    while hi + 1 < len(insns) and "goto" not in insns[hi + 1][1] and insns[hi + 1][0] not in targets:
+        hi += 1
+    return sum(tc.insn_cost(t)[1] for _, t in insns[lo:hi + 1])
+
+
+def pump_part(funcs, k, block):
+    """PUMP (plan 05-04, docs/PUMP.md "Cost"), one block, at its worst: a changed PUMP block and changed amounts taken
+    at the call's start (npiq_pump_set, npiq_pump_targets, a manual hit), NPIQ_ENGINE_EV_MAX key events in the chunk,
+    the FM and CLOUD live lists scanned (NPIQ_ENGINE_FM_LIVE_MAX + NPIQ_ENGINE_CLOUD_LIVE_MAX entries), two TRACKS
+    ducked (the key's own TRACK never is: the FM or CLOUD key ducks the KIT, stereo, and the other pool; the walk's
+    longest path is the stereo one, counted for both) with the ramps running, walk's loop at
+    its longest path every sample but its key-event block (trigger_cost) only on the event samples, the UI word and a
+    panic's fall counted on top.
+    npiq_pump_begin's disassembly has three loops in header order: the mask's 8 words (its back-branch encloses the
+    rest of the function's body, so it is bounded whole, @8), the events (@NPIQ_ENGINE_EV_MAX) and the TRACKS' unrolled
+    test (a forward jump laid out as a back-branch: @1)."""
+    ev, chunk = k["NPIQ_ENGINE_EV_MAX"], k["NPIQ_ENGINE_CHUNK"]
+    live = k["NPIQ_ENGINE_FM_LIVE_MAX"] + k["NPIQ_ENGINE_CLOUD_LIVE_MAX"]
+    if block > chunk:
+        raise tc.CostError(f"pump_part models one chunk a block ({block} > NPIQ_ENGINE_CHUNK {chunk})")
+    c = {}
+    c["TAKE"] = fmc.path(funcs, "pump_take")
+    nl = len(tc.loops_of("npiq_pump_begin", funcs["npiq_pump_begin"]))
+    if nl != 3:
+        raise tc.CostError(f"npiq_pump_begin: {nl} loops, the model expects 3 (mask, events, TRACKS)")
+    c["BEGIN"] = fmc.one(funcs, "npiq_pump_begin", ["@8", "@%d" % ev, "@1"])
+    c["LIVE0"] = fmc.one(funcs, "pump_live0", ["%d" % live])
+    # walk's loop at its longest path has the key event's attack step (a division) every sample; at most
+    # min(NPIQ_ENGINE_EV_MAX, block) samples carry one, so that block is counted that many times and the rest of the
+    # loop every sample (the block: the straight run around walk's one float division, between two branches)
+    a0, a1 = fmc.lin(funcs, "walk")
+    c["TRIG"] = trigger_cost(funcs, "walk")
+    trig = min(ev, block)
+    c["WALK"] = 2 * (a0 + block * (a1 - c["TRIG"]) + trig * c["TRIG"])
+    c["DUCK"] = 2 * fmc.path(funcs, "npiq_pump_duck", {"walk": 0}) + fmc.path(funcs, "npiq_pump_end", {"walk": 0})
+    c["WORD"] = fmc.path(funcs, "npiq_pump_word")
+    c["PANIC"] = fmc.path(funcs, "npiq_pump_panic")
+    c["trig"] = trig
+    c["PUMP"] = c["TAKE"] + c["BEGIN"] + c["LIVE0"] + c["WALK"] + c["DUCK"] + c["WORD"] + c["PANIC"]
     return c
 
 
@@ -561,6 +623,26 @@ def main(argv=None):
     print(f"REVERB:          {rev:7.1f} cycles/frame x{factor} = {100.0 * rev / lim_r:.0f} % of NPIQ_CYC_REVERB ({lim_r})"
           f"{': over (shown at the 05-03 checkpoint)' if rev > lim_r else ''}")
     fx = echo + rev
+
+    # PUMP (plan 05-04): on its own line, printed, not a gate (the 05-04 checkpoint decides)
+    try:
+        u = pump_part(funcs, k, a.block)
+    except (tc.CostError, fmc.tc.CostError, KeyError, ValueError) as e:
+        print(f"FAIL PUMP part: {e}")
+        return 1
+    lim_p = budget["NPIQ_CYC_PUMP"]
+    pump = u["PUMP"] / a.block * factor
+    print(f"\nPUMP, one block of {a.block} (worst: a block and amounts taken, a manual hit, "
+          f"{k['NPIQ_ENGINE_EV_MAX']} key events, the live lists scanned, 2 TRACKS ducked (never the key's own), ramps running "
+          f"every sample, the UI word and a panic; docs/PUMP.md \"Cost\"), cycles a block and cycles/frame x{factor}:")
+    rows_u = [("TAKE", "pump_take (compare, copy, npiq_pump_set, targets, hit)"),
+              ("BEGIN", "npiq_pump_begin (mask, events, TRACKS)"), ("LIVE0", "pump_live0 (the live lists)"),
+              ("WALK", f"walk x 2 (envelope, ramps, gain; {u['trig']} attacks of {u['TRIG']})"), ("DUCK", "npiq_pump_duck x 2 + npiq_pump_end"),
+              ("WORD", "npiq_pump_word (the UI's byte)"), ("PANIC", "npiq_pump_panic")]
+    for key, label in rows_u:
+        print(f"  {key:6s}{label:52s} {u[key]:8d} {u[key] / a.block * factor:8.1f}")
+    print(f"PUMP:            {pump:7.1f} cycles/frame x{factor} = {100.0 * pump / lim_p:.0f} % of NPIQ_CYC_PUMP ({lim_p})"
+          f"{': over (shown at the 05-04 checkpoint)' if pump > lim_p else ''}")
     inst = render_per * factor + mix
     lim_i = sum(budget[y] for y in LINES)
     print(f"instrument path x{factor}: KIT + SEQ {render_per * factor:.1f} + MIX + LIMITER {mix:.1f} = {inst:.1f} cycles/frame "
@@ -570,10 +652,10 @@ def main(argv=None):
     # platform. Printed, never failing: the FM and CLOUD parts are over their lines by Carlos's waivers, decided at
     # the M0 calibration; this line keeps their sum in sight.
     kit_seq = render_per * factor
-    whole = kit_seq + pool + glue + cpool + cglue + mix + wear + fx
+    whole = kit_seq + pool + glue + cpool + cglue + mix + wear + fx + pump
     room = budget["NPIQ_CYC_CEILING"] - budget["NPIQ_CYC_PLATFORM"]
     print(f"\nwhole instrument render x{factor}: KIT + SEQ {kit_seq:.1f} + FM {pool + glue:.1f} + CLOUD "
-          f"{cpool + cglue:.1f} + MIX + LIMITER {mix:.1f} + WEAR {wear:.1f} + FX {fx:.1f} = {whole:.1f} cycles/frame against NPIQ_CYC_CEILING - "
+          f"{cpool + cglue:.1f} + MIX + LIMITER {mix:.1f} + WEAR {wear:.1f} + FX {fx:.1f} + PUMP {pump:.1f} = {whole:.1f} cycles/frame against NPIQ_CYC_CEILING - "
           f"NPIQ_CYC_PLATFORM = {room} ({100.0 * whole / room:.0f} %){': over' if whole > room else ''} "
           f"(reported, not a gate: M0 decides)")
     return 0 if ok else 1
