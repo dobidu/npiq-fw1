@@ -731,6 +731,34 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t pump_live0(const npiq_engine *e)
 /* the bus after the KIT's voices (plan 05-01): the KIT's level, pan and sends (first on the bus, so it sets the send
  * buses), the pools added, the FX returns (plan 05-03), WEAR (plan 05-02), then the master limiter on the dry bus. One call from the chunk, so the render's own loop
  * keeps its registers (make cost counts this function's own code in the MIX line) */
+/* the SIGNAL screen's scope (plan 05-05, docs/CORE.md "Scope"): the chunk's frames scope_ph, scope_ph + DECIM, ...
+ * as saturated int16 mono, into the clean half (which 0, before WEAR) or the worn half (which 1, after the limiter).
+ * Both calls of a chunk take the same frames; the worn call then advances the index and carries the phase to the next
+ * chunk, so the frames taken are the same under any block split. XIP (not NPIQ_HOT): bus_chunk reaches it only
+ * through NPIQ_FAR, and only while the scope is on (app/npiq/fm1.toml ram_code_allow bus_chunk). */
+typedef char npiq_scope_pow2[(NPIQ_SCOPE_LEN & (NPIQ_SCOPE_LEN - 1u)) == 0u &&
+                             (NPIQ_SCOPE_DECIM & (NPIQ_SCOPE_DECIM - 1u)) == 0u ? 1 : -1];
+
+static NPIQ_NOINLINE void scope_tap(npiq_scope *sc, const float *mix, uint32_t m, uint32_t which)
+{
+    volatile int16_t *ring = which ? sc->worn : sc->clean;
+    uint32_t n = sc->n, f = sc->ph, k = 0;
+    for (; f < m; f += NPIQ_SCOPE_DECIM, k++) {
+        float s = (mix[2u * f] + mix[2u * f + 1u]) * 16384.0f;   /* (L + R) / 2 at full scale 32768 */
+        if (!(s == s))                   /* NaN: 0 (the cast would be undefined) */
+            s = 0.0f;
+        else if (s > 32767.0f)           /* saturated as the echo's line (core/fx/echo.c) */
+            s = 32767.0f;
+        else if (s < -32767.0f)
+            s = -32767.0f;
+        ring[(n + k) & (NPIQ_SCOPE_LEN - 1u)] = (int16_t)(int32_t)s;
+    }
+    if (which) {
+        sc->ph = f - m;
+        sc->n = n + k;
+    }
+}
+
 static NPIQ_HOT NPIQ_NOINLINE void bus_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne)
 {
     /* PUMP (plan 05-04): the chunk's key events, then each TRACK it ducks just before its mix call; the envelope
@@ -743,8 +771,12 @@ static NPIQ_HOT NPIQ_NOINLINE void bus_chunk(npiq_engine *e, float *mix, uint32_
     pools_chunk(e, mix, m, ne, duck, pm);
     npiq_pump_end(&e->pump, pm, m);
     npiq_fx_run(&e->fx, mix, e->send_echo, e->send_rev, m);
+    if (e->scope && e->scope->on)        /* the SIGNAL screen's scope (plan 05-05): XIP, off unless shown */
+        NPIQ_FAR(scope_tap)(e->scope, mix, m, 0u);
     npiq_wear_run(&e->wear, mix, m);
     npiq_limit(&e->lim, mix, m);
+    if (e->scope && e->scope->on)
+        NPIQ_FAR(scope_tap)(e->scope, mix, m, 1u);
 }
 
 /* the PITCH screen's words (plan 04-07): the FM's voices, once a call. A voice's DEVIATION = the pitch its next sample
@@ -1067,6 +1099,34 @@ void npiq_engine_pump_hit(npiq_engine *e)
 uint32_t npiq_engine_pump_word(const npiq_engine *e)
 {
     return e->pump_word;
+}
+
+uint32_t npiq_engine_scope_attach(npiq_engine *e, npiq_scope *s)
+{
+    uint32_t i;
+    e->scope = 0;
+    if (!s)
+        return 1u;
+    s->on = 0;
+    s->n = 0;
+    s->ph = 0;
+    for (i = 0; i < NPIQ_SCOPE_LEN; i++) {   /* volatile: no memset from the compiler (core/ has no libc) */
+        s->clean[i] = 0;
+        s->worn[i] = 0;
+    }
+    e->scope = s;
+    return 0;
+}
+
+void npiq_engine_scope_on(npiq_engine *e, uint32_t on)
+{
+    if (e->scope)
+        e->scope->on = on ? 1u : 0u;
+}
+
+uint32_t npiq_engine_scope_index(const npiq_engine *e)
+{
+    return e->scope ? e->scope->n : 0u;
 }
 
 void npiq_set_bpm(npiq_engine *e, uint32_t bpm100)

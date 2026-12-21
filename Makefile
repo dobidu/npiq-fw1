@@ -165,13 +165,16 @@ $(B)/test_reverb: tests/test_reverb.c tests/t.h $(CORE_OBJ)
 $(B)/test_pump: tests/test_pump.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_pump.c $(CORE_OBJ) -lm -o $@
 
+$(B)/test_scope: tests/test_scope.c tests/t.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_scope.c $(CORE_OBJ) -o $@
+
 $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/seq_render.c $(SEQ_HOST) $(CORE_OBJ) -o $@
 
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_wear $(B)/test_echo $(B)/test_reverb $(B)/test_pump $(B)/test_live $(B)/test_steps $(B)/test_keys
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_wear $(B)/test_echo $(B)/test_reverb $(B)/test_pump $(B)/test_scope $(B)/test_live $(B)/test_steps $(B)/test_keys
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
@@ -204,6 +207,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	$(B)/test_echo
 	$(B)/test_reverb
 	$(B)/test_pump
+	$(B)/test_scope
 	$(B)/test_live
 	$(B)/test_steps
 	$(B)/test_keys
@@ -335,7 +339,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_wear $(B)/test_pump $(B)/test_live $(B)/test_steps $(B)/test_keys
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_wear $(B)/test_pump $(B)/test_scope $(B)/test_live $(B)/test_steps $(B)/test_keys
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_seq
@@ -352,6 +356,7 @@ sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_
 	$(B)/test_mix
 	$(B)/test_wear
 	$(B)/test_pump
+	$(B)/test_scope
 	$(B)/test_live
 	$(B)/test_steps
 	$(B)/test_keys

@@ -105,6 +105,20 @@ void npiq_engine_pump_hit(npiq_engine *e);
 /* depth x the envelope, 0..255, at the last render call's end (one aligned word written by the render only) */
 uint32_t npiq_engine_pump_word(const npiq_engine *e);
 
+/* The SIGNAL screen's scope (plan 05-05, docs/CORE.md "Scope"; npiq_scope in engine.h): the caller's static struct,
+ * attached once after npiq_init_instrument (not the audio path: it is zeroed here, off). Returns 0, or 1 for NULL
+ * (detached). The scope never changes the sound. */
+uint32_t npiq_engine_scope_attach(npiq_engine *e, npiq_scope *s);
+
+/* 1 while the UI shows the scope, 0 otherwise: taken at the next chunk (one word, UI side only). Off, the render
+ * makes no scope call and the ring and the index stay as they are. */
+void npiq_engine_scope_on(npiq_engine *e, uint32_t on);
+
+/* The scope's entries written so far (one aligned word written by the render only, after both rings' entries of a
+ * chunk): entry i (i < this) is at clean[i & (LEN-1)] and worn[i & (LEN-1)] until entry i + LEN overwrites it; 0 when
+ * none is attached. */
+uint32_t npiq_engine_scope_index(const npiq_engine *e);
+
 /* Tempo, BPM x 100 (one word; taken at the next block while playing, or at the next start). */
 void npiq_set_bpm(npiq_engine *e, uint32_t bpm100);
 

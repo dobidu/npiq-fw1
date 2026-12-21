@@ -143,10 +143,23 @@ typedef char npiq_mix_tracks_fit[NPIQ_MIX_TRACKS <= NPIQ_TRACKS && NPIQ_TRACK_CL
 /* the playhead word of a TRACK while stopped (or before its first step) */
 #define NPIQ_PLAYHEAD_NONE 0xFFu
 
+/* The SIGNAL screen's scope (plan 05-05, docs/CORE.md "Scope"): the caller's static struct, attached by
+ * npiq_engine_scope_attach. While on, every NPIQ_SCOPE_DECIM-th frame of the bus is written as mono int16: clean (after
+ * the FX returns, before WEAR) at clean[i & (LEN-1)], worn (the limiter's output, before MASTER) at worn[i & (LEN-1)],
+ * the same instant for the same i. on: written by the UI only (npiq_engine_scope_on). n, ph and the rings: written by
+ * the render only; n is advanced after both rings' entries of a chunk are written. */
+#define NPIQ_SCOPE_LEN   256u
+#define NPIQ_SCOPE_DECIM 4u
+typedef struct npiq_scope {
+    volatile uint32_t on;          /* 1: the render writes the scope */
+    volatile uint32_t n;           /* entries written so far (each ring's) */
+    uint32_t ph;                   /* the frame offset of the next entry in the next chunk (0..DECIM-1) */
+    volatile int16_t clean[NPIQ_SCOPE_LEN];
+    volatile int16_t worn[NPIQ_SCOPE_LEN];
+} npiq_scope;
+
 typedef struct npiq_engine {
     npiq_probe probe;
-    uint32_t mode;                 /* enum npiq_mode, set at init */
-    uint32_t seed;                 /* the KIT's noise seed, reapplied at each start */
     npiq_seq seq;
     npiq_kit kit;
     npiq_pattern pat[2];           /* pat[live] is the render's; the other is the UI's (docs/CORE.md) */
@@ -156,6 +169,8 @@ typedef struct npiq_engine {
     npiq_fm fm;
     npiq_route fm_r;
     uint32_t fm_patch;                      /* the factory patch chosen (plays while the sound block is own 0) */
+    uint32_t mode;                          /* enum npiq_mode, set at init (here: it fills a 64-bit host's
+                                             * alignment hole, plan 05-05) */
     /* the CLOUD TRACK (plan 04-06): the render's own */
     npiq_cloud cloud;
     npiq_route cloud_r;
@@ -167,8 +182,12 @@ typedef struct npiq_engine {
      * call's start; with own 1 the pool plays the copy's patch (never a pattern the UI may edit) */
     npiq_fm_sound fm_sound_in;
     npiq_cloud_sound cloud_sound_in;
+    uint32_t seed;                          /* the KIT's noise seed, reapplied at each start (here: it fills a
+                                             * 64-bit host's alignment hole, plan 05-05) */
     const npiq_fm_patch *fm_cur;            /* the patch the FM pool plays: a factory patch or &fm_sound_in.patch */
     const npiq_cloud_patch *cloud_cur;      /* likewise for the CLOUD */
+    npiq_scope *scope;                      /* the SIGNAL screen's scope (plan 05-05, docs/CORE.md "Scope"): the
+                                             * caller's (npiq_engine_scope_attach), or NULL */
     /* the user TUNING tables 8-15 (plan 04-09): the render's own copy, which both pools read (12-TET from init; a
      * panic, a stop or a patch change keeps it). Replaced whole at a call's start from bank_in (npiq_tuning_publish),
      * so a call never reads a half-written table; a voice hears a new table from its next note */

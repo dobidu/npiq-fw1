@@ -51,3 +51,8 @@ const unsigned char npiq_fx_size_probe[sizeof(npiq_fx)] = { 0 };
 #include "../core/pump/pump.h"
 typedef char pump_fits[(sizeof(npiq_pump) + sizeof(npiq_pump_signal) <= 128u) ? 1 : -1];
 const unsigned char npiq_pump_size_probe[sizeof(npiq_pump)] = { 0 };
+
+/* plan 05-05: the SIGNAL screen's scope in the engine is one pointer (the npiq_scope is the app's): 4 B of the 124 left
+ * after 05-04 (24 452 of 24 576) */
+typedef char scope_fits[(sizeof(npiq_engine) <= 24452u + 4u) ? 1 : -1];
+const unsigned char npiq_scope_size_probe[sizeof(npiq_scope)] = { 0 };
