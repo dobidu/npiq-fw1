@@ -20,8 +20,9 @@ Until then, entries are by plan (see `.paul/phases/`).
   - **Checks.** Every old golden and the 18 UI scenes are unchanged. New golden: pump_beat a77518bb.
     `tests/test_pump.c` (277 checks, a sample-by-sample reference model, every split bit for bit); PUMP mutants
     35 of 35 caught; the earlier mutant scripts still catch every mutant.
-  - **Measured** (to the 05-04 checkpoint): PUMP 453.1 cycles a frame (× 2) against 30; `.app_ram` 45 516 B against
-    45 056; the folded sidebands of a −12 dBFS sine are below −87 dBFS at the shortest attack (reported).
+  - **Measured**: PUMP 453.1 cycles a frame (× 2) against 30, recorded for M0 (Carlos, 05-04 checkpoint); `.app_ram`
+    44 872 B against 45 056 once the once-a-call block functions (`pump_take`, set, targets, hit) moved to XIP
+    (Carlos, 05-04 checkpoint; it was 45 516); the folded sidebands of a −12 dBFS sine are below −87 dBFS at the shortest attack (reported).
   - **Demo.** `make demo-pump` writes `build/demo-pump/pump_demo.wav`: off, an eighth, a quarter at 90 %, the snare as
     the key, manual hits.
 

@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
-/* npiq FW-1 - PUMP (see pump.h, docs/PUMP.md): the tables, the block, the per-chunk walk. */
+/* npiq FW-1 - PUMP (see pump.h, docs/PUMP.md): the tables, the block, the per-chunk walk.
+ * The block's functions (set, targets, hit and the table reads) run once a call, from the engine's pump_take: XIP on
+ * the FM-1, out of the RAM code (the 05-04 checkpoint). The per-chunk ones (begin, duck, end, panic, word) are RAM code. */
 #include "pump.h"
 #include "../util/dspmath.h"
 #include "pump_tables.h"
@@ -19,12 +21,12 @@ NPIQ_INLINE uint32_t pct(uint32_t v)
     return v > NPIQ_PUMP_PCT_MAX ? NPIQ_PUMP_PCT_MAX : v;
 }
 
-NPIQ_HOT uint32_t npiq_pump_attack_n(uint32_t v)
+uint32_t npiq_pump_attack_n(uint32_t v)
 {
     return npiq_pump_att_tab[pct(v)];
 }
 
-NPIQ_HOT uint32_t npiq_pump_hold_n(uint32_t v)
+uint32_t npiq_pump_hold_n(uint32_t v)
 {
     return (pct(v) * 48000u + 272u) / 544u;   /* v x 2 ms x 24 MHz / 544, rounded: integer, exact */
 }
@@ -35,7 +37,7 @@ float npiq_pump_release_tau(uint32_t v)
     return PUMP_REL_MIN * npiq_exp2(PUMP_L2_100 * (float)pct(v));
 }
 
-NPIQ_HOT float npiq_pump_release_r(uint32_t v)
+float npiq_pump_release_r(uint32_t v)
 {
     return npiq_pump_rel_tab[pct(v)];
 }
@@ -49,12 +51,12 @@ void npiq_pump_init(npiq_pump *p)
         w[i] = 0u;
     z.key = z.depth = z.attack = z.hold = z.release = 0;
     z.pad[0] = z.pad[1] = z.pad[2] = 0;
-    NPIQ_FAR(npiq_pump_set)(p, &z);   /* RAM code on the FM-1: called from set-up through a pointer */
+    npiq_pump_set(p, &z);
 }
 
 typedef char npiq_pump_words[sizeof(npiq_pump) % 4u == 0u ? 1 : -1];
 
-NPIQ_HOT void npiq_pump_set(npiq_pump *p, const npiq_pump_signal *b)
+void npiq_pump_set(npiq_pump *p, const npiq_pump_signal *b)
 {
     p->att_n = (uint16_t)npiq_pump_attack_n(b->attack);
     p->hold_n = (uint16_t)npiq_pump_hold_n(b->hold);
@@ -117,7 +119,7 @@ void npiq_pump_targets_now(npiq_pump *p, uint32_t depth, const uint8_t amount[NP
     p->rleft = 0;
 }
 
-NPIQ_HOT uint32_t npiq_pump_targets(npiq_pump *p, uint32_t depth, const uint8_t amount[NPIQ_PUMP_TRACKS])
+uint32_t npiq_pump_targets(npiq_pump *p, uint32_t depth, const uint8_t amount[NPIQ_PUMP_TRACKS])
 {
     uint8_t t[NPIQ_PUMP_VALS];
     uint32_t k;
@@ -137,7 +139,7 @@ NPIQ_HOT uint32_t npiq_pump_skipped(const npiq_pump *p)
     return p->tgt[0] == 0u && value_now(p, 0u) == 0.0f;
 }
 
-NPIQ_HOT void npiq_pump_hit(npiq_pump *p)
+void npiq_pump_hit(npiq_pump *p)
 {
     p->flags = (uint8_t)(p->flags | NPIQ_PUMP_F_HIT);
 }

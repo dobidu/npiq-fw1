@@ -113,6 +113,13 @@ stereo walk counted for both) with the ramps running, the UI word and a panic. M
 The walk is the cost: each ducked TRACK runs the envelope again (about 108 cycles a sample at its longest path).
 The whole instrument render is 7 939.5 cycles/frame × 2 against 4 496 (177 %; reported, not a gate).
 Off (depth 0) PUMP costs one test a chunk; idle with depth up, one test a chunk too.
+Recorded for M0, like MIX, WEAR and FX (Carlos, 05-04 checkpoint): no cycle line moved.
+
+Where the code sits on the FM-1: the per-chunk functions (`npiq_pump_begin`, `pump_live0`, the walk, `npiq_pump_duck`,
+`npiq_pump_end`, panic, word) are RAM code. `pump_take` and the block functions it calls (`npiq_pump_set`,
+`npiq_pump_targets`, `npiq_pump_hit`, the table reads) run once a call and are XIP, called through `NPIQ_FAR` from
+`npiq_render` (`app/npiq/fm1.toml` `ram_code_allow`): that kept `.app_ram` at 44 872 B under its 45 056 line (05-04
+checkpoint). Their cache misses are not in the model.
 
 ## Aliasing
 

@@ -60,6 +60,26 @@ ok    image 228152 B; SRAM 197160 B of 475136: RAM code 48924 B, .data+.bss 1166
 - `.app_ram` 45 516 B against `NPIQ_RAM_RAMCODE` 45 056: **over by 460** (was 43 124; first build 46 664, cut by the
   generated tables and by making init-only and UI-only functions not HOT). Checkpoint.
 
+### After the checkpoint (Carlos: demo heard, RAM option b, cost option a)
+
+`pump_take`, `npiq_pump_set`, `npiq_pump_targets`, `npiq_pump_hit` and the table reads lost `NPIQ_HOT` (XIP: once a
+call); `npiq_render` calls `pump_take` through `NPIQ_FAR` and joins `ram_code_allow` in `app/npiq/fm1.toml`. The
+init's and `npiq_pump_init`'s `NPIQ_FAR(npiq_pump_set)` became direct calls (XIP to XIP).
+
+```
+ok    app RAM code (.app_ram): 44872 B, 149 functions, 149 with the RAM code they call (.ram_text 48280 B in all);
+      calls out of RAM or through a pointer allowed in cloud_begin, cloud_chunk, npiq_render (ram_code_allow)
+ok    image 228020 B; SRAM 196520 B of 475136: RAM code 48280 B, .data+.bss 116660 B, pool 31572 B; free 278616 B
+built, NOT installed: installing waits for M0
+```
+
+- `.app_ram` 44 872 B against 45 056: **184 B** left.
+- Re-run after the move: `make test` (every golden, pump_beat at every block, 18 scenes), `sanitize`, `target`,
+  `cost` (unchanged: 453.1; the cost model counts cycles, not where the code sits), `ui-rules`, `app-test`,
+  `demo-pump`: rc=0. `tests/mutate_pump.py`: 35 of 35. `unshare -rn make emu-smoke`: pass (correlation 1.0000).
+- Cost: recorded for M0 (option a). The per-chunk envelope buffer (option b) is not taken.
+- On the device, `pump_take` runs from XIP once a call: its cache misses are not in the cost model (M0 measures).
+
 ## Cost (make cost, PUMP part)
 
 ```

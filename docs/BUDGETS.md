@@ -849,8 +849,13 @@ Off (depth 0) or idle, PUMP costs one test a chunk.
   `sizeof(npiq_engine)` is **24 452 B** of 24 576 (was 24 368): **124 B** left. On the host (8-byte pointers) it is
   exactly 24 576: the state was compacted to fit (u8 targets, derived values, u16 counters, the mask on the stack).
 - The pattern is **2 792 B** (was 2 784): the 8 B PUMP block.
-- `.app_ram` is **45 516 B** against `NPIQ_RAM_RAMCODE` 45 056: **over by 460** (was 43 124). The attack and release
-  tables are rodata in flash (no exp2 in RAM code); the init-only and UI-only functions are not HOT (checkpoint).
+- `.app_ram` is **44 872 B** against `NPIQ_RAM_RAMCODE` 45 056: **184 B** left (was 43 124). The attack and release
+  tables are rodata in flash (no exp2 in RAM code); the init-only and UI-only functions are not HOT; and, at the 05-04
+  checkpoint (Carlos), the engine's `pump_take` and the block functions it calls (`npiq_pump_set`, `npiq_pump_targets`,
+  `npiq_pump_hit`, the table reads) are XIP: they run once a call, and `npiq_render` calls `pump_take` through
+  `NPIQ_FAR` (`app/npiq/fm1.toml` `ram_code_allow`). Before that move it was 45 516, over by 460.
+- The PUMP cycles (453.1 a frame × 2 against `NPIQ_CYC_PUMP` 30) are recorded for M0, like MIX, WEAR and FX
+  (Carlos, 05-04 checkpoint); no cycle line moved.
 
 ### Calibration [M0]
 

@@ -120,7 +120,9 @@ NPIQ_INLINE void pump_amounts(const npiq_engine *e, uint8_t a[NPIQ_PUMP_TRACKS])
 }
 typedef char npiq_pump_tracks_3[NPIQ_PUMP_TRACKS == 3u && NPIQ_PUMP_TRACKS == NPIQ_MIX_TRACKS ? 1 : -1];
 
-static NPIQ_HOT NPIQ_NOINLINE void pump_take(npiq_engine *e)
+/* once a call, from the render through NPIQ_FAR: XIP on the FM-1 with the block's functions it calls (the 05-04
+ * checkpoint: RAM code over its line; app/npiq/fm1.toml ram_code_allow npiq_render) */
+static NPIQ_NOINLINE void pump_take(npiq_engine *e)
 {
     volatile npiq_word *in = (volatile npiq_word *)&e->pump_in;
     const npiq_word *src = (const npiq_word *)&e->pat[e->live & 1u].pump;
@@ -235,7 +237,7 @@ void npiq_init_instrument(npiq_engine *e, uint32_t seed, uint32_t bpm100, const 
         uint32_t i;
         for (i = 0; i < (uint32_t)(sizeof e->pump_in / 4u); i++)
             in[i] = src[i];
-        NPIQ_FAR(npiq_pump_set)(&e->pump, &e->pump_in);
+        npiq_pump_set(&e->pump, &e->pump_in);
         pump_amounts(e, a);
         npiq_pump_targets_now(&e->pump, e->pump_in.depth, a);
     }
@@ -895,7 +897,7 @@ NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t mast
         signal_take(e);
         wear_take(e);
         fx_take(e);
-        pump_take(e);                      /* after signal_take: the amounts are its pump bytes */
+        NPIQ_FAR(pump_take)(e);            /* after signal_take: the amounts are its pump bytes; XIP */
         {
             uint32_t stopped = take_transport(e);
             pools_begin(e, stopped, take_panic(e));
