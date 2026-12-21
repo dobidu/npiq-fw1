@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 5 of 8 (Desvio de sinal) — 3 de 6 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 05-03 complete (echo + reverb on the sends)
-Status: Loop closed; ready for 05-04 PLAN
-Last activity: 2026-12-21 — 05-03 UNIFY
+Phase: 5 of 8 (Desvio de sinal) — Planning 05-04, 3 de 6 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 05-04 created + audited, awaiting approval (PUMP)
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-21 — Audit of 05-04-PLAN.md
 
 Progress:
 - Milestone: [███░░░░░░░] 30%
@@ -33,12 +33,14 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [05-03 loop fechado; pronto para PLAN 05-04]
+  ✓        ○        ○     [05-04 plano criado, aguardando aprovação]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-21: Enterprise audit on 05-04-PLAN.md. Applied 4 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 5 | evento-chave definido (vel > 0, quiques contam, chave mutada ainda dispara), máscara de 256 bits por pedaço no lugar do teto de 8 gatilhos (teto dependia da divisão), envelope zerado enquanto pulado, piso do release em 14 τ, passo do ataque na amostra n0, RAM code só no laço, hit manual fora dos testes de divisão, estado ≤ 128 B
+- 2026-12-21 (Carlos): rascunho da 05-04 aprovado: PUMP por evento-chave (bumbo por padrão; FM/CLOUD; hit manual), ataque/hold/release, quantidade por TRACK no byte signal[].pump, ducking antes do mix (sends caem, retornos não), TRACK da chave não é abaixada, bloco PUMP 8 B (padrão 2 792) | Phase 5 | 05-04-PLAN.md
 - 2026-12-21: 05-03 UNIFY: eco + reverb nos sends concluídos (5 ACs pass); 9 correções automáticas (teto 0,8, snap do glide, arredondamento do reverb, T60 por ruído interrompido, LSB 2^-14, limpeza por tick, fase do wow, alias com seno contínuo, mutantes reforçados); ADAA1 do laço do eco adiado para 05-06 | Phase 5 | 05-03-SUMMARY.md
 - 2026-12-21 (Carlos, checkpoint 05-03): "aprovado" com as recomendações: demo ouvido, ordem mix → retornos → WEAR → limitador mantida; custo ECHO 378,4 / REVERB 580,7 registrado para o M0 (nenhuma linha de ciclos muda); NPIQ_RAM_RAMCODE 40 960 → 45 056 (NPIQ_RAM_FREE 10 240 → 6 144); alias do soft clip do laço aceito, ADAA1 na 05-06 | Phase 5 | docs/BUDGETS.md "Decision"
 - 2026-12-21: 05-03 APPLY Tasks 2–3: reverb (arredonda acima de 16 passos; T60 ±3 % de 0,3 a 8 s), golden fx_beat c14492f1, mutantes FX 35/35 e antigos todos; custo ECHO 378,4 vs 120, REVERB 580,7 vs 140 (conversores = metade); .app_ram 43 124 > 40 960; round trip 6/6, laço do eco com alias do soft clip a Fs/2 (ADAA1 é a cura barata); RT aprovado com S3; emu-smoke pass | Phase 5 | 05-03-EVIDENCE.md
@@ -274,9 +276,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-21
-Stopped at: 05-03 UNIFY concluído
-Next action: /paul:plan para a 05-04 (PUMP)
-Resume file: .paul/phases/05-desvio-de-sinal/05-03-SUMMARY.md
+Stopped at: Plan 05-04 created
+Next action: /paul:apply .paul/phases/05-desvio-de-sinal/05-04-PLAN.md
+Resume file: .paul/phases/05-desvio-de-sinal/05-04-PLAN.md
 Resume context:
 - 05-03: eco de fita + reverb FDN nos sends a Fs/2 (half-band IIR polifásico), retornos antes do WEAR; linhas estáticas fora do motor (npiq_engine_fx_attach); fx_beat c14492f1
 - 05-02: WEAR no master entre mix e limitador (6 estágios, macro + overrides no bloco master de 8 B, tick de 32); wear_beat 605a4d60; goldens antigos iguais
