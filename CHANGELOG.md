@@ -7,6 +7,28 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 5 — SIGNAL deviation (host, before M1)
 
+- **05-03** The tape echo and the reverb on the send buses (docs/FX.md):
+  - **FX block** (`npiq_fx_signal`, 8 B; the pattern grows to 2 784 B): echo time (20–1 000 ms) or sync (12 note
+    values), feedback 0–120 %, tone, return; reverb decay (T60 0.3–8 s), damp, return. `npiq_pattern_fx_set` clamps
+    and counts. A zeroed block never runs either effect, whatever the sends.
+  - **Lines outside the engine**: the caller attaches static int16 buffers once (`npiq_engine_fx_attach`): echo
+    22 528 samples (44 KiB), reverb 6 784 (13.25 KiB). No buffer: that effect stays off.
+  - **Half rate**: both effects at Fs/2 through polyphase IIR half-band converters (−71 dB from 12.35 kHz); the
+    round trip's delay is taken off the echo's time (landing within 0.08 samples).
+  - **Echo**: a tape loop with varispeed glide, 0.5 Hz wow (±0.2 %), a tone lowpass, a DC blocker and a soft clip in
+    the loop: over 100 % it self-oscillates, bounded (peak 0.909 over 60 s at 120 %).
+  - **Reverb**: a four-line FDN (prime lengths, Hadamard), two input diffusers, per-line damp, orthogonal stereo
+    outputs; T60 within 3 % of the asked value from 0.3 to 8 s.
+  - **Control** on a 32-frame tick of the FX's own frame count; an effect runs while its return is up or its line
+    rings, else it is skipped; panic fades the returns, then clears the lines 64 B a tick; stop keeps the tails.
+  - **Checks.** Every old golden and the 18 UI scenes are unchanged. New golden: fx_beat c14492f1. `tests/test_echo.c`,
+    `tests/test_reverb.c` (108 + 19 checks); FX mutants 35 of 35 caught; the earlier mutant scripts still catch every
+    mutant.
+  - **Measured** (to the 05-03 checkpoint): ECHO 378.4 cycles a frame (× 2) against 120, REVERB 580.7 against 140
+    (the converters are half of it); `.app_ram` 43 124 B against 40 960; the round trip's aliasing passes (6 of 6);
+    the echo loop's soft clip aliases at Fs/2 (reported).
+  - **Demo.** `make demo-fx` writes `build/demo-fx/fx_demo.wav`: dub with feedback rising to self-oscillation, a time
+    glide, the echo cut and the reverb's tail.
 - **05-02** WEAR on the master bus (docs/WEAR.md):
   - **Master block** (`npiq_master_signal`, 8 B; the pattern grows to 2 776 B): the WEAR macro (0–100 %) and six
     per-stage overrides, each 0–100 % or FOLLOW. `npiq_pattern_master_set` clamps and counts. Default: off.

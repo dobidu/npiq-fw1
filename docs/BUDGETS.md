@@ -785,6 +785,38 @@ WEAR off is one compare a call; the render's own loop is unchanged (WEAR is call
 - Aliasing: ADAA1 kept (0–19 dB better than the plain curve); the 12 cases over the 04-04 threshold are accepted for
   now, and oversampling or second-order ADAA goes to a later plan. The rate and bits images are the effect.
 
+### The FX: echo and reverb (05-03, 2026-12-20)
+
+`make cost` gives the FX their own part, one line per piece (docs/FX.md "Cost"). It is not a gate: the figures go
+to the 05-03 checkpoint. Worst case: both effects running with their inputs open (echo at 120 %, gliding, wow on;
+reverb at 8 s, damped), a block taken, 9 runs a block each with a tick, the clearing counted once. The shared pieces
+(take, run, ticks, clearing, the converters) are split evenly between the two lines.
+
+| | cycles/frame × 2 | line |
+|---|---|---|
+| the reverb's loop (diffusers, FDN) | 302.9 | |
+| the two decimators | 276.1 | |
+| the two interpolators | 209.6 | |
+| the echo's loop | 102.2 | |
+| the ticks (× 9) | 51.8 | |
+| clearing, take, run, frames, decay | 16.6 | |
+| **ECHO** | **378.4** | `NPIQ_CYC_ECHO` 120: 315 % |
+| **REVERB** | **580.7** | `NPIQ_CYC_REVERB` 140: 415 % |
+| KIT + SEQ (the gate) | 3 062.7 | 3 063: 0.3 left |
+| **the whole instrument render** | **7 485.9** | 4 496: 167 %, over (reported, not a gate) |
+
+Each effect off costs one compare a call. The converters are half of the FX's cost: running at Fs/2 saves the loops,
+but every frame still goes through a decimator and an interpolator.
+
+**RAM (`make target`, `make app-device`, built and not installed):**
+- `sizeof(npiq_fx)` is **284 B** on the target (+ 8 B block, 360 asserted). `sizeof(npiq_engine)` is **24 368 B** of
+  24 576 (was 24 056): **208 B** left for 05-04.
+- The pattern is **2 784 B** (was 2 776): the 8 B FX block.
+- The lines are the app's static buffers: echo 45 056 B (`NPIQ_RAM_ECHO` 45 056), reverb 13 568 B
+  (`NPIQ_RAM_REVERB` 16 384). `.data+.bss` grows 57 604 → 116 564 B; SRAM free 280 456 B.
+- `.app_ram` is **43 124 B** in 141 functions, against `NPIQ_RAM_RAMCODE` 40 960: **over by 2 164** (was 37 680).
+  fx.o is 3 340 B of .text, echo.o 402, reverb.o 1 506 (checkpoint).
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

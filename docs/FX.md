@@ -182,7 +182,7 @@ boundaries).
 
 ## Cost
 
-Measured by `make cost` (`tools/cost/render_cost.py`), worst cases of AC-5. The numbers are in docs/BUDGETS.md.
+Measured by `make cost` (`tools/cost/render_cost.py`), worst cases of AC-5: ECHO **378.4** cycles a frame (× 2) against `NPIQ_CYC_ECHO` 120, REVERB **580.7** against `NPIQ_CYC_REVERB` 140. The two decimators (276.1) and the two interpolators (209.6) are half of it. One line per piece in docs/BUDGETS.md; the checkpoint decides.
 
 ## Aliasing
 
@@ -206,6 +206,46 @@ test signal goes through the FX alone (`host/fx_tone.c`). Run it with `make alia
 3. **The reverb alone**, reported:
    - Decay 50, damp 0, return 100 %, the same sines, after 1 s.
 
-### Results
+### Results (`make alias-fx`, 2026-12-20)
 
-To be filled by `make alias-fx`.
+**The half-rate round trip** (gated): **6 of 6 pass.**
+
+| f0 | loss through the round trip | SAR (20 Hz..10 kHz) | A10 re the input | at |
+|---|---|---|---|---|
+| 1 kHz | −0.33 dB | 90.2 dB | −94.4 dB | 964 Hz |
+| 5 kHz | −0.60 dB | 88.9 dB | −93.1 dB | 5 035 Hz |
+| 8 kHz | −0.77 dB | 88.7 dB | −93.0 dB | 8 035 Hz |
+| 10 kHz | −0.07 dB | — | −99.7 dB | 9 963 Hz |
+| 12 kHz | −81.0 dB (stopband) | — | −146.6 dB | 9 995 Hz |
+| 15 kHz | −147.4 dB (stopband) | — | −73.8 dB | 7 060 Hz |
+
+**The echo** (reported; the verdict goes to the checkpoint). The grid's measure counts as alias everything outside
+±6 bins (±32 Hz) of a harmonic. The echo's wow adds up over the repeats (repeat k is bent up to k × 0.2 %), so most of
+what it finds near f0 is the tape's pitch smear, not aliasing. A diagnostic was added after the first run, not part
+of the grid: the same frame with each harmonic's band widened to ±5 %.
+
+| fb | f0 | in | grid: SAR / AMAX / A2k dBFS | ±5 %: SAR / AMAX at Hz |
+|---|---|---|---|---|
+| 50 % | 1 kHz | −12 | 51.2 / −51.1 / −62.4 | 61.8 / −63.1 at 1 088 |
+| 50 % | 1 kHz | 0 | 51.2 / −51.3 / −50.6 | 62.0 / −63.3 at 1 088 |
+| 50 % | 5 kHz | −12 | 24.2 / −25.0 / −109.2 | 51.6 / −58.9 at 4 669 |
+| 50 % | 5 kHz | 0 | 24.9 / −26.5 / −99.5 | 45.0 / −47.4 at 7 039 |
+| 100 % | 1 kHz | −12 | 38.6 / −46.1 / −52.0 | 43.1 / −53.2 at 910 |
+| 100 % | 1 kHz | 0 | 45.4 / −49.1 / −49.4 | 60.0 / −61.2 at 1 088 |
+| 100 % | 5 kHz | −12 | 7.5 / −7.0 / −80.0 | 41.1 / −44.8 at 7 017 |
+| 100 % | 5 kHz | 0 | 14.9 / −14.7 / −60.7 | 24.1 / −28.0 at 7 012 |
+| 120 % | 1 kHz | −12 | 30.4 / −35.0 / −37.0 | 37.4 / −52.9 at 1 099 |
+| 120 % | 1 kHz | 0 | 40.3 / −42.5 / −49.9 | 59.9 / −61.0 at 1 088 |
+| 120 % | 5 kHz | −12 | 4.9 / −4.6 / −44.0 | 15.8 / −26.7 at 2 908 |
+| 120 % | 5 kHz | 0 | 13.7 / −14.0 / −47.9 | 20.5 / −24.6 at 7 012 |
+
+The aliasing left outside ±5 % is real. Its source is the loop's soft clip, a smooth static nonlinearity inside a
+feedback loop, running at Fs/2. Its third harmonic of 5 kHz (15 kHz) folds to 22 058 − 15 000 ≈ 7 058 Hz. At 0 dBFS
+the int16 line's ±2.0 limit adds a hard clip. At 1 kHz the products stay below Fs/4 and mostly land on harmonics.
+The cheapest cure is first-order ADAA on the loop's clip (the audit's deferred D2): the cubic has a closed-form
+antiderivative, it adds half a sample to the loop (taken off the head's delay), and it costs about a division a
+sample. Oversampling the loop is not proposed: the effect already runs at half rate to save cycles. With the tone
+above 0, the loop's lowpass also takes the products down a little more on every pass.
+
+**The reverb** (reported): SAR 56–61 dB, AMAX −64 to −68 dB at f0 ± 40 Hz. The FDN is linear; what is left is the
+build-up transient (decay 50 is T60 1.55 s, measured after 1 s) and the lines' rounding, not aliasing.

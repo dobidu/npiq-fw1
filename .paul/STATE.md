@@ -18,7 +18,7 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 Milestone: v0.1 Initial Release
 Phase: 5 of 8 (Desvio de sinal) — Planning 05-03, 2 de 6 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
 Plan: 05-03 APPLY in progress (echo + reverb on the sends)
-Status: APPLY Task 1 done (block, attach, half rate, echo, engine wiring, test_echo)
+Status: APPLY Tasks 1–3 done; Task 4 checkpoint (human-verify) waiting for Carlos
 Last activity: 2026-12-20 — 05-03 Task 1
 
 Progress:
@@ -33,12 +33,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [05-03 APPLY: Task 1 feita]
+  ✓        ◐        ○     [05-03 APPLY: Tasks 1–3 feitas, checkpoint]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-21: 05-03 APPLY Tasks 2–3: reverb (arredonda acima de 16 passos; T60 ±3 % de 0,3 a 8 s), golden fx_beat c14492f1, mutantes FX 35/35 e antigos todos; custo ECHO 378,4 vs 120, REVERB 580,7 vs 140 (conversores = metade); .app_ram 43 124 > 40 960; round trip 6/6, laço do eco com alias do soft clip a Fs/2 (ADAA1 é a cura barata); RT aprovado com S3; emu-smoke pass | Phase 5 | 05-03-EVIDENCE.md
 - 2026-12-20: 05-03 APPLY Task 1: core/fx (bloco 8 B, attach, half-band IIR polifásico, eco int16 22 528 a Fs/2, driver com regra de rodar/pular, panic em pedaços); goldens antigos e 18 cenas iguais; test_echo 104 checagens (tempo ±0,08 amostra, wow ±0,2000 %, 120 % pico 0,916 em 60 s); motor 24 368 no alvo (sobram 208); .app_ram 42 816 > 40 960 (checkpoint); teto do laço 0,9 → 0,8 (overshoot do interpolador) | Phase 5 | 05-03-PLAN.md
 - 2026-12-20: Enterprise audit on 05-03-PLAN.md. Applied 5 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 5 | linha do eco sem potência de 2 (44 KiB), latência e fase ímpar dos conversores Fs/2, regra exata de rodar/pular (bloco FX zerado nunca roda, mesmo com sends), tempo sincronizado preso e contado, tabela de sync com 12 entradas, estado ≤ 360 B (sobra p/ PUMP), limites da cabeça, sem pre-delay, buffers do app contra as linhas de RAM, sequência do panic
 - 2026-12-20 (Carlos): rascunho da 05-03 aprovado: bloco FX 8 B (padrão 2 784), linhas fora do motor via npiq_engine_fx_attach (buffers estáticos do app/host), eco e reverb a Fs/2 em int16, eco com saturação no laço (120 % auto-oscila limitado), FDN 4 linhas Hadamard, retornos antes do WEAR (ordem no checkpoint), números fixados antes de medir | Phase 5 | 05-03-PLAN.md
@@ -271,8 +272,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-20
-Stopped at: 05-03 APPLY Task 1 done
-Next action: 05-03 APPLY Task 2 (reverb, fx_beat, mutate_fx)
+Stopped at: 05-03 APPLY Task 4 checkpoint
+Next action: Carlos: ouvir build/demo-fx/fx_demo.wav e decidir custo, RAM code, aliasing do laço
 Resume file: .paul/phases/05-desvio-de-sinal/05-03-PLAN.md
 Resume context:
 - 05-02: WEAR no master entre mix e limitador (6 estágios, macro + overrides no bloco master de 8 B, tick de 32); wear_beat 605a4d60; goldens antigos iguais

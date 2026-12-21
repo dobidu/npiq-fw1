@@ -116,6 +116,8 @@ def compose(funcs, a):
     fixed.update(signal_take=0, bus_chunk=0)
     # WEAR (plan 05-02): composed on its own against NPIQ_CYC_WEAR (wear_part)
     fixed.update(wear_take=0)
+    # the FX (plan 05-03): composed on their own against NPIQ_CYC_ECHO and NPIQ_CYC_REVERB (fx_part)
+    fixed.update(fx_take=0)
     r, rows, classes = tc.per_block_cost(funcs, "npiq_render", bounds(a.render_trips), trips, fixed, cb)
     frames = sum((k_of[f] - a_of[f]) * n for f, n in kinds.items())
     return dict(S=s, O=o, K=k_of, A=a_of, KIT=kit, R=r, frames=frames, fixed=fixed, voices=voices,
@@ -174,7 +176,7 @@ def mix_part(funcs, k, block):
     c["MO"] = fmc.one(funcs, "npiq_mix_mono", ["@%d" % ramp, "%d" % block, "0"])
     # bus_chunk's own code (the calls to the KIT's pass, the pools and the limiter, each counted on its own line)
     c["BUS"] = fmc.path(funcs, "bus_chunk", {"npiq_mix_stereo": 0, "pools_chunk": 0, "npiq_limit": 0,
-                                             "npiq_wear_run": 0})
+                                             "npiq_wear_run": 0, "npiq_fx_run": 0})
     c["MIX"] = c["TAKE"] + c["BUS"] + c["ST"] + (tracks - 1) * c["MO"]
     c["tracks"] = tracks
     # the master limiter at its worst: every frame over the threshold (its one loop: the block's frames; the attack's
@@ -220,6 +222,43 @@ def wear_part(funcs, block, tick=32):
         a0, a1 = fmc.lin(funcs, fn)
         c[key] = runs * a0 + per * block * a1
     c["WEAR"] = c["RUN"] + c["TAKE"] + c["TICK"] + c["ENTRY"] + sum(c[k] for k, _, _ in WEAR_STAGES)
+    c["runs"] = runs
+    return c
+
+
+def fx_part(funcs, block, tick=32):
+    """The FX (plan 05-03, docs/FX.md "Cost"), one block, at its worst: both effects running with their inputs open
+    (echo: feedback 120 %, the time gliding, the wow on; reverb: decay 8 s, damp on), a changed FX block taken at the
+    call's start (the reverb's gains recomputed once), the lines' clearing counted once a block (a clearing tick runs
+    nothing else, so it is cheaper than a running one; counted on top all the same). A block not aligned to the tick
+    is cut into block / tick + 1 runs, each with a tick; the half-rate samples are block / 2 + 1 at most.
+    npiq_reverb_run's disassembly has one loop (the samples) and ten back-branches from the clamps' out-of-line blocks,
+    each taken at most once a sample (bounded 1 inside the loop)."""
+    runs = block // tick + 1
+    half = block // 2 + 1
+    c = {}
+    c["TAKE"] = fmc.path(funcs, "fx_take")
+    c["RUN"] = fmc.one(funcs, "npiq_fx_run", ["%d" % runs], fixed={"fx_frames": 0, "fx_tick": 0})
+    c["TICK"] = runs * fmc.path(funcs, "fx_tick", {"npiq_reverb_decay": 0, "fx_clear": 0})
+    c["DECAY"] = fmc.path(funcs, "npiq_reverb_decay")
+    c["CLEAR"] = fmc.one(funcs, "fx_clear", ["32"])
+    c["FRAMES"] = runs * fmc.one(funcs, "fx_frames", ["0"], fixed={"fx_down": 0, "fx_up": 0, "npiq_echo_run": 0,
+                                                                     "npiq_reverb_run": 0})
+    a0, a1 = fmc.lin(funcs, "fx_down")
+    c["DOWN"] = runs * a0 + block * a1
+    a0, a1 = fmc.lin(funcs, "fx_up")
+    c["UP"] = runs * a0 + block * a1
+    a0, a1 = fmc.lin(funcs, "npiq_echo_run")
+    c["ECHO"] = runs * a0 + half * a1
+    nl = len(tc.loops_of("npiq_reverb_run", funcs["npiq_reverb_run"]))
+    r0 = fmc.one(funcs, "npiq_reverb_run", ["0"] + ["1"] * (nl - 1))
+    r1 = fmc.one(funcs, "npiq_reverb_run", ["1"] + ["1"] * (nl - 1))
+    c["REVERB"] = runs * r0 + half * (r1 - r0)
+    shared = c["TAKE"] + c["RUN"] + c["TICK"] + c["CLEAR"] + c["FRAMES"] + c["DOWN"] + c["UP"]
+    # the shared parts split evenly: each effect has its own decimator and the interpolators carry both returns
+    c["E"] = c["ECHO"] + shared / 2.0
+    c["R"] = c["REVERB"] + c["DECAY"] + shared / 2.0
+    c["FX"] = c["E"] + c["R"]
     c["runs"] = runs
     return c
 
@@ -496,6 +535,32 @@ def main(argv=None):
         print(f"  {key:6s}{label:48s} {w[key]:8d} {w[key] / a.block * factor:8.1f}")
     print(f"WEAR:            {wear:7.1f} cycles/frame x{factor} = {100.0 * wear / lim_w:.0f} % of NPIQ_CYC_WEAR ({lim_w})"
           f"{': over (shown at the 05-02 checkpoint)' if wear > lim_w else ''}")
+
+    # the FX (plan 05-03): on their own lines, printed, not a gate (the 05-03 checkpoint decides)
+    try:
+        q = fx_part(funcs, a.block)
+    except (tc.CostError, fmc.tc.CostError, KeyError, ValueError) as e:
+        print(f"FAIL FX part: {e}")
+        return 1
+    lim_e, lim_r = budget["NPIQ_CYC_ECHO"], budget["NPIQ_CYC_REVERB"]
+    echo = q["E"] / a.block * factor
+    rev = q["R"] / a.block * factor
+    print(f"\nthe FX, one block of {a.block} (worst: both running, inputs open, echo 120 % gliding with wow, reverb 8 s "
+          f"damped, a block taken, {q['runs']} runs each with a tick, the clearing once; docs/FX.md \"Cost\"), cycles a "
+          f"block and cycles/frame x{factor}:")
+    rows_q = [("TAKE", "fx_take (compare, copy, npiq_fx_set)"), ("RUN", "npiq_fx_run's own code"),
+              ("TICK", f"fx_tick x {q['runs']} (control, sin, glide, ramps, flushes)"),
+              ("DECAY", "npiq_reverb_decay (4 exp2, once)"), ("CLEAR", "fx_clear (32 samples, once)"),
+              ("FRAMES", "fx_frames' own code"), ("DOWN", "fx_down: two decimators"),
+              ("UP", "fx_up: two interpolators"), ("ECHO", "npiq_echo_run (the loop)"),
+              ("REVERB", "npiq_reverb_run (diffusers, FDN)")]
+    for key, label in rows_q:
+        print(f"  {key:7s}{label:47s} {q[key]:8d} {q[key] / a.block * factor:8.1f}")
+    print(f"ECHO:            {echo:7.1f} cycles/frame x{factor} = {100.0 * echo / lim_e:.0f} % of NPIQ_CYC_ECHO ({lim_e})"
+          f"{': over (shown at the 05-03 checkpoint)' if echo > lim_e else ''}")
+    print(f"REVERB:          {rev:7.1f} cycles/frame x{factor} = {100.0 * rev / lim_r:.0f} % of NPIQ_CYC_REVERB ({lim_r})"
+          f"{': over (shown at the 05-03 checkpoint)' if rev > lim_r else ''}")
+    fx = echo + rev
     inst = render_per * factor + mix
     lim_i = sum(budget[y] for y in LINES)
     print(f"instrument path x{factor}: KIT + SEQ {render_per * factor:.1f} + MIX + LIMITER {mix:.1f} = {inst:.1f} cycles/frame "
@@ -505,10 +570,10 @@ def main(argv=None):
     # platform. Printed, never failing: the FM and CLOUD parts are over their lines by Carlos's waivers, decided at
     # the M0 calibration; this line keeps their sum in sight.
     kit_seq = render_per * factor
-    whole = kit_seq + pool + glue + cpool + cglue + mix + wear
+    whole = kit_seq + pool + glue + cpool + cglue + mix + wear + fx
     room = budget["NPIQ_CYC_CEILING"] - budget["NPIQ_CYC_PLATFORM"]
     print(f"\nwhole instrument render x{factor}: KIT + SEQ {kit_seq:.1f} + FM {pool + glue:.1f} + CLOUD "
-          f"{cpool + cglue:.1f} + MIX + LIMITER {mix:.1f} + WEAR {wear:.1f} = {whole:.1f} cycles/frame against NPIQ_CYC_CEILING - "
+          f"{cpool + cglue:.1f} + MIX + LIMITER {mix:.1f} + WEAR {wear:.1f} + FX {fx:.1f} = {whole:.1f} cycles/frame against NPIQ_CYC_CEILING - "
           f"NPIQ_CYC_PLATFORM = {room} ({100.0 * whole / room:.0f} %){': over' if whole > room else ''} "
           f"(reported, not a gate: M0 decides)")
     return 0 if ok else 1

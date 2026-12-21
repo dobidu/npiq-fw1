@@ -55,9 +55,10 @@ It rounds half away from zero and clamps again as an integer.
    channels ("FM TRACK", below), and then the CLOUD TRACK's to one `npiq_cloud_render` call, added the same way
    ("CLOUD TRACK", below).
    **Mix and limiter** (plan 05-01, docs/MIX.md): the KIT's chunk is levelled and panned in place, the FM and CLOUD
-   pools' mono outputs are levelled, panned and added, and the send buses are filled while a send is on. The dry
-   bus then goes through WEAR (plan 05-02, docs/WEAR.md; skipped with one compare while off), the master limiter,
-   then MASTER and the output stage.
+   pools' mono outputs are levelled, panned and added, and the send buses are filled while a send is on. The echo's
+   and the reverb's returns are added next (plan 05-03, docs/FX.md; skipped with one compare while off). The bus then
+   goes through WEAR (plan 05-02, docs/WEAR.md; skipped with one compare while off), the master limiter, then MASTER
+   and the output stage: mix → returns → WEAR → limiter → MASTER.
    The result is the same, bit for bit, in every block size (`tests/test_engine.c`, `tests/test_engine_fm.c`,
    `tests/test_engine_cloud.c`).
 
@@ -388,6 +389,18 @@ bits, wow/flutter, noise/crackle, compressor. While off, it is one compare and t
 a panic, a stop, a pattern or patch change keeps it. Chain, stretches, ranges, control and numbers: docs/WEAR.md.
 `tests/test_wear.c`, `tests/mutate_wear.py`; golden `tests/golden/wear_beat.sha256` (`host/render --instrument
 --wear-demo`).
+
+## FX: the echo and the reverb (plan 05-03)
+
+The FX block (8 B: echo time, sync, feedback, tone, return; reverb decay, damp, return) lives after the master block,
+at the end of the pattern (2 784 B). It is taken at a call's start (`fx_take`, compared a word at a time) and acts at
+the next 32-frame tick of the FX's own frame count. Both effects run at Fs/2 through polyphase IIR half-band
+converters, on int16 lines the caller attaches once at init (`npiq_engine_fx_attach`: core/ keeps no writable global
+and the engine has no room for them). The returns are added in `bus_chunk` between the mix and WEAR. A zeroed block
+never runs either effect, whatever the sends; an effect runs while its return is up or its line still rings. A panic
+fades the returns and clears the lines 64 B a tick; a stop or a pattern change keeps the tails. Block, loop, FDN,
+converters, run rule and numbers: docs/FX.md. `tests/test_echo.c`, `tests/test_reverb.c`, `tests/mutate_fx.py`; golden
+`tests/golden/fx_beat.sha256` (`host/render --instrument --fx-demo`).
 
 ## Rules for every file in core/
 

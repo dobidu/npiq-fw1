@@ -84,14 +84,17 @@ def main(argv=None):
     L += ["", f"round trip: {fails} of 6 fail", "",
           "the echo alone (100 ms, tone open, return 100 %), a sine into its send all along, after 2 s (reported; the "
           "verdict goes to the checkpoint)",
-          " fb %  f0 Hz  in dBFS   SAR dB  AMAX dB    fa Hz  A2k dBFS"]
+          "  (diagnostic added after the first run, not part of the grid: the same frame with each harmonic's band "
+          "widened to +-5 %, the wow accumulated over the repeats; what is left outside is alias)",
+          " fb %  f0 Hz  in dBFS   SAR dB  AMAX dB    fa Hz  A2k dBFS |  +-5 %: SAR dB  AMAX dB    fa Hz  A2k dBFS"]
     for fb in (50, 100, 120):
         for f0 in (1000.0, 5000.0):
             for db in (-12.0, 0.0):
                 x = tone(a.exe, ["echo", str(fb), "%g" % f0, "%g" % db, "0.5"])[:N]
                 m = ac.measure(x, [f0])
+                w = ac.measure(x, [f0], spans=[(0.95 * f0, 1.05 * f0)])
                 L.append(f"{fb:5d}  {f0:5.0f}  {db:7.0f} {m['sar']:8.1f} {m['amax']:8.1f} {m['fa']:8.0f} "
-                         f"{m['a2kfs']:9.1f}")
+                         f"{m['a2kfs']:9.1f} |        {w['sar']:8.1f} {w['amax']:8.1f} {w['fa']:8.0f} {w['a2kfs']:9.1f}")
     L += ["", "the reverb alone (decay 50, damp 0, return 100 %), a sine into its send all along, after 1 s (reported)",
           " f0 Hz  in dBFS   SAR dB  AMAX dB    fa Hz  A2k dBFS"]
     for f0 in (1000.0, 5000.0):
