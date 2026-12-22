@@ -11,15 +11,15 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 5 (desvio de SIGNAL) no host, 05-05 tela SIGNAL fechada, próximo 05-06 (desgaste visual + CLEAN SCREEN); fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 5 (desvio de SIGNAL) no host, 05-05 tela SIGNAL fechada, 05-06 (desgaste visual + CLEAN SCREEN) planejado; fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
 Phase: 5 of 8 (Desvio de sinal) — 5 de 7 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 05-05 complete (loop closed)
-Status: Ready for next PLAN (05-06)
-Last activity: 2026-12-22 — 05-05 UNIFY
+Plan: 05-06 created (desgaste visual + CLEAN SCREEN), awaiting approval
+Status: PLAN created
+Last activity: 2026-12-22 — Created .paul/phases/05-desvio-de-sinal/05-06-PLAN.md
 
 Progress:
 - Milestone: [███░░░░░░░] 34%
@@ -33,12 +33,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [05-05 fechado; pronto para o PLAN da 05-06]
+  ✓        ○        ○     [05-06 planejado; auditoria e aprovação antes do APPLY]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-22 (Carlos, rascunho 05-06): "sim" com as recomendações: passada de desgaste sobre as bandas 1–4 já desenhadas (pixels GRID/TEXT/RED e caixas de texto protegidos); fantasma no par da paleta KIT ↔ FM, CLOUD ↔ TAPE (sem vermelho); CLEAN SCREEN = flag do app + comando do host, item do SETUP na fase 7; todas as telas (dado das bandas 1–4); D2 fica para a 05-07; medidor + guarda de estrobo | Phase 5 | 05-06-PLAN.md
 - 2026-12-22: 05-05 UNIFY: tela SIGNAL concluída (5 ACs pass); 8 correções automáticas (API do scope com npiq_scope do app, seed/mode nos buracos de alinhamento, guarda de NaN, saturação no padrão do eco, live_signal com os blocos, atk/rel, snap+keep, 25 mutantes); D2 (decimação min/max) adiado | Phase 5 | 05-05-SUMMARY.md
 - 2026-12-22 (Carlos, checkpoint 05-05): "aprovo" as decisões 1–6 como apresentadas: legibilidade, layout dos knobs, ALGORITHM = macro WEAR do master, FX segurado + tecla branca 1 = hit do PUMP, RAM (motor 24 456, .app_ram 44 928 de 45 056, anéis 1 036 B do NPIQ_RAM_FREE, bus_chunk no ram_code_allow); salto do resíduo na entrada do wow mantido como DEVIATION honesto (opção a); resíduo na cor da TRACK em foco | Phase 5 | 05-05-EVIDENCE.md
 - 2026-12-21: 05-05 APPLY Tasks 1–3: scope tap (limpo antes do WEAR, gasto após o limitador, DECIM 4, só com SIGNAL p1), tela SIGNAL p1/p2, FX LAYER, ALGORITHM = WEAR do master; goldens e 18 cenas iguais, 6 cenas novas; test_scope 73, mutantes scope 25/25 e antigos todos; SCOPE 23,9 ×2; RT aprovado com S3; emu-smoke pass | Phase 5 | 05-05-EVIDENCE.md
@@ -296,9 +297,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-22
-Stopped at: 05-05 UNIFY (loop closed)
-Next action: /paul:plan para a 05-06 (desgaste visual + CLEAN SCREEN, AC-15, AC-19)
-Resume file: .paul/phases/05-desvio-de-sinal/05-05-SUMMARY.md
+Stopped at: Plan 05-06 created
+Next action: /paul:audit 05-06, depois /paul:apply .paul/phases/05-desvio-de-sinal/05-06-PLAN.md
+Resume file: .paul/phases/05-desvio-de-sinal/05-06-PLAN.md
 Resume context:
 - 05-05: tela SIGNAL (resíduo worn − clean com ZERO-LINE e LENS, curva e pistão do PUMP), ALGORITHM = macro WEAR do master, FX segurado + tecla branca 1 = hit do PUMP; scope tap só com SIGNAL p1 aberta
 - 05-04: PUMP; pump_beat a77518bb. 05-03: eco + reverb; fx_beat c14492f1. 05-02: WEAR; wear_beat 605a4d60
