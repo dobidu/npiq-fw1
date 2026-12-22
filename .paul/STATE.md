@@ -11,34 +11,37 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 5 (desvio de SIGNAL) no host, 05-05 tela SIGNAL planejada; fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 5 (desvio de SIGNAL) no host, 05-05 tela SIGNAL fechada, próximo 05-06 (desgaste visual + CLEAN SCREEN); fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 5 of 8 (Desvio de sinal) — 4 de 7 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 05-05 created + audited (tela SIGNAL), awaiting approval
-Status: PLAN created
-Last activity: 2026-12-21 — 05-05 AUDIT
+Phase: 5 of 8 (Desvio de sinal) — 5 de 7 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 05-05 complete (loop closed)
+Status: Ready for next PLAN (05-06)
+Last activity: 2026-12-22 — 05-05 UNIFY
 
 Progress:
-- Milestone: [███░░░░░░░] 32%
+- Milestone: [███░░░░░░░] 34%
 - Phase 2: [████████░░] 80% (02-05 [M0])
 - Phase 3: [█████████░] 88% (7 de 8)
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
-- Phase 5: [██████░░░░] 57% (4 de 7)
+- Phase 5: [███████░░░] 71% (5 de 7)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [05-05 planejado; auditoria e aprovação antes do APPLY]
+  ✓        ✓        ✓     [05-05 fechado; pronto para o PLAN da 05-06]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-22: 05-05 UNIFY: tela SIGNAL concluída (5 ACs pass); 8 correções automáticas (API do scope com npiq_scope do app, seed/mode nos buracos de alinhamento, guarda de NaN, saturação no padrão do eco, live_signal com os blocos, atk/rel, snap+keep, 25 mutantes); D2 (decimação min/max) adiado | Phase 5 | 05-05-SUMMARY.md
+- 2026-12-22 (Carlos, checkpoint 05-05): "aprovo" as decisões 1–6 como apresentadas: legibilidade, layout dos knobs, ALGORITHM = macro WEAR do master, FX segurado + tecla branca 1 = hit do PUMP, RAM (motor 24 456, .app_ram 44 928 de 45 056, anéis 1 036 B do NPIQ_RAM_FREE, bus_chunk no ram_code_allow); salto do resíduo na entrada do wow mantido como DEVIATION honesto (opção a); resíduo na cor da TRACK em foco | Phase 5 | 05-05-EVIDENCE.md
+- 2026-12-21: 05-05 APPLY Tasks 1–3: scope tap (limpo antes do WEAR, gasto após o limitador, DECIM 4, só com SIGNAL p1), tela SIGNAL p1/p2, FX LAYER, ALGORITHM = WEAR do master; goldens e 18 cenas iguais, 6 cenas novas; test_scope 73, mutantes scope 25/25 e antigos todos; SCOPE 23,9 ×2; RT aprovado com S3; emu-smoke pass | Phase 5 | 05-05-EVIDENCE.md
 - 2026-12-21: Enterprise audit on 05-05-PLAN.md. Applied 4 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 5 | fase da dizimação carregada (motor sem contador de quadros), cópia do anel à prova de rasgo (≤ 64 entradas), FX segurado não liga passo em STEPS, tap só com a página 1 do SIGNAL aberta (scope_on), RMS do resíduo × WEAR (wow atrasa 48 quadros), bandas 0/5 sem fome, scripts antigos com ALGORITHM, régua de sync, regra de parada do .app_ram
 - 2026-12-21 (Carlos, rascunho 05-05): "aprovado": fase 5 em 7 planos (05-05 tela SIGNAL + tap do resíduo + hit manual; 05-06 desgaste visual + CLEAN SCREEN, AC-15/AC-19; 05-07 fechamento); bloco FX no SEL LAYER (eco na página 1, reverb + chave da PUMP na página 2); resíduo = entrada do WEAR vs saída do limitador | Phase 5 | 05-05-PLAN.md
 - 2026-12-21: 05-04 UNIFY: PUMP concluído (5 ACs pass); 8 correções automáticas (máscara na pilha, tabelas geradas, uma divisão por evento-chave, estado compactado, init/UI fora do HOT, no máx. 2 TRACKS abaixadas no custo, tour mais alto, sem libm no render); pump_beat a77518bb | Phase 5 | 05-04-SUMMARY.md
@@ -161,6 +164,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12: firmware de fábrica 8c1d13a5 ≠ pacote V15 público (0/143 setores; igual à unidade da issue #15) → volta preferida = full-restore --image <dump próprio> (ensaiado em mock: head inalterado, 152 setores, byte a byte); fallback restore --verify-v15 + repair-settings. Desvio D-01-02-1 (full-restore em mock, proibido pelo plano) | Phase 1 | rota confirmada por Carlos
 
 ### Deferred Issues
+- D2: decimação min/max (pico por coluna) do resíduo, legível em WEAR 30–60 entre as batidas — 05-06 ou depois (05-05)
 - Peak hold de 5 ms no limitador (aliasing 16/16 abaixo do limiar; modelo passa todos, ~6 ciclos/quadro) — 05-06
 - [leitura] Teste da Pico (01-03 AC-3; M0 #8/#9): pico_readonly.ps1 pronto, aguarda peças
 - Denormais/FTZ na FPU do pi32v2: não verificados (SPECIAL-FLOWS); FPU só simples confirmada pelo build; core/ usa piso 1e-6 (docs/CORE.md regra 5); o KIT zera envelopes abaixo de 1e-20 e não depende mais de FTZ (03-02 RT-02)
@@ -171,7 +175,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - id_prefix definitivo antes do primeiro lançamento público
 - Níveis mid/dim das teclas iguais no "leds" do simulador; níveis reais e brilho dos botões (glow 1) conferidos no aparelho — 03-08 [M0]
 - Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-08 [M0]
-- RAM code: CLOUD e o bloco do PUMP (pump_take) em XIP até o M0 (44 872 de 45 056 após 05-04, sobram 184 B); falhas de cache do CLOUD em XIP e mover para RAM (NPIQ_CLOUD_RAM 1, linha subindo) decididas no M0
+- RAM code: CLOUD, o bloco do PUMP (pump_take) e scope_tap em XIP até o M0 (44 928 de 45 056 após 05-05, sobram 128 B); falhas de cache do CLOUD em XIP e mover para RAM (NPIQ_CLOUD_RAM 1, linha subindo) decididas no M0
 - Render inteiro ×2 7 939,5 contra 4 496 (177 %, após 05-04; PUMP 453,1 contra 30; antes, 5 391,0 após 05-01; KIT+SEQ 3 062,0 de 3 063; MIX 205,4 e LIMITER 154,4 contra 60 cada, caminho do instrumento 3 421,9 de 3 063): impresso pelo make cost, decidido no M0 com as linhas das TRACKS
 - CLOUD: pior caso 930,3 a ×2 (renúncia 948,0) contra NPIQ_CYC_CLOUD 170; V = N = 2 provisório (HANDOFF 5.1 pede 4 vozes) — M0
 - RT-03 (04-04): tabelas do CLOUD (53 KB) lidas da flash XIP; falhas de cache fora do modelo de custo — calibração [M0]
@@ -184,6 +188,11 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - CLOUD: level, velocity e phase reset não editáveis na SOUND (valor de fábrica) — plano futuro (04-08 audit)
 - Linha do FM (230) sem contagem que caiba: V = 2 provisório (846,8 a ×2 com 12 eventos); calibração ×2 no M0 decide a linha e V; fontes possíveis: reserva 407, CLOUD 170, linhas ainda não feitas — 02-05/03-08 [M0]
 - Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-08 [M0]
+
+### Skill Audit (Phase 5, 05-05)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer, /rt-safety-reviewer | ✓ | Task 1 (scope tap); RT aprovado com S3 (FAR para XIP, uma CPU, on lido 2×) |
 
 ### Skill Audit (Phase 5, 05-04)
 | Expected | Invoked | Notes |
@@ -286,15 +295,15 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 ## Session Continuity
 
-Last session: 2026-12-21
-Stopped at: 05-04 UNIFY (loop closed)
-Next action: /paul:apply .paul/phases/05-desvio-de-sinal/05-05-PLAN.md
-Resume file: .paul/phases/05-desvio-de-sinal/05-04-SUMMARY.md
+Last session: 2026-12-22
+Stopped at: 05-05 UNIFY (loop closed)
+Next action: /paul:plan para a 05-06 (desgaste visual + CLEAN SCREEN, AC-15, AC-19)
+Resume file: .paul/phases/05-desvio-de-sinal/05-05-SUMMARY.md
 Resume context:
-- 05-04: PUMP por evento-chave antes do mix (sends abaixados, retornos não; TRACK da chave nunca); npiq_engine_pump_hit e npiq_engine_pump_word prontos para a 05-05; pump_beat a77518bb
-- 05-03: eco de fita + reverb FDN nos sends a Fs/2; fx_beat c14492f1. 05-02: WEAR; wear_beat 605a4d60
-- Margens: KIT+SEQ 3 062,4 de 3 063; PUMP 453,1, WEAR 1 135,0, ECHO 378,4, REVERB 580,7 ×2; render inteiro ×2 7 939,5 contra 4 496 (177 %, M0); RAM code 44 872 de 45 056 (sobram 184 B); NPIQ_RAM_FREE 6 144; sizeof(npiq_engine) 24 452 de 24 576 (sobram 124 B)
-- 05-06 inclui o peak hold de 5 ms do limitador, o aliasing da saturação do WEAR e ADAA1 no soft clip do laço do eco; fase 5 exige /aliasing-auditor antes de fechar
+- 05-05: tela SIGNAL (resíduo worn − clean com ZERO-LINE e LENS, curva e pistão do PUMP), ALGORITHM = macro WEAR do master, FX segurado + tecla branca 1 = hit do PUMP; scope tap só com SIGNAL p1 aberta
+- 05-04: PUMP; pump_beat a77518bb. 05-03: eco + reverb; fx_beat c14492f1. 05-02: WEAR; wear_beat 605a4d60
+- Margens: render inteiro ×2 7 963,2 contra 4 496 (177 %, M0); RAM code 44 928 de 45 056 (sobram 128 B); NPIQ_RAM_FREE 6 144 menos anéis 1 036; sizeof(npiq_engine) 24 456 no alvo (sobram 120 B), host cheio
+- 05-06: desgaste visual + CLEAN SCREEN (talvez D2); 05-07: peak hold de 5 ms, aliasing da saturação do WEAR, ADAA1 no laço do eco, /aliasing-auditor, transição
 - Git strategy: branch phase-1-recon
 
 ---

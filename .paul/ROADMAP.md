@@ -172,7 +172,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 05-02: WEAR (saturação → taxa → bits → wow/flutter → ruído/crepitação → compressor; macro 0–100 % e estágio isolado), aliasing medido
 - [x] 05-03: eco de fita (atraso modulado, filtro no laço, realimentação > 100 % com saturação) + reverb FDN pequeno só em send
 - [x] 05-04: PUMP (ducking pela chave, padrão bumbo do KIT; profundidade, release, roteável por TRACK)
-- [ ] 05-05: tela SIGNAL (FX): resíduo do sinal, curva e figura da PUMP, knobs de WEAR/PUMP/eco/reverb, hit manual na LAYER do FX (AC-12), tap do resíduo no core
+- [x] 05-05: tela SIGNAL (FX): resíduo do sinal, curva e figura da PUMP, knobs de WEAR/PUMP/eco/reverb, hit manual na LAYER do FX (AC-12), tap do resíduo no core
 - [ ] 05-06: desgaste visual da interface + CLEAN SCREEN (AC-15, AC-19)
 - [ ] 05-07: fechamento: auditoria de aliasing, peak hold de 5 ms do limitador (05-01), aliasing da saturação do WEAR em drive alto (oversampling ou ADAA2, 05-02), pendências, transição
 - **[M0]** pior caso de CPU e tela no aparelho
