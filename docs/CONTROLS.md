@@ -10,7 +10,7 @@ else arrives with the phase named.
 |---|---|---|
 | SELECT (top left) | **TIME** DEVIATION of the focus TRACK: DRAG, 1 ms per detent | yes: the pattern's DRAG, heard from the next hit, held to ±half a step; KNOB 1's column shows the value. With a step held in STEPS: its time lock (below) |
 | PRESETS (bottom left) | **PITCH** DEVIATION of the focus TRACK (cents) | value kept (±50); no screen yet (phase 4) |
-| ALGORITHM (bottom right) | **SIGNAL** DEVIATION of the focus TRACK (WEAR %) | value kept (0–100); no screen yet (phase 5) |
+| ALGORITHM (bottom right) | **SIGNAL** DEVIATION: the master WEAR macro (%) | yes (plan 05-05): 0–100, 1 % a detent, on every screen; one value whatever the focus (WEAR is on the master since plan 05-02); heard from the next block, the six stages following it |
 | SEL held + SELECT | choose the focus TRACK (the printed meaning) | yes |
 | SEL held + PRESETS / ALGORITHM | pattern / sound (the printed meaning) | PRESETS: phase 7. ALGORITHM: yes. With the focus on the KIT, the focus instrument for step entry and for TIME's knobs (kick … click); on TIME the focus band follows its group. With the focus on FM (plan 04-03), the FM TRACK's factory patch: off, bass, bell, lead, keys (wraps; taken at the next audio block, sounding notes go on). With the focus on CLOUD (plan 04-06), the CLOUD TRACK's factory patch: off, warm, glass, dark, breath (the same way). KNOB 1's column shows its number and name. Since plan 04-08 a factory choice also drops the TRACK's own patch (sound block own 0, the factory index recorded); both land in one handover, so the sound switches once |
 | MASTER | volume, after the limiter | yes: the platform passes it to the render |
@@ -29,6 +29,10 @@ else arrives with the phase named.
 | SEL held + KNOB 1–4 on SOUND, page 1, CLOUD | wave (clockwise pulse, anticlockwise saw), pulse width (5–95 %), tune (−1 200..+1 200 cents, 1 a detent), key follow (0–100 %) | yes (plan 04-08) |
 | KNOB 1–4 on SOUND, page 2, CLOUD | the amplitude envelope's attack, decay, sustain, release; with SEL held, the filter envelope's | yes (plan 04-08), the FM's steps |
 | KNOB 1–4 on SOUND, focus KIT / TAPE | nothing (no patch) | yes |
+| KNOB 1–4 on SIGNAL, page 1 | WEAR (the master macro, as ALGORITHM), the focus TRACK's PUMP amount, echo send, reverb send | yes (plan 05-05): 0–100 %, 1 a detent; taken at the next handover |
+| SEL held + KNOB 1–4 on SIGNAL, page 1 | echo time, feedback, tone, return | yes (plan 05-05): time steps through 1/32 1/16t 1/16 1/16d 1/8t 1/8 1/8d 1/4t 1/4 1/4d 1/2 1bar, then 0–255 on the ms ruler (the ends hold); feedback 0–120 %; tone, return 0–100 |
+| KNOB 1–4 on SIGNAL, page 2 | PUMP depth, attack, hold, release | yes (plan 05-05): 0–100 a detent (attack, hold and release are table steps, shown in ms) |
+| SEL held + KNOB 1–4 on SIGNAL, page 2 | PUMP key, reverb decay, damp, return | yes (plan 05-05): key kick … click, fm, cloud (wraps); the others 0–100 |
 | KNOB 1–4 on TIME page 2 | grav, bounce, count, decay of the focus voice's RICOCHET ball (the KIT's focus instrument, or the TRACK) | yes (plan 03-07): grav 1–100, 1 a detent, shown with no unit (the ruler carries the ms: the first gap is 2 000 / grav ms); bounce 1–95 %; count 1–16, the same value as page 1's KNOB 4; decay 0–100 %. The figure follows at once; each voice keeps its own values. rise and inverted are shown, not edited (PITCH, phase 4; phase 7) |
 | a white key held (STEPS) + SELECT or KNOB 1 | the step's **time lock**, 1 ms per detent | yes: that step alone moves (every instrument on it, on the KIT); DRAG + lock is held to ±half a step, so the knob stops where the sound stops; 0 removes the lock; a 17th lock on a TRACK is refused ("full" for 800 ms) |
 | a white key held (STEPS) + KNOB 2 | the step's **chance**, 1 % per detent, 0–100 | yes: the dot's fill follows (full, half, hollow) |
@@ -45,7 +49,7 @@ The encoders have no end stops, so there is no jump and no soft takeover. One de
 | ENV | TIME of the focus TRACK | yes: opens page 1 (plan 03-06); ENV again turns the page, 1 ↔ 2: page 2 is the RICOCHET figure (plan 03-07). Lit while TIME is open; HOME, then ENV, opens page 1 again |
 | LFO | PITCH of the focus TRACK | yes (plan 04-07): opens page 1 (the 12 pitch classes); LFO again turns the page, 1 ↔ 2 (page 2: the DRIFT figure); lit while PITCH is open; HOME back to the STAGE, ENV to TIME. **SEL + LFO** on PITCH: the focus TRACK back to its patch's pitch (own 0) |
 | EDIT | SOUND of the focus TRACK | yes (plan 04-08): opens page 1 (FM: the algorithm; CLOUD: the filter and the oscillators); EDIT again turns the page, 1 ↔ 2 (page 2: the envelopes); lit while SOUND is open; HOME back to the STAGE, ENV to TIME, LFO to PITCH. **SEL + EDIT** on SOUND: the focus TRACK back to its factory patch (own 0). On KIT and TAPE the screen says `none` |
-| FX | SIGNAL of the focus TRACK | phase 5 |
+| FX | SIGNAL of the focus TRACK | yes (plan 05-05): a **tap** (released within 300 ms, no key meanwhile) opens page 1 (the residual and the PUMP curve); FX again turns the page, 1 ↔ 2 (page 2: the PUMP figure); lit while SIGNAL is open; HOME back to the STAGE, ENV / LFO / EDIT to their screens |
 | GLO | SETUP | phase 7 |
 | PLAY | start / stop the pattern | yes: from step 0; a stop lets the sounds ring out |
 | SEQ | toggles KEYS / STEPS | yes: lit in STEPS; the app boots in STEPS |
@@ -54,6 +58,7 @@ The encoders have no end stops, so there is no jump and no soft takeover. One de
 | OCT− / OCT+ | octave, page in STEPS, back / confirm in SETUP | yes: in KEYS the octave of TRACKS 1–3, −2..+2 (KNOB 3's column shows it, unit "oct"); in STEPS the 16-step pages of the focus TRACK, up to its length, no wrap |
 | ARP held | LAYER: glitch gestures on TAPE | phase 6 |
 | REC held | LAYER: erase / silence | a hold of 300 ms or more, or REC with a key, does not arm. REC held + a white key (STEPS): clears that step's time lock, the step stays on; nothing is red. In KEYS the keys play nothing while REC is down |
+| FX held | LAYER: SIGNAL gestures | yes (plan 05-05): a hold of 300 ms or more, or FX with a key, opens nothing. FX held + white key 1: a manual PUMP hit (the key lit alone meanwhile), on every screen. No key plays, presses a step, picks a focus or a type while FX is down; key-ups still go out |
 | SEL held | LAYER: focus and mute on the black keys, printed meaning on the encoders | focus on SELECT; SEL + OP1–OP4 (KEYS) picks the focus TRACK, no note |
 
 ## Keys

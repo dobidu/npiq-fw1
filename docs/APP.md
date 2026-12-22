@@ -246,6 +246,35 @@ Scripts:
   single-note frames with the render held.
 - `tests/mts_demo.txt` (in `make demo-app`) writes `mts_demo.wav`.
 
+## SIGNAL (plan 05-05)
+
+A tap on FX opens SIGNAL (`UI_SCREEN_SIGNAL`, `ui.gpage` 1), FX again turns its page; HOME, ENV, LFO and EDIT leave
+it. FX's tap and hold are told apart as REC's (`fx_button`: released within 300 ms with no key meanwhile is a tap).
+FX held is its LAYER: white key 1 calls `npiq_engine_pump_hit`; `ks.fx_down` and `st.fx_down` keep the keys from
+playing or editing (key-ups still go out).
+
+The knobs edit whole blocks kept in `want` (`gsig[4]` with a bit per TRACK, `mst`, `fx`, `pump`), read back through
+`cur_sig`, `cur_master`, `cur_fx`, `cur_pump`; the handover writes them with `npiq_pattern_signal_set`,
+`_master_set`, `_fx_set`, `_pump_set` (core/ clamps). ALGORITHM (`wear_turn`) edits the master WEAR macro on every
+screen: the old per-TRACK `wear[]` placeholder is gone.
+
+The scope (`static npiq_scope scope`, 1 036 B) is attached at init and on only while page 1 is shown
+(`set_screen`). `signal_frame` runs once a frame on SIGNAL: the PUMP word joins the curve; if none of bands 1–3
+waits, the live bands take turns: page 1 takes the residual at most every 125 ms (torn-safe, `live_scope_keep`;
+`ui.scope_torn` counts drops), then the curve; the view is rebuilt with `live_signal` when band 0 or 4 waits.
+
+Probes (`app_expect`, prefix `sig_`): `page`, `lens`, `pump`, `echo`, `reverb` (the focus TRACK's), `etime`,
+`esync`, `efb`, `etone`, `eret`, `rdecay`, `rdamp`, `rret`, `key`, `depth`, `attack`, `hold`, `release` (as the knobs
+show them), `pat_wear`, `pat_depth`, `pat_eret`, `pat_pump` (the pattern's), `hits` (core/'s PUMP hits), `asked`
+(hits asked from FX's LAYER), `scope_on`, `scope_n`, `torn`, `kept`, `res_moves`, `res_snap` / `res_since`, `res_peak`,
+`ring_peak`, `ring_res`, `curve_max`, `fxdown`, `label0`..`3`; and `lit_fx`. `wear` is now the master macro.
+
+Scripts: `tests/signal.txt` (in `make app-test`, checked by `check_app_sim.py signal`) and `tests/signal_demo.txt`
+(in `make demo-app`, writes `signal_demo.wav`).
+
+**RAM added:** the scope 1 036 B; `want` + about 60 B; `ui` + about 40 B; `ui_stage` 3 384 → 4 024 B (`ui_signal`,
+640 B). `.data+.bss` 116 660 → 118 844 B. The canvas is unchanged.
+
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and

@@ -95,7 +95,7 @@ M = [
     ("panic not given to the FX", "    npiq_fx_panic(&e->fx);                 /* the returns fade, then the lines clear (plan 05-03) */\n",
      "", E),
     ("returns after WEAR",
-     "    npiq_fx_run(&e->fx, mix, e->send_echo, e->send_rev, m);\n    npiq_wear_run(&e->wear, mix, m);",
+     "    npiq_fx_run(&e->fx, mix, e->send_echo, e->send_rev, m);\n    if (e->scope && e->scope->on)        /* the SIGNAL screen's scope (plan 05-05): XIP, off unless shown */\n        NPIQ_FAR(scope_tap)(e->scope, mix, m, 0u);\n    npiq_wear_run(&e->wear, mix, m);",
      "    npiq_wear_run(&e->wear, mix, m);\n    npiq_fx_run(&e->fx, mix, e->send_echo, e->send_rev, m);", E),
 ]
 

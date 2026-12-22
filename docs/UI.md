@@ -190,6 +190,49 @@ EDIT again opens page 2. Bands 1–2 hold the envelopes on one ms ruler.
 The view model is `ui_sound` inside `ui_stage` (118 bytes; `ui_stage` 3 384 bytes on the host). Nothing else is added
 to the screen's RAM: the canvas stays `NPIQ_RAM_CANVAS` = 23 040 bytes.
 
+## SIGNAL, page 1: the residual (05-05)
+
+FX opens SIGNAL (HANDOFF 5.5.4) for the focus TRACK (`ui_stage.screen = UI_SCREEN_SIGNAL`, filled by `live_signal`
+in `app/npiq/live.c` from the blocks as the knobs show them).
+
+- **The residual (bands 1–2):** the master bus worn minus clean, 192 columns, one per scope entry (every 4th frame:
+  192 entries are 17 ms). Clean is tapped before WEAR, worn after the limiter (docs/CORE.md "Scope"), so the
+  residual is what WEAR and the limiter did to the signal: the SIGNAL DEVIATION, measured. Each column is a vline
+  from the ZERO-LINE (row 80) in the TRACK colour, up for positive; past the LENS it is clamped to the reach (36 px)
+  and marked with a short TEXT line. The ZERO-LINE (GRID) is drawn last.
+- **The LENS:** ±100 %, ±25 % or ±6 % of full scale, written at the top left. It follows the residual's peak
+  (`ui_scope_lens_for`: the smallest that holds it) but changes at most once a second (`live_scope_lens`), so it
+  never flickers.
+- **Live updates:** the residual is taken at most every 125 ms. The copy is torn-safe: the scope index is read
+  before and after; the copy is kept only if the render wrote at most 64 entries meanwhile (`live_scope_keep`),
+  otherwise the last good residual stays (`sig_torn` counts the drops). The scope runs only while page 1 is shown.
+- **The PUMP curve (band 3):** the PUMP word (0–255, the depth × envelope) one column a frame, newest at the right,
+  in the TRACK colour below row 122; `off` when the PUMP depth is 0.
+- **Rows (band 4):** wear, key, e.ret, r.ret.
+- **Band turns:** the live bands take turns (residual, then curve) and only when none of bands 1–3 still waits, so
+  band 0 (an edit) and band 5 (status) are never starved and a frame draws at most two bands.
+
+## SIGNAL, page 2: the PUMP figure (05-05)
+
+FX again opens page 2.
+
+- **The plunger (bands 1–2):** a cylinder (dim text) with a piston, rod and handle in the TRACK colour; the stroke is
+  the depth (`ui_pump_stroke`: 44 px at 100 %), with a ruler beside it.
+- **The envelope:** attack, hold, release to 3τ (an e^(−k/2) table) on a ms ruler whose span holds them
+  (`draw_time`'s spans), written at its end.
+- **The curve (band 3)** as page 1. **Rows (band 4):** key, atk, rel / depth, hold.
+- **Knobs:**
+
+  | page | KNOB 1–4 | SEL + KNOB 1–4 |
+  |---|---|---|
+  | 1 | wear (%), pump (the TRACK's amount, %), echo (send %), reverb (send %) | time (1/32 … 1bar, then ms), fb (%), tone, return (%) |
+  | 2 | depth (%), attack (ms), hold (ms), rel (ms) | key (kick … click, fm, cloud; wraps), decay, damp, return (%) |
+
+  The edited column shows its value big (a name: its position + 1 big, the name small). All text is white.
+
+The view model is `ui_signal` inside `ui_stage` (640 bytes; `ui_stage` 4 024 bytes on the host). The scope's rings
+(`npiq_scope`, 1 036 bytes) are the app's. The canvas stays `NPIQ_RAM_CANVAS` = 23 040 bytes.
+
 ## Colours and contrast
 
 The colours are HANDOFF 5.5.2's, in `ui/palette.h`:

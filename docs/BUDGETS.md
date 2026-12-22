@@ -857,6 +857,29 @@ Off (depth 0) or idle, PUMP costs one test a chunk.
 - The PUMP cycles (453.1 a frame × 2 against `NPIQ_CYC_PUMP` 30) are recorded for M0, like MIX, WEAR and FX
   (Carlos, 05-04 checkpoint); no cycle line moved.
 
+### The SIGNAL screen's scope (05-05, 2026-12-21)
+
+`make cost` prints the scope tap on its own line (`scope_part`): attached and on, two calls of `scope_tap` a block
+(clean before WEAR, worn after the limiter), 64 entries each at a block of 256. It is not a gate: the tap runs only
+while SIGNAL page 1 is shown.
+
+| | cycles/frame × 2 | line |
+|---|---|---|
+| scope_tap × 2 (1 527 cycles a call) | **23.9** | none (reported) |
+| `bus_chunk`'s own code (the two `on` tests) | +0.3 in MIX + LIMITER (360.3 → 360.6) | |
+| **the whole instrument render** | **7 963.2** | 4 496: 177 %, over (reported, not a gate) |
+
+**RAM (`make target`, `make app-device`, built and not installed):**
+- The engine holds one pointer to the app's `npiq_scope`: `sizeof(npiq_engine)` is **24 456 B** of 24 576 on the
+  target (was 24 452): **120 B** left. On the host it stays exactly 24 576: `seed` and `mode` moved into 64-bit
+  alignment holes (found with `-Wpadded`) to make room for the pointer.
+- `npiq_scope` (the on word, the index, the phase, two rings of 256 int16) is **1 036 B**, in the app's `.bss`,
+  taken from `NPIQ_RAM_FREE` (6 144 → about 5 100 in practice; the line itself does not move).
+- `.app_ram` is **44 928 B** against `NPIQ_RAM_RAMCODE` 45 056: **128 B** left (was 44 872). `scope_tap` is XIP;
+  `bus_chunk` (RAM) calls it through `NPIQ_FAR`, so `bus_chunk` is named in `app/npiq/fm1.toml` `ram_code_allow`.
+- `.data+.bss` **118 844 B** (+2 184: the scope, the `want` blocks and `ui_signal`); image 235 164 B; free
+  276 384 B.
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

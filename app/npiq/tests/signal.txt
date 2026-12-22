@@ -171,11 +171,217 @@ expect sig_res_peak >0
 expect sig_curve_max >0
 expect bands_max <3
 shot signal_wear.png
-# band 5 is not starved by the live bands: PLAY (stop) redraws the status band within a few frames while a knob turns
+# band 5 is not starved by the live bands or by an edit turned every frame (2 s): PLAY (stop) redraws the status band
+# within 3 frames while the knob keeps turning
 spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
+spin K1 1
+wait 20
 tap PLAY
-wait 60
+spin K1 -1
+wait 20
+spin K1 -1
+wait 20
+spin K1 -1
+wait 20
 expect dirty <32
+expect bands_max <3
 # FX's LAYER on the STAGE (STEPS): white key 1 fires one hit, lit alone; no step toggles; the release opens nothing
 tap HOME
 wait 100

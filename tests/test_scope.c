@@ -54,10 +54,21 @@ static void loud(npiq_pattern *p, int32_t gain2)
     }
 }
 
+static int wear_off;                     /* start(): the WEAR demo with every stage following a macro of 0 */
+
 static void start(int demo)
 {
-    if (demo == DEMO_WEAR)
+    if (demo == DEMO_WEAR) {
         npiq_pattern_wear_demo(&P);
+        if (wear_off) {
+            npiq_master_signal m = P.master;
+            uint32_t k;
+            m.wear = 0;
+            for (k = 0; k < NPIQ_WEAR_STAGES; k++)
+                m.stage[k] = (uint8_t)NPIQ_WEAR_FOLLOW;
+            (void)npiq_pattern_master_set(&P, &m);
+        }
+    }
     else if (demo == DEMO_PUMP)
         npiq_pattern_pump_demo(&P);
     else {
@@ -156,6 +167,40 @@ static void test_worn_is_output(void)
     T_CHECK(nonzero > NPIQ_SCOPE_LEN / 2u, "the window has sound (%u entries)", nonzero);
 }
 
+/* the clean tap is before WEAR: the WEAR demo's clean rings are the same with WEAR off, its worn rings are not */
+static void test_clean_before_wear(void)
+{
+    uint32_t i, cd = 0, wd = 0, nonzero = 0;
+    render(DEMO_WEAR, outa, FRAMES, 256u, 1, &SC);
+    wear_off = 1;
+    render(DEMO_WEAR, outb, FRAMES, 256u, 1, &SB);
+    wear_off = 0;
+    for (i = 0; i < NPIQ_SCOPE_LEN; i++) {
+        cd += SC.clean[i] != SB.clean[i];
+        wd += SC.worn[i] != SB.worn[i];
+        nonzero += SC.clean[i] != 0;
+    }
+    T_CHECK(cd == 0u && nonzero > NPIQ_SCOPE_LEN / 2u, "clean is before WEAR: %u entries differ with WEAR off (%u "
+            "sound)", cd, nonzero);
+    T_CHECK(wd > NPIQ_SCOPE_LEN / 4u, "worn is after it: %u entries differ", wd);
+}
+
+/* worn is after the limiter: on the loud mix (the limiter at work) it is still the output */
+static void test_worn_after_limiter(void)
+{
+    uint32_t n, i, bad = 0, big = 0;
+    render(DEMO_LOUD, outa, FRAMES, 256u, 1, &SC);
+    n = npiq_engine_scope_index(&E);
+    for (i = n - NPIQ_SCOPE_LEN; i < n; i++) {
+        uint32_t f = i * NPIQ_SCOPE_DECIM;
+        double want = ((double)outa[2u * f] + (double)outa[2u * f + 1u]) * 0.5 * 32768.0 / 8388607.0;
+        double got = SC.worn[i & (NPIQ_SCOPE_LEN - 1u)];
+        bad += got - want > 1.01 || want - got > 1.01;
+        big += SC.clean[i & (NPIQ_SCOPE_LEN - 1u)] > 32000 || SC.clean[i & (NPIQ_SCOPE_LEN - 1u)] < -32000;
+    }
+    T_CHECK(bad == 0u && big > 0u, "loud: worn = the output (%u off) while clean is past 32000 (%u)", bad, big);
+}
+
 static void test_clean_equals_worn(void)
 {
     uint32_t i, diff = 0, nonzero = 0;
@@ -170,7 +215,7 @@ static void test_clean_equals_worn(void)
 
 static void test_saturation(void)
 {
-    uint32_t i, c, top = 0, min16 = 0;
+    uint32_t i, c, top = 0, bot = 0, min16 = 0;
     int16_t peak = 0;
     start(DEMO_LOUD);
     (void)npiq_engine_scope_attach(&E, &SC);
@@ -180,14 +225,15 @@ static void test_saturation(void)
         npiq_render(&E, outa, 256u, NPIQ_MASTER_UNITY);
         for (i = n0; i < npiq_engine_scope_index(&E); i++) {
             int16_t v = SC.clean[i & (NPIQ_SCOPE_LEN - 1u)];
-            top += v == 32767 || v == -32767;
+            top += v == 32767;
+            bot += v == -32767;
             min16 += v == -32768;
             if (v > peak)
                 peak = v;
         }
     }
-    T_CHECK(top > 0u && min16 == 0u, "the loud clean bus saturates at +-32767 (%u entries, peak %d), never wraps", top,
-            peak);
+    T_CHECK(top > 0u && bot > 0u && min16 == 0u, "the loud clean bus saturates at +32767 (%u entries, peak %d) and "
+            "-32767 (%u), never wraps", top, peak, bot);
 }
 
 static void test_index_and_off(void)
@@ -219,6 +265,8 @@ int main(void)
     T_RUN(test_identity);
     T_RUN(test_splits);
     T_RUN(test_worn_is_output);
+    T_RUN(test_clean_before_wear);
+    T_RUN(test_worn_after_limiter);
     T_RUN(test_clean_equals_worn);
     T_RUN(test_saturation);
     T_RUN(test_index_and_off);

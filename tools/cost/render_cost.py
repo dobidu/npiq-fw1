@@ -137,7 +137,7 @@ def engine_constants(core):
              "NPIQ_ENGINE_EV_MAX", "NPIQ_FM_EV_MAX", "NPIQ_FM_OPS", "NPIQ_FM_BAND_STEPS",
              "NPIQ_ENGINE_CLOUD_VOICES", "NPIQ_ENGINE_CLOUD_PENDING", "NPIQ_ENGINE_CLOUD_SEQ_MAX",
              "NPIQ_ENGINE_CLOUD_LIVE_MAX", "NPIQ_CLOUD_OSC_MAX", "NPIQ_MIX_RAMP", "NPIQ_MIX_TRACKS",
-             "NPIQ_ENGINE_CHUNK"]
+             "NPIQ_ENGINE_CHUNK", "NPIQ_SCOPE_DECIM"]
     return {n: cbd.evaluate(n, raw) for n in names}
 
 
@@ -180,7 +180,8 @@ def mix_part(funcs, k, block):
     # bus_chunk's own code (the calls to the KIT's pass, the pools and the limiter, each counted on its own line)
     c["BUS"] = fmc.path(funcs, "bus_chunk", {"npiq_mix_stereo": 0, "pools_chunk": 0, "npiq_limit": 0,
                                              "npiq_wear_run": 0, "npiq_fx_run": 0, "npiq_pump_begin": 0,
-                                             "npiq_pump_duck": 0, "npiq_pump_end": 0, "pump_live0": 0})
+                                             "npiq_pump_duck": 0, "npiq_pump_end": 0, "pump_live0": 0,
+                                             "scope_tap": 0})   # (the scope tap: its own line, plan 05-05)
     c["MIX"] = c["TAKE"] + c["BUS"] + c["ST"] + (tracks - 1) * c["MO"]
     c["tracks"] = tracks
     # the master limiter at its worst: every frame over the threshold (its one loop: the block's frames; the attack's
@@ -322,6 +323,23 @@ def pump_part(funcs, k, block):
     c["PANIC"] = fmc.path(funcs, "npiq_pump_panic")
     c["trig"] = trig
     c["PUMP"] = c["TAKE"] + c["BEGIN"] + c["LIVE0"] + c["WALK"] + c["DUCK"] + c["WORD"] + c["PANIC"]
+    return c
+
+
+def scope_part(funcs, k, block):
+    """The SIGNAL screen's scope tap (plan 05-05, docs/CORE.md "Scope"), one block: attached and on, two calls of
+    scope_tap (clean before WEAR, worn after the limiter), each taking every NPIQ_SCOPE_DECIM-th frame of the chunk
+    (ceil(block / decim) entries at most: the carried phase can start the walk at frame 0). scope_tap has one loop,
+    over those entries."""
+    chunk, decim = k["NPIQ_ENGINE_CHUNK"], k["NPIQ_SCOPE_DECIM"]
+    if block > chunk:
+        raise tc.CostError(f"scope_part models one chunk a block ({block} > NPIQ_ENGINE_CHUNK {chunk})")
+    nl = len(tc.loops_of("scope_tap", funcs["scope_tap"]))
+    if nl != 1:
+        raise tc.CostError(f"scope_tap: {nl} loops, the model expects 1 (the entries)")
+    n = (block + decim - 1) // decim
+    c = {"n": n, "TAP": fmc.one(funcs, "scope_tap", ["@%d" % n])}
+    c["SCOPE"] = 2 * c["TAP"]
     return c
 
 
@@ -643,6 +661,16 @@ def main(argv=None):
         print(f"  {key:6s}{label:52s} {u[key]:8d} {u[key] / a.block * factor:8.1f}")
     print(f"PUMP:            {pump:7.1f} cycles/frame x{factor} = {100.0 * pump / lim_p:.0f} % of NPIQ_CYC_PUMP ({lim_p})"
           f"{': over (shown at the 05-04 checkpoint)' if pump > lim_p else ''}")
+    # the scope tap (plan 05-05): printed, not a gate, no line of its own (it runs only while SIGNAL page 1 is shown)
+    try:
+        sc = scope_part(funcs, k, a.block)
+    except (tc.CostError, fmc.tc.CostError, KeyError, ValueError) as e:
+        print(f"FAIL SCOPE part: {e}")
+        return 1
+    scope = sc["SCOPE"] / a.block * factor
+    print(f"\nSCOPE, one block of {a.block} (attached and on: scope_tap x 2, {sc['n']} entries each, "
+          f"{sc['TAP']} cycles a call; docs/CORE.md \"Scope\"): {sc['SCOPE']} cycles a block, {scope:.1f} cycles/frame "
+          f"x{factor} (reported, not a gate: only while SIGNAL page 1 is shown)")
     inst = render_per * factor + mix
     lim_i = sum(budget[y] for y in LINES)
     print(f"instrument path x{factor}: KIT + SEQ {render_per * factor:.1f} + MIX + LIMITER {mix:.1f} = {inst:.1f} cycles/frame "
@@ -652,10 +680,10 @@ def main(argv=None):
     # platform. Printed, never failing: the FM and CLOUD parts are over their lines by Carlos's waivers, decided at
     # the M0 calibration; this line keeps their sum in sight.
     kit_seq = render_per * factor
-    whole = kit_seq + pool + glue + cpool + cglue + mix + wear + fx + pump
+    whole = kit_seq + pool + glue + cpool + cglue + mix + wear + fx + pump + scope
     room = budget["NPIQ_CYC_CEILING"] - budget["NPIQ_CYC_PLATFORM"]
     print(f"\nwhole instrument render x{factor}: KIT + SEQ {kit_seq:.1f} + FM {pool + glue:.1f} + CLOUD "
-          f"{cpool + cglue:.1f} + MIX + LIMITER {mix:.1f} + WEAR {wear:.1f} + FX {fx:.1f} + PUMP {pump:.1f} = {whole:.1f} cycles/frame against NPIQ_CYC_CEILING - "
+          f"{cpool + cglue:.1f} + MIX + LIMITER {mix:.1f} + WEAR {wear:.1f} + FX {fx:.1f} + PUMP {pump:.1f} + SCOPE {scope:.1f} = {whole:.1f} cycles/frame against NPIQ_CYC_CEILING - "
           f"NPIQ_CYC_PLATFORM = {room} ({100.0 * whole / room:.0f} %){': over' if whole > room else ''} "
           f"(reported, not a gate: M0 decides)")
     return 0 if ok else 1

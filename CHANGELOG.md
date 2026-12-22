@@ -7,6 +7,20 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 5 — SIGNAL deviation (host, before M1)
 
+- **05-05** The SIGNAL screen (docs/UI.md, docs/CONTROLS.md):
+  - **Scope tap** in core/ (`npiq_scope`, app-owned; docs/CORE.md "Scope"): every 4th frame of the bus, mono, into
+    two 256-entry int16 rings, clean before WEAR and worn after the limiter; the phase carried across calls; on only
+    while the screen shows it. The engine grows by one pointer (24 456 B on the target).
+  - **Page 1**: the residual (worn − clean) on a LENS of ±100 / ±25 / ±6 % held a second, taken torn-safe at most
+    8 times a second; the PUMP curve; knobs WEAR, the TRACK's PUMP amount, echo and reverb sends; SEL: echo time
+    (note values, then ms), feedback, tone, return.
+  - **Page 2**: the PUMP plunger and envelope; knobs depth, attack, hold, release; SEL: key, reverb decay, damp,
+    return.
+  - **FX** taps open SIGNAL and turn its page; **FX held** is its LAYER: white key 1 fires a manual PUMP hit, no key
+    plays or edits. **ALGORITHM** is the master WEAR macro on every screen.
+  - **Checks.** Every audio golden and the 18 old UI scenes are unchanged; six SIGNAL scenes added. `test_scope`,
+    `mutate_scope.py` (25 of 25), `signal.txt`, `signal_demo.txt`.
+
 - **05-04** PUMP: key-driven ducking per TRACK (docs/PUMP.md):
   - **PUMP block** (`npiq_pump_signal`, 8 B; the pattern grows to 2 792 B): key (a KIT instrument, any FM note-on or
     any CLOUD note-on), depth, attack (0.5–50 ms), hold (0–200 ms), release (20 ms–2 s to 1/e).

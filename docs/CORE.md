@@ -413,6 +413,26 @@ limiter. A zeroed block is depth 0: nothing is ducked. A manual hit (`npiq_engin
 a panic gives the envelope a 32-sample fall. Envelope, tables, routing and numbers: docs/PUMP.md. `tests/test_pump.c`,
 `tests/mutate_pump.py`; golden `tests/golden/pump_beat.sha256` (`host/render --instrument --pump-demo`).
 
+## Scope (plan 05-05)
+
+The SIGNAL screen's scope. The app owns an `npiq_scope` (an on word, the index `n`, the decimation phase `ph`, two
+rings of `NPIQ_SCOPE_LEN` 256 int16: clean and worn) and attaches it once (`npiq_engine_scope_attach`: zeroes it, off;
+NULL detaches). While `on` (`npiq_engine_scope_on`, the UI's side), `bus_chunk` calls `scope_tap` (XIP, through
+`NPIQ_FAR`) twice a chunk, in render order:
+
+1. after `npiq_fx_run`, **before** `npiq_wear_run`: the clean ring;
+2. after `npiq_limit`: the worn ring (the output before MASTER).
+
+Each call takes every `NPIQ_SCOPE_DECIM`-th frame (4) from `ph`: the sample is (L + R) / 2 at full scale 32 768, NaN
+→ 0, saturated to ±32 767 (as the echo's line), written at `(n + k) & 255`. The worn call then stores `ph` (carried
+across calls, so the entries do not depend on the block size) and, last, the index `n + k` (a word the UI reads; it
+counts entries, wraps at 2^32). The tap only reads the mix: every golden is unchanged with the scope on, at every
+block size. The UI reads the index, copies the window it wants, reads the index again and keeps the copy only if the
+render wrote at most 64 entries meanwhile (docs/UI.md). That test is exact because the render preempts the UI on
+one core and finishes each call before the UI resumes; with a render beside the UI it would need `n1 == n0`. Off,
+it costs one test a chunk. `tests/test_scope.c`,
+`tests/mutate_scope.py`.
+
 ## Rules for every file in core/
 
 1. **C99 only.** The only headers allowed are `<stdint.h>`, `<stddef.h>` and `<stdbool.h>`, plus

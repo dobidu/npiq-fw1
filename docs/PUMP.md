@@ -72,7 +72,8 @@ ignored.
 - The FM or CLOUD key: every note-on of that TRACK from the sequencer at its sample, and the live note-ons at the
   chunk's sample 0.
 - A manual hit (`npiq_engine_pump_hit`, the UI's side; a request word the render acknowledges) keys at the next
-  chunk's sample 0. Several before one call are one hit; a panic drops a pending hit.
+  chunk's sample 0. Several before one call are one hit; a panic drops a pending hit. Since plan 05-05 the panel
+  fires it: FX held + white key 1, on every screen (docs/CONTROLS.md).
 
 **The key's own TRACK is never ducked**: any KIT key (the kick, the snare, …) ducks FM and CLOUD, never the KIT (the
 kick would duck itself and the hats with it); the FM key ducks the KIT and CLOUD; the CLOUD key the KIT and FM. A key on
