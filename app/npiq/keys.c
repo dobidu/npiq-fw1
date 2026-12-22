@@ -77,7 +77,7 @@ uint32_t keys_press(keys_state *k, uint32_t keys, int sel_held, uint8_t *focus, 
     uint32_t pressed = keys & ~k->keys, n, key;
     n = key_ups(k, k->sounding & ~keys, out, 0, max);
     k->keys = keys;
-    if (k->rec_down)
+    if (k->rec_down || k->fx_down)   /* REC's or FX's LAYER: no note (key-ups still go out) */
         return n;
     for (key = 0; key < 32u && pressed; key++, pressed >>= 1) {
         int w, b;

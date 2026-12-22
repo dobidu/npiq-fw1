@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# make demo-app (plan 05-05 checkpoint): the demo beat for listening and looking at the SIGNAL screen. Not a test.
+# Writes signal_demo.wav: the beat clean (4 s), the master WEAR raised by ALGORITHM to 30, 60, 100 (4 s each, the
+# residual grows past the LENS), back to 0; then PUMP on the kick at depth 80 with FM and the CLOUD ducked (page 2,
+# 4 s), echo and reverb sends with returns (4 s), and four manual hits from FX's LAYER (white key 1). Shots
+# signal-demo-*.png.
+master 4096
+wait 1000
+tap FX
+wav signal_demo.wav
+tap PLAY
+wait 4000
+shot signal-demo-1-clean.png
+turn ALGO 30
+wait 4000
+shot signal-demo-2-wear30.png
+turn ALGO 30
+wait 4000
+shot signal-demo-3-wear60.png
+turn ALGO 40
+wait 4000
+shot signal-demo-4-wear100.png
+spin ALGO -100
+wait 1000
+# PUMP: FM and the CLOUD ducked by the kick (their amounts), page 2's figure
+press SEL
+spin SELECT 1
+release SEL
+spin K2 100
+press SEL
+spin SELECT 1
+release SEL
+spin K2 100
+tap FX
+spin K1 80
+spin K2 5
+spin K3 10
+spin K4 30
+wait 4000
+shot signal-demo-5-pump.png
+# sends and returns (page 1; SEL: the echo, page 2 SEL: the reverb)
+tap FX
+spin K3 40
+spin K4 30
+press SEL
+spin K1 -100
+spin K1 5
+spin K2 50
+spin K4 60
+release SEL
+tap FX
+press SEL
+spin K1 60
+spin K4 50
+release SEL
+tap FX
+wait 4000
+shot signal-demo-6-sends.png
+# manual hits from FX's LAYER
+press FX
+wait 400
+tapkey w0
+wait 500
+tapkey w0
+wait 500
+tapkey w0
+wait 500
+tapkey w0
+wait 500
+release FX
+wait 1000
+shot signal-demo-7-hits.png
+wavstop
+tap PLAY
+wait 200
+expect sig_asked 4

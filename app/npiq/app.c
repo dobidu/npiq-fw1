@@ -114,6 +114,14 @@ static struct {
     npiq_fm_sound fsnd;
     npiq_cloud_sound csnd;
     uint8_t sset[NPIQ_PITCHED];
+    /* SIGNAL (plan 05-05): the blocks as the knobs left them, whole (each clamped by core/'s setter at the handover):
+     * each TRACK's SIGNAL block (gset: a bit per TRACK waiting), the master block (WEAR), the FX block, the PUMP
+     * block */
+    npiq_track_signal gsig[UI_TRACKS];
+    npiq_master_signal mst;
+    npiq_fx_signal fx;
+    npiq_pump_signal pump;
+    uint8_t gset, mset, fxset, pumpset;
     int any;
 } want;
 
@@ -140,7 +148,12 @@ typedef char fx_echo_line_fits[sizeof fx_echo_line <= NPIQ_RAM_ECHO ? 1 : -1];
 typedef char fx_rev_line_fits[sizeof fx_rev_line <= NPIQ_RAM_REVERB ? 1 : -1];
 
 static int16_t pitch[UI_TRACKS];         /* cents (PRESETS: the PITCH DEVIATION; no sound until phase 4) */
-static int16_t wear[UI_TRACKS];          /* % (ALGORITHM: the SIGNAL DEVIATION; phase 5) */
+/* the SIGNAL screen's scope (plan 05-05): attached once at init, on while SIGNAL page 1 is shown */
+static npiq_scope scope;
+#define FX_HOLD_MS KEYS_REC_TAP_MS       /* FX held this long (or with a key) is its LAYER, as REC */
+static const uint8_t fx_white[STEPS_PAGE] = STEPS_WHITE_KEYS;
+#define FX_HIT_KEY (1u << fx_white[0])   /* FX's LAYER: white key 1 fires a PUMP hit (AC-12) */
+#define SIG_RES_MS 125u                  /* the residual redraws at most 8 times a second */
 
 static struct {
     ui_stage m;                          /* the STAGE's view model */
@@ -172,6 +185,17 @@ static struct {
     uint32_t mts_clamped, mts_mismatch;  /* values clamped to +-200 cents; bulk octaves off C4's by more than 1 cent */
     uint32_t bank_publishes;             /* the app's bank handed to the render */
     uint32_t bank_waits;                 /* frames whose bank waited on a PENDING publish (coalesced, nothing lost) */
+    /* SIGNAL (plan 05-05) */
+    uint8_t gpage;                       /* SIGNAL's page: 1 the residual, 2 the PUMP figure */
+    uint8_t gsel;                        /* SIGNAL: SEL as the knob row last showed it */
+    uint8_t gtick;                       /* SIGNAL: the live bands' turn (residual, then curve) */
+    uint8_t fx_down, fx_used;            /* FX held; its LAYER used (a key, or held FX_HOLD_MS): no screen at release */
+    uint32_t fx_t0, fx_keys;             /* when FX went down; the keys as FX's LAYER last saw them */
+    uint32_t res_at;                     /* when the residual was last taken */
+    uint32_t lens_since;                 /* when the LENS last changed */
+    uint32_t scope_torn, scope_kept;     /* scope copies dropped (the render wrote over the window) and kept */
+    uint32_t hits_asked;                 /* PUMP hits asked for from FX's LAYER */
+    int res_moves;                       /* residual redraws (host checks) */
 } ui;
 
 /* the user TUNING tables (plan 04-09): the app's bank is the source of truth. MTS writes it in the main loop
@@ -221,7 +245,8 @@ static void steps_changed(void)
 static void lane_build(int t)
 {
     const npiq_pattern *p = shown();
-    if (ui.m.screen == UI_SCREEN_PITCH || ui.m.screen == UI_SCREEN_SOUND)   /* built whole once a frame */
+    if (ui.m.screen == UI_SCREEN_PITCH || ui.m.screen == UI_SCREEN_SOUND ||
+        ui.m.screen == UI_SCREEN_SIGNAL)  /* built whole once a frame */
         return;
     if (ui.m.screen == UI_SCREEN_TIME) {   /* TIME: the four bands are the focus TRACK opened (live_time) */
         uint32_t f = ui.m.focus, sp = st.mode == STEPS_MODE_STEPS ? st.page : LIVE_NO_PAGE;
@@ -568,6 +593,80 @@ static void sound_to_factory(int t)
     ui.dirty |= 0x1Fu;
 }
 
+/* SIGNAL (plan 05-05): the blocks as the knobs show them (waiting for the handover, else the newest pattern's) */
+static const npiq_track_signal *cur_sig(int t)
+{
+    return want.gset >> t & 1u ? &want.gsig[t] : &view()->signal[t];
+}
+static const npiq_master_signal *cur_master(void) { return want.mset ? &want.mst : &view()->master; }
+static const npiq_fx_signal *cur_fx(void) { return want.fxset ? &want.fx : &view()->fx; }
+static const npiq_pump_signal *cur_pump(void) { return want.pumpset ? &want.pump : &view()->pump; }
+
+static uint8_t pct_turn(uint8_t v, int e, int max)
+{
+    return (uint8_t)clampi((int)v + e, 0, max);
+}
+
+/* ALGORITHM (the SIGNAL DEVIATION, HANDOFF 5.5.5) and SIGNAL's KNOB 1: the master WEAR macro, 1 % a detent. WEAR is on
+ * the master since plan 05-02, so it is one value whatever the focus */
+static void wear_turn(int e)
+{
+    npiq_master_signal b = *cur_master();
+    b.wear = pct_turn(b.wear, e, (int)NPIQ_WEAR_MAX);
+    want.mst = b;
+    want.mset = 1;
+    want.any = 1;
+}
+
+/* one knob turned e detents on SIGNAL for TRACK t (sel: SEL held). Page 1: WEAR, the TRACK's PUMP amount, echo send,
+ * reverb send; SEL: echo time (the note values, then ms), feedback, tone, return. Page 2: PUMP depth, attack, hold,
+ * release (table steps); SEL: the PUMP key (wraps), reverb decay, damp, return. One unit a detent; clamped here and
+ * by core/'s setters at the handover */
+static void signal_knob(int k, int t, int sel, int e)
+{
+    if (ui.gpage == 2u && sel && k > 0) {
+        npiq_fx_signal f = *cur_fx();
+        uint8_t *v = k == 1 ? &f.rev_decay : (k == 2 ? &f.rev_damp : &f.rev_ret);
+        *v = pct_turn(*v, e, (int)NPIQ_FX_PCT_MAX);
+        want.fx = f;
+        want.fxset = 1;
+    } else if (ui.gpage == 2u) {
+        npiq_pump_signal b = *cur_pump();
+        if (sel) {
+            int n = (int)NPIQ_PUMP_KEY_CLOUD + 1;
+            b.key = (uint8_t)(((int)b.key + e % n + n) % n);
+        } else {
+            uint8_t *v = k == 0 ? &b.depth : (k == 1 ? &b.attack : (k == 2 ? &b.hold : &b.release));
+            *v = pct_turn(*v, e, 100);
+        }
+        want.pump = b;
+        want.pumpset = 1;
+    } else if (sel) {
+        npiq_fx_signal f = *cur_fx();
+        if (k == 0)
+            live_echo_set(&f, (uint32_t)clampi((int)live_echo_pos(&f) + e, 0, (int)LIVE_ECHO_POSITIONS - 1));
+        else if (k == 1)
+            f.echo_fb = pct_turn(f.echo_fb, e, (int)NPIQ_FX_FB_MAX);
+        else if (k == 2)
+            f.echo_tone = pct_turn(f.echo_tone, e, (int)NPIQ_FX_PCT_MAX);
+        else
+            f.echo_ret = pct_turn(f.echo_ret, e, (int)NPIQ_FX_PCT_MAX);
+        want.fx = f;
+        want.fxset = 1;
+    } else if (k == 0) {
+        wear_turn(e);
+    } else {
+        npiq_track_signal b = *cur_sig(t);
+        uint8_t *v = k == 1 ? &b.pump : (k == 2 ? &b.echo : &b.reverb);
+        *v = pct_turn(*v, e, 100);
+        want.gsig[t] = b;
+        want.gset |= (uint8_t)(1u << t);
+    }
+    want.any = 1;
+    show_edit(k, 0, UI_KNOB_BLANK);      /* on SIGNAL: the column turned shows its value big */
+    ui.dirty |= ui.gpage == 2u ? 0x17u : 0x11u;
+}
+
 #ifdef PLAT_HOST
 /* host fixture (expect rico_fixture): the focus voice made inverted with rise +120 ct at the next handover. No control
  * edits rise (PITCH, phase 4) or dir (phase 7) yet; the checks and the demo need such a ball. Not on the device */
@@ -633,6 +732,17 @@ static void handover(void)
         (void)npiq_pattern_cloud_sound_set(w, &want.csnd);
         want.sset[1] = 0;
     }
+    for (t = 0; t < UI_TRACKS; t++)                  /* SIGNAL (plan 05-05): whole blocks, clamped by core/ */
+        if (want.gset >> t & 1u)
+            (void)npiq_pattern_signal_set(w, (uint32_t)t, &want.gsig[t]);
+    want.gset = 0;
+    if (want.mset)
+        (void)npiq_pattern_master_set(w, &want.mst);
+    if (want.fxset)
+        (void)npiq_pattern_fx_set(w, &want.fx);
+    if (want.pumpset)
+        (void)npiq_pattern_pump_set(w, &want.pump);
+    want.mset = want.fxset = want.pumpset = 0;
 #ifdef PLAT_HOST
     if (fixture_voice >= 0) {
         npiq_rico *rr = fixture_voice < (int)NPIQ_KIT_INSTR ? &w->kit_rico[fixture_voice]
@@ -682,6 +792,7 @@ void app_init(void)
     keys_init(&ks);
     npiq_init_instrument(&eng, KIT_SEED, bpm100, &boot_pat);
     (void)npiq_engine_fx_attach(&eng, fx_echo_line, NPIQ_ECHO_LEN, fx_rev_line, NPIQ_REV_LEN);
+    (void)npiq_engine_scope_attach(&eng, &scope);   /* off until SIGNAL page 1 is shown */
     npiq_tuning_bank_init(&tbank);       /* 12-TET, as the engine's: nothing to publish */
     tbank_dirty = 0;
     settings_load();
@@ -799,12 +910,19 @@ static void set_screen(int screen)
             ui.spage = (uint8_t)(ui.spage == 2u ? 1u : 2u);
             ui.m.edit = -1;
             ui.dirty |= 0x3Fu;
+        } else if (screen == UI_SCREEN_SIGNAL) {  /* FX again: the other page (plan 05-05) */
+            ui.gpage = (uint8_t)(ui.gpage == 2u ? 1u : 2u);
+            ui.m.edit = -1;
+            ui.dirty |= 0x3Fu;
+            npiq_engine_scope_on(&eng, ui.gpage == 1u);
         }
         return;
     }
     ui.tpage = 1;                        /* TIME opens on page 1; the STAGE forgets the page */
     ui.ppage = 1;
     ui.spage = 1;
+    ui.gpage = 1;
+    npiq_engine_scope_on(&eng, screen == UI_SCREEN_SIGNAL);   /* the scope runs only while its page is shown */
     ui.mark = -1;
     ui.m.screen = (uint8_t)screen;
     ui.m.step_ms10 = live_step_ms10(view(), ui.m.focus, bpm100);
@@ -819,9 +937,9 @@ static void set_focus(int f)
     steps_cancel_hold(&st);
     steps_fit(&st, (uint32_t)cur_length(f));
     lanes_all();                         /* every LANE: focus, dimming and the LENS text move */
-    if (ui.m.screen == UI_SCREEN_PITCH || ui.m.screen == UI_SCREEN_SOUND) {
+    if (ui.m.screen == UI_SCREEN_PITCH || ui.m.screen == UI_SCREEN_SOUND || ui.m.screen == UI_SCREEN_SIGNAL) {
         ui.m.edit = -1;
-        ui.dirty |= 0x1Fu;               /* PITCH, SOUND: the knob row and the figure are the focus TRACK's too */
+        ui.dirty |= 0x1Fu;               /* PITCH, SOUND, SIGNAL: the knob row and the figure are the focus TRACK's */
     }
 }
 
@@ -861,7 +979,8 @@ static void labels(void)
     }
     if (full_until && plat_ms() >= full_until)
         full_until = 0;
-    for (i = 0; i < 4 && ui.m.screen != UI_SCREEN_PITCH && ui.m.screen != UI_SCREEN_SOUND; i++)   /* their own */
+    for (i = 0; i < 4 && ui.m.screen != UI_SCREEN_PITCH && ui.m.screen != UI_SCREEN_SOUND &&
+                ui.m.screen != UI_SCREEN_SIGNAL; i++)   /* their own */
         if (ui.m.knob_label[i] != want_l[i]) {
             ui.m.knob_label[i] = want_l[i];
             ui.dirty |= 1u;
@@ -882,15 +1001,53 @@ static void lights(uint32_t btn)
     uint32_t b = btn | (eng.playing ? 1u << B_PLAY : 0u) | (st.mode == STEPS_MODE_STEPS ? 1u << B_SEQ : 0u) |
                  (ks.armed ? 1u << B_REC : 0u) | (ui.m.screen == UI_SCREEN_TIME ? 1u << B_ENV : 0u) |
                  (ui.m.screen == UI_SCREEN_PITCH ? 1u << B_LFO : 0u) |
-                 (ui.m.screen == UI_SCREEN_SOUND ? 1u << B_EDIT : 0u);
+                 (ui.m.screen == UI_SCREEN_SOUND ? 1u << B_EDIT : 0u) |
+                 (ui.m.screen == UI_SCREEN_SIGNAL ? 1u << B_FX : 0u);
     if (st.mode == STEPS_MODE_STEPS)
         steps_leds(&st, shown(), ui.m.focus, eng.playhead[ui.m.focus], &ui.led_bright, &ui.led_mid, &ui.led_dim);
     else
         keys_leds(&ks, plat_keys(), ui.m.focus, eng.playing ? eng.playhead[ui.m.focus] : NPIQ_PLAYHEAD_NONE,
                   &ui.led_bright, &ui.led_mid, &ui.led_dim);
+    if (ui.fx_down) {                    /* FX's LAYER: only the key that acts is lit (AC-17's LEDs) */
+        ui.led_bright = FX_HIT_KEY;
+        ui.led_mid = 0;
+        ui.led_dim = 0;
+    }
     ui.lit = b;
     plat_lights(b, ui.led_bright, ~b & ((1u << NB) - 1u), ui.led_dim, 1);
     plat_lights_mid(0, ui.led_mid);
+}
+
+/* FX (plan 05-05): a tap (released within FX_HOLD_MS, no key meanwhile) opens SIGNAL, or turns its page; held, it is
+ * FX's LAYER on every screen: white key 1 fires a PUMP hit (AC-12: from the STAGE too), and no key plays, presses a
+ * step, picks a focus or a type (keys.c, steps.c fx_down). A hold or a key opens nothing at the release */
+static void fx_button(uint32_t btn, uint32_t keys)
+{
+    int down = (int)(btn >> B_FX & 1u);
+    uint32_t now = plat_ms();
+    if (down && !ui.fx_down) {
+        ui.fx_down = 1;
+        ui.fx_used = 0;
+        ui.fx_t0 = now;
+        ui.fx_keys = keys;
+    } else if (down) {
+        uint32_t pressed = keys & ~ui.fx_keys;
+        if (pressed)
+            ui.fx_used = 1;
+        if (pressed & FX_HIT_KEY) {
+            npiq_engine_pump_hit(&eng);
+            ui.hits_asked++;
+        }
+        if (now - ui.fx_t0 >= FX_HOLD_MS)
+            ui.fx_used = 1;
+        ui.fx_keys = keys;
+    } else if (ui.fx_down) {
+        ui.fx_down = 0;
+        if (!ui.fx_used && now - ui.fx_t0 < FX_HOLD_MS)
+            set_screen(UI_SCREEN_SIGNAL);
+    }
+    ks.fx_down = ui.fx_down;
+    st.fx_down = ui.fx_down;
 }
 
 static void input(void)
@@ -928,6 +1085,12 @@ static void input(void)
         ui.m.edit = -1;
         ui.dirty |= 1u;
     }
+    if (ui.m.screen == UI_SCREEN_SIGNAL && (uint8_t)sel != ui.gsel) {  /* likewise on SIGNAL (plan 05-05) */
+        ui.gsel = (uint8_t)sel;
+        ui.m.edit = -1;
+        ui.dirty |= 1u;
+    }
+    fx_button(btn, plat_keys());         /* FX: SIGNAL, or its LAYER (before the keys are read below) */
 
     /* SEQ toggles KEYS / STEPS. REC: a tap arms recording (keys.c), a hold is the LAYER (REC + a key in STEPS clears a
      * lock; in KEYS the keys play nothing while REC is down) */
@@ -1013,7 +1176,9 @@ static void input(void)
         } else {
             if (holding)
                 (void)steps_turn(&st, shown(), -1, e);
-            wear[f] = (int16_t)clampi(wear[f] + e, 0, 100);
+            wear_turn(e);                /* the SIGNAL DEVIATION: the master WEAR macro (plan 05-05) */
+            if (ui.m.screen == UI_SCREEN_SIGNAL)
+                ui.dirty |= 0x11u;
         }
     }
     holding = st.mode == STEPS_MODE_STEPS && st.held >= 0;
@@ -1035,6 +1200,8 @@ static void input(void)
             pitch_knob(k, ui.m.focus, sel, e);
         else if (ui.m.screen == UI_SCREEN_SOUND)
             sound_knob(k, ui.m.focus, sel, e);
+        else if (ui.m.screen == UI_SCREEN_SIGNAL)
+            signal_knob(k, ui.m.focus, sel, e);
         else
             knob(k, ui.m.focus, e);
     }
@@ -1196,6 +1363,44 @@ void app_ui_init(void)
     ui.dirty = 0x3Fu;
 }
 
+/* SIGNAL (plan 05-05), once a frame: the PUMP word joins the curve; the live bands take turns, and only when none of
+ * bands 1-3 still waits, so band 0 (an edit) and band 5 (status) are never starved and a frame draws at most two
+ * (AC-16): the residual (bands 1-2, page 1, at most every SIG_RES_MS) on one turn, the curve (band 3) on the next. The
+ * scope is copied torn-safe: kept only if the render wrote outside the window meanwhile (live_scope_keep). The view
+ * is rebuilt from the blocks as the knobs show them when band 0 or 4 waits */
+static void signal_frame(void)
+{
+    ui_signal *sg = &ui.m.signal;
+    uint32_t now = plat_ms(), i;
+    for (i = 0; i + 1u < UI_SIG_COLS; i++)
+        sg->curve[i] = sg->curve[i + 1u];
+    sg->curve[UI_SIG_COLS - 1u] = (uint8_t)npiq_engine_pump_word(&eng);
+    if (!(ui.dirty & 0x0Eu)) {
+        ui.gtick ^= 1u;
+        if (ui.gtick && ui.gpage == 1u && now - ui.res_at >= SIG_RES_MS) {
+            uint32_t n0 = npiq_engine_scope_index(&eng), n1;
+            static int16_t res[UI_SIG_COLS];
+            int peak = live_scope_snap(scope.clean, scope.worn, n0, res);
+            n1 = npiq_engine_scope_index(&eng);
+            ui.res_at = now;
+            if (live_scope_keep(n0, n1)) {
+                for (i = 0; i < UI_SIG_COLS; i++)
+                    sg->res[i] = res[i];
+                sg->lens = (uint8_t)live_scope_lens(sg->lens, peak, now, &ui.lens_since);
+                ui.scope_kept++;
+                ui.res_moves++;
+                ui.dirty |= 0x06u;
+            } else {
+                ui.scope_torn++;         /* the last good residual stays */
+            }
+        } else if (!ui.gtick) {
+            ui.dirty |= 0x08u;
+        }
+    }
+    if (ui.dirty & 0x17u)
+        live_signal(cur_sig(ui.m.focus), cur_master(), cur_fx(), cur_pump(), ui.m.focus, ui.gpage, ui.gsel, &ui.m);
+}
+
 /* what changed in the render since the last frame: playheads (LANE cursors and pages) and the transport */
 static void follow_render(void)
 {
@@ -1204,8 +1409,8 @@ static void follow_render(void)
         uint8_t ph = (uint8_t)eng.playhead[t];
         if (ph != ui.seen_ph[t]) {
             ui.seen_ph[t] = ph;
-            if (ui.m.screen == UI_SCREEN_SOUND)
-                ;                        /* SOUND: no LANE */
+            if (ui.m.screen == UI_SCREEN_SOUND || ui.m.screen == UI_SCREEN_SIGNAL)
+                ;                        /* SOUND, SIGNAL: no LANE */
             else if (ui.m.screen != UI_SCREEN_TIME)
                 ui.dirty |= (uint8_t)(1u << (t + 1));
             else if (t == ui.m.focus)
@@ -1252,6 +1457,8 @@ static void follow_render(void)
     if (ui.m.screen == UI_SCREEN_SOUND && (ui.dirty & 0x1Fu))   /* SOUND (plan 04-08): built whole when it changes */
         live_sound(cur_fm_sound(), cur_cloud_sound(), eng.fm_patch_req, eng.cloud_patch_req, ui.m.focus, ui.spage,
                    ui.sop, ui.ssel, &ui.m);
+    if (ui.m.screen == UI_SCREEN_SIGNAL)
+        signal_frame();
     if ((uint8_t)eng.playing != ui.seen_play) {
         ui.seen_play = (uint8_t)eng.playing;
         ui.m.play = ui.seen_play;
@@ -1350,6 +1557,7 @@ static uint32_t fig_gaps(uint32_t g[NPIQ_RICO_COUNT_MAX], int32_t *gap1)
     return n;
 }
 static uint32_t mark_snap;
+static int res_snap;                     /* SIGNAL's residual redraws at the last "expect sig_res_snap 0" */
 
 static int num_after(const char *what, const char *prefix, int *n)
 {
@@ -1451,6 +1659,64 @@ int app_expect(const char *what, int *got)
         *got = cur_irico(st.inst);
     else if (!strcmp(what, "lit_lfo") || !strcmp(what, "lit_env"))
         *got = (int)(ui.lit >> (what[5] == 'f' ? B_LFO : B_ENV) & 1u);
+    else if (!strcmp(what, "lit_fx"))
+        *got = (int)(ui.lit >> B_FX & 1u);
+    else if (!strncmp(what, "sig_", 4)) {   /* SIGNAL (plan 05-05) */
+        const char *w = what + 4;
+        const npiq_fx_signal *fx = cur_fx();
+        const npiq_pump_signal *pu = cur_pump();
+        if (!strcmp(w, "page")) *got = ui.m.screen == UI_SCREEN_SIGNAL ? ui.gpage : 0;
+        else if (!strcmp(w, "lens")) *got = ui.m.signal.lens;
+        else if (!strcmp(w, "pump")) *got = cur_sig(f)->pump;
+        else if (!strcmp(w, "echo")) *got = cur_sig(f)->echo;
+        else if (!strcmp(w, "reverb")) *got = cur_sig(f)->reverb;
+        else if (!strcmp(w, "etime")) *got = fx->echo_time;
+        else if (!strcmp(w, "esync")) *got = fx->echo_sync;
+        else if (!strcmp(w, "efb")) *got = fx->echo_fb;
+        else if (!strcmp(w, "etone")) *got = fx->echo_tone;
+        else if (!strcmp(w, "eret")) *got = fx->echo_ret;
+        else if (!strcmp(w, "rdecay")) *got = fx->rev_decay;
+        else if (!strcmp(w, "rdamp")) *got = fx->rev_damp;
+        else if (!strcmp(w, "rret")) *got = fx->rev_ret;
+        else if (!strcmp(w, "key")) *got = pu->key;
+        else if (!strcmp(w, "depth")) *got = pu->depth;
+        else if (!strcmp(w, "attack")) *got = pu->attack;
+        else if (!strcmp(w, "hold")) *got = pu->hold;
+        else if (!strcmp(w, "release")) *got = pu->release;
+        else if (!strcmp(w, "pat_wear")) *got = view()->master.wear;
+        else if (!strcmp(w, "pat_depth")) *got = view()->pump.depth;
+        else if (!strcmp(w, "pat_eret")) *got = view()->fx.echo_ret;
+        else if (!strcmp(w, "pat_pump")) *got = view()->signal[f].pump;
+        else if (!strcmp(w, "hits")) *got = (int)eng.pump_hits;
+        else if (!strcmp(w, "asked")) *got = (int)ui.hits_asked;
+        else if (!strcmp(w, "scope_on")) *got = (int)scope.on;
+        else if (!strcmp(w, "scope_n")) *got = (int)npiq_engine_scope_index(&eng);
+        else if (!strcmp(w, "torn")) *got = (int)ui.scope_torn;
+        else if (!strcmp(w, "kept")) *got = (int)ui.scope_kept;
+        else if (!strcmp(w, "res_moves")) *got = ui.res_moves;
+        else if (!strcmp(w, "res_snap")) { res_snap = ui.res_moves; *got = 0; }   /* a snapshot (always 0) */
+        else if (!strcmp(w, "res_since")) *got = ui.res_moves - res_snap;
+        else if (!strcmp(w, "res_peak")) {
+            int i, pk = 0;
+            for (i = 0; i < UI_SIG_COLS; i++)
+                pk = ui.m.signal.res[i] > pk ? ui.m.signal.res[i] : (-ui.m.signal.res[i] > pk ? -ui.m.signal.res[i] : pk);
+            *got = pk;
+        } else if (!strcmp(w, "ring_peak") || !strcmp(w, "ring_res")) {   /* the rings as they are (host checks) */
+            int i, pk = 0;
+            for (i = 0; i < (int)NPIQ_SCOPE_LEN; i++) {
+                int v = w[5] == 'p' ? scope.clean[i] : scope.worn[i] - scope.clean[i];
+                v = v < 0 ? -v : v;
+                pk = v > pk ? v : pk;
+            }
+            *got = pk;
+        } else if (!strcmp(w, "curve_max")) {
+            int i;
+            for (*got = 0, i = 0; i < UI_SIG_COLS; i++)
+                *got = ui.m.signal.curve[i] > *got ? ui.m.signal.curve[i] : *got;
+        } else if (!strcmp(w, "fxdown")) *got = ui.fx_down;
+        else if (!strncmp(w, "label", 5) && w[5] >= '0' && w[5] <= '3' && !w[6]) *got = ui.m.knob_label[w[5] - '0'];
+        else return 0;
+    }
     else if (!strcmp(what, "ppage"))
         *got = ui.m.screen == UI_SCREEN_PITCH ? ui.ppage : 0;
     else if (!strncmp(what, "pitch_", 6) && pslot(f) >= 0 && strcmp(what, "pitch_applies")) {
@@ -1681,7 +1947,7 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "pitch"))
         *got = pitch[f];
     else if (!strcmp(what, "wear"))
-        *got = wear[f];
+        *got = cur_master()->wear;
     else if (!strcmp(what, "focus"))
         *got = f;
     else if (!strcmp(what, "edit"))

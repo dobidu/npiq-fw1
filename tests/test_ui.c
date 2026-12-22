@@ -550,6 +550,74 @@ static void test_sound_empty(void)
     }
 }
 
+/* SIGNAL (plan 05-05): the helpers by hand, then the screen: bands in bounds, the residual's column at its px, the
+ * ZERO-LINE in GRID, an over-range mark in TEXT, the PUMP piston's stroke */
+static void test_signal_helpers(void)
+{
+    int over;
+    T_CHECK(ui_scope_px(0, UI_SLENS_100, &over) == 0 && over == 0, "scope 0");
+    T_CHECK(ui_scope_px(32767, UI_SLENS_100, &over) == -UI_SIG_REACH && over == 0, "scope full up %d",
+            ui_scope_px(32767, UI_SLENS_100, &over));
+    T_CHECK(ui_scope_px(-32768, UI_SLENS_100, &over) == UI_SIG_REACH && over == 0, "scope full down");
+    T_CHECK(ui_scope_px(4096, UI_SLENS_25, &over) == -18 && over == 0, "scope half of +-25%%");
+    T_CHECK(ui_scope_px(2048, UI_SLENS_6, &over) == -UI_SIG_REACH && over == 0, "scope at +-6%%'s edge");
+    T_CHECK(ui_scope_px(2200, UI_SLENS_6, &over) == -UI_SIG_REACH && over == 1, "scope past +-6%% up");
+    T_CHECK(ui_scope_px(-9000, UI_SLENS_25, &over) == UI_SIG_REACH && over == -1, "scope past +-25%% down");
+    T_CHECK(ui_scope_px(57, UI_SLENS_6, &over) == -1 && ui_scope_px(56, UI_SLENS_6, &over) == -1 &&
+                ui_scope_px(28, UI_SLENS_6, &over) == 0,
+            "scope rounds half away (57 %d, 28 %d)", ui_scope_px(57, UI_SLENS_6, &over),
+            ui_scope_px(28, UI_SLENS_6, &over));
+    T_CHECK(ui_pump_stroke(0) == 0 && ui_pump_stroke(100) == UI_PUMP_STROKE && ui_pump_stroke(50) == 22 &&
+                ui_pump_stroke(150) == UI_PUMP_STROKE && ui_pump_stroke(-5) == 0,
+            "pump stroke");
+    T_CHECK(ui_scope_lens_for(0) == UI_SLENS_6 && ui_scope_lens_for(2048) == UI_SLENS_6 &&
+                ui_scope_lens_for(2049) == UI_SLENS_25 && ui_scope_lens_for(-8192) == UI_SLENS_25 &&
+                ui_scope_lens_for(8193) == UI_SLENS_100 && ui_scope_lens_for(40000) == UI_SLENS_100,
+            "scope LENS for a peak");
+}
+
+static void signal_base(int page)
+{
+    int k;
+    memset(&SM, 0, sizeof SM);
+    SM.screen = UI_SCREEN_SIGNAL;
+    SM.page = (uint8_t)page;
+    SM.edit = -1;
+    SM.signal.track = UI_TRK_FM;
+    SM.signal.lens = UI_SLENS_6;
+    SM.signal.depth = 100;
+    for (k = 0; k < 4; k++)
+        SM.knob_label[k] = UI_KNOB_BLANK;
+    for (k = 0; k < UI_SIG_ROWS; k++)
+        SM.signal.row[k].label = UI_KNOB_BLANK;
+}
+
+static void test_signal_screen(void)
+{
+    int x, n;
+    signal_base(1);
+    SM.signal.res[0] = 1024;                     /* half of +-6%: 18 px up */
+    SM.signal.res[1] = -4096;                    /* past it: clamped down, marked */
+    sound_screen();
+    for (x = UI_LANE_X0 + 2; x < UI_W; x++)
+        T_CHECK(SPX(x, UI_SIG_ZERO) == UI_C_GRID, "ZERO-LINE at %d", x);
+    T_CHECK(SPX(UI_LANE_X0, UI_SIG_ZERO - 18) != UI_C_BLACK && SPX(UI_LANE_X0, UI_SIG_ZERO - 19) == UI_C_BLACK,
+            "residual column 0 at 18 px");
+    T_CHECK(SPX(UI_LANE_X0 + 1, UI_SIG_ZERO + UI_SIG_REACH) == UI_C_TEXT, "over-range mark");
+    for (n = 0, x = UI_LANE_X0 + 2; x < UI_W; x++)
+        n += SPX(x, UI_SIG_ZERO - 1) != UI_C_BLACK || SPX(x, UI_SIG_ZERO + 1) != UI_C_BLACK;
+    T_CHECK(n == 0, "flat residual off the ZERO-LINE: %d columns", n);
+    /* page 2: the piston's stroke; at depth 0 the piston sits at the top */
+    signal_base(2);
+    SM.signal.depth = 0;
+    sound_screen();
+    T_CHECK(SPX((UI_PUMP_CYL_X0 + UI_PUMP_CYL_X1) / 2, UI_PUMP_TOP) != UI_C_BLACK, "piston at the top at depth 0");
+    signal_base(2);
+    sound_screen();
+    T_CHECK(SPX((UI_PUMP_CYL_X0 + UI_PUMP_CYL_X1) / 2, UI_PUMP_TOP + UI_PUMP_STROKE) != UI_C_BLACK,
+            "piston at the stroke at depth 100");
+}
+
 int main(void)
 {
     T_RUN(test_clip);
@@ -563,5 +631,7 @@ int main(void)
     T_RUN(test_sound_fm);
     T_RUN(test_sound_cloud);
     T_RUN(test_sound_empty);
+    T_RUN(test_signal_helpers);
+    T_RUN(test_signal_screen);
     return T_EXIT();
 }

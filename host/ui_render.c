@@ -60,6 +60,45 @@ static int cloud_two(const npiq_engine *e)
            (e->pitch_drift[1][0] > 50 || e->pitch_drift[1][0] < -50);
 }
 
+/* SIGNAL (plan 05-05): the PUMP demo (key kick, FM and CLOUD ducked) with WEAR's macro at wear %, PUMP off if off,
+ * rendered in 256-frame calls with the scope on; each call's PUMP word joins the curve (one column a call, as the
+ * app's frames). With wear, it stops at the first call past the curve's width whose window holds a residual past
+ * peak_min; else after the curve fills. */
+static void signal_scene(ui_stage *m, uint32_t t, uint32_t page, uint32_t sel, uint32_t wear, uint32_t off,
+                         int peak_min)
+{
+    static npiq_pattern p;
+    static npiq_scope sc;
+    uint32_t c, i, bpm100 = npiq_pattern_pump_demo(&p);
+    int peak = 0;
+    p.master.wear = (uint8_t)wear;
+    if (off)
+        npiq_pattern_pump_off(&p);
+    npiq_init_instrument(&pe, 0x6B697431u, bpm100, &p);
+    npiq_fm_patch_select(&pe, 4u);
+    npiq_cloud_patch_select(&pe, 1u);
+    (void)npiq_engine_scope_attach(&pe, &sc);
+    npiq_engine_scope_on(&pe, 1u);
+    npiq_transport(&pe, 1u);
+    live_stage_init(m, &p, bpm100);
+    m->play = 1;
+    for (c = 0; c < 4000u; c++) {
+        npiq_render(&pe, pbuf, 256u, NPIQ_MASTER_UNITY);
+        for (i = 0; i + 1u < UI_SIG_COLS; i++)
+            m->signal.curve[i] = m->signal.curve[i + 1u];
+        m->signal.curve[UI_SIG_COLS - 1u] = (uint8_t)npiq_engine_pump_word(&pe);
+        if (c < UI_SIG_COLS)
+            continue;
+        if (!peak_min)
+            break;
+        peak = live_scope_snap(sc.clean, sc.worn, npiq_engine_scope_index(&pe), m->signal.res);
+        if (peak >= peak_min)
+            break;
+    }
+    live_signal(&p.signal[t], &p.master, &p.fx, &p.pump, t, page, sel, m);
+    m->signal.lens = (uint8_t)(peak_min ? UI_SLENS_6 : ui_scope_lens_for(peak));   /* wear: past the LENS */
+}
+
 static void rec_text(void *ctx, const ui_text_rec *r)
 {
     FILE *f = ctx;
@@ -196,6 +235,31 @@ int main(int argc, char **argv)
         live_stage_init(&m, &p, bpm100);
         m.play = 1;
         live_sound(&p.fm_sound, &p.cloud_sound, fmp, 0u, t, page, op, 0u, &m);
+        k = 0;
+    } else if (!strncmp(scene, "signal", 6)) {
+        /* SIGNAL (plan 05-05): signal-p1 WEAR 0 (clean = worn: a flat residual) on FM, signal-p1-wear WEAR 100 with a
+         * residual past the LENS, signal-p1-sel SEL's row, signal-p2 / signal-p2-sel the PUMP figure, signal-off
+         * PUMP off on the KIT */
+        if (!strcmp(scene, "signal-p1"))
+            signal_scene(&m, 1u, 1u, 0u, 0u, 0u, 0);
+        else if (!strcmp(scene, "signal-p1-wear"))
+            signal_scene(&m, 1u, 1u, 0u, 100u, 0u, 4096);
+        else if (!strcmp(scene, "signal-p1-sel"))
+            signal_scene(&m, 1u, 1u, 1u, 0u, 0u, 0);
+        else if (!strcmp(scene, "signal-p2"))
+            signal_scene(&m, 1u, 2u, 0u, 0u, 0u, 0);
+        else if (!strcmp(scene, "signal-p2-sel"))
+            signal_scene(&m, 1u, 2u, 1u, 0u, 0u, 0);
+        else if (!strcmp(scene, "signal-off"))
+            signal_scene(&m, 0u, 1u, 0u, 0u, 1u, 0);
+        else {
+            fprintf(stderr, "ui_render: unknown scene %s\n", scene);
+            return 2;
+        }
+        if (!strcmp(scene, "signal-p1")) {   /* WEAR 0: clean = worn (tests/test_scope.c), drawn flat */
+            for (i = 0; i < UI_SIG_COLS; i++)
+                m.signal.res[i] = 0;
+        }
         k = 0;
     } else if ((k = ui_fixture_find(scene)) < 0 || ui_fixture(k, &m) != 0) {
         fprintf(stderr, "ui_render: unknown scene %s\n", scene);

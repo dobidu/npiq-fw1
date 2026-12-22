@@ -8,6 +8,8 @@
 #include "../../core/voice/fm_patches.h"
 #include "../../core/voice/cloud_patches.h"
 #include "../../core/engine.h"   /* NPIQ_TRACK_FM, NPIQ_TRACK_CLOUD */
+#include "../../core/fx/fx.h"
+#include "../../core/pump/pump.h"
 
 #define LIVE_HALO_MAX 5     /* px: a halo stays inside its 12 px step column */
 
@@ -511,4 +513,138 @@ void live_sound(const npiq_fm_sound *fm, const npiq_cloud_sound *cl, uint32_t fm
     } else {
         sd->empty = 1;
     }
+}
+
+/* ---- SIGNAL (plan 05-05) ---- */
+
+uint32_t live_echo_pos(const npiq_fx_signal *f)
+{
+    if (f->echo_sync >= 1u && f->echo_sync <= NPIQ_FX_SYNC_MAX)
+        return f->echo_sync - 1u;
+    return NPIQ_FX_SYNC_MAX + f->echo_time;
+}
+
+void live_echo_set(npiq_fx_signal *f, uint32_t pos)
+{
+    if (pos >= LIVE_ECHO_POSITIONS)
+        pos = LIVE_ECHO_POSITIONS - 1u;
+    if (pos < NPIQ_FX_SYNC_MAX) {
+        f->echo_sync = (uint8_t)(pos + 1u);
+    } else {
+        f->echo_sync = 0;
+        f->echo_time = (uint8_t)(pos - NPIQ_FX_SYNC_MAX);
+    }
+}
+
+/* the echo's time in ms for echo_time (echo_sync 0), as the render sets it (half-rate samples) */
+static uint32_t echo_ms(uint32_t time)
+{
+    uint32_t c;
+    float h = NPIQ_FAR(npiq_fx_echo_target)(time, 0u, 0u, &c);
+    return samples_ms((uint32_t)(2.0f * h + 0.5f));
+}
+
+static void gkv(ui_stage *m, int i, uint32_t label, uint32_t fmt, int32_t v, uint32_t unit)
+{
+    m->knob_label[i] = (uint8_t)label;
+    kv(&m->signal.knob[i], label, fmt, v, unit);
+}
+
+static void key_kv(ui_kv *k, uint32_t label, uint32_t key)
+{
+    uint32_t name = key < NPIQ_KIT_INSTR ? UI_S_KICK + key : (key == NPIQ_PUMP_KEY_FM ? UI_S_FM : UI_S_CLOUD);
+    kv(k, label, UI_KF_NAME, (int32_t)key, name);
+}
+
+void live_signal(const npiq_track_signal *ts, const npiq_master_signal *ms, const npiq_fx_signal *fx,
+                 const npiq_pump_signal *pu, uint32_t t, uint32_t page, uint32_t sel, ui_stage *m)
+{
+    ui_signal *sg = &m->signal;
+    uint32_t k;
+    m->screen = UI_SCREEN_SIGNAL;
+    m->page = (uint8_t)(page == 2u ? 2u : 1u);
+    m->focus = (uint8_t)(t < NPIQ_TRACKS ? t : 0u);
+    sg->track = m->focus;
+    sg->depth = pu->depth;
+    sg->off = pu->depth == 0u;
+    sg->attack10 = (uint16_t)live_ms10((int32_t)npiq_pump_attack_n(pu->attack));
+    sg->hold = (uint16_t)samples_ms(npiq_pump_hold_n(pu->hold));
+    sg->release = (uint16_t)samples_ms((uint32_t)(npiq_pump_release_tau(pu->release) + 0.5f));
+    for (k = 0; k < UI_SIG_ROWS; k++)
+        sg->row[k].label = UI_KNOB_BLANK;
+    if (m->page == 2u) {
+        if (sel) {
+            key_kv(&sg->knob[0], UI_S_KEY, pu->key);
+            m->knob_label[0] = UI_S_KEY;
+            gkv(m, 1, UI_S_DECAY, UI_KF_INT, fx->rev_decay, UI_KNOB_BLANK);
+            gkv(m, 2, UI_S_DAMP, UI_KF_INT, fx->rev_damp, UI_KNOB_BLANK);
+            gkv(m, 3, UI_S_RETURN, UI_KF_INT, fx->rev_ret, UI_S_PCT);
+        } else {
+            gkv(m, 0, UI_S_DEPTH, UI_KF_INT, pu->depth, UI_S_PCT);
+            gkv(m, 1, UI_S_ATTACK, UI_KF_MS10, sg->attack10, UI_KNOB_BLANK);
+            gkv(m, 2, UI_S_HOLD, UI_KF_TIME, sg->hold, UI_KNOB_BLANK);
+            gkv(m, 3, UI_S_REL, UI_KF_TIME, sg->release, UI_KNOB_BLANK);
+        }
+        key_kv(&sg->row[0], UI_S_KEY, pu->key);
+        kv(&sg->row[1], UI_S_DEPTH, UI_KF_INT, pu->depth, UI_S_PCT);
+        kv(&sg->row[2], UI_S_ATK, UI_KF_MS10, sg->attack10, UI_KNOB_BLANK);
+        kv(&sg->row[3], UI_S_HOLD, UI_KF_TIME, sg->hold, UI_KNOB_BLANK);
+        kv(&sg->row[4], UI_S_REL, UI_KF_TIME, sg->release, UI_KNOB_BLANK);
+    } else {
+        if (sel) {
+            uint32_t pos = live_echo_pos(fx);
+            if (pos < NPIQ_FX_SYNC_MAX)
+                gkv(m, 0, UI_S_TIME, UI_KF_NAME, (int32_t)pos, UI_S_SY_32 + pos);
+            else
+                gkv(m, 0, UI_S_TIME, UI_KF_TIME, (int32_t)echo_ms(fx->echo_time), UI_KNOB_BLANK);
+            gkv(m, 1, UI_S_FB, UI_KF_INT, fx->echo_fb, UI_S_PCT);
+            gkv(m, 2, UI_S_TONE, UI_KF_INT, fx->echo_tone, UI_KNOB_BLANK);
+            gkv(m, 3, UI_S_RETURN, UI_KF_INT, fx->echo_ret, UI_S_PCT);
+        } else {
+            gkv(m, 0, UI_S_WEAR, UI_KF_INT, ms->wear, UI_S_PCT);
+            gkv(m, 1, UI_S_PUMP, UI_KF_INT, ts->pump, UI_S_PCT);
+            gkv(m, 2, UI_S_ECHO, UI_KF_INT, ts->echo, UI_S_PCT);
+            gkv(m, 3, UI_S_REVERB, UI_KF_INT, ts->reverb, UI_S_PCT);
+        }
+        kv(&sg->row[0], UI_S_WEAR, UI_KF_INT, ms->wear, UI_S_PCT);
+        key_kv(&sg->row[1], UI_S_KEY, pu->key);
+        kv(&sg->row[2], UI_S_ERET, UI_KF_INT, fx->echo_ret, UI_S_PCT);
+        kv(&sg->row[3], UI_S_RRET, UI_KF_INT, fx->rev_ret, UI_S_PCT);
+    }
+}
+
+int live_scope_snap(const volatile int16_t *clean, const volatile int16_t *worn, uint32_t n, int16_t *res)
+{
+    uint32_t i;
+    int peak = 0;
+    for (i = 0; i < UI_SIG_COLS; i++) {
+        uint32_t j = (n - UI_SIG_COLS + i) & (NPIQ_SCOPE_LEN - 1u);
+        int32_t d = (int32_t)worn[j] - (int32_t)clean[j];
+        if (d > 32767)
+            d = 32767;
+        else if (d < -32767)
+            d = -32767;
+        res[i] = (int16_t)d;
+        if (d < 0)
+            d = -d;
+        if (d > peak)
+            peak = (int)d;
+    }
+    return peak;
+}
+
+typedef char live_scope_window_fits[UI_SIG_COLS <= NPIQ_SCOPE_LEN ? 1 : -1];
+
+int live_scope_keep(uint32_t n0, uint32_t n1)
+{
+    return n1 - n0 <= NPIQ_SCOPE_LEN - UI_SIG_COLS;
+}
+
+int live_scope_lens(int cur, int peak, uint32_t now, uint32_t *since)
+{
+    int want = ui_scope_lens_for(peak);
+    if (want == cur || now - *since < 1000u)
+        return cur;
+    *since = now;
+    return want;
 }

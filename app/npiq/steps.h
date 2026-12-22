@@ -59,6 +59,7 @@ typedef struct steps_state {
     int8_t held;           /* the held white key 0..15, -1 none */
     uint8_t held_used;     /* an encoder turned while it was held: no toggle at the release */
     uint8_t held_track, held_step;
+    uint8_t fx_down;       /* FX held (plan 05-05): its LAYER, no key presses a step, picks a focus or a type */
     uint32_t keys;         /* the keys as last seen (edges) */
     steps_op q[STEPS_QUEUE];
     uint8_t head, count;

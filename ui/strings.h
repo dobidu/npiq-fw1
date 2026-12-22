@@ -125,7 +125,35 @@
     X(DB,       "db")                      \
     X(KILO,     "k")                       \
     X(OUT,      "out")                     \
-    X(ST,       "st")
+    X(ST,       "st")                      \
+    X(WEAR,     "wear")                    \
+    X(PUMP,     "pump")                    \
+    X(ECHO,     "echo")                    \
+    X(REVERB,   "reverb")                  \
+    X(TIME,     "time")                    \
+    X(TONE,     "tone")                    \
+    X(RETURN,   "return")                  \
+    X(DEPTH,    "depth")                   \
+    X(ATTACK,   "attack")                  \
+    X(HOLD,     "hold")                    \
+    X(DAMP,     "damp")                    \
+    X(ERET,     "e.ret")                   \
+    X(RRET,     "r.ret")                   \
+    X(SLENS_100, UI_STR_PM "100%")         \
+    X(SLENS_25, UI_STR_PM "25%")           \
+    X(SLENS_6,  UI_STR_PM "6%")            \
+    X(SY_32,    "1/32")                    \
+    X(SY_16T,   "1/16t")                   \
+    X(SY_16,    "1/16")                    \
+    X(SY_16D,   "1/16d")                   \
+    X(SY_8T,    "1/8t")                    \
+    X(SY_8,     "1/8")                     \
+    X(SY_8D,    "1/8d")                    \
+    X(SY_4T,    "1/4t")                    \
+    X(SY_4,     "1/4")                     \
+    X(SY_4D,    "1/4d")                    \
+    X(SY_2,     "1/2")                     \
+    X(SY_BAR,   "1bar")
 
 #define UI_STR_ENUM_(id, text) UI_S_##id,
 enum ui_str_id { UI_STRING_TABLE(UI_STR_ENUM_) UI_S_COUNT };

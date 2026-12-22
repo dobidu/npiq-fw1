@@ -31,6 +31,7 @@ typedef struct keys_state {
     int8_t octave;           /* -2..+2 */
     uint8_t armed;           /* recording armed */
     uint8_t rec_down, rec_used;
+    uint8_t fx_down;         /* FX held (plan 05-05): its LAYER, no key plays */
     uint32_t rec_t0;         /* when REC went down, ms */
     uint32_t keys;           /* the keys as last seen (edges) */
     uint32_t next_id;        /* the id of the next note pushed */

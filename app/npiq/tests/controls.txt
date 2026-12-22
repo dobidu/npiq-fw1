@@ -60,7 +60,7 @@ wait 100
 expect div 12
 expect edit 3
 wait 1500
-# PRESETS and ALGORITHM: the PITCH and SIGNAL DEVIATIONS (no screen of their own on the STAGE)
+# PRESETS and ALGORITHM: the PITCH and SIGNAL DEVIATIONS (ALGORITHM: the master WEAR macro since plan 05-05)
 spin PRESET 7
 spin ALGO 12
 wait 50

@@ -626,6 +626,27 @@ static void test_audio_proof(void)
             T_CHECK(HB[i].dev >= 1322 && HB[i].dev <= 1324, "snare on 4: dev %d, expected 1323", (int)HB[i].dev);
 }
 
+/* FX's LAYER (plan 05-05): while FX is held no key presses a step, picks a focus or a type; a key held from before
+ * FX still releases (its toggle queued) */
+static void test_fx_layer(void)
+{
+    reset_empty();
+    S.fx_down = 1;
+    wtap(3);
+    btap(STEPS_B_OP2);
+    btap(STEPS_B_RICO);
+    T_CHECK(S.count == 0 && S.held == -1 && focus == 0 && S.type == STEPS_TYPE_MONO,
+            "FX held: count %u held %d focus %u type %u", S.count, S.held, focus, S.type);
+    S.fx_down = 0;
+    wdown(5);
+    S.fx_down = 1;
+    wup(5);
+    T_CHECK(S.count == 1 && S.held == -1, "a key held from before FX releases: count %u held %d", S.count, S.held);
+    S.fx_down = 0;
+    wtap(4);
+    T_CHECK(S.count == 2, "FX up: keys again (%u)", S.count);
+}
+
 int main(void)
 {
     T_RUN(test_boot);
@@ -640,5 +661,6 @@ int main(void)
     T_RUN(test_leds);
     T_RUN(test_preview_property);
     T_RUN(test_audio_proof);
+    T_RUN(test_fx_layer);
     return T_EXIT();
 }

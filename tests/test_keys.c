@@ -96,6 +96,16 @@ static void test_key_ups(void)
     (void)keys_rec(&k, 0, 1000, 1u << WK[2]);
     n = keys_press(&k, 0, 0, &focus, out, 32);
     T_CHECK(n == 0u, "the key pressed under REC got a key-up (%u)", n);
+    /* FX held (plan 05-05): no note; a key-up still goes out */
+    focus = NPIQ_TRACK_FM;
+    (void)keys_press(&k, 1u << WK[3], 0, &focus, out, 32);
+    k.fx_down = 1;
+    n = keys_press(&k, 1u << WK[4], 0, &focus, out, 32);
+    T_CHECK(n == 1u && out[0].vel == 0u && out[0].note == 53u + 12u + WK[3], "FX held: %u notes (a key-up)", n);
+    k.fx_down = 0;
+    n = keys_press(&k, 0, 0, &focus, out, 32);
+    T_CHECK(n == 0u, "the key pressed under FX got a key-up (%u)", n);
+    focus = 2;
     /* the KIT has no key-up */
     focus = NPIQ_TRACK_KIT;
     (void)keys_press(&k, 1u << WK[0], 0, &focus, out, 32);

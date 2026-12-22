@@ -151,8 +151,8 @@ int steps_keys(steps_state *st, uint32_t keys, int rec_held, uint8_t *focus, con
         steps_cancel_hold(st);
         changed = 1;
     }
-    /* then presses, in key order */
-    for (k = 0; k < 32u; k++) {
+    /* then presses, in key order (none under FX's LAYER: the app takes white key 1 as a PUMP hit) */
+    for (k = 0; k < 32u && !st->fx_down; k++) {
         int w, b;
         if (!(down >> k & 1u))
             continue;

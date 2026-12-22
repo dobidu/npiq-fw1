@@ -7,6 +7,7 @@
 #                                             fm1-base's simulator converts it (host/plat_host.c: float l = s / 8388608.0f;
 #                                             (int16_t)(l * 32767.0f)), for every frame both have
 #   check_app_sim.py controls DIR             the shots of app/npiq/tests/controls.txt: what each step must show
+#   check_app_sim.py signal DIR               the shots of app/npiq/tests/signal.txt (plan 05-05)
 #   check_app_sim.py steps DIR                the shots and lights of app/npiq/tests/steps.txt (plan 03-04): red only while a
 #                                             step that is on is held; the locked snare's dot; the "leds" lines
 #
@@ -453,6 +454,44 @@ def sound(d, ref):
           "colour with its value rows; the KIT empty")
 
 
+def signal(d):
+    """SIGNAL (plan 05-05): no red; four knob labels on both pages; on page 1 stopped (signal_p1.png) the ZERO-LINE
+    whole in GRID on row 80 (the residual flat: no other ink in bands 1-2 past the LENS text); playing with WEAR
+    (signal_wear.png) the PUMP curve in the focus TRACK's colour in band 3; on page 2 (signal_p2.png) the piston and
+    the envelope in the TRACK's colour in bands 1-2"""
+    fails = []
+    WHITE, RED, GRID, BLACK = to565((255, 255, 255)), to565(csp.RED), to565(csp.GRID), to565(csp.BLACK)
+    KIT, FMC = to565(csp.KIT), to565(csp.c565(0x00E5FF))
+    shots = ("signal_p1.png", "signal_p2.png", "signal_wear.png")
+    img = {n: [[to565(c) for c in row] for row in csp.read_png(os.path.join(d, n))] for n in shots}
+    for n in shots:
+        red = sum(1 for y in range(240) for x in range(240) if img[n][y][x] == RED)
+        if red:
+            fails.append(f"{n}: {red} red pixels")
+        for k in range(4):
+            if not any(img[n][y][x] == WHITE for y in range(2, 14) for x in range(60 * k, 60 * k + 56)):
+                fails.append(f"{n}: KNOB {k + 1} has no label")
+    p1 = img["signal_p1.png"]
+    zero = sum(1 for x in range(48, 240) if p1[80][x] == GRID)
+    if zero != 192:
+        fails.append(f"signal_p1.png: the ZERO-LINE has {zero} of 192 GRID px on row 80")
+    ink = sum(1 for y in range(44, 120) for x in range(48, 240) if y != 80 and p1[y][x] != BLACK)
+    if ink:
+        fails.append(f"signal_p1.png: {ink} px off the ZERO-LINE stopped (the residual is not flat)")
+    curve = sum(1 for y in range(120, 160) for x in range(48, 240) if img["signal_wear.png"][y][x] == FMC)
+    if curve < 400:
+        fails.append(f"signal_wear.png: the PUMP curve has {curve} px of FM's colour in band 3")
+    fig = sum(1 for y in range(40, 120) for x in range(48, 240) if img["signal_p2.png"][y][x] == KIT)
+    if fig < 60:
+        fails.append(f"signal_p2.png: the PUMP figure has {fig} px of the KIT's colour")
+    for f in fails:
+        print("FAIL " + f)
+    if fails:
+        sys.exit(1)
+    print(f"signal ok: no red; knob labels; the ZERO-LINE whole and flat stopped; the PUMP curve ({curve} px) and the "
+          f"figure ({fig} px) in their TRACK's colour")
+
+
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "png":
         png(sys.argv[2], sys.argv[3])
@@ -472,8 +511,10 @@ def main():
         pitch(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 4 and sys.argv[1] == "sound":
         sound(sys.argv[2], sys.argv[3])
+    elif len(sys.argv) == 3 and sys.argv[1] == "signal":
+        signal(sys.argv[2])
     else:
-        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR | keys DIR | time DIR | time2 DIR | pitch DIR REF.png | sound DIR REF.png")
+        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR | keys DIR | time DIR | time2 DIR | pitch DIR REF.png | sound DIR REF.png | signal DIR")
 
 
 if __name__ == "__main__":

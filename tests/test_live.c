@@ -7,6 +7,7 @@
 
 #include "t.h"
 #include "../app/npiq/live.h"
+#include "../core/engine.h"
 #include "../core/seq/demo.h"
 #include "../ui/draw.h"
 #include "../ui/strings.h"
@@ -479,6 +480,55 @@ static void test_rico_figure(void)
     T_CHECK(m.page == 1u, "live_time sets page 1");
 }
 
+/* SIGNAL (plan 05-05): the torn-safe window, the residual from the rings, the LENS hold, the echo time ruler */
+static void test_signal_scope(void)
+{
+    static int16_t clean[NPIQ_SCOPE_LEN], worn[NPIQ_SCOPE_LEN], res[UI_SIG_COLS];
+    uint32_t i, since = 0;
+    int peak;
+    T_CHECK(live_scope_keep(100u, 100u) && live_scope_keep(100u, 164u) && !live_scope_keep(100u, 165u) &&
+                !live_scope_keep(100u, 400u),
+            "keep: 0 and 64 entries written meanwhile, not 65 or 300");
+    T_CHECK(live_scope_keep(0xFFFFFFF0u, 0x30u), "keep across the index's wrap");
+    for (i = 0; i < NPIQ_SCOPE_LEN; i++) {
+        clean[i] = (int16_t)(i * 100u);
+        worn[i] = (int16_t)(i * 100u + (i & 1u ? 7 : -3));
+    }
+    worn[255] = 32767;
+    clean[255] = -32768;
+    peak = live_scope_snap(clean, worn, 256u + 256u, res);   /* the last 192 written: entries 64..255 */
+    T_CHECK(res[0] == -3 && res[1] == 7 && res[UI_SIG_COLS - 1] == 32767 && peak == 32767,
+            "snap: entries 64.. (%d %d %d, peak %d)", res[0], res[1], res[UI_SIG_COLS - 1], peak);
+    peak = live_scope_snap(clean, worn, 200u, res);          /* wraps: entries 8..199 */
+    T_CHECK(res[0] == -3 && res[UI_SIG_COLS - 1] == 7 && peak == 7, "snap wraps (%d %d %d)", res[0],
+            res[UI_SIG_COLS - 1], peak);
+    T_CHECK(live_scope_lens(UI_SLENS_6, 100, 500u, &since) == UI_SLENS_6 && since == 0u, "LENS stays");
+    T_CHECK(live_scope_lens(UI_SLENS_6, 9000, 999u, &since) == UI_SLENS_6, "LENS holds a second");
+    T_CHECK(live_scope_lens(UI_SLENS_6, 9000, 1000u, &since) == UI_SLENS_100 && since == 1000u, "LENS changes");
+    T_CHECK(live_scope_lens(UI_SLENS_100, 10, 1500u, &since) == UI_SLENS_100, "LENS holds again");
+    T_CHECK(live_scope_lens(UI_SLENS_100, 10, 2000u, &since) == UI_SLENS_6, "LENS back");
+}
+
+static void test_signal_echo_ruler(void)
+{
+    npiq_fx_signal f;
+    uint32_t pos;
+    memset(&f, 0, sizeof f);
+    T_CHECK(LIVE_ECHO_POSITIONS == NPIQ_FX_SYNC_MAX + 256u, "positions");
+    for (pos = 0; pos < LIVE_ECHO_POSITIONS; pos++) {
+        live_echo_set(&f, pos);
+        T_CHECK(live_echo_pos(&f) == pos, "round trip %u", pos);
+    }
+    live_echo_set(&f, NPIQ_FX_SYNC_MAX - 1u);
+    T_CHECK(f.echo_sync == NPIQ_FX_SYNC_MAX, "the last note value");
+    live_echo_set(&f, NPIQ_FX_SYNC_MAX);
+    T_CHECK(f.echo_sync == 0u && f.echo_time == 0u, "the seam: ms from 0");
+    live_echo_set(&f, 100000u);
+    T_CHECK(f.echo_sync == 0u && f.echo_time == 255u, "the end holds");
+    live_echo_set(&f, 0u);
+    T_CHECK(f.echo_sync == 1u, "the first note value");
+}
+
 int main(void)
 {
     T_RUN(test_demo_kit);
@@ -489,5 +539,7 @@ int main(void)
     T_RUN(test_time_pages);
     T_RUN(test_stage_truthful);
     T_RUN(test_rico_figure);
+    T_RUN(test_signal_scope);
+    T_RUN(test_signal_echo_ruler);
     return T_EXIT();
 }

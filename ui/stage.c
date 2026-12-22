@@ -860,6 +860,238 @@ static void sound_band(const ui_stage *m, int band, ui_band *b)
         (sd->kind == UI_SND_CLOUD ? flt_fig_band : alg_fig_band)(m, b);
 }
 
+/* ---- SIGNAL (plan 05-05) ------------------------------------------------------------------------------ */
+
+static const uint8_t ui_slens_name[UI_SLENSES] = { UI_S_SLENS_100, UI_S_SLENS_25, UI_S_SLENS_6 };
+static const int ui_slens_fs[UI_SLENSES] = { 32768, 8192, 2048 };
+
+int ui_scope_px(int v, int lens, int *over)
+{
+    int px = div_round(v * UI_SIG_REACH, ui_slens_fs[lens >= 0 && lens < UI_SLENSES ? lens : 0]);
+    *over = px > UI_SIG_REACH ? 1 : (px < -UI_SIG_REACH ? -1 : 0);
+    return -stage_clamp(px, -UI_SIG_REACH, UI_SIG_REACH);
+}
+
+int ui_pump_stroke(int depth)
+{
+    return div_round(stage_clamp(depth, 0, 100) * UI_PUMP_STROKE, 100);
+}
+
+int ui_scope_lens_for(int peak)
+{
+    int k;
+    if (peak < 0)
+        peak = -peak;
+    for (k = UI_SLENSES - 1; k > 0; k--)
+        if (peak <= ui_slens_fs[k])
+            return k;
+    return 0;
+}
+
+/* tenths of ms: 0.5 .. 9.9 with a decimal, from 10 ms whole */
+static void format_ms10(unsigned v, char out[8])
+{
+    if (v < 100u) {
+        out[0] = (char)('0' + v / 10u);
+        out[1] = '.';
+        out[2] = (char)('0' + v % 10u);
+        out[3] = '\0';
+    } else {
+        format_u((v + 5u) / 10u, out);
+    }
+}
+
+/* a SIGNAL value as text: an optional name before the number, the number, an optional unit after it */
+static void sig_format(const ui_kv *kv, enum ui_str_id *name, char num[8], enum ui_str_id *unit)
+{
+    int v = kv->v;
+    *name = UI_S_COUNT;
+    *unit = UI_S_COUNT;
+    num[0] = '\0';
+    switch (kv->fmt) {
+    case UI_KF_INT:
+        format_u((unsigned)(v < 0 ? 0 : v), num);
+        *unit = (enum ui_str_id)kv->unit;
+        break;
+    case UI_KF_TIME:
+        format_time((unsigned)(v < 0 ? 0 : v), num, unit);
+        break;
+    case UI_KF_MS10:
+        format_ms10((unsigned)(v < 0 ? 0 : v), num);
+        *unit = UI_S_MS;
+        break;
+    case UI_KF_NAME:
+        *name = (enum ui_str_id)kv->unit;
+        if (kv->num)
+            format_count(kv->num, num);
+        break;
+    default:
+        break;
+    }
+}
+
+/* a value, small, from x: name, number, unit */
+static int sig_value(ui_band *b, int x, int y, int x1, const ui_kv *kv)
+{
+    enum ui_str_id name, unit;
+    char num[8];
+    sig_format(kv, &name, num, &unit);
+    if (name < UI_S_COUNT) {
+        ui_text(b, x, y, UI_TEXT_LABEL, ui_str(name), UI_C_TEXT, UI_C_BLACK, x1);
+        x += ui_text_width(UI_TEXT_LABEL, ui_str(name)) + (num[0] ? 4 : 0);
+    }
+    if (num[0] && kv->fmt != UI_KF_NAME) {
+        ui_text(b, x, y, UI_TEXT_LABEL, num, UI_C_TEXT, UI_C_BLACK, x1);
+        x += ui_text_width(UI_TEXT_LABEL, num);
+    }
+    if (unit < UI_S_COUNT) {
+        ui_text(b, x, y, UI_TEXT_LABEL, ui_str(unit), UI_C_TEXT, UI_C_BLACK, x1);
+        x += ui_text_width(UI_TEXT_LABEL, ui_str(unit));
+    }
+    return x;
+}
+
+/* band 0: each column its label and its value; the column being turned shows its number big (AC-14: 24 px), with the
+ * name or the unit under it */
+static void sig_knob_band(const ui_stage *m, ui_band *b)
+{
+    const ui_signal *sg = &m->signal;
+    int i;
+    for (i = 0; i < 4; i++) {
+        int x = i * UI_KNOB_COL_W, x1 = x + UI_KNOB_COL_W - 1;
+        const ui_kv *kv = &sg->knob[i];
+        if (m->knob_label[i] >= UI_S_COUNT)
+            continue;
+        if (m->edit == i) {
+            enum ui_str_id name, unit;
+            char num[8];
+            sig_format(kv, &name, num, &unit);
+            if (kv->fmt == UI_KF_NAME)   /* a name: its position big (1 ..), the name under it */
+                format_count((unsigned)(kv->v < 0 ? 0 : kv->v) + 1u, num);
+            ui_text(b, x + 1, b->y0 + 2, UI_TEXT_BIG, num, UI_C_TEXT, UI_C_BLACK, x1);
+            if (name < UI_S_COUNT)
+                ui_text(b, x + 1, b->y0 + 27, UI_TEXT_LABEL, ui_str(name), UI_C_TEXT, UI_C_BLACK, x1);
+            else if (unit < UI_S_COUNT)
+                ui_text(b, x + 1, b->y0 + 27, UI_TEXT_LABEL, ui_str(unit), UI_C_TEXT, UI_C_BLACK, x1);
+        } else {
+            ui_text(b, x + 4, b->y0 + 2, UI_TEXT_LABEL, ui_str((enum ui_str_id)m->knob_label[i]), UI_C_TEXT,
+                    UI_C_BLACK, x1);
+            (void)sig_value(b, x + 4, b->y0 + 15, x1, kv);
+        }
+    }
+}
+
+/* page 1, bands 1-2: the residual; each column a line from the ZERO-LINE to worn - clean at the LENS, the over-range
+ * mark past it; the ZERO-LINE last, so data never covers it; the LENS in the left column */
+static void sig_res_band(const ui_stage *m, ui_band *b)
+{
+    const ui_signal *sg = &m->signal;
+    uint16_t c = ui_track_colour[sg->track % UI_TRACKS];
+    int i;
+    if (b->y0 == UI_BAND_H)
+        ui_text(b, 4, UI_BAND_H + 4, UI_TEXT_LABEL, ui_str((enum ui_str_id)ui_slens_name[sg->lens % UI_SLENSES]),
+                UI_C_TEXT, UI_C_BLACK, UI_LANE_X0 - 1);
+    for (i = 0; i < UI_SIG_COLS; i++) {
+        int over, x = UI_LANE_X0 + i, px = ui_scope_px(sg->res[i], sg->lens, &over);
+        if (px)
+            ui_vline(b, x, UI_SIG_ZERO, UI_SIG_ZERO + px, c);
+        if (over)
+            ui_hline(b, x - UI_SIG_OVER, x + UI_SIG_OVER, UI_SIG_ZERO + px, UI_C_TEXT);
+    }
+    ui_hline(b, UI_LANE_X0, UI_W - 1, UI_SIG_ZERO, UI_C_GRID);
+}
+
+/* band 3 (both pages): the PUMP curve under its line, or the off label */
+static void sig_curve_band(const ui_stage *m, ui_band *b)
+{
+    const ui_signal *sg = &m->signal;
+    uint16_t c = ui_track_colour[sg->track % UI_TRACKS];
+    int i;
+    ui_text(b, 4, b->y0 + 4, UI_TEXT_LABEL, ui_str(UI_S_PUMP), UI_C_TEXT, UI_C_BLACK, UI_LANE_X0 - 1);
+    if (sg->off)
+        ui_text(b, UI_LANE_X0 + 4, b->y0 + 14, UI_TEXT_LABEL, ui_str(UI_S_OFF), UI_C_TEXT, UI_C_BLACK, UI_W - 1);
+    else
+        for (i = 0; i < UI_SIG_COLS; i++) {
+            int h = div_round(sg->curve[i] * UI_SIG_CURVE_H, 255);
+            if (h > 0)
+                ui_vline(b, UI_LANE_X0 + i, UI_SIG_CURVE_Y + 1, UI_SIG_CURVE_Y + h, c);
+        }
+    ui_hline(b, UI_LANE_X0, UI_W - 1, UI_SIG_CURVE_Y, UI_C_GRID);
+}
+
+/* band 4: the values, label and value, in two rows; page 1 two columns, page 2 three */
+static void sig_rows_band(const ui_stage *m, ui_band *b)
+{
+    const ui_signal *sg = &m->signal;
+    int cols = m->page == 2 ? 3 : 2, w = UI_W / cols, i;
+    for (i = 0; i < UI_SIG_ROWS; i++) {
+        const ui_kv *kv = &sg->row[i];
+        int x = (i / 2) * w, y = 4 * UI_BAND_H + (i % 2) * UI_SIG_ROW_H + 4;
+        if (kv->label >= UI_S_COUNT || i / 2 >= cols)
+            continue;
+        ui_text(b, x + 4, y, UI_TEXT_LABEL, ui_str((enum ui_str_id)kv->label), UI_C_TEXT, UI_C_BLACK, x + w - 1);
+        (void)sig_value(b, x + 8 + ui_text_width(UI_TEXT_LABEL, ui_str((enum ui_str_id)kv->label)), y, x + w - 1, kv);
+    }
+}
+
+/* page 2, bands 1-2: the plunger (its stroke is the depth, on a ruler of quarters) and the ducking envelope on a ms
+ * ruler (attack down to the depth, hold, release back to 1/e at its time and on to 3 release times) */
+static const uint16_t sig_exp_half[7] = { 1000, 607, 368, 223, 135, 82, 50 };   /* e^(-k/2), thousandths */
+
+static void sig_pump_band(const ui_stage *m, ui_band *b)
+{
+    const ui_signal *sg = &m->signal;
+    uint16_t c = ui_track_colour[sg->track % UI_TRACKS], wall = ui_dim(UI_C_TEXT);
+    int st = ui_pump_stroke(sg->depth), yp = UI_PUMP_TOP + st, yh = yp - UI_PUMP_HANDLE, k, span, xa, xh, yd, xp, yprev;
+    unsigned a = (sg->attack10 + 5u) / 10u, total = a + sg->hold + 3u * sg->release;
+    ui_text(b, 4, UI_BAND_H + 4, UI_TEXT_LABEL, ui_str(UI_S_PUMP), c, UI_C_BLACK, UI_LANE_X0 - 1);
+    /* the cylinder, the piston, its rod and handle */
+    ui_vline(b, UI_PUMP_CYL_X0, UI_PUMP_TOP - 2, UI_PUMP_CYL_Y1, wall);
+    ui_vline(b, UI_PUMP_CYL_X1, UI_PUMP_TOP - 2, UI_PUMP_CYL_Y1, wall);
+    ui_hline(b, UI_PUMP_CYL_X0, UI_PUMP_CYL_X1, UI_PUMP_CYL_Y1, wall);
+    ui_fill(b, UI_PUMP_CYL_X0 + 2, yp, UI_PUMP_CYL_X1 - UI_PUMP_CYL_X0 - 3, 4, c);
+    ui_vline(b, (UI_PUMP_CYL_X0 + UI_PUMP_CYL_X1) / 2, yh, yp, c);
+    ui_hline(b, UI_PUMP_CYL_X0 + 6, UI_PUMP_CYL_X1 - 6, yh, c);
+    /* the stroke's ruler: 0, 25, 50, 75, 100 %, and where the piston is */
+    ui_vline(b, UI_PUMP_RULER_X, UI_PUMP_TOP, UI_PUMP_TOP + UI_PUMP_STROKE, UI_C_GRID);
+    for (k = 0; k <= 4; k++)
+        ui_hline(b, UI_PUMP_RULER_X, UI_PUMP_RULER_X + 3, UI_PUMP_TOP + div_round(k * UI_PUMP_STROKE, 4), UI_C_TEXT);
+    ui_hline(b, UI_PUMP_RULER_X - 3, UI_PUMP_RULER_X - 1, yp, c);
+    /* the envelope */
+    span = ui_env_span(total);
+    yd = UI_PENV_TOP + div_round(stage_clamp(sg->depth, 0, 100) * UI_PENV_H, 100);
+    xa = UI_PENV_X0 + div_round((int)a * UI_PENV_W, span);
+    xh = xa + div_round((int)sg->hold * UI_PENV_W, span);
+    ui_hline(b, UI_PENV_X0, UI_PENV_X0 + UI_PENV_W, UI_PENV_TOP, UI_C_GRID);
+    ui_line(b, (int16_t)UI_PENV_X0, (int16_t)UI_PENV_TOP, (int16_t)xa, (int16_t)yd, c);
+    ui_hline(b, xa, xh, yd, c);
+    xp = xh;
+    yprev = yd;
+    for (k = 1; k < 7; k++) {   /* the release: half a release time a segment, to 3 */
+        int x = xh + div_round(k * (int)sg->release * UI_PENV_W, 2 * span);
+        int y = UI_PENV_TOP + div_round((yd - UI_PENV_TOP) * sig_exp_half[k], 1000);
+        ui_line(b, (int16_t)xp, (int16_t)yprev, (int16_t)x, (int16_t)y, c);
+        xp = x;
+        yprev = y;
+    }
+    ui_hline(b, UI_PENV_X0, UI_PENV_X0 + UI_PENV_W, UI_PENV_RULER_Y, UI_C_GRID);
+    for (k = 0; k <= 4; k++)
+        ui_vline(b, UI_PENV_X0 + k * UI_PENV_W / 4, UI_PENV_RULER_Y, UI_PENV_RULER_Y + 2, UI_C_TEXT);
+    draw_time(b, UI_PENV_X0 + UI_PENV_W + 1 - time_width((unsigned)span), UI_PENV_RULER_Y + 4, (unsigned)span, UI_W - 1);
+}
+
+static void signal_band(const ui_stage *m, int band, ui_band *b)
+{
+    if (band == 4)
+        sig_rows_band(m, b);
+    else if (band == 3)
+        sig_curve_band(m, b);
+    else if (m->page == 2)
+        sig_pump_band(m, b);
+    else
+        sig_res_band(m, b);
+}
+
 /* ---- band 5: status ----------------------------------------------------------------------------------- */
 
 static void disc(ui_band *b, int cx, int cy, int r, uint16_t c)
@@ -929,7 +1161,11 @@ void ui_stage_band(const ui_stage *m, int band, ui_band *out)
     out->y0 = band * UI_BAND_H;
     ui_clear(out, UI_C_BLACK);
     if (band == 0)
-        (m->screen == UI_SCREEN_PITCH ? pitch_knob_band : (m->screen == UI_SCREEN_SOUND ? sound_knob_band : knob_band))(m, out);
+        (m->screen == UI_SCREEN_PITCH ? pitch_knob_band :
+         (m->screen == UI_SCREEN_SOUND ? sound_knob_band :
+          (m->screen == UI_SCREEN_SIGNAL ? sig_knob_band : knob_band)))(m, out);
+    else if (band >= 1 && band <= 4 && m->screen == UI_SCREEN_SIGNAL)
+        signal_band(m, band, out);
     else if (band >= 1 && band <= 4 && m->screen == UI_SCREEN_SOUND)
         sound_band(m, band, out);
     else if (band >= 1 && band <= 4 && m->screen == UI_SCREEN_PITCH) {

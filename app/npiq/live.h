@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include "../../core/seq/seq.h"
 #include "../../core/pitch/tuning.h"
+#include "../../core/seq/pattern.h"
 #include "../../ui/stage.h"
 
 /* One step of TRACK t at bpm100, in tenths of ms (rounded). */
@@ -85,6 +86,26 @@ uint32_t live_note_hz(uint32_t note);
 /* An FM operator's frequency ratio in hundredths: coarse 0 = 0.5, n = n; + fine % (docs/FM.md). */
 uint32_t live_ratio100(uint32_t coarse, uint32_t fine);
 
+/* The SIGNAL screen (plan 05-05, docs/UI.md) of TRACK t, page 1 or 2, from its blocks as the knobs show them (ts the
+ * TRACK's SIGNAL block, ms the master block, fx, pu): the knob columns and the values of band 4 (sel: the SEL LAYER is held: the knob columns show what SEL + KNOB edits). The residual, the
+ * curve and the LENS are the app's (live_scope_snap, live_scope_lens); depth, attack, hold and release for page 2's
+ * figure. Sets screen, page, focus and the knob labels; the status fields are left alone. */
+void live_signal(const npiq_track_signal *ts, const npiq_master_signal *ms, const npiq_fx_signal *fx,
+                 const npiq_pump_signal *pu, uint32_t t, uint32_t page, uint32_t sel, ui_stage *m);
+/* The echo time ruler (one knob): positions 0..11 the 12 note values (echo_sync 1..12), then 12..267 the ms range
+ * (echo_sync 0, echo_time 0..255). live_echo_pos gives a block's position, live_echo_set writes a position back. */
+#define LIVE_ECHO_POSITIONS (NPIQ_FX_SYNC_MAX + 256u)
+uint32_t live_echo_pos(const npiq_fx_signal *f);
+void live_echo_set(npiq_fx_signal *f, uint32_t pos);
+/* The scope's newest UI_SIG_COLS entries as of index n (the clean and worn rings of s, read as they are): worn - clean,
+ * clamped to int16, oldest first. Returns the largest absolute value. */
+int live_scope_snap(const volatile int16_t *clean, const volatile int16_t *worn, uint32_t n, int16_t *res);
+/* A copy made between reading the index n0 and n1 is whole when the render wrote at most NPIQ_SCOPE_LEN - UI_SIG_COLS
+ * entries meanwhile (the oldest slots, outside the window): 1 keep, 0 drop. */
+int live_scope_keep(uint32_t n0, uint32_t n1);
+/* The LENS for a window's peak, changed at most once a second: cur the LENS shown, *since the ms it was set (updated
+ * when it changes), now the ms now. */
+int live_scope_lens(int cur, int peak, uint32_t now, uint32_t *since);
 /* samples -> tenths of ms, half away from zero (Fs / 10 000 = 75 / 17 samples) */
 int32_t live_ms10(int32_t samples);
 

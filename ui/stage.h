@@ -15,7 +15,7 @@
 enum ui_track { UI_TRK_KIT, UI_TRK_FM, UI_TRK_CLOUD, UI_TRK_TAPE, UI_TRACKS };
 enum ui_lens { UI_LENS_10, UI_LENS_25, UI_LENS_50, UI_LENS_HALF_STEP };
 enum ui_clock { UI_CLOCK_INT, UI_CLOCK_USB, UI_CLOCK_TRS };
-enum ui_screen { UI_SCREEN_STAGE, UI_SCREEN_TIME, UI_SCREEN_PITCH, UI_SCREEN_SOUND };
+enum ui_screen { UI_SCREEN_STAGE, UI_SCREEN_TIME, UI_SCREEN_PITCH, UI_SCREEN_SOUND, UI_SCREEN_SIGNAL };
 
 #define UI_NOTES_MAX   128   /* a KIT page: 16 steps x 8 instruments */
 #define UI_PAGE_STEPS  16
@@ -72,7 +72,7 @@ typedef struct ui_rico {
  * amount (its sign always), TIME ms, HZ hundredths of a Hz, FREQ whole Hz, RATIO hundredths (3.00), NAME a name
  * (and a number after it), NAMEV a name, then the value and its unit when the value is not 0 (pulse 30%) */
 enum ui_kfmt { UI_KF_NONE, UI_KF_INT, UI_KF_TIME, UI_KF_HZ, UI_KF_NAME, UI_KF_SINT, UI_KF_FREQ, UI_KF_RATIO,
-               UI_KF_NAMEV };
+               UI_KF_NAMEV, UI_KF_MS10 };   /* MS10 (plan 05-05): tenths of ms, 0.5ms below 10 ms, else whole ms */
 
 typedef struct ui_pitch {
     uint8_t track;                     /* enum ui_track: the colour */
@@ -164,6 +164,46 @@ typedef struct ui_sound {
     ui_kv row[UI_SOUND_ROWS];          /* bands 3-4 */
 } ui_sound;
 
+/* SIGNAL (plan 05-05, docs/UI.md): the focus TRACK's SIGNAL. Page 1: bands 1-2 the residual (worn - clean) over a
+ * time window, the newest on the right, one column a scope entry (NPIQ_SCOPE_DECIM frames), the ZERO-LINE the clean
+ * signal; band 3 the PUMP curve (depth x env, one column a frame, drawn down from its line); band 4 four values.
+ * Page 2: bands 1-2 the plunger (stroke = depth) and the ducking envelope on a ms ruler; band 3 the curve; band 4
+ * five values. */
+#define UI_SIG_COLS      192          /* x = UI_LANE_X0 .. UI_W - 1 */
+#define UI_SIG_ZERO      80           /* the residual's ZERO-LINE (screen y) */
+#define UI_SIG_REACH     36           /* the LENS's full scale, px above and below */
+#define UI_SIG_OVER      1            /* the over-range mark's half-width, px */
+#define UI_SIG_CURVE_Y   122          /* band 3: the curve's line (no duck); the curve hangs below it */
+#define UI_SIG_CURVE_H   34           /* band 3: 255 (full duck), px */
+#define UI_SIG_ROW_H     20           /* band 4: a value row */
+#define UI_PUMP_CYL_X0   56           /* page 2: the cylinder's walls */
+#define UI_PUMP_CYL_X1   86
+#define UI_PUMP_CYL_Y1   112          /* its bottom */
+#define UI_PUMP_TOP      60           /* the piston's top at depth 0 */
+#define UI_PUMP_STROKE   44           /* the stroke at depth 100 %, px */
+#define UI_PUMP_HANDLE   14           /* the rod: the handle sits this far above the piston */
+#define UI_PUMP_RULER_X  92           /* the stroke's ruler */
+#define UI_PENV_X0       108          /* the envelope: its start; the ruler's span is UI_PENV_W px */
+#define UI_PENV_W        120
+#define UI_PENV_TOP      50           /* no duck */
+#define UI_PENV_H        40           /* a 100 % duck, px below UI_PENV_TOP */
+#define UI_PENV_RULER_Y  104
+enum ui_sig_lens { UI_SLENS_100, UI_SLENS_25, UI_SLENS_6, UI_SLENSES };
+#define UI_SIG_ROWS      5
+
+typedef struct ui_signal {
+    uint8_t track;                     /* enum ui_track: the data's colour */
+    uint8_t lens;                      /* enum ui_sig_lens */
+    uint8_t off;                       /* PUMP depth 0: band 3 says "off" */
+    uint8_t depth;                     /* PUMP depth, 0..100 (page 2's stroke) */
+    uint16_t attack10;                 /* page 2: attack, tenths of ms */
+    uint16_t hold, release;            /* page 2: hold, release (to 1/e), ms */
+    int16_t res[UI_SIG_COLS];          /* page 1: worn - clean, int16 full scale (oldest first) */
+    uint8_t curve[UI_SIG_COLS];        /* the PUMP word, 0..255 (oldest first) */
+    ui_kv knob[4];                     /* the knob columns' values (labels in ui_stage.knob_label) */
+    ui_kv row[UI_SIG_ROWS];            /* band 4; label UI_KNOB_BLANK: none */
+} ui_signal;
+
 typedef struct ui_note {
     uint8_t step;      /* 0..15, column on the page */
     uint8_t state;     /* enum ui_dot_state */
@@ -205,6 +245,8 @@ typedef struct ui_stage {
     ui_pitch pitch;
     /* SOUND (screen = UI_SCREEN_SOUND; plan 04-08): page 1 or 2 in page */
     ui_sound sound;
+    /* SIGNAL (screen = UI_SCREEN_SIGNAL; plan 05-05): page 1 or 2 in page */
+    ui_signal signal;
 } ui_stage;
 
 #define UI_KNOB_BLANK 0xFFu       /* a knob with no meaning now: its column is left empty; as edit_unit: no unit */
@@ -221,6 +263,13 @@ void ui_alg_op(int alg, int k, int *x, int *y);
 int ui_env_span(unsigned ms);
 int ui_flt_x(int note100);
 int ui_flt_db10(int note100, int cutoff, int reso);
+
+/* SIGNAL: a residual value's row offset (up = positive: negative px) for a LENS (enum ui_sig_lens: full scale 32 768,
+ * 8 192, 2 048), clamped to the reach; *over is -1 / +1 past it, else 0. The plunger's stroke in px for a depth
+ * (0..100 %). The smallest LENS that holds a peak (absolute value). */
+int ui_scope_px(int v, int lens, int *over);
+int ui_pump_stroke(int depth);
+int ui_scope_lens_for(int peak);
 
 /* Vertical offset of a DEVIATION in px for a LENS: round half away from zero, clamped to the reach. */
 int ui_lens_px(int dev10, int lens10);

@@ -1,0 +1,232 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The SIGNAL screen (plan 05-05, docs/CONTROLS.md "FX"). A tap on FX opens it for the focus TRACK, FX again turns its
+# page, HOME leaves it. KNOB 1-4 and SEL + KNOB 1-4 edit the TRACK's SIGNAL block, the master WEAR, the FX block and
+# the PUMP block through the handover. ALGORITHM is the master WEAR macro on every screen. FX held is its LAYER: white
+# key 1 fires a PUMP hit from any screen and no key plays or edits meanwhile. Knob labels are enum ui_str_id values
+# (ui/strings.h): wear 116, pump 117, echo 118, reverb 119, time 120, fb 81, tone 121, return 122, depth 123,
+# attack 124, hold 125, rel 91, key 109, decay 38, damp 126.
+master 4096
+wait 1000
+expect screen 0
+expect wear 0
+expect sig_scope_on 0
+# FX tapped: SIGNAL page 1, lit, the scope on
+tap FX
+wait 100
+expect screen 4
+expect sig_page 1
+expect lit_fx 1
+expect sig_scope_on 1
+expect sig_label0 116
+expect sig_label1 117
+expect sig_label2 118
+expect sig_label3 119
+shot signal_p1.png
+# SEL held: the echo half of the FX block
+press SEL
+wait 50
+expect sig_label0 120
+expect sig_label1 81
+expect sig_label2 121
+expect sig_label3 122
+release SEL
+wait 50
+expect sig_label0 116
+# FX again: page 2 (PUMP), the scope off; SEL: the key and the reverb half
+tap FX
+wait 100
+expect screen 4
+expect sig_page 2
+expect sig_scope_on 0
+expect sig_label0 123
+expect sig_label1 124
+expect sig_label2 125
+expect sig_label3 91
+press SEL
+wait 50
+expect sig_label0 109
+expect sig_label1 38
+expect sig_label2 126
+expect sig_label3 122
+release SEL
+wait 50
+# page 2: depth 80, attack 10, hold 20, release 40, one detent a unit, handed over
+spin K1 80
+spin K2 10
+spin K3 20
+spin K4 40
+wait 60
+expect sig_depth 80
+expect sig_attack 10
+expect sig_hold 20
+expect sig_release 40
+expect sig_pat_depth 80
+expect edit 3
+shot signal_p2.png
+# SEL + KNOB 1: the key wraps (kick .. click, fm, cloud); back to the kick
+press SEL
+spin K1 -1
+wait 40
+expect sig_key 9
+spin K1 2
+wait 40
+expect sig_key 1
+spin K1 -1
+spin K2 30
+spin K3 50
+spin K4 40
+wait 40
+expect sig_key 0
+expect sig_rdecay 30
+expect sig_rdamp 50
+expect sig_rret 40
+release SEL
+wait 50
+# page 1 again (scope on), its knobs: WEAR, the focus TRACK's (KIT) PUMP amount, sends
+tap FX
+wait 100
+expect sig_page 1
+expect sig_scope_on 1
+spin K1 30
+spin K2 70
+spin K3 20
+spin K4 10
+wait 60
+expect wear 30
+expect sig_pat_wear 30
+expect sig_pump 70
+expect sig_echo 20
+expect sig_reverb 10
+expect sig_pat_pump 70
+# the focus follows: FM's amount is its own (0), then 100
+press SEL
+turn SELECT 1
+release SEL
+wait 60
+expect focus 1
+expect sig_pump 0
+spin K2 100
+wait 60
+expect sig_pump 100
+expect sig_pat_pump 100
+# SEL + KNOB 1: the echo time ruler, the note values first (sync 1..12), then ms (sync 0, time 0..255); its ends hold
+# (the demo's FX block is zeroed: sync 0, time 0, position 12)
+press SEL
+spin K1 -5
+wait 40
+expect sig_esync 8
+spin K1 -20
+wait 40
+expect sig_esync 1
+spin K1 11
+wait 40
+expect sig_esync 12
+spin K1 1
+wait 40
+expect sig_esync 0
+expect sig_etime 0
+spin K1 1000
+wait 40
+expect sig_esync 0
+expect sig_etime 255
+spin K1 -256
+wait 40
+expect sig_esync 12
+spin K2 100
+spin K2 100
+spin K3 40
+spin K4 60
+wait 40
+expect sig_efb 120
+expect sig_etone 40
+expect sig_eret 60
+release SEL
+wait 50
+# ALGORITHM: the master WEAR macro, on SIGNAL and on the STAGE (one value whatever the focus)
+turn ALGO 5
+wait 60
+expect wear 35
+tap HOME
+wait 100
+expect screen 0
+expect sig_scope_on 0
+expect lit_fx 0
+turn ALGO 25
+wait 60
+expect wear 60
+expect sig_pat_wear 60
+# play with WEAR 60: the residual moves, at most 8 times a second, never torn; the PUMP curve breathes (key: kick)
+tap PLAY
+wait 200
+tap FX
+wait 1000
+expect sig_res_snap 0
+wait 2000
+expect screen 4
+expect sig_kept >4
+expect sig_res_since <18
+expect sig_res_since >10
+expect sig_torn 0
+expect sig_res_peak >0
+expect sig_curve_max >0
+expect bands_max <3
+shot signal_wear.png
+# band 5 is not starved by the live bands: PLAY (stop) redraws the status band within a few frames while a knob turns
+spin K1 1
+tap PLAY
+wait 60
+expect dirty <32
+# FX's LAYER on the STAGE (STEPS): white key 1 fires one hit, lit alone; no step toggles; the release opens nothing
+tap HOME
+wait 100
+tap PLAY
+wait 200
+expect step_on0 1
+expect queued 0
+press FX
+wait 400
+expect ledbright 1
+expect ledmid 0
+expect leddim 0
+tapkey w0
+wait 60
+expect sig_asked 1
+expect step_on0 1
+expect queued 0
+expect held -1
+release FX
+wait 100
+expect screen 0
+expect sig_hits >0
+# FX + a key (even quickly) is the LAYER too: no screen at the release
+press FX
+tapkey w0
+release FX
+wait 100
+expect screen 0
+expect sig_asked 2
+# KEYS: FX held plays nothing
+tap SEQ
+wait 50
+expect keysmode 1
+expect notes_pushed 0
+press FX
+tapkey w3
+tapkey w0
+release FX
+wait 100
+expect notes_pushed 0
+expect sig_asked 3
+expect screen 0
+# a held FX (no key) opens nothing either; a tap opens SIGNAL
+press FX
+wait 400
+release FX
+wait 100
+expect screen 0
+tap FX
+wait 100
+expect screen 4
+expect bands_max <3
+tap PLAY
+wait 100
