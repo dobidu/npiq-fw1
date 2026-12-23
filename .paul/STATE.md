@@ -11,34 +11,35 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 5 (desvio de SIGNAL) no host, 05-05 tela SIGNAL fechada, 05-06 (desgaste visual + CLEAN SCREEN) aplicado, falta UNIFY; fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 5 (desvio de SIGNAL) no host, 05-05 tela SIGNAL fechada, 05-06 desgaste visual + CLEAN SCREEN fechado, 05-07 (fechamento da fase) a planejar; fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 5 of 8 (Desvio de sinal) — 5 de 7 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 05-06 applied (desgaste visual + CLEAN SCREEN), checkpoint aprovado
-Status: APPLY complete
-Last activity: 2026-12-23 — Checkpoint 05-06 aprovado por Carlos; APPLY concluído
+Phase: 5 of 8 (Desvio de sinal) — 6 de 7 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 05-06 complete (desgaste visual + CLEAN SCREEN)
+Status: Ready for next PLAN
+Last activity: 2026-12-23 — Unified .paul/phases/05-desvio-de-sinal/05-06-SUMMARY.md
 
 Progress:
-- Milestone: [███░░░░░░░] 34%
+- Milestone: [███░░░░░░░] 35%
 - Phase 2: [████████░░] 80% (02-05 [M0])
 - Phase 3: [█████████░] 88% (7 de 8)
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
-- Phase 5: [███████░░░] 71% (5 de 7)
+- Phase 5: [█████████░] 86% (6 de 7)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [05-06 aplicado; UNIFY a seguir]
+  ✓        ✓        ✓     [Loop complete - 05-06 fechado; próximo: PLAN 05-07]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-23: 05-06 UNIFY: desgaste visual + CLEAN SCREEN concluídos (5 ACs pass); 9 desvios (varredura no ui_render, UI_WEAR_RECTS 20, API note+frame do medidor, passada em camada + escrita reversa, otimização com pixels iguais, formas do AC-18 a ≥ 66 não asseridas, sondas extras, PITCH com foco FM, flash_max 0 relatado); custo da UI e proxy do estrobo para o M0 | Phase 5 | 05-06-SUMMARY.md
 - 2026-12-23 (Carlos, checkpoint 05-06): "sim" sem ajustes: estágios de força como estão; parceiros do fantasma KIT ↔ FM, CLOUD ↔ TAPE; marcas na cor da TRACK (cursor, contorno do algoritmo FM, envelopes, barras de DRIFT) desgastam, sem área protegida; flash_max 0 em todas as telas aceito (medidor provado pelos testes unitários); custo ~432 ciclos/quadro sustentado e ~1 619 no pior quadro registrado para o M0; .bss +608 B; UI_WEAR_RECTS 20; AC-18 em WEAR ≥ 66 coberto pela CLEAN SCREEN | Phase 5 | 05-06-EVIDENCE.md
 - 2026-12-22T15:30: Enterprise audit performed on .paul/phases/05-desvio-de-sinal/05-06-PLAN.md. Applied 5 must-have, 6 strongly-recommended upgrades. Deferred 3. Verdict: conditionally acceptable | Phase 5 | Plan strengthened for enterprise standards
 - 2026-12-22 (Carlos, rascunho 05-06): "sim" com as recomendações: passada de desgaste sobre as bandas 1–4 já desenhadas (pixels GRID/TEXT/RED e caixas de texto protegidos); fantasma no par da paleta KIT ↔ FM, CLOUD ↔ TAPE (sem vermelho); CLEAN SCREEN = flag do app + comando do host, item do SETUP na fase 7; todas as telas (dado das bandas 1–4); D2 fica para a 05-07; medidor + guarda de estrobo | Phase 5 | 05-06-PLAN.md
@@ -168,7 +169,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 ### Deferred Issues
 - D2: decimação min/max (pico por coluna) do resíduo, legível em WEAR 30–60 entre as batidas — 05-07 (05-05)
-- Peak hold de 5 ms no limitador (aliasing 16/16 abaixo do limiar; modelo passa todos, ~6 ciclos/quadro) — 05-06
+- Peak hold de 5 ms no limitador (aliasing 16/16 abaixo do limiar; modelo passa todos, ~6 ciclos/quadro) — 05-07
 - Custo da UI do desgaste visual (05-06): passada + medidor ≈ 432 ciclos/quadro sustentado (tick a WEAR ≥ 66) e ≈ 1 619 no pior quadro contínuo (2 bandas desgastadas a cada 33 ms), estimativa estática ×2; sobram 196,8 ao lado do render ×2 (7 963,2); CLEAN SCREEN tira a passada — M0 decide, junto com a linha do render ×2
 - Medidor de estrobo (05-06) é proxy por luminância média de corridas de bandas; telas escuras (0–8,3 %) nunca chegam ao passo de 10 %; rever com a captura do aparelho (AC-21) — M0
 - [leitura] Teste da Pico (01-03 AC-3; M0 #8/#9): pico_readonly.ps1 pronto, aguarda peças
@@ -301,14 +302,14 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-23
-Stopped at: 05-06 APPLY complete (b5d6b24, 62048b0, d14f6ef; checkpoint aprovado)
-Next action: /paul:unify .paul/phases/05-desvio-de-sinal/05-06-PLAN.md
-Resume file: .paul/phases/05-desvio-de-sinal/05-06-PLAN.md
+Stopped at: 05-06 loop closed (b5d6b24, 62048b0, d14f6ef; SUMMARY)
+Next action: /paul:plan para a 05-07 (fechamento da fase 5)
+Resume file: .paul/phases/05-desvio-de-sinal/05-06-SUMMARY.md
 Resume context:
 - 05-05: tela SIGNAL (resíduo worn − clean com ZERO-LINE e LENS, curva e pistão do PUMP), ALGORITHM = macro WEAR do master, FX segurado + tecla branca 1 = hit do PUMP; scope tap só com SIGNAL p1 aberta
 - 05-04: PUMP; pump_beat a77518bb. 05-03: eco + reverb; fx_beat c14492f1. 05-02: WEAR; wear_beat 605a4d60
 - Margens: render inteiro ×2 7 963,2 contra 4 496 (177 %, M0); RAM code 44 928 de 45 056 (sobram 128 B); NPIQ_RAM_FREE 6 144 menos anéis 1 036; sizeof(npiq_engine) 24 456 no alvo (sobram 120 B), host cheio
-- 05-06: desgaste visual + CLEAN SCREEN (talvez D2); 05-07: peak hold de 5 ms, aliasing da saturação do WEAR, ADAA1 no laço do eco, /aliasing-auditor, transição
+- 05-06: desgaste visual (bandas 1–4, AC-15 em 30 cenas) + CLEAN SCREEN + medidor/guarda de estrobo; UI ≈ 432/1 619 ciclos/quadro para o M0; 05-07: D2, peak hold de 5 ms, aliasing da saturação do WEAR, ADAA1 no laço do eco, /aliasing-auditor, transição
 - Git strategy: branch phase-1-recon
 
 ---

@@ -45,7 +45,7 @@ Phases: 1 of 8 complete
 | 2 | Esqueleto host-first | 5 (est.) | In progress (4/5; 02-05 [M0]) | — | - |
 | 3 | Relógio, sequenciador e KIT | 8 (est.) | In progress (7/8; 03-08 [M0]) | **M1** | - |
 | 4 | FM, CLOUD e desvio de tom | 9 + [M0] | In progress (9/9 host; [M0]) | — | 2026-12-20 (host) |
-| 5 | Desvio de sinal | 7 + [M0] | In progress (5/7; 05-06 planned) | — | - |
+| 5 | Desvio de sinal | 7 + [M0] | In progress (6/7) | — | - |
 | 6 | TAPE e glitch | TBD | Not started | — | - |
 | 7 | Persistência, MIDI e acabamento | TBD | Not started | — | - |
 | 8 | Endurecimento e 1.0 | TBD | Not started | 1.0 | - |
@@ -173,7 +173,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 05-03: eco de fita (atraso modulado, filtro no laço, realimentação > 100 % com saturação) + reverb FDN pequeno só em send
 - [x] 05-04: PUMP (ducking pela chave, padrão bumbo do KIT; profundidade, release, roteável por TRACK)
 - [x] 05-05: tela SIGNAL (FX): resíduo do sinal, curva e figura da PUMP, knobs de WEAR/PUMP/eco/reverb, hit manual na LAYER do FX (AC-12), tap do resíduo no core
-- [ ] 05-06: desgaste visual da interface + CLEAN SCREEN (AC-15, AC-19)
+- [x] 05-06: desgaste visual da interface + CLEAN SCREEN (AC-15, AC-19)
 - [ ] 05-07: fechamento: auditoria de aliasing, peak hold de 5 ms do limitador (05-01), aliasing da saturação do WEAR em drive alto (oversampling ou ADAA2, 05-02), pendências, transição
 - **[M0]** pior caso de CPU e tela no aparelho
 
