@@ -1,4 +1,6 @@
-# ALIASING — the phase 4 aliasing audit
+# ALIASING — the phase 4 and phase 5 aliasing audits
+
+Phase 4 (plan 04-09) first; phase 5 (plan 05-07) in [its own part](#phase-5-plan-05-07) after the phase 4 appendix.
 
 Plan 04-09, Task 1 (`/aliasing-auditor`). Phase 4 cannot close until every remaining alias in its sounds has been
 measured and kept or removed on purpose (SPECIAL-FLOWS). This report covers:
@@ -645,3 +647,52 @@ below the threshold's numbers: chat: default, hi c0, hi c100
 below the threshold's numbers: ohat: default, hi c0, hi c100
 below the threshold's numbers: click: hi c0, hi c100
 ```
+
+# Phase 5 (plan 05-07)
+
+Plan 05-07, Task 2 (`/aliasing-auditor`). Phase 5 cannot close until every alias in its signal path has been measured
+and kept or removed on purpose (SPECIAL-FLOWS). This part covers what 05-07 changed (the limiter's peak hold, the echo
+loop's ADAA1), the WEAR saturation options left open by 05-02, and PUMP again. The threshold and the grid below were
+written and committed before anything was measured.
+
+## Threshold (fixed before measuring)
+
+The 04-04 threshold, unchanged, at Fs = 24 MHz / 544 = 44 117.647 Hz, with tools/alias/alias_common.py's measure
+(04-09): an 8192-point Blackman-Harris window, harmonics k·f0 folded with ±6 bins, alias = everything else in
+20 Hz – 16 kHz.
+
+- **SAR ≥ 60 dB**: harmonic power over non-harmonic power.
+- **AMAX ≤ −70 dB**: the largest non-harmonic component re the fundamental.
+- A2k (the largest alias below 2 kHz, dBFS) is reported beside them.
+
+## Grid (fixed before measuring)
+
+Each grid is the one its plan fixed; 05-07 adds no case to them, only the after column (and, for WEAR, the options).
+
+| Source | Grid | Before | Gated |
+|---|---|---|---|
+| Limiter (05-01, docs/MIX.md "Limiter aliasing") | Sines at 1 / 5 / 10 / 15 kHz, stereo-linked, +6 and +12 dB over the threshold, 1.5 s; onset (first 8192 frames) and steady (from 0.5 s) frames. The kick-like burst (55 Hz, τ 150 ms, +12 dB): power 2–16 kHz, reported. | The 05-01 table (no hold) | yes |
+| Echo loop (05-03, docs/FX.md "Aliasing") | Echo alone, 100 ms, tone open, return 100 %, feedback 50 / 100 / 120 %, sines 1 and 5 kHz at −12 and 0 dBFS held into its send, measured after 2 s; the ±5 % diagnostic beside the grid's measure. The half-rate round trip (6 sines, gated A10 ≤ −60 dB) and the reverb (reported) are rerun with it. | The 05-03 table (plain soft clip) | reported (the 05-03 form: the loop self-oscillates through the clip) |
+| PUMP (05-04, docs/PUMP.md "Aliasing") | The gain alone, 16 hits a second, attacks 0 and 30, sines 1 / 2 / 5 / 10 / 15 / 19 kHz at −12 dBFS: largest folded sideband and folded power. | The 05-04 table | reported; re-confirmed (no PUMP code changed) |
+| WEAR saturation options (05-02, docs/WEAR.md "Aliasing", item 1) | Saturation alone at 50 and 100 %, sines 1 / 5 / 10 / 15 kHz at −12 and 0 dBFS (16 cases), at the stage's settled coefficients, after one second. Options: (c) the stage as built (ADAA1); (a) second-order ADAA on the same cubic, in double and in float32 step by step; (b) the whole stage (crossfade inside) at 2 Fs through core/fx/halfrate.h's half-band. | The 05-02 table (ADAA1, the C) | yes, per option |
+
+Checks on the WEAR models, fixed with the grid:
+- **Model check.** The (c) model must match the C stage's measurement (`wear_aliasing.py`) within 1 dB in SAR and
+  AMAX in all 16 cases, or no model is trusted and the work stops.
+- **float32.** (a)'s pass/fail and its eps come from the float32 model; any case where float32 is worse than double
+  by more than 3 dB (SAR or AMAX) is flagged.
+- **Dry/wet alignment.** At amount 50 %, the stage's response (output over input, a −40 dBFS sine where the curve is
+  linear) at 5 / 10 / 15 / 20 kHz, for (c) (wet ½ sample behind the dry), (a) (1 sample) and (a) with the dry
+  delayed 1 sample; (b) keeps dry and wet in one path.
+- **Engage of (b).** From amount 0 (bypass, the half-band's state 0) a 1 kHz sine at −12 dBFS with the amount
+  ramping 0 → 40 % over one 32-frame tick: the largest first difference |y[n] − y[n−1]| in the 10 ms from the
+  engage must not exceed (c)'s under the same ramp by more than 1 %; the transient (output minus the same with the
+  half-band primed) is reported in dBFS.
+- **Cost and state.** Per option: cycles a frame at ×2 (op counts, the project's ×2 rule, beside the 05-02
+  saturation line of 476.9) and bytes of state. Estimates, not built.
+
+Not audited, with the reason:
+- **Mix and pan** (05-01): gains and a constant-power pan law, per TRACK, ramped once a chunk; linear in the signal.
+- **Reverb** (05-03): a linear FDN at Fs/2 (its modulation is a slow delay drift, no non-linearity); its 05-03
+  numbers are rerun with the echo for the record.
+- **The SIGNAL scope (D2)**: reads the bus, writes nothing into it (test_scope checks the output is unchanged).
