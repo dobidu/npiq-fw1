@@ -30,3 +30,4 @@ rewrites them; `make golden` refuses to overwrite without `GOLDEN_UPDATE=1 REASO
 | 2026-12-21T06:09Z | pump_beat none | pump_beat a77518bbbd3170fa1f5e6590c422e3aa73f2f79dbd33fd4554fd8d1b17e60ea5 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | initial pump_beat golden (plan 05-04) |
 | 2026-12-21T23:58Z | ui d1e4b9c99c0a3328 | ui 75204950a10261d8 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | 05-05 SIGNAL scenes |
 | 2026-12-23T03:02Z | ui 75204950a10261d8 | ui 886a1c96816b9065 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | 05-06 wear visual scenes (6 appended; 24 unchanged) |
+| 2026-12-23T17:48Z | fx_beat c14492f1db112145dc5042242e8a035a9a5a9ece46dfd77c1d59a9ba0489a584 | fx_beat 9da7e8b4e9d6585c04aae240ae9febf6e5077950e2d5e3fa5dbe7c8182ea2514 | gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0 | 05-07 first-order ADAA on the echo loop's soft clip, read delay -1/2 at Fs/2 (predicted: the only golden with echo feedback) |

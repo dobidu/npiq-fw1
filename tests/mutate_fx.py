@@ -20,6 +20,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 S = tempfile.mkdtemp(prefix="npiq-mut-")
 F = os.path.join(ROOT, "core/fx/fx.c")
 EC = os.path.join(ROOT, "core/fx/echo.c")
+EH = os.path.join(ROOT, "core/fx/echo.h")
 RV = os.path.join(ROOT, "core/fx/reverb.c")
 RH = os.path.join(ROOT, "core/fx/reverb.h")
 HB = os.path.join(ROOT, "core/fx/halfrate.h")
@@ -51,7 +52,8 @@ M = [
      "    } else if (d > ECHO_MAX_H) {\n        d = ECHO_MAX_H;\n        *clamped = 1;\n    }", "    }", F),
     ("converters' delay not subtracted", "&c) - NPIQ_HB_DELAY_H;", "&c);", F),
     ("slew skipped (the head jumps)", "                e->base += gap;", "                e->base = e->tgt;", F),
-    ("wow off", "        d_end = e->base + NPIQ_ECHO_WOW_A * fx_sin(e->wow);", "        d_end = e->base;", F),
+    ("wow off", "        d_end = e->base + NPIQ_ECHO_WOW_A * fx_sin(e->wow) - NPIQ_ECHO_ADAA_DELAY;",
+     "        d_end = e->base - NPIQ_ECHO_ADAA_DELAY;", F),
     ("line wrap off by one", "        wr = wr + 1u == NPIQ_ECHO_LEN ? 0u : wr + 1u;",
      "        wr = wr + 1u == NPIQ_ECHO_LEN - 1u ? 0u : wr + 1u;", EC),
     ("read index wrap off by one", "        i0 = wr >= n0 ? wr - n0 : wr + NPIQ_ECHO_LEN - n0;",
@@ -60,7 +62,21 @@ M = [
     ("tone off", "        lp += c * (y - lp);                /* tone */", "        lp = y;                /* tone */", EC),
     ("DC blocker removed", "        h = lp - hx + NPIQ_ECHO_DC_R * hy; /* DC blocker */", "        h = lp; /* DC blocker */",
      EC),
-    ("soft clip removed from the loop", "        v = in[i] + fx_echo_clip(fb * h);", "        v = in[i] + fb * h;", EC),
+    ("soft clip removed from the loop", "        v = in[i] + fx_echo_clip(u, cu);", "        v = in[i] + u * NPIQ_ECHO_CEIL;", EC),
+    # the loop clip's ADAA1 (plan 05-07 Task 1)
+    ("ADAA: plain curve inside the knee",
+     "        return NPIQ_ECHO_CEIL * ((u + u1) * (0.5f - (u * u + u1 * u1) * (1.0f / 27.0f)));",
+     "        return NPIQ_ECHO_CEIL * fx_echo_S(u);", EH),
+    ("ADAA: history not updated", "        cu = u;\n", "", EC),
+    ("ADAA: history not kept across runs", "    e->cu = cu;\n", "", EC),
+    # (the midpoint branch is reached only across the knee, where S is flat: S(u) for S(mid) differs by ~1e-7, an
+    # equivalent mutant, not listed)
+    ("ADAA: midpoint branch unclipped", "        return NPIQ_ECHO_CEIL * fx_echo_S(0.5f * (u + u1));",
+     "        return NPIQ_ECHO_CEIL * 0.5f * (u + u1);", EH),
+    ("ADAA: eps only at 0", "    if (du < NPIQ_ECHO_ADAA_EPS && du > -NPIQ_ECHO_ADAA_EPS)", "    if (du == 0.0f)", EH),
+    ("ADAA: F beyond the knee off", "        return au - 0.5625f;", "        return au - 0.5f;", EH),
+    ("ADAA: no half sample given back", " - NPIQ_ECHO_ADAA_DELAY;   /* ADAA1's half sample */", ";", F),
+    ("ADAA: reset keeps the history", "    e->lp = e->hx = e->hy = e->cu = 0.0f;", "    e->lp = e->hx = e->hy = 0.0f;", F),
     ("return taken after the loop's filters", "        outl[i] = outr[i] = r * y;", "        outl[i] = outr[i] = r * h;",
      EC),
     # the converters

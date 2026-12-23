@@ -4,18 +4,6 @@
 #include "echo.h"
 #include "fx.h"
 
-/* the loop's soft clip: c S(v / c), S(u) = u - (4/27) u^3 within +-1.5, +-1 beyond (WEAR's curve, plain: the loop's
- * aliasing is reported in docs/FX.md; |result| <= c for any finite v) */
-NPIQ_INLINE float fx_echo_clip(float v)
-{
-    float u = v * (1.0f / NPIQ_ECHO_CEIL);
-    if (u > 1.5f)
-        return NPIQ_ECHO_CEIL;
-    if (u < -1.5f)
-        return -NPIQ_ECHO_CEIL;
-    return NPIQ_ECHO_CEIL * (u - (4.0f / 27.0f) * u * u * u);
-}
-
 /* a float into the line: +-2.0 full range, truncated toward zero (a decaying loop reaches 0 exactly, never a limit
  * cycle of one step) */
 NPIQ_INLINE int16_t fx_line_q(float v)
@@ -33,10 +21,10 @@ NPIQ_HOT void npiq_echo_run(npiq_echo *e, const float *in, float *outl, float *o
     int16_t *L = e->line;
     uint32_t wr = e->wr, quiet = e->quiet, i;
     float d = e->d, di = e->d_i, lp = e->lp, c = e->lp_c, hx = e->hx, hy = e->hy;
-    float fb = e->fb, fbi = e->fb_i, r = e->ret, ri = e->ret_i;
+    float fb = e->fb, fbi = e->fb_i, r = e->ret, ri = e->ret_i, cu = e->cu;
     for (i = 0; i < k; i++) {
         uint32_t n0, i0, i1;
-        float f, y, h, v;
+        float f, y, h, v, u;
         int16_t q;
         d += di;
         fb += fbi;
@@ -50,7 +38,9 @@ NPIQ_HOT void npiq_echo_run(npiq_echo *e, const float *in, float *outl, float *o
         h = lp - hx + NPIQ_ECHO_DC_R * hy; /* DC blocker */
         hx = lp;
         hy = h;
-        v = in[i] + fx_echo_clip(fb * h);
+        u = fb * h * (1.0f / NPIQ_ECHO_CEIL);
+        v = in[i] + fx_echo_clip(u, cu);
+        cu = u;
         q = fx_line_q(v);
         L[wr] = q;
         quiet = q != 0 ? 0u : (quiet < NPIQ_ECHO_LEN ? quiet + 1u : quiet);
@@ -63,6 +53,7 @@ NPIQ_HOT void npiq_echo_run(npiq_echo *e, const float *in, float *outl, float *o
     e->lp = lp;
     e->hx = hx;
     e->hy = hy;
+    e->cu = cu;
     e->fb = fb;
     e->ret = r;
 }

@@ -149,7 +149,7 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t fx_clear(npiq_fx *f)
 /* every float state back to 0 (a turn-on, the end of a clear) */
 NPIQ_INLINE void fx_echo_reset(npiq_echo *e)
 {
-    e->lp = e->hx = e->hy = 0.0f;
+    e->lp = e->hx = e->hy = e->cu = 0.0f;
 }
 
 NPIQ_INLINE void fx_rev_reset(npiq_reverb *r)
@@ -256,7 +256,7 @@ static NPIQ_HOT NPIQ_NOINLINE void fx_tick(npiq_fx *f)
             }
         }
         e->wow = npiq_wrap1(e->wow + NPIQ_ECHO_WOW_INC);
-        d_end = e->base + NPIQ_ECHO_WOW_A * fx_sin(e->wow);
+        d_end = e->base + NPIQ_ECHO_WOW_A * fx_sin(e->wow) - NPIQ_ECHO_ADAA_DELAY;   /* ADAA1's half sample */
         if (d_end < NPIQ_ECHO_GUARD) {
             d_end = NPIQ_ECHO_GUARD;
             f->head_clamps = f->head_clamps + 1u;
@@ -270,6 +270,7 @@ static NPIQ_HOT NPIQ_NOINLINE void fx_tick(npiq_fx *f)
         e->lp = fx_flush(e->lp);
         e->hx = fx_flush(e->hx);
         e->hy = fx_flush(e->hy);
+        e->cu = fx_flush(e->cu);
     } else {
         e->fb = e->fb_tgt;                 /* skipped: in force at once when it runs again */
         e->ret = e->ret_i = 0.0f;

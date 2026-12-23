@@ -12,6 +12,7 @@
 #include "../core/budget.h"
 #include "../core/seq/demo.h"
 #include "../core/fx/fx_tables.h"
+#include "../core/fx/echo.h"
 
 #define SEED 0x6B697431u
 #define FS (24000000.0 / 544.0)
@@ -271,6 +272,135 @@ static void burst(uint32_t at, uint32_t len, double f, double amp)
     uint32_t i;
     for (i = 0; i < len; i++)
         se[at + i] = (float)(amp * sin(2.0 * PI * f * (double)i / FS));
+}
+
+/* ---- plan 05-07: the loop clip's first-order ADAA ---- */
+
+static double S_ref(double u) { return u > 1.5 ? 1.0 : (u < -1.5 ? -1.0 : u - 4.0 / 27.0 * u * u * u); }
+static double F_ref(double u) { double a = fabs(u); return a > 1.5 ? a - 0.5625 : u * u / 2.0 - u * u * u * u / 27.0; }
+
+static void test_adaa_clip(void)
+{
+    static const float us[] = { 0.0f, 1e-4f, 0.3f, -0.7f, 1.0f, 1.49f, -1.49f };
+    const float c = NPIQ_ECHO_CEIL, k = 1.5f;
+    float kup = nextafterf(k, 2.0f), kdn = nextafterf(k, 0.0f), y;
+    uint32_t i, j, bad = 0, over = 0;
+    double worst = 0.0;
+    T_CHECK(fabs(F_ref(1.5) - 0.9375) < 1e-12 && fabs((1.5 - 0.5625) - 0.9375) < 1e-12, "F continuous at the knee");
+    for (i = 0; i < sizeof us / sizeof us[0]; i++) {      /* u = u1: the mean is the curve itself */
+        y = fx_echo_clip(us[i], us[i]);
+        T_CHECK(fabs(y - c * S_ref(us[i])) < 1e-6, "u = u1 = %g: c S(u) (%g)", us[i], y);
+    }
+    for (i = 0; i < 7u; i++)                               /* inside the knee: the closed-form quotient vs double */
+        for (j = 0; j < 7u; j++)
+            if (us[i] != us[j]) {
+                double want = c * (F_ref(us[i]) - F_ref(us[j])) / ((double)us[i] - us[j]);
+                double e = fabs(fx_echo_clip(us[i], us[j]) - want);
+                worst = e > worst ? e : worst;
+            }
+    T_CHECK(worst < 2e-7, "inside the knee: the mean of S within 2e-7 of double (%.2g)", worst);
+    /* the knee, +-1 ulp: the crossings fall back to the midpoint, finite and at the ceiling */
+    y = fx_echo_clip(kup, kdn);
+    T_CHECK(y == y && fabsf(y - c) < 1e-6f, "1.5 + ulp over 1.5 - ulp: the midpoint branch (%.9g)", y);
+    y = fx_echo_clip(kdn, kup);
+    T_CHECK(y == y && fabsf(y - c) < 1e-6f, "1.5 - ulp over 1.5 + ulp (%.9g)", y);
+    y = fx_echo_clip(kup, k);
+    T_CHECK(y == y && fabsf(y - c) < 1e-6f, "1.5 + ulp over 1.5 (%.9g)", y);
+    y = fx_echo_clip(-kup, -kdn);
+    T_CHECK(y == y && fabsf(y + c) < 1e-6f, "the same below (%.9g)", y);
+    /* a wide crossing: the division branch */
+    y = fx_echo_clip(2.0f, 1.0f);
+    T_CHECK(fabs(y - c * (F_ref(2.0) - F_ref(1.0))) < 1e-6, "2 over 1: (F(2) - F(1)) / 1 (%.7g)", y);
+    T_CHECK(fx_echo_clip(3.0f, 2.0f) == c && fx_echo_clip(-3.0f, -1e6f) == -c, "beyond on one side: +-c");
+    /* any finite pair: finite and within +-c */
+    for (i = 0; i < 200000u; i++) {
+        float a = (float)((rand() / (double)RAND_MAX * 2.0 - 1.0) * (i % 3u == 0u ? 1e6 : i % 3u == 1u ? 2.0 : 1.6));
+        float b = i & 1u ? a + (float)((rand() / (double)RAND_MAX - 0.5) * 2e-3) : (float)((rand() / (double)RAND_MAX * 2.0 - 1.0) * 1.6);
+        y = fx_echo_clip(a, b);
+        bad += !(y == y);
+        over += y > c || y < -c;
+    }
+    T_CHECK(bad == 0u && over == 0u, "200 000 pairs: finite (%u bad), within the ceiling (%u over)", bad, over);
+}
+
+
+
+/* the loop's period, at the run level (no wow, no converters): the read delay d fixed at an integer. A plain loop
+ * (S without ADAA, in double, the same tone bypass and DC blocker) takes exactly d a pass; the run with ADAA1 must
+ * take d + 1/2, so fx.c's d - NPIQ_ECHO_ADAA_DELAY gives a period of exactly the target. Each repeat's centre of
+ * energy over a window; the DC blocker's bias is the same in both and cancels */
+static int16_t kline[NPIQ_ECHO_LEN];
+static float kin[8000], kl[8000], kr[8000];
+static double kref[8000], kbuf[8000];
+
+/* each repeat's phase at w (rad a sample) over its window: the loop's delay a pass is the phase step / w, exact for
+ * a linear-phase part like ADAA1's (u + u1) / 2; the DC blocker's phase is the same in both loops and cancels */
+static void phases(const float *xf, const double *xd, double w, double *ph)
+{
+    uint32_t r, i;
+    for (r = 0; r < 4u; r++) {
+        double re = 0.0, im = 0.0;
+        uint32_t mid = 1000u + r * 1000u;
+        for (i = mid - 400u; i < mid + 400u; i++) {
+            double v = xf ? (double)xf[i] : xd[i];
+            re += v * cos(w * (double)i);
+            im -= v * sin(w * (double)i);
+        }
+        ph[r] = atan2(im, re);
+    }
+}
+
+static void test_repeat_spacing(void)
+{
+    static const float fbs[] = { 0.5f, 0.9f };
+    uint32_t k, r, i;
+    for (k = 0; k < 2u; k++) {
+        npiq_echo e;
+        double c[4], cr[4], hx = 0.0, hy = 0.0;
+        memset(&e, 0, sizeof e);
+        memset(kline, 0, sizeof kline);
+        memset(kin, 0, sizeof kin);
+        e.line = kline;
+        e.d = 1000.0f;
+        e.lp_c = 1.0f;                     /* the tone bypassed */
+        e.fb = fbs[k];
+        e.ret = 1.0f;
+        kin[0] = 0.5f;
+        npiq_echo_run(&e, kin, kl, kr, 8000u);
+        for (i = 0; i < 8000u; i++) {      /* the reference: plain S, double, no quantising */
+            double y = i >= 1000u ? kbuf[i - 1000u] : 0.0, h = y - hx + NPIQ_ECHO_DC_R * hy, u;
+            hx = y;
+            hy = h;
+            u = fbs[k] * h / NPIQ_ECHO_CEIL;
+            u = u > 1.5 ? 1.0 : (u < -1.5 ? -1.0 : u - 4.0 / 27.0 * u * u * u);
+            kbuf[i] = (i == 0u ? 0.5 : 0.0) + NPIQ_ECHO_CEIL * u;
+            kref[i] = y;
+        }
+        {
+            double w = 2.0 * PI * 1000.0 / FSH;
+            phases(kl, NULL, w, c);
+            phases(NULL, kref, w, cr);
+            for (r = 1; r < 4u; r++) {
+                double dp = (c[r] - c[r - 1u]) - (cr[r] - cr[r - 1u]), extra;
+                while (dp > PI) dp -= 2.0 * PI;
+                while (dp < -PI) dp += 2.0 * PI;
+                extra = -dp / w;
+                T_CHECK(fabs(extra - 0.5) < 0.05, "feedback %.0f %%: pass %u takes %.4f more than the plain loop at 1 kHz (1/2 +- 0.05: the line quantises, the reference does not)",
+                        100.0 * fbs[k], r, extra);
+            }
+        }
+    }
+    {   /* fx.c takes the half sample off the head: d = base + wow - 1/2 at the end of a tick */
+        clear_sends(64u);
+        zx(64u);
+        setup(&X, eline, rline, blk(150u, 0u, 50u, 0u, 100u, 0u, 0u, 0u), INC120);
+        run(&X, xa, 0, 64u, 64u);
+        {
+            double want = (double)X.echo.base - NPIQ_ECHO_WOW_A * sin(2.0 * PI * (double)X.echo.wow) - 0.5;
+            T_CHECK(fabs((double)X.echo.d - want) < 0.05, "the head runs half a sample early (d %.3f, base + wow - 1/2 %.3f)",
+                    (double)X.echo.d, want);
+        }
+    }
 }
 
 static void test_feedback(void)
@@ -618,6 +748,8 @@ static void test_panic(void)
     for (i = 0; i < NPIQ_REV_LEN; i++)
         clean &= rline[i] == 0;
     T_CHECK(clean, "every line sample zero");
+    T_CHECK(X.echo.cu == 0.0f && X.echo.lp == 0.0f, "the loop's states back to 0, the clip's ADAA history too (%g)",
+            (double)X.echo.cu);
     /* then the raised return: a fresh echo, nothing of the old */
     {
         double d = 2.0 * (double)npiq_fx_echo_target(90u, 0u, INC120, &c);
@@ -764,6 +896,8 @@ int main(void)
     T_RUN(test_time);
     T_RUN(test_sync);
     T_RUN(test_feedback);
+    T_RUN(test_adaa_clip);
+    T_RUN(test_repeat_spacing);
     T_RUN(test_runaway);
     T_RUN(test_tone);
     T_RUN(test_wow);

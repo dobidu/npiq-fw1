@@ -28,6 +28,11 @@
 #define NPIQ_ECHO_CEIL 0.8f             /* the loop's ceiling: the interpolator's overshoot on a clipped
                                         * oscillation (up to ~18 %) keeps the return within 1.0 */
 #define NPIQ_ECHO_FB_MAX 120u          /* % */
+/* the loop clip's first-order ADAA (plan 05-07): a crossing of the knee closer than this falls back to the curve at
+ * the midpoint (the quotient of two F values near 0.94 would lose its digits); WEAR's value (core/wear/wear.h) */
+#define NPIQ_ECHO_ADAA_EPS 1e-3f
+/* ADAA1 delays the loop by half a sample at Fs/2: the read delay gives it back, so a repeat lands every d (plan 05-07) */
+#define NPIQ_ECHO_ADAA_DELAY 0.5f
 
 typedef struct npiq_echo {
     int16_t *line;           /* NPIQ_ECHO_LEN samples (attached), scale NPIQ_FX_SCALE */
@@ -38,9 +43,52 @@ typedef struct npiq_echo {
     float wow;               /* the wow's phase, turns */
     float lp, lp_c;          /* the tone's state and coefficient (1: bypass) */
     float hx, hy;            /* the DC blocker's states */
+    float cu;                /* the loop clip's previous input u (ADAA1), at the ceiling's scale */
     float fb, fb_i, fb_tgt;  /* the feedback gain, its step a sample, its target */
     float ret, ret_i, ret_tgt;   /* the return, its step a sample, its target */
 } npiq_echo;
+
+/* the loop's soft clip: c S(u), u = v / c, S(u) = u - (4/27) u^3 within +-1.5, +-1 beyond (WEAR's curve). Plan 05-07:
+ * first-order ADAA, the mean of S over [u1, u] (Parker, Zavalishin, Le Bivic, DAFx-16), the same branches as WEAR's
+ * sat_adaa (core/wear/wear.c): both inside the knee, the difference quotient of F = u^2/2 - u^4/27 in closed form (no
+ * division, no cancellation); both beyond on one side, +-1; a crossing, (F(u) - F(u1)) / (u - u1), or S at the
+ * midpoint when |u - u1| < NPIQ_ECHO_ADAA_EPS. |result| <= c for any finite input. On the linear part the mean is
+ * (u + u1) / 2: half a sample of delay (given back in the read delay, fx.c) and |H| = cos(pi f / (Fs/2)) a pass */
+NPIQ_INLINE float fx_echo_S(float u)
+{
+    if (u > 1.5f)
+        return 1.0f;
+    if (u < -1.5f)
+        return -1.0f;
+    return u - (4.0f / 27.0f) * u * u * u;
+}
+
+NPIQ_INLINE float fx_echo_F(float u)
+{
+    float au = u < 0.0f ? -u : u;
+    if (au > 1.5f)
+        return au - 0.5625f;
+    return u * u * (0.5f - u * u * (1.0f / 27.0f));
+}
+
+NPIQ_INLINE float fx_echo_clip(float u, float u1)
+{
+    float du;
+    if (u <= 1.5f && u >= -1.5f && u1 <= 1.5f && u1 >= -1.5f)
+        return NPIQ_ECHO_CEIL * ((u + u1) * (0.5f - (u * u + u1 * u1) * (1.0f / 27.0f)));
+    if (u > 1.5f && u1 > 1.5f)
+        return NPIQ_ECHO_CEIL;
+    if (u < -1.5f && u1 < -1.5f)
+        return -NPIQ_ECHO_CEIL;
+    du = u - u1;
+    if (du < NPIQ_ECHO_ADAA_EPS && du > -NPIQ_ECHO_ADAA_EPS)
+        return NPIQ_ECHO_CEIL * fx_echo_S(0.5f * (u + u1));
+    {
+        float y = (fx_echo_F(u) - fx_echo_F(u1)) / du;
+        y = y > 1.0f ? 1.0f : (y < -1.0f ? -1.0f : y);
+        return NPIQ_ECHO_CEIL * y;
+    }
+}
 
 /* k half-rate samples: in the decimated send (already gated: zeros while the input is closed); outl and outr are set
  * to return x read (the echo sits in the centre) */
