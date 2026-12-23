@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-23)
 
 Milestone: v0.1 Initial Release
 Phase: 6 of 8 (TAPE e glitch) — Planning, 0 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-01 created, awaiting approval (motor da TAPE: grava o master depois do WEAR com dub, varispeed, reverso, TRACK 4 no mix)
+Plan: 06-01 created + audited, awaiting approval (motor da TAPE: grava o master depois do WEAR com dub, varispeed, reverso, TRACK 4 no mix)
 Status: PLAN created, ready for APPLY
-Last activity: 2026-12-23 — Created .paul/phases/06-tape-e-glitch/06-01-PLAN.md
+Last activity: 2026-12-23 — Audited .paul/phases/06-tape-e-glitch/06-01-PLAN.md (06-01-AUDIT.md)
 
 Progress:
 - Milestone: [████░░░░░░] 38%
@@ -40,6 +40,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-23: Enterprise audit on 06-01-PLAN.md. Applied 4 must-have, 6 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 6 | leitura adiantada D (sem laço curto no overdub), head gap G (independência de bloco gravando), len = gravado (sem resto velho após apagar), relógio do laço pelo início do TRACK 4 (seq), pitch_set recusa a TAPE, clamp na grade
 - 2026-12-23 (Carlos): fase 6 em 5 planos: 06-01 motor da TAPE, 06-02 fatias + sequenciador, 06-03 LAYER de glitch, 06-04 telas da TAPE, 06-05 fechamento; TAPE grava o master depois do WEAR e antes do limitador, incluindo a própria TAPE, com regravação (dub) 0–100 % (a); só o master na 1.0 por ora, entrada USB adiada (HANDOFF §12 #4) | Phase 6 | 06-01-PLAN.md
 - 2026-12-23 (Carlos, checkpoint 05-07): "pode seguir com suas recomendações": WEAR saturação (c) como está; peak hold mantido (casos de 1 kHz aceitos); ADAA1 no laço do eco mantido (repetições mais escuras aceitas, sem mudar o tom); D2 mantido; NPIQ_RAM_RAMCODE 45 056 → 45 568 (NPIQ_RAM_FREE 6 144 → 5 632); plano não dividido | Phase 5 | 05-07-EVIDENCE.md
 - 2026-12-23T11:20: Enterprise audit on 05-07-PLAN.md. Applied 5 must-have, 7 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 5 | ADAA1 do eco é filtro no laço (≈ −2,4 dB por repetição a 5 kHz: medido e decidido por Carlos), ADAA2 modelado em float32, pente do crossfade de (a) e clique de entrada de (b) medidos, previsão de goldens com --no-limiter, um commit por mudança (revert se rejeitada), custo/RAM do D2
@@ -319,7 +320,7 @@ Feature branches merged: none
 
 Last session: 2026-12-23
 Stopped at: Plan 06-01 created
-Next action: /paul:audit 06-01, depois /paul:apply .paul/phases/06-tape-e-glitch/06-01-PLAN.md
+Next action: /paul:apply .paul/phases/06-tape-e-glitch/06-01-PLAN.md
 Resume file: .paul/phases/06-tape-e-glitch/06-01-PLAN.md
 Resume context:
 - 05-05: tela SIGNAL (resíduo worn − clean com ZERO-LINE e LENS, curva e pistão do PUMP), ALGORITHM = macro WEAR do master, FX segurado + tecla branca 1 = hit do PUMP; scope tap só com SIGNAL p1 aberta
