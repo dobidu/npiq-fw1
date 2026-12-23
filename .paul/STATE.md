@@ -300,6 +300,11 @@ PLAN ──▶ APPLY ──▶ UNIFY
 |----------|---------|-------|
 | /dsp-implementer | ○ | não carregado em 03-03 (só em 03-02); verificações equivalentes feitas (independência de bloco, n = 0, silêncio, golden, sem alocação). Carregar antes do APPLY de 03-04 se tocar core/ |
 
+### Git State
+Last commit: 5afb04a (feat(05-desvio-de-sinal): phase 5 closed on the host)
+Branch: phase-1-recon
+Feature branches merged: none
+
 ### Blockers/Concerns
 - Firmware do Transporter limita escrita a 0x4000–0x92FFF mas não confere o ID da flash; só fm1t.py write confere. Nunca usar write/selftest-write/ramrun/runapp nem o web app
 - Fase 1: M0 segurado (Carlos, 2026-12-12). Pendentes #8 (Pico em leitura) e #9. Carlos pode abrir o M0 sem a Pico testada, assumindo o risco (blackout em queda de energia durante escrita; nenhuma rota de escrita por Transporter testada em 0xB36014)
