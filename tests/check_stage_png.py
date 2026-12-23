@@ -18,6 +18,11 @@ STAGE_SCENES = ("basic", "drag20", "states", "editing", "rec")
 TIME_SCENES = ("time-kit", "time-fm")   # plan 03-06: the TIME screen, page 1
 TIME2_SCENES = ("time2-kit", "time2-fm")   # plan 03-07: page 2, the RICOCHET figure
 SCENES = STAGE_SCENES + TIME_SCENES + TIME2_SCENES
+# plan 05-06: the wear visual; the measure is checked pixel by pixel by ui_render --sweep (AC-15), here AC-14, the
+# reserved red, AC-18's labels and data positions, and stage-clean = basic
+WEAR_BASE = {"stage-wear50": "basic", "stage-wear100": "basic", "time-wear100": "time-kit", "pitch-wear100": "pitch-fm",
+             "signal-p1-wear100": "signal-p1-wear", "stage-clean": "basic"}
+WEAR_SCENES = ("stage-wear50", "stage-wear100", "time-wear100", "pitch-wear100", "signal-p1-wear100", "stage-clean")
 LANE_X0, STEP_W = 48, 12
 
 
@@ -219,6 +224,31 @@ def main():
         if lit < 100:
             fails.append(f"TIME2 {s}: the figure has {lit} px of the voice's colour")
     print("TIME2: figure and bars in the voice's colour, text white, the hit's bar full, band 3 the focus LANE")
+
+    # wear scenes (05-06): text untouched (AC-14), no red, every LANE labelled and its data inside its band (AC-18:
+    # position is the redundant cue), stage-clean = basic
+    wimg = {s: read_png(os.path.join(d, s + ".png")) for s in WEAR_SCENES}
+    wtxt = {s: read_text(os.path.join(d, s + ".txt")) for s in WEAR_SCENES}
+    for s in WEAR_SCENES:
+        n = sum(row.count(RED) for row in wimg[s])
+        if n:
+            fails.append(f"red: {n} red pixels in {s}")
+        base = read_png(os.path.join(d, WEAR_BASE[s] + ".png"))
+        for r in wtxt[s]:   # AC-14 as on the WEAR 0 scene: every text box pixel identical to it
+            x1 = min(r["x"] + r["w"] - 1, r["bx1"])
+            if any(wimg[s][y][x] != base[y][x] for y in range(r["y"], min(r["y"] + r["h"], H))
+                   for x in range(max(r["x"], 0), x1 + 1)):
+                fails.append(f"AC-14 {s}: text at {r['x']},{r['y']} differs from {WEAR_BASE[s]}")
+    for s in ("stage-wear50", "stage-wear100"):
+        for t, y0 in enumerate((40, 80, 120, 160)):
+            if not [r for r in wtxt[s] if y0 <= r["y"] < y0 + 20 and r["x"] < LANE_X0]:
+                fails.append(f"AC-18 {s}: LANE {t} has no label")
+            lit = sum(1 for y in range(y0, y0 + 40) for x in range(LANE_X0, W) if wimg[s][y][x] not in (BLACK, GRID))
+            if not lit:
+                fails.append(f"AC-18 {s}: LANE {t} shows no data in its band")
+    if wimg["stage-clean"] != img["basic"]:
+        fails.append("CLEAN SCREEN: stage-clean differs from basic")
+    print("WEAR: no red, text intact, LANES labelled with data in their bands, stage-clean = basic")
 
     for f in fails:
         print("FAIL " + f)

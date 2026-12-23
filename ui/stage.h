@@ -247,6 +247,9 @@ typedef struct ui_stage {
     ui_sound sound;
     /* SIGNAL (screen = UI_SCREEN_SIGNAL; plan 05-05): page 1 or 2 in page */
     ui_signal signal;
+    /* the wear visual (plan 05-06, ui/wear.h): the master WEAR macro 0..100, the animation's tick, CLEAN SCREEN (1:
+     * never worn, the WEAR 0 screen bit for bit). A zeroed model draws as before. */
+    uint8_t wear, wear_tick, clean;
 } ui_stage;
 
 #define UI_KNOB_BLANK 0xFFu       /* a knob with no meaning now: its column is left empty; as edit_unit: no unit */

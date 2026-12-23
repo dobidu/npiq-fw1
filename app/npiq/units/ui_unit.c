@@ -8,6 +8,7 @@
 #include "../../../ui/draw.c"
 #include "../../../ui/font.c"
 #include "../../../ui/stage.c"
+#include "../../../ui/wear.c"
 #include "../live.c"
 #include "../steps.c"
 #include "../keys.c"

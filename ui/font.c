@@ -65,6 +65,23 @@ int ui_text(ui_band *b, int x, int y, int size, const char *s, uint16_t fg, uint
                     ui_fill(b, gx + i * scale, y + r * scale, scale, scale, fg);
                 }
     }
+    /* the opaque box (as filled above), clipped to this band, kept for the wear pass: it never writes inside */
+    {
+        int x0 = x < 0 ? 0 : x, x1 = x + w - 1 > box_x1 ? box_x1 : x + w - 1;
+        int y0 = y < b->y0 ? b->y0 : y, y1 = y + h - 1 > b->y0 + UI_BAND_H - 1 ? b->y0 + UI_BAND_H - 1 : y + h - 1;
+        if (x1 > UI_W - 1)
+            x1 = UI_W - 1;
+        if (n > 0 && x0 <= x1 && y0 <= y1) {
+            if (b->nwrect < UI_WEAR_RECTS) {
+                b->wrect[b->nwrect][0] = (int16_t)x0;
+                b->wrect[b->nwrect][1] = (int16_t)y0;
+                b->wrect[b->nwrect][2] = (int16_t)x1;
+                b->wrect[b->nwrect][3] = (int16_t)y1;
+                b->nwrect++;
+            } else
+                b->wover = 1;
+        }
+    }
     /* one record per text, from the band holding its top row */
     if (b->text_hook && y >= b->y0 && y < b->y0 + UI_BAND_H) {
         ui_text_rec rec;

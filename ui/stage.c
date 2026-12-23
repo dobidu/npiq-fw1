@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* npiq FW-1 - the STAGE screen and its TIME, PITCH and SOUND screens (stage.h). */
 #include "stage.h"
+#include "wear.h"
 #include "draw.h"
 #include "font.h"
 #include "palette.h"
@@ -1182,4 +1183,6 @@ void ui_stage_band(const ui_stage *m, int band, ui_band *out)
     }
     else if (band == 5)
         status_band(m, out);
+    if (band >= 1 && band <= 4 && !m->clean)
+        (void)ui_wear_band(out, m->wear, m->wear_tick);   /* the data only; below UI_WEAR_CLEAN nothing */
 }

@@ -30,13 +30,19 @@ typedef struct ui_text_rec {
 
 typedef void (*ui_text_hook)(void *ctx, const ui_text_rec *rec);
 
+/* The text boxes a band's drawing put down, kept for the wear pass (plan 05-06): it never writes inside one. More
+ * than UI_WEAR_RECTS sets wover, and the pass leaves that band alone. */
+#define UI_WEAR_RECTS 16
+
 /* px points at the caller's UI_BAND_PX pixels (on the device: fm1-base's canvas, which the app owns while it draws;
- * no second buffer). */
+ * no second buffer). ui_clear resets nwrect and wover. */
 typedef struct ui_band {
     uint16_t *px;
     int y0;                    /* screen row of px[0]: 0, 40, ... 200 */
     ui_text_hook text_hook;    /* NULL on the device */
     void *hook_ctx;
+    int16_t wrect[UI_WEAR_RECTS][4];   /* x0, y0, x1, y1 (screen, inclusive), clipped to this band */
+    uint8_t nwrect, wover;
 } ui_band;
 
 #endif

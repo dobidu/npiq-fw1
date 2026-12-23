@@ -23,11 +23,11 @@ CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/mix/mix.c core/
             core/pitch/tuning.c core/pitch/pmod.c core/pitch/mts.c core/voice/cloud.c core/voice/cloud_saw.c core/voice/cloud_patches.c
 CORE_HDR := $(wildcard core/*.h core/*/*.h)
 HOST_SRC := host/wav.c
-UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c
+UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c ui/wear.c
 UI_HDR   := $(wildcard ui/*.h)
 UI_HOST  := host/png.c host/ui_fixtures.c
 UI_HOST_HDR := host/png.h host/ui_fixtures.h
-UI_SCENES := basic drag20 states editing rec time-kit time-fm time2-kit time2-fm pitch-fm pitch-cloud pitch2-cloud pitch-kit sound-fm sound2-fm sound-cloud sound2-cloud sound-kit signal-p1 signal-p1-wear signal-p1-sel signal-p2 signal-p2-sel signal-off
+UI_SCENES := basic drag20 states editing rec time-kit time-fm time2-kit time2-fm pitch-fm pitch-cloud pitch2-cloud pitch-kit sound-fm sound2-fm sound-cloud sound2-cloud sound-kit signal-p1 signal-p1-wear signal-p1-sel signal-p2 signal-p2-sel signal-off stage-wear50 stage-wear100 time-wear100 pitch-wear100 signal-p1-wear100 stage-clean
 UI_GOLDEN := tests/golden/ui
 FONT_SRC := ui/font/label.txt ui/font/digits.txt
 
@@ -88,6 +88,9 @@ $(B)/test_ui: tests/test_ui.c tests/t.h $(UI_HOST) $(UI_HOST_HDR) $(UI_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_ui.c $(UI_HOST) $(UI_OBJ) -lm -o $@
 
 LIVE := app/npiq/live.c
+$(B)/test_wear_ui: tests/test_wear_ui.c tests/t.h $(UI_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_wear_ui.c $(UI_OBJ) -o $@
+
 $(B)/ui_render: host/ui_render.c $(UI_HOST) $(UI_HOST_HDR) $(UI_OBJ) $(LIVE) app/npiq/live.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/ui_render.c $(UI_HOST) $(LIVE) $(UI_OBJ) $(CORE_OBJ) -o $@
 
@@ -174,11 +177,12 @@ $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_wear $(B)/test_echo $(B)/test_reverb $(B)/test_pump $(B)/test_scope $(B)/test_live $(B)/test_steps $(B)/test_keys
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_wear $(B)/test_echo $(B)/test_reverb $(B)/test_pump $(B)/test_scope $(B)/test_live $(B)/test_steps $(B)/test_keys
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
+	$(B)/test_wear_ui
 	$(B)/test_seq
 	$(B)/test_kit
 	$(B)/test_pitch
@@ -323,6 +327,9 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	@mkdir -p $(B)/ui
 	@for s in $(UI_SCENES); do $(B)/ui_render --scene $$s --out $(B)/ui/$$s.png --text $(B)/ui/$$s.txt || exit 1; done
 	$(PYTHON) tests/check_stage_png.py $(B)/ui
+	@for s in $(UI_SCENES); do v=0; [ $$s = stage-wear100 ] && v=15; \
+	   $(B)/ui_render --scene $$s --sweep --visible $$v > $(B)/ui/$$s.sweep || { cat $(B)/ui/$$s.sweep; exit 1; }; done; \
+	 echo "AC-15 wear sweep ok ($(HCC)): $(words $(UI_SCENES)) scenes x WEAR 33/50/66/83/100 x tick 0..15, measure identical, no new red, CLEAN SCREEN = WEAR 0"
 	@cd $(B)/ui && sha256sum -c --quiet $(CURDIR)/$(UI_GOLDEN)/ui.sha256 \
 	   && echo "ui golden ok ($(HCC)): $(words $(UI_SCENES)) scenes" || { echo "FAIL ui golden ($(HCC))"; exit 1; }
 	$(B)/npiq_render --seed $(SEED) --seconds 10 --out $(B)/fixture.wav
@@ -339,9 +346,11 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/ui_render $(B)/test
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_wear $(B)/test_pump $(B)/test_scope $(B)/test_live $(B)/test_steps $(B)/test_keys
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_wear_ui $(B)/ui_render $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_wear $(B)/test_pump $(B)/test_scope $(B)/test_live $(B)/test_steps $(B)/test_keys
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
+	$(B)/test_wear_ui
+	$(B)/ui_render --scene stage-wear100 --sweep --visible 15
 	$(B)/test_seq
 	$(B)/test_kit
 	$(B)/test_pitch

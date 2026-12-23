@@ -12,6 +12,12 @@
  * sound-cloud / sound2-cloud / sound-kit: the SOUND screen (plan 04-08) through live_sound, from the sound demo's
  * pattern; --scene sound-keys (app-test's reference, not in the golden): FM page 1 on the KEYS factory patch.
  *
+ * The wear visual (plan 05-06): stage-wear50 / stage-wear100 (basic at WEAR 50 / 100), time-wear100 (time-kit),
+ * pitch-wear100 (pitch-fm), signal-p1-wear100 (signal-p1-wear's data), all at tick 5, and stage-clean (basic at WEAR
+ * 100 with CLEAN SCREEN: basic's picture). --wear W --tick T --clean C set the model's on any scene. --sweep checks
+ * AC-15 on the scene: every WEAR 33/50/66/83/100 x tick 0..15 against the WEAR 0 render (the measure identical, no
+ * new red, CLEAN SCREEN = WEAR 0), prints the changed data share at WEAR 100, and with --visible P fails under P %.
+ *
  * ui/ draws band by band into one 240 x 40 ui_band; only this host tool assembles the 240 x 240 picture.
  * --text writes one line per text draw: x y w h size box_x1 clipped missing fg bg (fg/bg as RGB565 hex). */
 #include <stdio.h>
@@ -19,6 +25,8 @@
 #include <string.h>
 
 #include "../ui/stage.h"
+#include "../ui/palette.h"
+#include "../ui/wear.h"
 #include "png.h"
 #include "ui_fixtures.h"
 #include "../core/seq/demo.h"
@@ -106,10 +114,98 @@ static void rec_text(void *ctx, const ui_text_rec *r)
             r->missing, r->fg, r->bg);
 }
 
+/* the wear scenes (plan 05-06): a base scene with the model's wear, tick and CLEAN SCREEN set */
+static const struct { const char *name, *base; uint8_t wear, tick, clean; } wear_scenes[] = {
+    { "stage-wear50", "basic", 50, 5, 0 },
+    { "stage-wear100", "basic", 100, 5, 0 },
+    { "time-wear100", "time-kit", 100, 5, 0 },
+    { "pitch-wear100", "pitch-fm", 100, 5, 0 },
+    { "signal-p1-wear100", "signal-p1-wear", 100, 5, 0 },
+    { "stage-clean", "basic", 100, 5, 1 },
+};
+
+static uint16_t sw0[UI_W * UI_BAND_H * UI_BANDS], sw1[UI_W * UI_BAND_H * UI_BANDS];
+static uint8_t sw_prot[UI_W * UI_BAND_H * UI_BANDS];
+
+static void draw_screen(const ui_stage *m, ui_band *band, uint16_t *scr, uint8_t *prot)
+{
+    int i, k, x, y;
+    for (i = 0; i < UI_BANDS; i++) {
+        ui_stage_band(m, i, band);
+        memcpy(scr + i * UI_BAND_PX, band->px, UI_BAND_PX * sizeof(uint16_t));
+        if (!prot)
+            continue;
+        /* AC-15's measure: anything not in the data set and not black, every text box, left of UI_WEAR_X0, bands
+         * 0 and 5 */
+        for (k = 0; k < UI_BAND_PX; k++) {
+            uint16_t c = band->px[k];
+            prot[i * UI_BAND_PX + k] = (uint8_t)(i == 0 || i == 5 || k % UI_W < UI_WEAR_X0 ||
+                                                 (!ui_wear_is_data_colour(c) && c != UI_C_BLACK));
+        }
+        for (k = 0; k < band->nwrect; k++)
+            for (y = band->wrect[k][1]; y <= band->wrect[k][3]; y++)
+                for (x = band->wrect[k][0]; x <= band->wrect[k][2]; x++)
+                    prot[y * UI_W + x] = 1;
+    }
+}
+
+/* AC-15 over the wear grid; returns the number of failures */
+static int wear_sweep(const char *scene, ui_stage *m, ui_band *band, double visible)
+{
+    static const uint8_t wears[] = { 33, 50, 66, 83, 100 };
+    ui_stage keep = *m;
+    int w, t, i, fails = 0, data0 = 0, changed = 0;
+    m->wear = 0;
+    m->wear_tick = 0;
+    m->clean = 0;
+    draw_screen(m, band, sw0, sw_prot);
+    for (i = 0; i < UI_W * UI_BAND_H * UI_BANDS; i++)
+        data0 += ui_wear_is_data_colour(sw0[i]) && !sw_prot[i];
+    for (w = 0; w < (int)sizeof wears; w++)
+        for (t = 0; t < 16; t++) {
+            int bad = 0, red = 0;
+            m->wear = wears[w];
+            m->wear_tick = (uint8_t)t;
+            draw_screen(m, band, sw1, NULL);
+            for (i = 0; i < UI_W * UI_BAND_H * UI_BANDS; i++) {
+                bad += sw_prot[i] && sw1[i] != sw0[i];
+                red += sw1[i] == UI_C_RED && sw0[i] != UI_C_RED;
+                if (wears[w] == 100 && t == 5)
+                    changed += ui_wear_is_data_colour(sw0[i]) && !sw_prot[i] && sw1[i] != sw0[i];
+            }
+            if (bad || red) {
+                fprintf(stderr, "FAIL AC-15 %s: wear %d tick %d: %d measure px changed, %d new red px\n", scene,
+                        wears[w], t, bad, red);
+                fails++;
+            }
+        }
+    m->wear = 100;
+    m->wear_tick = 7;
+    m->clean = 1;
+    draw_screen(m, band, sw1, NULL);
+    if (memcmp(sw0, sw1, sizeof sw0)) {
+        fprintf(stderr, "FAIL CLEAN SCREEN %s: wear 100 with clean differs from wear 0\n", scene);
+        fails++;
+    }
+    {
+        double pct = data0 ? 100.0 * changed / data0 : 0.0;
+        printf("wear sweep %s: 80 renders, measure identical%s; wear 100 tick 5 changes %.1f %% of %d data px\n",
+               scene, fails ? " NOT" : "", pct, data0);
+        if (visible > 0 && pct < visible) {
+            fprintf(stderr, "FAIL %s: wear 100 changes %.1f %% of the data, under %.1f %%\n", scene, pct, visible);
+            fails++;
+        }
+    }
+    *m = keep;
+    return fails;
+}
+
 int main(int argc, char **argv)
 {
     const char *scene = NULL, *out = NULL, *text = NULL;
-    int scale = 1, i, k;
+    int scale = 1, i, k, wear = -1, tick = -1, clean = -1, sweep = 0;
+    double visible = 0;
+    const char *wname = NULL;
     static uint16_t screen[UI_W * UI_BAND_H * UI_BANDS];
     static uint16_t band_px[UI_BAND_PX];
     static ui_band band;
@@ -125,15 +221,37 @@ int main(int argc, char **argv)
             text = argv[++i];
         else if (!strcmp(argv[i], "--scale") && i + 1 < argc)
             scale = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--wear") && i + 1 < argc)
+            wear = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--tick") && i + 1 < argc)
+            tick = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--clean") && i + 1 < argc)
+            clean = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--visible") && i + 1 < argc)
+            visible = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--sweep"))
+            sweep = 1;
         else {
-            fprintf(stderr, "usage: ui_render --scene NAME --out FILE.png [--scale N] [--text FILE.txt]\n");
+            fprintf(stderr, "usage: ui_render --scene NAME --out FILE.png [--scale N] [--text FILE.txt] [--wear W] "
+                            "[--tick T] [--clean C] [--sweep [--visible P]]\n");
             return 2;
         }
     }
-    if (!scene || !out || scale < 1 || scale > 8) {
-        fprintf(stderr, "ui_render: --scene and --out are required; --scale 1..8\n");
+    if (!scene || (!out && !sweep) || scale < 1 || scale > 8 || wear > 100 || tick > 255 || clean > 1) {
+        fprintf(stderr, "ui_render: --scene and --out (or --sweep) are required; --scale 1..8, --wear 0..100\n");
         return 2;
     }
+    for (k = 0; k < (int)(sizeof wear_scenes / sizeof wear_scenes[0]); k++)
+        if (!strcmp(scene, wear_scenes[k].name)) {
+            wname = scene;
+            scene = wear_scenes[k].base;
+            if (wear < 0)
+                wear = wear_scenes[k].wear;
+            if (tick < 0)
+                tick = wear_scenes[k].tick;
+            if (clean < 0)
+                clean = wear_scenes[k].clean;
+        }
     band.px = band_px;
     if (!strcmp(scene, "demo")) {
         static npiq_pattern p;
@@ -265,6 +383,14 @@ int main(int argc, char **argv)
         fprintf(stderr, "ui_render: unknown scene %s\n", scene);
         return 2;
     }
+    if (wear >= 0)
+        m.wear = (uint8_t)wear;
+    if (tick >= 0)
+        m.wear_tick = (uint8_t)tick;
+    if (clean >= 0)
+        m.clean = (uint8_t)clean;
+    if (sweep)
+        return wear_sweep(wname ? wname : scene, &m, &band, visible) ? 1 : 0;
     if (text) {
         tf = fopen(text, "w");
         if (!tf) {

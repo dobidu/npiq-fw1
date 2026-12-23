@@ -15,6 +15,8 @@ void ui_clear(ui_band *b, uint16_t c)
     int i;
     for (i = 0; i < UI_BAND_PX; i++)
         b->px[i] = c;
+    b->nwrect = 0;
+    b->wover = 0;
 }
 
 void ui_px(ui_band *b, int x, int y, uint16_t c)
