@@ -11,15 +11,15 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 5 (desvio de SIGNAL) no host, 05-05 tela SIGNAL fechada, 05-06 desgaste visual + CLEAN SCREEN fechado, 05-07 (fechamento da fase) planejado; fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 5 (desvio de SIGNAL) no host, 05-05 tela SIGNAL fechada, 05-06 desgaste visual + CLEAN SCREEN fechado, 05-07 (fechamento da fase) aplicado, UNIFY a seguir; fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
 Phase: 5 of 8 (Desvio de sinal) — 6 de 7 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 05-07 created + audited (fechamento: peak hold, ADAA1 no eco, opções do WEAR, D2, auditoria de aliasing), awaiting approval
-Status: PLAN created
-Last activity: 2026-12-23 — Audited .paul/phases/05-desvio-de-sinal/05-07-PLAN.md (05-07-AUDIT.md)
+Plan: 05-07 aplicado (peak hold, ADAA1 no eco, D2, auditoria de aliasing da fase 5; WEAR (c)); checkpoint aprovado
+Status: APPLY complete
+Last activity: 2026-12-23 — 05-07 APPLY: checkpoint aprovado, recomendações aceitas, NPIQ_RAM_RAMCODE 45 056 → 45 568
 
 Progress:
 - Milestone: [███░░░░░░░] 35%
@@ -33,12 +33,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [05-07 planejado; auditoria e APPLY a seguir]
+  ✓        ✓        ○     [05-07 aplicado; /paul:unify a seguir (transição da fase 5)]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-23 (Carlos, checkpoint 05-07): "pode seguir com suas recomendações": WEAR saturação (c) como está; peak hold mantido (casos de 1 kHz aceitos); ADAA1 no laço do eco mantido (repetições mais escuras aceitas, sem mudar o tom); D2 mantido; NPIQ_RAM_RAMCODE 45 056 → 45 568 (NPIQ_RAM_FREE 6 144 → 5 632); plano não dividido | Phase 5 | 05-07-EVIDENCE.md
 - 2026-12-23T11:20: Enterprise audit on 05-07-PLAN.md. Applied 5 must-have, 7 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 5 | ADAA1 do eco é filtro no laço (≈ −2,4 dB por repetição a 5 kHz: medido e decidido por Carlos), ADAA2 modelado em float32, pente do crossfade de (a) e clique de entrada de (b) medidos, previsão de goldens com --no-limiter, um commit por mudança (revert se rejeitada), custo/RAM do D2
 - 2026-12-23 (Carlos, rascunho 05-07): "aprovado": um plano só; peak hold de 5 ms no limitador; ADAA1 na saturação do laço do eco (meia amostra devolvida no atraso); WEAR em drive alto medido em três opções (a) ADAA2, (b) 2× na saturação, (c) aceitar, decisão no checkpoint; D2 = quadro de pico |worn − clean| por grupo no tap (scratch no npiq_scope); auditoria de aliasing da fase em docs/ALIASING.md; transição no UNIFY | Phase 5 | 05-07-PLAN.md
 - 2026-12-23: 05-06 UNIFY: desgaste visual + CLEAN SCREEN concluídos (5 ACs pass); 9 desvios (varredura no ui_render, UI_WEAR_RECTS 20, API note+frame do medidor, passada em camada + escrita reversa, otimização com pixels iguais, formas do AC-18 a ≥ 66 não asseridas, sondas extras, PITCH com foco FM, flash_max 0 relatado); custo da UI e proxy do estrobo para o M0 | Phase 5 | 05-06-SUMMARY.md
@@ -170,8 +171,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12: firmware de fábrica 8c1d13a5 ≠ pacote V15 público (0/143 setores; igual à unidade da issue #15) → volta preferida = full-restore --image <dump próprio> (ensaiado em mock: head inalterado, 152 setores, byte a byte); fallback restore --verify-v15 + repair-settings. Desvio D-01-02-1 (full-restore em mock, proibido pelo plano) | Phase 1 | rota confirmada por Carlos
 
 ### Deferred Issues
-- D2: decimação min/max (pico por coluna) do resíduo, legível em WEAR 30–60 entre as batidas — 05-07 (05-05)
-- Peak hold de 5 ms no limitador (aliasing 16/16 abaixo do limiar; modelo passa todos, ~6 ciclos/quadro) — 05-07
+- Aliasing aceito na fase 5 (05-07, Carlos): limitador 1 kHz (4 de 16; hold de 10 ms ou true-peak se ouvido); laço do eco ainda acima do limiar na medida da grade (wow); saturação do WEAR (c) 4 de 16 — (b) 2× + crossfade de 16 ticks fica documentado (+818 ×2, +100 B) se ouvido
+- Período do laço do eco = alvo − ida e volta dos conversores (≈ 5,04 amostras Fs desde 05-03): cada repetição depois da 1.ª chega 0,11 ms antes; achado na 05-07, não mexido
 - Custo da UI do desgaste visual (05-06): passada + medidor ≈ 432 ciclos/quadro sustentado (tick a WEAR ≥ 66) e ≈ 1 619 no pior quadro contínuo (2 bandas desgastadas a cada 33 ms), estimativa estática ×2; sobram 196,8 ao lado do render ×2 (7 963,2); CLEAN SCREEN tira a passada — M0 decide, junto com a linha do render ×2
 - Medidor de estrobo (05-06) é proxy por luminância média de corridas de bandas; telas escuras (0–8,3 %) nunca chegam ao passo de 10 %; rever com a captura do aparelho (AC-21) — M0
 - [leitura] Teste da Pico (01-03 AC-3; M0 #8/#9): pico_readonly.ps1 pronto, aguarda peças
@@ -183,8 +184,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - id_prefix definitivo antes do primeiro lançamento público
 - Níveis mid/dim das teclas iguais no "leds" do simulador; níveis reais e brilho dos botões (glow 1) conferidos no aparelho — 03-08 [M0]
 - Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-08 [M0]
-- RAM code: CLOUD, o bloco do PUMP (pump_take) e scope_tap em XIP até o M0 (44 928 de 45 056 após 05-05, sobram 128 B); falhas de cache do CLOUD em XIP e mover para RAM (NPIQ_CLOUD_RAM 1, linha subindo) decididas no M0
-- Render inteiro ×2 7 939,5 contra 4 496 (177 %, após 05-04; PUMP 453,1 contra 30; antes, 5 391,0 após 05-01; KIT+SEQ 3 062,0 de 3 063; MIX 205,4 e LIMITER 154,4 contra 60 cada, caminho do instrumento 3 421,9 de 3 063): impresso pelo make cost, decidido no M0 com as linhas das TRACKS
+- RAM code: CLOUD, o bloco do PUMP (pump_take) e scope_tap em XIP até o M0 (45 324 de 45 568 após 05-07, sobram 244 B); falhas de cache do CLOUD em XIP e mover para RAM (NPIQ_CLOUD_RAM 1, linha subindo) decididas no M0
+- Render inteiro ×2 8 207,6 contra 4 496 (183 %, após 05-07: LIMITER 178,4, ECHO 487,4, SCOPE 135,2; 7 939,5 após 05-04; PUMP 453,1 contra 30; antes, 5 391,0 após 05-01; KIT+SEQ 3 062,0 de 3 063; MIX 205,4 e LIMITER 154,4 contra 60 cada, caminho do instrumento 3 421,9 de 3 063): impresso pelo make cost, decidido no M0 com as linhas das TRACKS
 - CLOUD: pior caso 930,3 a ×2 (renúncia 948,0) contra NPIQ_CYC_CLOUD 170; V = N = 2 provisório (HANDOFF 5.1 pede 4 vozes) — M0
 - RT-03 (04-04): tabelas do CLOUD (53 KB) lidas da flash XIP; falhas de cache fora do modelo de custo — calibração [M0]
 - Edição dos 12 offsets das TUNINGs de usuário no aparelho (MTS já escreve pelo computador, 04-09) — plano futuro; guardar no projeto — fase 7

@@ -16,7 +16,9 @@ Until then, entries are by plan (see `.paul/phases/`).
   - **D2** (docs/CORE.md "Scope", docs/UI.md): each scope entry is its group's frame with the largest
     |worn − clean|. Two SIGNAL scenes regenerated.
   - **The phase 5 aliasing audit** (docs/ALIASING.md "Phase 5", `make alias-phase5`) and the WEAR saturation
-    options measured (`tools/alias/wear_options.py`): (c) as built 4, (a) ADAA2 7, (b) 2× oversampling 10 of 16.
+    options measured (`tools/alias/wear_options.py`): (c) as built 4, (a) ADAA2 7, (b) 2× oversampling 10 of 16;
+    (c) kept (Carlos, 2026-12-23).
+  - **RAM code line** `NPIQ_RAM_RAMCODE` 45 056 → 45 568 (`NPIQ_RAM_FREE` 6 144 → 5 632): `.app_ram` 45 324 B.
   - **`make demo-close`**: the limiter and the echo before / after, WEAR at 100 % (the firmware and the options'
     models), the SIGNAL screen at WEAR 40 before / after.
 - **05-06** The wear visual (docs/UI.md "Wear visual", docs/APP.md):

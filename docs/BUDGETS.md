@@ -93,7 +93,7 @@ The FM-1 has 512 KiB of SRAM and no external RAM. fm1-base offers two layouts (`
 | `NPIQ_RAM_PLATFORM_DATA` | 27648 | .data/.bss | fm1-base README: template `--no-ble`, 27 KB RAM (October 2026), with `companion = true` as npiq will have it |
 | `NPIQ_RAM_PLATFORM_POOL` | 512 | pool | the template's 68 KB pool, less its 240 × 144 canvas (67.5 KiB, `device/gfx.c` `cv_px` in `.pool`) |
 | `NPIQ_RAM_UAC_DEEP` | 4096 | .bss | `FELUCCA_UAC_DEEP`'s 1 024-frame ring (`bsp/chip/usb.c`); counted in full on top of the template, whose own (shallower) ring is already in its 27 KB: errs high |
-| `NPIQ_RAM_RAMCODE` | 45056 | RAM code | the audio path as `PLAT_RAM_CODE`, out of the XIP cache's way (plat.h). The build reports it. 24 576 until 04-03; + 8 192 for the FM TRACK (Carlos, 2026-12-18); + 4 096 for the mix bus and the limiter (Carlos, 2026-12-20); + 4 096 for WEAR (Carlos, 2026-12-20); + 4 096 for the FX (Carlos, 2026-12-21) |
+| `NPIQ_RAM_RAMCODE` | 45568 | RAM code | the audio path as `PLAT_RAM_CODE`, out of the XIP cache's way (plat.h). The build reports it. 24 576 until 04-03; + 8 192 for the FM TRACK (Carlos, 2026-12-18); + 4 096 for the mix bus and the limiter (Carlos, 2026-12-20); + 4 096 for WEAR (Carlos, 2026-12-20); + 4 096 for the FX (Carlos, 2026-12-21); + 512 for the phase 5 close (Carlos, 2026-12-23) |
 | `NPIQ_RAM_ENGINE_MAX` | 24576 | .bss | `npiq_engine`: voices, sequencer, effects' state (not their delay lines). 03-03: 12 392 B on the target (two patterns, sequencer, KIT, events, mix); a test fails above this |
 | `NPIQ_RAM_PROJECT` | 12288 | .bss | the working project (format estimate in docs/FLASH-MAP.md) |
 | `NPIQ_RAM_CANVAS` | 23040 | pool | `APP_CANVAS_PX` = 240 × 48 RGB565 (≤ 24 KiB, HANDOFF §4.8; a band is drawn in strips) |
@@ -101,9 +101,9 @@ The FM-1 has 512 KiB of SRAM and no external RAM. fm1-base offers two layouts (`
 | `NPIQ_RAM_ECHO` | 45056 | pool | 44 KiB: mono, 16-bit, Fs/2 = 1.02 s of echo |
 | `NPIQ_RAM_REVERB` | 16384 | pool | small FDN lines, 16-bit, Fs/2 |
 | `NPIQ_RAM_PACKED_SPARE` | 8192 | | kept by the build |
-| `NPIQ_RAM_USED` | 468992 | | sum |
+| `NPIQ_RAM_USED` | 469504 | | sum |
 | `NPIQ_RAM_PACKED_TOTAL` | 475136 | | 464 KiB |
-| `NPIQ_RAM_FREE` | 6144 | | 6 KiB left (26 KiB before the RAM code line grew in 04-03, 18 KiB before 05-01, 14 KiB before 05-02, 10 KiB before 05-03) |
+| `NPIQ_RAM_FREE` | 5632 | | 5.5 KiB left (26 KiB before the RAM code line grew in 04-03, 18 KiB before 05-01, 14 KiB before 05-02, 10 KiB before 05-03, 6 KiB before 05-07) |
 
 Stacks, outside the 464 KiB (fm1-base defaults; `stack_check` checks them at build time):
 
@@ -901,8 +901,11 @@ half-band 1 298.8. docs/ALIASING.md "Phase 5" has the comparison.
   history): **112 B** left.
 - `npiq_scope` **1 560 B** (was 1 036: the group in progress and the 512 B scratch), in the app's `.bss`.
 - `.app_ram` is **45 324 B** against `NPIQ_RAM_RAMCODE` 45 056: **over by 268 B** (was 44 928: +396, the echo's
-  ADAA1 +336, the limiter's hold +34, `fx_tick` +20). Shown at the 05-07 checkpoint; the line does not move without
-  Carlos. SRAM is not short: 274 848 B free.
+  ADAA1 +336, the limiter's hold +34, `fx_tick` +20). SRAM is not short: 274 848 B free.
+- **Decision (Carlos, 2026-12-23, the 05-07 checkpoint):** `NPIQ_RAM_RAMCODE` 45 056 → **45 568** (+512), taken from
+  the free packed RAM (`NPIQ_RAM_FREE` 6 144 → 5 632): `.app_ram` 45 324 B leaves **244 B**. The other recommendations
+  accepted: WEAR saturation (c) as built, the hold and ADAA1 kept as measured (the 1 kHz cases and the darker
+  repeats accepted), D2 kept. No cycle line moves.
 - `.data+.bss` **119 980 B** (+528: the scope); image 238 248 B.
 - Stack frames (target objects, before → after): `npiq_echo_run` 28 → 52 B of locals, `scope_tap` +12 B,
   `npiq_limit` +4 B, `bus_chunk` 48 → 56 B. All on the audio path's chain only once.

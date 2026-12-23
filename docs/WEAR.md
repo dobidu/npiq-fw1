@@ -221,6 +221,11 @@ ADAA1 fails 12 of 16, the plain curve 12 of 16; ADAA1 is 0 … 19 dB better in e
 threshold of 04-04 is not met at high drive above 1 kHz by either method; meeting it needs oversampling or a
 second-order ADAA (the checkpoint decides).
 
+**05-07: the options measured, (c) kept** (docs/ALIASING.md "Phase 5", `make alias-phase5`). (a) second-order ADAA
+passes 7 of 16 and darkens the wet (a zero at Fs/3), +1 619 cycles ×2; (b) the stage at 2 Fs through the FX's half-band
+passes 10 of 16, +818 cycles ×2 and +100 B, and needs a 16-tick crossfade at the engage. **Decision (Carlos,
+2026-12-23): (c), ADAA1 as built**; the remaining folds at full drive on full-scale highs are part of the degradation.
+
 **Rate and bits alone** (reported): at 100 % the rate's images reach +14 dB over the 5 kHz tone (SAR −15.9 dB), the
 bits' −18.7 dB; at 50 % the bits stay below −83 dB. These are the effect.
 

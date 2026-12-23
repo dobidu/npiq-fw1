@@ -191,3 +191,17 @@ No S1, no S2.
 4. **D2**: keep.
 5. **RAM**: `.app_ram` 268 B over `NPIQ_RAM_RAMCODE` (raise by 512 B, or move code to XIP). Engine 112 B left.
 6. **Cost**: +244.4 cycles/frame ×2 (upper bound), nothing gated.
+
+## Decision (Carlos, 2026-12-23) and Task 5
+
+"pode seguir com suas recomendações e pode dividir o plano se for necessário": every recommendation accepted, the plan
+not split (Task 5 needs no core/ change).
+1. WEAR saturation: **(c)**, as built. No core/ change; docs/ALIASING.md and docs/WEAR.md record it with the numbers.
+2. The hold: kept; the 1 kHz cases accepted.
+3. ADAA1 in the echo loop: kept; the darker repeats accepted (no tone change, `fx_beat` stays 9da7e8b4).
+4. D2: kept.
+5. `NPIQ_RAM_RAMCODE` 45 056 → **45 568** (`NPIQ_RAM_FREE` 6 144 → 5 632): `.app_ram` 45 324 B leaves 244 B.
+
+No commit reverted. STATE Deferred: D2 and the peak hold removed (done); the accepted aliasing and the echo loop's
+period added; the RAM code and render ×2 lines updated. Rerun after the decision, all rc=0: `make test` (gcc and
+clang), sanitize, target, cost, app-test, app-device (built, NOT installed).

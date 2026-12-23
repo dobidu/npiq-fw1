@@ -54,10 +54,11 @@
 #define NPIQ_RAM_UAC_DEEP        4096u   /* FELUCCA_UAC_DEEP's 1024-frame ring */
 
 /* npiq's own */
-#define NPIQ_RAM_RAMCODE        45056u   /* the audio path as PLAT_RAM_CODE (out of the XIP cache's way); 24 KiB
+#define NPIQ_RAM_RAMCODE        45568u   /* the audio path as PLAT_RAM_CODE (out of the XIP cache's way); 24 KiB
                                             * until 04-03, + 8 KiB for the FM TRACK (Carlos, 2026-12-18), + 4 KiB
                                             * for the mix bus and the limiter (Carlos, 2026-12-20), + 4 KiB for
-                                            * WEAR (Carlos, 2026-12-20), + 4 KiB for the FX (Carlos, 2026-12-21) */
+                                            * WEAR (Carlos, 2026-12-20), + 4 KiB for the FX (Carlos, 2026-12-21),
+                                            * + 512 B for the phase 5 close (Carlos, 2026-12-23) */
 #define NPIQ_RAM_ENGINE_MAX     24576u   /* npiq_engine: voices, sequencer, effects' state (not their lines) */
 #define NPIQ_RAM_PROJECT        12288u   /* the working project in RAM (docs/FLASH-MAP.md, format estimate) */
 #define NPIQ_RAM_CANVAS         23040u   /* APP_CANVAS_PX 240 x 48, RGB565: <= 24 KiB (HANDOFF 4.8) */
@@ -67,7 +68,7 @@
 
 #define NPIQ_RAM_USED (NPIQ_RAM_PLATFORM_DATA + NPIQ_RAM_PLATFORM_POOL + NPIQ_RAM_UAC_DEEP + NPIQ_RAM_RAMCODE + \
                        NPIQ_RAM_ENGINE_MAX + NPIQ_RAM_PROJECT + NPIQ_RAM_CANVAS + NPIQ_RAM_TAPE + NPIQ_RAM_ECHO + \
-                       NPIQ_RAM_REVERB + NPIQ_RAM_PACKED_SPARE)                         /* 468992 */
-#define NPIQ_RAM_FREE (NPIQ_RAM_PACKED_TOTAL - NPIQ_RAM_USED)                             /* 6144 */
+                       NPIQ_RAM_REVERB + NPIQ_RAM_PACKED_SPARE)                         /* 469504 */
+#define NPIQ_RAM_FREE (NPIQ_RAM_PACKED_TOTAL - NPIQ_RAM_USED)                             /* 5632 */
 
 #endif

@@ -852,6 +852,11 @@ against `NPIQ_CYC_WEAR` 230 (05-02).
 
 For Carlos at the 05-07 checkpoint. Costs are cycles a frame at ×2.
 
+**Decision (Carlos, 2026-12-23, 05-07 checkpoint): every recommendation accepted.** P1 the hold kept, the 1 kHz cases
+accepted; P2 ADAA1 kept, the darker repeats accepted (no tone change); P3 nothing to do; P4 WEAR saturation **(c)**,
+as built: the remaining folds at full drive on full-scale highs are part of the degradation chain, and (b) stays the
+documented fix if it is ever heard. No core/ change follows from this audit.
+
 | # | Source | Verdict | Proposal and cost | Recommendation |
 |---|---|---|---|---|
 | P1 | Limiter, 5 ms hold | 12 of 16 meet the threshold (0 before). The 1 kHz cases are 1.2 and 6.4 dB short: the sampled peak's 8.5 ms pattern. | A 10 ms hold (0 cycles; the duck lasts longer after each peak) or a true-peak detector (about +10). | **Keep the hold; accept the 1 kHz cases.** The kick's highs improved by 6 dB, and a sustained full-scale 1 kHz sine over the threshold is not the bus's normal material. |
