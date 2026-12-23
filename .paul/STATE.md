@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 5 of 8 (Desvio de sinal) — 5 de 7 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 05-06 created (desgaste visual + CLEAN SCREEN), awaiting approval
+Plan: 05-06 created + audited (desgaste visual + CLEAN SCREEN), awaiting approval
 Status: PLAN created
-Last activity: 2026-12-22 — Created .paul/phases/05-desvio-de-sinal/05-06-PLAN.md
+Last activity: 2026-12-22 — Audited .paul/phases/05-desvio-de-sinal/05-06-PLAN.md (05-06-AUDIT.md)
 
 Progress:
 - Milestone: [███░░░░░░░] 34%
@@ -39,6 +39,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-22T15:30: Enterprise audit performed on .paul/phases/05-desvio-de-sinal/05-06-PLAN.md. Applied 5 must-have, 6 strongly-recommended upgrades. Deferred 3. Verdict: conditionally acceptable | Phase 5 | Plan strengthened for enterprise standards
 - 2026-12-22 (Carlos, rascunho 05-06): "sim" com as recomendações: passada de desgaste sobre as bandas 1–4 já desenhadas (pixels GRID/TEXT/RED e caixas de texto protegidos); fantasma no par da paleta KIT ↔ FM, CLOUD ↔ TAPE (sem vermelho); CLEAN SCREEN = flag do app + comando do host, item do SETUP na fase 7; todas as telas (dado das bandas 1–4); D2 fica para a 05-07; medidor + guarda de estrobo | Phase 5 | 05-06-PLAN.md
 - 2026-12-22: 05-05 UNIFY: tela SIGNAL concluída (5 ACs pass); 8 correções automáticas (API do scope com npiq_scope do app, seed/mode nos buracos de alinhamento, guarda de NaN, saturação no padrão do eco, live_signal com os blocos, atk/rel, snap+keep, 25 mutantes); D2 (decimação min/max) adiado | Phase 5 | 05-05-SUMMARY.md
 - 2026-12-22 (Carlos, checkpoint 05-05): "aprovo" as decisões 1–6 como apresentadas: legibilidade, layout dos knobs, ALGORITHM = macro WEAR do master, FX segurado + tecla branca 1 = hit do PUMP, RAM (motor 24 456, .app_ram 44 928 de 45 056, anéis 1 036 B do NPIQ_RAM_FREE, bus_chunk no ram_code_allow); salto do resíduo na entrada do wow mantido como DEVIATION honesto (opção a); resíduo na cor da TRACK em foco | Phase 5 | 05-05-EVIDENCE.md
