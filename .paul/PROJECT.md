@@ -62,8 +62,8 @@ Termos em inglês, porque são os que aparecem na tela e no código. Usar com es
 |-----------|-------|
 | Type | Application (firmware embarcado + harness de host) |
 | Version | 0.0.0 |
-| Status | Phase 5 — desvio de sinal, no host (fases 2–4 fechadas no host com [M0] abertos; M0 held) |
-| Last Updated | 2026-12-20 |
+| Status | Phase 6 — TAPE e glitch, a planejar (fases 2–5 fechadas no host com [M0] abertos; M0 held) |
+| Last Updated | 2026-12-23 |
 
 ## Requirements
 
@@ -81,11 +81,12 @@ Termos em inglês, porque são os que aparecem na tela e no código. Usar com es
 - ✓ Rota de recuperação: dump de fábrica verificado em dois lugares, wrapper só-leitura, roteiros de backup, chave e ida-e-volta — Phase 1
 - ✓ (host) Esqueleto: core/ C99 determinístico com goldens, orçamentos (core/budget.h), ui/ por banda, app npiq no simulador — Phase 2
 - ✓ (host) Desvio de TIME: sequenciador, KIT de 8 instrumentos, DRAG, JITTER, RICOCHET, STEPS/KEYS, telas TIME — Phase 3
+- ✓ (host) Desvio de SIGNAL: barramento de mix com sends, limitador com peak hold de 5 ms, WEAR (6 estágios, macro), eco de fita com auto-oscilação (ADAA1 no laço), reverb FDN em send, PUMP; tela SIGNAL (resíduo com pico por grupo), desgaste visual + CLEAN SCREEN, guarda de estrobo; aliasing auditado e aceito — Phase 5
 - ✓ (host) Desvio de PITCH: TUNING (16 tabelas, MTS via SysEx nas 8 de usuário), DRIFT, glide, vibrato; FM próprio de 4 operadores e CLOUD; telas PITCH e SOUND; aliasing auditado e aceito — Phase 4
 
 ### Active (In Progress)
-- [ ] Desvio de SIGNAL: WEAR, PUMP, eco, reverb, limitador, tela SIGNAL — Phase 5
-- [ ] [M0] no aparelho: 02-05, 03-08 (M1), custo e escuta da fase 4
+- [ ] TAPE e glitch: regravação, fatias, varispeed, reverso (≤ 256 KiB), LAYER de glitch com pressão — Phase 6
+- [ ] [M0] no aparelho: 02-05, 03-08 (M1), custo e escuta das fases 4 e 5
 
 ### Planned (Next)
 Fases em `.paul/ROADMAP.md` (numeração PAUL 1–8 = HANDOFF 00–07). Passos que tocam o aparelho marcados **[M0]**.
@@ -157,6 +158,9 @@ Milestone pós-1.0 (não planejar agora): FORM — automações lentas de minuto
 | Fases 2–5 avançam no host antes do M0/M1, passos de aparelho marcados [M0] | Risco aceito por Carlos | 2026-12-13 | Active |
 | Aliasing restante da fase 4 aceito (FM cap ligado, CLOUD por tabela, chimbais do KIT) | Patches de fábrica passam; correções movem goldens ou custam ciclos sem orçamento | 2026-12-20 | Active |
 | MTS: scale/octave → user1; programa 0–7 → user1–8; device ID não filtrado | 8 tabelas de usuário; só USB | 2026-12-20 | Active |
+| Aliasing restante da fase 5 aceito (limitador 1 kHz, laço do eco na medida da grade, saturação do WEAR ADAA1 4/16); 2× com crossfade documentado | Render ×2 já em 183 %; (b) custaria +818 ciclos ×2 | 2026-12-23 | Active |
+| Eco: ADAA1 no laço, repetições mais escuras aceitas sem mudar o tom | Perda cos(πf/(Fs/2)) prevista; combina com fita | 2026-12-23 | Active |
+| NPIQ_RAM_RAMCODE 45 056 → 45 568 | .app_ram 45 324 após 05-07; SRAM com 274 848 B livres | 2026-12-23 | Active |
 
 ## Success Metrics
 
@@ -204,4 +208,4 @@ Quick Reference:
 
 ---
 *Created: 2026-12-12*
-*Last updated: 2026-12-20 after Phase 4 (host)*
+*Last updated: 2026-12-23 after Phase 5 (host)*

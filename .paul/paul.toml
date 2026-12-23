@@ -15,20 +15,18 @@ status = "in_progress"
 phases = 8
 
 [phase]
-number = 5
-name = "Desvio de sinal"
-status = "in_progress"
-plans_completed = 6
+number = 6
+name = "TAPE e glitch"
+status = "not_started"
+plans_completed = 0
 
 [loop]
-position = "APPLY"
-plan = "05-07"
-plan_path = "phases/05-desvio-de-sinal/05-07-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 25
+total_plans = 26
 total_phases = 8
-last_activity = "2026-12-23T11:00:00-03:00"
+last_activity = "2026-12-23T18:30:00-03:00"

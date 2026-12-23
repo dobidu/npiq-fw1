@@ -8,32 +8,33 @@ about: "npiq FW-1"
 
 ## Project Reference
 
-See: .paul/PROJECT.md (updated 2026-12-12)
+See: .paul/PROJECT.md (updated 2026-12-23)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 5 (desvio de SIGNAL) no host, 05-05 tela SIGNAL fechada, 05-06 desgaste visual + CLEAN SCREEN fechado, 05-07 (fechamento da fase) aplicado, UNIFY a seguir; fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 6 (TAPE e glitch) a planejar; fase 5 fechada no host (7/7; [M0] pior caso de CPU e tela aberto); fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 5 of 8 (Desvio de sinal) — 6 de 7 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 05-07 aplicado (peak hold, ADAA1 no eco, D2, auditoria de aliasing da fase 5; WEAR (c)); checkpoint aprovado
-Status: APPLY complete
-Last activity: 2026-12-23 — 05-07 APPLY: checkpoint aprovado, recomendações aceitas, NPIQ_RAM_RAMCODE 45 056 → 45 568
+Phase: 6 of 8 (TAPE e glitch) — não iniciada (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-23 — 05-07 UNIFY (05-07-SUMMARY.md); fase 5 fechada no host, transição para a fase 6
 
 Progress:
-- Milestone: [███░░░░░░░] 35%
+- Milestone: [████░░░░░░] 38%
 - Phase 2: [████████░░] 80% (02-05 [M0])
 - Phase 3: [█████████░] 88% (7 de 8)
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
-- Phase 5: [█████████░] 86% (6 de 7)
+- Phase 5: [██████████] 7 de 7 planos de host (05-01 a 05-07); [M0] pior caso de CPU e tela no aparelho
+- Phase 6: [░░░░░░░░░░] 0%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [05-07 aplicado; /paul:unify a seguir (transição da fase 5)]
+  ✓        ✓        ✓     [Loop fechado: fase 5 completa no host; próximo PLAN = fase 6]
 ```
 
 ## Accumulated Context
@@ -198,6 +199,12 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - Linha do FM (230) sem contagem que caiba: V = 2 provisório (846,8 a ×2 com 12 eventos); calibração ×2 no M0 decide a linha e V; fontes possíveis: reserva 407, CLOUD 170, linhas ainda não feitas — 02-05/03-08 [M0]
 - Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-08 [M0]
 
+### Skill Audit (Phase 5, 05-07)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer, /rt-safety-reviewer | ✓ | Task 1 (hold, ADAA1 no eco, D2); RT aprovado com S3 (RT-01 divisão no cruzamento do joelho, RT-02 hold, RT-03 scope_tap) |
+| /aliasing-auditor | ✓ | Task 2 (auditoria da fase 5, opções do WEAR) |
+
 ### Skill Audit (Phase 5, 05-05)
 | Expected | Invoked | Notes |
 |----------|---------|-------|
@@ -305,13 +312,14 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Session Continuity
 
 Last session: 2026-12-23
-Stopped at: Plan 05-07 created
-Next action: /paul:apply .paul/phases/05-desvio-de-sinal/05-07-PLAN.md
-Resume file: .paul/phases/05-desvio-de-sinal/05-07-PLAN.md
+Stopped at: Phase 5 complete (host), ready to plan Phase 6
+Next action: /paul:plan para a fase 6 (TAPE e glitch)
+Resume file: .paul/ROADMAP.md
 Resume context:
 - 05-05: tela SIGNAL (resíduo worn − clean com ZERO-LINE e LENS, curva e pistão do PUMP), ALGORITHM = macro WEAR do master, FX segurado + tecla branca 1 = hit do PUMP; scope tap só com SIGNAL p1 aberta
 - 05-04: PUMP; pump_beat a77518bb. 05-03: eco + reverb; fx_beat c14492f1. 05-02: WEAR; wear_beat 605a4d60
-- Margens: render inteiro ×2 7 963,2 contra 4 496 (177 %, M0); RAM code 44 928 de 45 056 (sobram 128 B); NPIQ_RAM_FREE 6 144 menos anéis 1 036; sizeof(npiq_engine) 24 456 no alvo (sobram 120 B), host cheio
+- 05-07: peak hold 5 ms (221 quadros) no limitador, ADAA1 no laço do eco (fx_beat 9da7e8b4), D2 no scope, auditoria de aliasing da fase 5 (make alias-phase5), WEAR (c) mantido; ver 05-07-SUMMARY.md
+- Margens: render inteiro ×2 8 207,6 contra 4 496 (183 %, M0); RAM code 45 324 de 45 568 (sobram 244 B); NPIQ_RAM_FREE 5 632 menos npiq_scope 1 560; sizeof(npiq_engine) 24 464 no alvo (sobram 112 B), host cheio
 - 05-06: desgaste visual (bandas 1–4, AC-15 em 30 cenas) + CLEAN SCREEN + medidor/guarda de estrobo; UI ≈ 432/1 619 ciclos/quadro para o M0; 05-07: D2, peak hold de 5 ms, aliasing da saturação do WEAR, ADAA1 no laço do eco, /aliasing-auditor, transição
 - Git strategy: branch phase-1-recon
 
