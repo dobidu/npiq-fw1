@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-12)
 
 Milestone: v0.1 Initial Release
 Phase: 5 of 8 (Desvio de sinal) — 6 de 7 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 05-07 created (fechamento: peak hold, ADAA1 no eco, opções do WEAR, D2, auditoria de aliasing), awaiting audit
+Plan: 05-07 created + audited (fechamento: peak hold, ADAA1 no eco, opções do WEAR, D2, auditoria de aliasing), awaiting approval
 Status: PLAN created
-Last activity: 2026-12-23 — Created .paul/phases/05-desvio-de-sinal/05-07-PLAN.md
+Last activity: 2026-12-23 — Audited .paul/phases/05-desvio-de-sinal/05-07-PLAN.md (05-07-AUDIT.md)
 
 Progress:
 - Milestone: [███░░░░░░░] 35%
@@ -39,6 +39,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-23T11:20: Enterprise audit on 05-07-PLAN.md. Applied 5 must-have, 7 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 5 | ADAA1 do eco é filtro no laço (≈ −2,4 dB por repetição a 5 kHz: medido e decidido por Carlos), ADAA2 modelado em float32, pente do crossfade de (a) e clique de entrada de (b) medidos, previsão de goldens com --no-limiter, um commit por mudança (revert se rejeitada), custo/RAM do D2
 - 2026-12-23 (Carlos, rascunho 05-07): "aprovado": um plano só; peak hold de 5 ms no limitador; ADAA1 na saturação do laço do eco (meia amostra devolvida no atraso); WEAR em drive alto medido em três opções (a) ADAA2, (b) 2× na saturação, (c) aceitar, decisão no checkpoint; D2 = quadro de pico |worn − clean| por grupo no tap (scratch no npiq_scope); auditoria de aliasing da fase em docs/ALIASING.md; transição no UNIFY | Phase 5 | 05-07-PLAN.md
 - 2026-12-23: 05-06 UNIFY: desgaste visual + CLEAN SCREEN concluídos (5 ACs pass); 9 desvios (varredura no ui_render, UI_WEAR_RECTS 20, API note+frame do medidor, passada em camada + escrita reversa, otimização com pixels iguais, formas do AC-18 a ≥ 66 não asseridas, sondas extras, PITCH com foco FM, flash_max 0 relatado); custo da UI e proxy do estrobo para o M0 | Phase 5 | 05-06-SUMMARY.md
 - 2026-12-23 (Carlos, checkpoint 05-06): "sim" sem ajustes: estágios de força como estão; parceiros do fantasma KIT ↔ FM, CLOUD ↔ TAPE; marcas na cor da TRACK (cursor, contorno do algoritmo FM, envelopes, barras de DRIFT) desgastam, sem área protegida; flash_max 0 em todas as telas aceito (medidor provado pelos testes unitários); custo ~432 ciclos/quadro sustentado e ~1 619 no pior quadro registrado para o M0; .bss +608 B; UI_WEAR_RECTS 20; AC-18 em WEAR ≥ 66 coberto pela CLEAN SCREEN | Phase 5 | 05-06-EVIDENCE.md
@@ -304,7 +305,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 Last session: 2026-12-23
 Stopped at: Plan 05-07 created
-Next action: /paul:audit 05-07, depois /paul:apply .paul/phases/05-desvio-de-sinal/05-07-PLAN.md
+Next action: /paul:apply .paul/phases/05-desvio-de-sinal/05-07-PLAN.md
 Resume file: .paul/phases/05-desvio-de-sinal/05-07-PLAN.md
 Resume context:
 - 05-05: tela SIGNAL (resíduo worn − clean com ZERO-LINE e LENS, curva e pistão do PUMP), ALGORITHM = macro WEAR do master, FX segurado + tecla branca 1 = hit do PUMP; scope tap só com SIGNAL p1 aberta
