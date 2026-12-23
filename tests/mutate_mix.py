@@ -79,6 +79,17 @@ M += [
     ("limiter skipped", "    npiq_wear_run(&e->wear, mix, m);\n    npiq_limit(&e->lim, mix, m);\n",
      "    npiq_wear_run(&e->wear, mix, m);\n", E),
 ]
+# the peak hold (plan 05-07 Task 1)
+M += [
+    ("hold: never armed", "                hold = NPIQ_LIM_HOLD;", "                hold = 0u;", L),
+    ("hold: one frame short", "                hold = NPIQ_LIM_HOLD;", "                hold = NPIQ_LIM_HOLD - 1u;", L),
+    ("hold: not re-armed", "                hold = NPIQ_LIM_HOLD;", "                hold = hold ? hold : NPIQ_LIM_HOLD;", L),
+    ("hold: not carried across calls", "    l->hold = hold;\n", "", L),
+    ("hold: releases while held", "            hold--;\n        else if (d > 0.0f)", "            hold--;\n        if (d > 0.0f)", L),
+    ("hold: init leaves it", "    l->hold = 0;\n", "    l->hold = 7u;\n", L),
+    ("gain floor removed", "                if (d > NPIQ_LIM_DMAX)", "                if (0)", L),
+    ("gain floor at 0", "                    d = NPIQ_LIM_DMAX;", "                    d = 1.0f;", L),
+]
 
 
 def golden(name):

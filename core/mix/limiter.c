@@ -5,13 +5,14 @@
 void npiq_limit_init(npiq_limiter *l)
 {
     l->d = 0.0f;
+    l->hold = 0;
     l->off = 0;
 }
 
 NPIQ_HOT void npiq_limit(npiq_limiter *l, float *x, uint32_t m)
 {
     float d = l->d;
-    uint32_t i;
+    uint32_t i, hold = l->hold;
     if (l->off)
         return;
     for (i = 0; i < m; i++) {
@@ -19,7 +20,9 @@ NPIQ_HOT void npiq_limit(npiq_limiter *l, float *x, uint32_t m)
         /* an Inf or a huge value taken as NPIQ_LIM_BIG: the gain stays a normal float (NaN fails both tests) */
         if (xl > NPIQ_LIM_BIG) xl = NPIQ_LIM_BIG; else if (xl < -NPIQ_LIM_BIG) xl = -NPIQ_LIM_BIG;
         if (xr > NPIQ_LIM_BIG) xr = NPIQ_LIM_BIG; else if (xr < -NPIQ_LIM_BIG) xr = -NPIQ_LIM_BIG;
-        if (d > 0.0f) {                    /* release toward 1, one pole; snapped to exactly 1 at the end */
+        if (hold)                          /* the peak hold: no release step for NPIQ_LIM_HOLD frames after an attack */
+            hold--;
+        else if (d > 0.0f) {               /* release toward 1, one pole; snapped to exactly 1 at the end */
             d *= NPIQ_LIM_REL;
             if (d < NPIQ_LIM_SNAP)
                 d = 0.0f;
@@ -31,6 +34,9 @@ NPIQ_HOT void npiq_limit(npiq_limiter *l, float *x, uint32_t m)
             if (p * g > NPIQ_LIM_THR) {    /* attack, instantaneous: min(release gain, threshold / peak) */
                 g = NPIQ_LIM_THR / p;
                 d = 1.0f - g;
+                if (d > NPIQ_LIM_DMAX)     /* the gain never 0 (limiter.h); the output still clamps at thr below */
+                    d = NPIQ_LIM_DMAX;
+                hold = NPIQ_LIM_HOLD;      /* re-armed by every attack, counted from the next frame */
             }
         }
         yl = xl * g;
@@ -49,4 +55,5 @@ NPIQ_HOT void npiq_limit(npiq_limiter *l, float *x, uint32_t m)
         x[2u * i + 1u] = yr;
     }
     l->d = d;
+    l->hold = hold;
 }

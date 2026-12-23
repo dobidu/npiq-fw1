@@ -446,6 +446,8 @@ static void test_lim_constants(void)
     T_CHECK(fabs(NPIQ_LIM_REL - exp(-1.0 / (0.080 * fs))) < 1e-7, "release = exp(-1 / (80 ms x Fs))");
     T_CHECK(fabs(NPIQ_LIM_THR - pow(10.0, -1.0 / 20.0)) < 1e-7, "threshold = -1 dBFS");
     T_CHECK(fabs(NPIQ_LIM_SNAP - 1e-6) < 1e-12, "snap within 1e-6 of 1");
+    T_CHECK(NPIQ_LIM_HOLD == (uint32_t)(0.005 * fs + 0.5), "hold = round(5 ms x Fs) = %u frames", NPIQ_LIM_HOLD);
+    T_CHECK(NPIQ_LIM_DMAX == 1.0f - 0x1p-24f && NPIQ_LIM_DMAX < 1.0f, "the deepest gain is 2^-24, never 0");
 }
 
 /* 10 000 random blocks: overloads to +40 dB, single-sample spikes, full-scale squares; nothing above thr */
@@ -491,6 +493,8 @@ static void test_lim_release_and_snap(void)
     T_CHECK(fabsf(g0 - 0.5f) < 1e-6f && x[0] <= NPIQ_LIM_THR, "+6 dB: gain 0.5 at once (%g)", g0);
     for (i = 0; i < 2u * n; i++)
         x[i] = 0.0f;
+    npiq_limit(&l, x, NPIQ_LIM_HOLD);      /* the hold (plan 05-07): the gain does not move */
+    T_CHECK((1.0f - l.d) == g0 && l.hold == 0u, "held exactly for %u frames", NPIQ_LIM_HOLD);
     npiq_limit(&l, x, n);
     T_CHECK(fabs((1.0 - (1.0f - l.d)) / (1.0 - g0) - exp(-1.0)) < 1e-3, "80 ms later the gap to 1 is 1/e (%g)",
             (1.0 - (1.0f - l.d)) / (1.0 - g0));
@@ -505,6 +509,52 @@ static void test_lim_release_and_snap(void)
         npiq_limit(&l, x, 4096u);
         T_CHECK(memcmp(x, y, sizeof y) == 0 && (1.0f - l.d) == 1.0f, "a signal below the threshold passes untouched");
     }
+}
+
+/* the peak hold (plan 05-07): its length, re-arming, no re-arm at p g == thr exactly, carried across calls */
+static void test_lim_hold(void)
+{
+    static float x[2u * 1024u];
+    npiq_limiter l;
+    uint32_t i;
+    float d0;
+    npiq_limit_init(&l);
+    T_CHECK(l.hold == 0u, "init: no hold");
+    memset(x, 0, sizeof x);
+    x[0] = x[1] = 2.0f * NPIQ_LIM_THR;          /* attack at frame 0: g = 0.5 */
+    npiq_limit(&l, x, 1u);
+    d0 = l.d;
+    T_CHECK(l.hold == NPIQ_LIM_HOLD, "an attack arms the hold (%u)", l.hold);
+    memset(x, 0, sizeof x);
+    for (i = 0; i < NPIQ_LIM_HOLD; i++)          /* frame by frame: the chunk edge at every frame */
+        npiq_limit(&l, &x[2u * i], 1u);
+    T_CHECK(l.d == d0 && l.hold == 0u, "the gain held for exactly %u frames", NPIQ_LIM_HOLD);
+    npiq_limit(&l, x, 1u);
+    T_CHECK(l.d == d0 * NPIQ_LIM_REL, "the release starts on the next frame");
+
+    /* re-arm: a second attack at frame 100 holds until frame 100 + HOLD */
+    npiq_limit_init(&l);
+    memset(x, 0, sizeof x);
+    x[0] = x[1] = 2.0f * NPIQ_LIM_THR;
+    x[200] = x[201] = 4.0f * NPIQ_LIM_THR;      /* frame 100: +12 dB */
+    npiq_limit(&l, x, 101u);
+    d0 = l.d;
+    T_CHECK(fabsf((1.0f - d0) - 0.25f) < 1e-6f && l.hold == NPIQ_LIM_HOLD, "a new attack re-arms the hold");
+    memset(x, 0, sizeof x);
+    npiq_limit(&l, x, NPIQ_LIM_HOLD);
+    T_CHECK(l.d == d0, "held from the second attack");
+    npiq_limit(&l, x, 1u);
+    T_CHECK(l.d < d0, "then released");
+
+    /* p g == thr exactly is no attack: the hold is not re-armed */
+    npiq_limit_init(&l);
+    memset(x, 0, sizeof x);
+    x[0] = x[1] = 2.0f * NPIQ_LIM_THR;          /* g = 0.5 exactly */
+    x[200] = x[201] = 2.0f * NPIQ_LIM_THR;      /* frame 100: p g = thr exactly, gain still held */
+    npiq_limit(&l, x, 101u);
+    T_CHECK((1.0f - l.d) == 0.5f, "g is 0.5 exactly");
+    T_CHECK(l.hold == NPIQ_LIM_HOLD - 100u, "p g == thr: not an attack, the hold runs on (%u)", l.hold);
+    T_CHECK(x[200] == NPIQ_LIM_THR, "and the sample lands on the threshold");
 }
 
 static void test_lim_nan_inf(void)
@@ -588,6 +638,11 @@ static void test_lim_engine(void)
         npiq_panic(&E);
         npiq_render(&E, buf, 1u, NPIQ_MASTER_UNITY);
         T_CHECK((1.0f - E.lim.d) != 1.0f || g == 1.0f, "a panic does not reset the gain");
+        {
+            uint32_t h = E.lim.hold;
+            npiq_panic(&E);
+            T_CHECK(E.lim.hold == h, "a panic keeps the hold count (%u)", h);
+        }
     }
     npiq_init(&F, 1u);   /* probe mode: not routed through the limiter (core d065e8d6, make test) */
     npiq_render(&F, buf2, 256u, NPIQ_MASTER_UNITY);
@@ -598,6 +653,7 @@ int main(void)
 {
     srand(5011u);
     T_RUN(test_block_default_and_clamp);
+    T_RUN(test_lim_hold);
     T_RUN(test_tables);
     T_RUN(test_ramp);
     T_RUN(test_isolation);
