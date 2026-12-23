@@ -191,14 +191,15 @@ static void test_protected(void)
     snap();
     (void)ui_wear_band(&B, 100, 3u);
     T_CHECK(changed() == 0, "a grey was worn or ghosted: %d px", changed());
-    /* a 17th text box: the band is left alone */
+    /* one text box too many: the band is left alone */
     band_new();
     ui_fill(&B, 50, ROW0, 190, 40, UI_C_TAPE);
-    for (x = 0; x < UI_WEAR_RECTS + 1; x++)
-        (void)ui_text(&B, 48 + x * 11, ROW0 + 2, UI_TEXT_LABEL, "a", UI_C_TEXT, UI_C_BLACK, UI_W - 1);
+    for (x = 0; x < UI_WEAR_RECTS + 1; x++)   /* in rows of 16 */
+        (void)ui_text(&B, 48 + (x % 16) * 11, ROW0 + 2 + (x / 16) * 13, UI_TEXT_LABEL, "a", UI_C_TEXT, UI_C_BLACK,
+                      UI_W - 1);
     snap();
     T_CHECK(B.wover == 1 && B.nwrect == UI_WEAR_RECTS, "wover %d nwrect %d", B.wover, B.nwrect);
-    T_CHECK(ui_wear_band(&B, 100, 3u) == -1 && changed() == 0, "a band with 17 boxes was worn");
+    T_CHECK(ui_wear_band(&B, 100, 3u) == -1 && changed() == 0, "a band with too many boxes was worn");
     ui_clear(&B, UI_C_BLACK);
     T_CHECK(B.wover == 0 && B.nwrect == 0, "ui_clear keeps the boxes");
     /* a text box across two bands is clipped to each */

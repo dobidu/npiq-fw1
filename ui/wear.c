@@ -33,13 +33,21 @@ int ui_wear_band(ui_band *b, int wear, unsigned tick)
     rot = wear < UI_WEAR_HOT ? 0u : (tick >> 3) & 3u;
     for (r = 0; r < UI_BAND_H; r++) {
         uint16_t *row = b->px + r * UI_W;
-        int y = b->y0 + r;
-        /* classify the row as drawn */
+        int y = b->y0 + r, any = 0, near = NONE, dist = 0;
+        /* classify the row as drawn (black first: most of a band) */
         for (x = 0; x < UI_W; x++) {
             uint16_t c = row[x];
-            int i = ui_wear_data_index(c);
-            cls[x] = (uint8_t)(x < UI_WEAR_X0 ? PROT : (i >= 0 ? (unsigned)i : (c == UI_C_BLACK ? NONE : PROT)));
+            int i;
+            if (c == UI_C_BLACK) {
+                cls[x] = x < UI_WEAR_X0 ? PROT : NONE;
+                continue;
+            }
+            i = x < UI_WEAR_X0 ? -1 : ui_wear_data_index(c);
+            cls[x] = (uint8_t)(i >= 0 ? (unsigned)i : PROT);
+            any |= i >= 0;
         }
+        if (!any)
+            continue;                    /* no data on this row: nothing to wear (data never moves between rows) */
         for (k = 0; k < b->nwrect; k++) {
             const int16_t *q = b->wrect[k];
             volatile uint8_t *vc = cls;   /* a fill loop would become a memset call (no libc in ui/) */
@@ -57,23 +65,25 @@ int ui_wear_band(ui_band *b, int wear, unsigned tick)
                 v = (uint8_t)((v & 4u) | ((v + rot) & 3u));
             lay[x] = v;
         }
-        /* write: data, else ghost, else trail, else black; only where writable */
-        for (x = 0; x < UI_W; x++) {
+        /* write, right to left (the trail looks right): data, else ghost, else trail, else black; only where
+         * writable */
+        for (x = UI_W - 1; x >= 0; x--) {
             uint16_t c = UI_C_BLACK;
+            uint8_t v = lay[x];
+            if (v != NONE) {
+                near = v;
+                dist = 0;
+            } else if (near != NONE && ++dist > UI_WEAR_TRAIL)
+                near = NONE;
             if (cls[x] == PROT)
                 continue;
-            if (lay[x] != NONE) {
+            if (v != NONE) {
                 if (!(wear >= UI_WEAR_DITHER && ((unsigned)(x + y) + tick) & 1u))
-                    c = ui_wear_data_colour(lay[x]);
+                    c = ui_wear_data_colour(v);
             } else if (x - dx >= 0 && lay[x - dx] != NONE)
                 c = ui_wear_data_colour(lay[x - dx] ^ 1);
-            else {
-                for (k = 1; k <= UI_WEAR_TRAIL && x + k < UI_W; k++)
-                    if (lay[x + k] != NONE) {
-                        c = shade(lay[x + k], k);
-                        break;
-                    }
-            }
+            else if (near != NONE)
+                c = shade(near, dist);
             if (row[x] != c)
                 row[x] = c;
         }

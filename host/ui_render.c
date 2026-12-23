@@ -23,6 +23,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "../ui/stage.h"
 #include "../ui/palette.h"
@@ -126,6 +127,7 @@ static const struct { const char *name, *base; uint8_t wear, tick, clean; } wear
 
 static uint16_t sw0[UI_W * UI_BAND_H * UI_BANDS], sw1[UI_W * UI_BAND_H * UI_BANDS];
 static uint8_t sw_prot[UI_W * UI_BAND_H * UI_BANDS];
+static int sw_boxes;   /* the most text boxes one band recorded (UI_WEAR_RECTS must exceed it by >= 4) */
 
 static void draw_screen(const ui_stage *m, ui_band *band, uint16_t *scr, uint8_t *prot)
 {
@@ -135,6 +137,8 @@ static void draw_screen(const ui_stage *m, ui_band *band, uint16_t *scr, uint8_t
         memcpy(scr + i * UI_BAND_PX, band->px, UI_BAND_PX * sizeof(uint16_t));
         if (!prot)
             continue;
+        if (band->nwrect + band->wover > sw_boxes)
+            sw_boxes = band->nwrect + band->wover;
         /* AC-15's measure: anything not in the data set and not black, every text box, left of UI_WEAR_X0, bands
          * 0 and 5 */
         for (k = 0; k < UI_BAND_PX; k++) {
@@ -189,8 +193,13 @@ static int wear_sweep(const char *scene, ui_stage *m, ui_band *band, double visi
     }
     {
         double pct = data0 ? 100.0 * changed / data0 : 0.0;
-        printf("wear sweep %s: 80 renders, measure identical%s; wear 100 tick 5 changes %.1f %% of %d data px\n",
-               scene, fails ? " NOT" : "", pct, data0);
+        printf("wear sweep %s: 80 renders, measure identical%s; wear 100 tick 5 changes %.1f %% of %d data px; "
+               "at most %d text boxes in a band\n", scene, fails ? " NOT" : "", pct, data0, sw_boxes);
+        if (sw_boxes > UI_WEAR_RECTS - 4) {
+            fprintf(stderr, "FAIL %s: %d text boxes in a band, UI_WEAR_RECTS %d leaves under 4 spare\n", scene,
+                    sw_boxes, UI_WEAR_RECTS);
+            fails++;
+        }
         if (visible > 0 && pct < visible) {
             fprintf(stderr, "FAIL %s: wear 100 changes %.1f %% of the data, under %.1f %%\n", scene, pct, visible);
             fails++;
@@ -200,10 +209,54 @@ static int wear_sweep(const char *scene, ui_stage *m, ui_band *band, double visi
     return fails;
 }
 
+/* --bench N: the wear pass (WEAR 100) and the meter (ui_lum_band) on the scene's busiest band, host time (C clock()),
+ * mean of N; the restore copy timed alone and taken off */
+static void bench(const char *scene, ui_stage *m, ui_band *band, int n)
+{
+    static uint16_t keep[UI_BAND_PX];
+    int k, i, best = 1, most = -1;
+    clock_t t0;
+    double tc, tp, tl;
+    volatile uint32_t sink = 0;
+    m->wear = 0;
+    m->clean = 0;
+    for (k = 1; k <= 4; k++) {
+        int d = 0;
+        ui_stage_band(m, k, band);
+        for (i = 0; i < UI_BAND_PX; i++)
+            d += ui_wear_is_data_colour(band->px[i]);
+        if (d > most) {
+            most = d;
+            best = k;
+        }
+    }
+    ui_stage_band(m, best, band);
+    memcpy(keep, band->px, sizeof keep);
+    t0 = clock();
+    for (i = 0; i < n; i++) {
+        memcpy(band->px, keep, sizeof keep);
+        sink += band->px[i % UI_BAND_PX];
+    }
+    tc = (double)(clock() - t0);
+    t0 = clock();
+    for (i = 0; i < n; i++) {
+        memcpy(band->px, keep, sizeof keep);
+        (void)ui_wear_band(band, 100, (unsigned)i);
+    }
+    tp = (double)(clock() - t0) - tc;
+    t0 = clock();
+    for (i = 0; i < n; i++)
+        sink += ui_lum_band(band);
+    tl = (double)(clock() - t0);
+    printf("bench %s band %d (%d data px): wear pass %.1f us, meter %.1f us (host, mean of %d)\n", scene, best, most,
+           tp * 1e6 / CLOCKS_PER_SEC / n, tl * 1e6 / CLOCKS_PER_SEC / n, n);
+    (void)sink;
+}
+
 int main(int argc, char **argv)
 {
     const char *scene = NULL, *out = NULL, *text = NULL;
-    int scale = 1, i, k, wear = -1, tick = -1, clean = -1, sweep = 0;
+    int scale = 1, i, k, wear = -1, tick = -1, clean = -1, sweep = 0, nbench = 0;
     double visible = 0;
     const char *wname = NULL;
     static uint16_t screen[UI_W * UI_BAND_H * UI_BANDS];
@@ -231,13 +284,15 @@ int main(int argc, char **argv)
             visible = atof(argv[++i]);
         else if (!strcmp(argv[i], "--sweep"))
             sweep = 1;
+        else if (!strcmp(argv[i], "--bench") && i + 1 < argc)
+            nbench = atoi(argv[++i]);
         else {
             fprintf(stderr, "usage: ui_render --scene NAME --out FILE.png [--scale N] [--text FILE.txt] [--wear W] "
-                            "[--tick T] [--clean C] [--sweep [--visible P]]\n");
+                            "[--tick T] [--clean C] [--sweep [--visible P]] [--bench N]\n");
             return 2;
         }
     }
-    if (!scene || (!out && !sweep) || scale < 1 || scale > 8 || wear > 100 || tick > 255 || clean > 1) {
+    if (!scene || (!out && !sweep && !nbench) || scale < 1 || scale > 8 || wear > 100 || tick > 255 || clean > 1) {
         fprintf(stderr, "ui_render: --scene and --out (or --sweep) are required; --scale 1..8, --wear 0..100\n");
         return 2;
     }
@@ -389,6 +444,10 @@ int main(int argc, char **argv)
         m.wear_tick = (uint8_t)tick;
     if (clean >= 0)
         m.clean = (uint8_t)clean;
+    if (nbench > 0) {
+        bench(wname ? wname : scene, &m, &band, nbench);
+        return 0;
+    }
     if (sweep)
         return wear_sweep(wname ? wname : scene, &m, &band, visible) ? 1 : 0;
     if (text) {

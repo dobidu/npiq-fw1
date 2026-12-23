@@ -275,6 +275,47 @@ Scripts: `tests/signal.txt` (in `make app-test`, checked by `check_app_sim.py si
 **RAM added:** the scope 1 036 B; `want` + about 60 B; `ui` + about 40 B; `ui_stage` 3 384 → 4 024 B (`ui_signal`,
 640 B). `.data+.bss` 116 660 → 118 844 B. The canvas is unchanged.
 
+## Wear visual and the strobe guard (plan 05-06)
+
+- **Each frame.** `wear_edit` copies the master WEAR macro (`cur_master()->wear`, as ALGORITHM shows it) and
+  `ui.clean` into the view model. If the stage changes (0–32 / 33–65 / 66–100), or the value changes from 33 % up,
+  or CLEAN SCREEN changes, bands 1–4 are dirty as an **edit**.
+- **The tick.** `wear_anim` steps `ui.wear_tick` every 250 ms while WEAR ≥ 66 and CLEAN SCREEN is off, and dirties
+  bands 1–4 as **animation**.
+- **Classes of dirty band.** `app_frame` sorts them into two classes:
+  - **edits**: set by the input, the handover, `wear_edit` or the platform messages; bands 0 and 5 always count
+    here;
+  - **animation** (`ui.anim`): set by `follow_render` (the playheads, SIGNAL's live bands, PITCH's words, TIME
+    page 2's marker) and by `wear_anim`.
+
+  A band that is also an edit is an edit.
+- **Drawing order.** Edits are drawn first, in band order, then animated bands in band order, with at most two bands
+  a frame. The strobe guard (`strobe_may`, docs/UI.md "Wear visual") may hold an animated band. A held band keeps
+  its dirty bit; at 1 s it is drawn anyway and counted in `strobe_forced`.
+- **The meter.** `draw_band` measures each drawn band's luminance (`ui_lum_band`, before the byte swap) into the
+  meter, and `strobe_frame` counts the regions' changes once a frame.
+
+**Simulator.** `app_host_cmd` (`APP_HOST_CMD`): `clean 0|1` sets CLEAN SCREEN. Probes:
+
+| Probe | What it returns |
+|---|---|
+| `clean` | the CLEAN SCREEN flag |
+| `wear_ui` | the model's WEAR |
+| `wear_tick` | the animation tick |
+| `wear_snap` / `wear_since` | a snapshot of the tick, and ticks since it |
+| `flash_max` | the meter's most changes of a region in a second |
+| `flash_reset` | a fresh meter from the screen as drawn |
+| `strobe_held`, `strobe_forced` | holds, and draws forced at 1 s |
+| `wear_skipped` | bands left unworn because they had more than 20 text boxes |
+| `lum0`..`lum5` | each band's luminance, 0..10 000 |
+| `dirty0` | band 0 waiting |
+
+**Scripts.** `tests/wear_ui.txt` is in `make app-test` and checked by `check_app_sim.py wear_ui`.
+`tests/wear_ui_demo.txt` is in `make demo-app` and writes `wear-ui-SCREEN-WEAR.png`.
+
+**RAM added:** `ui` + about 600 B (the meter, 15 regions × 8 change times). `ui_stage` + 3 B. `ui_band` 16 → 180 B,
+which lives on `draw_band`'s stack. `.data+.bss` 118 844 → 119 452 B. `.app_ram` is unchanged at 44 928 B.
+
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and

@@ -166,8 +166,10 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12: firmware de fábrica 8c1d13a5 ≠ pacote V15 público (0/143 setores; igual à unidade da issue #15) → volta preferida = full-restore --image <dump próprio> (ensaiado em mock: head inalterado, 152 setores, byte a byte); fallback restore --verify-v15 + repair-settings. Desvio D-01-02-1 (full-restore em mock, proibido pelo plano) | Phase 1 | rota confirmada por Carlos
 
 ### Deferred Issues
-- D2: decimação min/max (pico por coluna) do resíduo, legível em WEAR 30–60 entre as batidas — 05-06 ou depois (05-05)
+- D2: decimação min/max (pico por coluna) do resíduo, legível em WEAR 30–60 entre as batidas — 05-07 (05-05)
 - Peak hold de 5 ms no limitador (aliasing 16/16 abaixo do limiar; modelo passa todos, ~6 ciclos/quadro) — 05-06
+- Custo da UI do desgaste visual (05-06): passada + medidor ≈ 432 ciclos/quadro sustentado (tick a WEAR ≥ 66) e ≈ 1 619 no pior quadro contínuo (2 bandas desgastadas a cada 33 ms), estimativa estática ×2; sobram 196,8 ao lado do render ×2 (7 963,2); CLEAN SCREEN tira a passada — M0 decide, junto com a linha do render ×2
+- Medidor de estrobo (05-06) é proxy por luminância média de corridas de bandas; telas escuras (0–8,3 %) nunca chegam ao passo de 10 %; rever com a captura do aparelho (AC-21) — M0
 - [leitura] Teste da Pico (01-03 AC-3; M0 #8/#9): pico_readonly.ps1 pronto, aguarda peças
 - Denormais/FTZ na FPU do pi32v2: não verificados (SPECIAL-FLOWS); FPU só simples confirmada pelo build; core/ usa piso 1e-6 (docs/CORE.md regra 5); o KIT zera envelopes abaixo de 1e-20 e não depende mais de FTZ (03-02 RT-02)
 - Margem de CPU zero: render de instrumento a 100 % das linhas × 2 (3 058,9 de 3 063 após 03-06; reserva 8,3 %); a calibração no M0 (03-08) decide; choke contado 8 × 5 por bloco (~600 ciclos a mais) se precisar devolver

@@ -233,6 +233,68 @@ FX again opens page 2.
 The view model is `ui_signal` inside `ui_stage` (640 bytes; `ui_stage` 4 024 bytes on the host). The scope's rings
 (`npiq_scope`, 1 036 bytes) are the app's. The canvas stays `NPIQ_RAM_CANVAS` = 23 040 bytes.
 
+## Wear visual (05-06)
+
+HANDOFF 5.5.2: the screen wears with the sound. The data wears; the measure never does (AC-15).
+`ui_wear_band` (`ui/wear.c`) runs over bands 1–4 after `ui_stage_band` has drawn them. Its input is
+`ui_stage.wear`, the master WEAR macro that ALGORITHM turns, and `ui_stage.wear_tick`. Bands 0 and 5 are never
+passed.
+
+| WEAR | Effect on the data |
+|---|---|
+| 0–32 % | none: the band is bit for bit the band as drawn |
+| 33–65 % | **trail**: the data colour at ½ for the 3 px left of each data pixel, then at ¼ for the next 3. **Ghost**: the data redrawn 1 px to the right (2 px from 50 %) in the partner colour. Both are written on black only |
+| 66–100 % | as above, plus **ripple**: each row is shifted by `ripple[(y + tick) mod 16]` (a sine-like table, amplitude 1 + (WEAR − 66) / 17 px, at most 3). Plus **palette rotation**: one step through KIT → FM → CLOUD → TAPE every 8 ticks (dim stays dim). From 83 %, **knock-out**: data pixels with x + y + tick odd go black |
+
+- **Data** is a whitelist, the *data set*: the four TRACK colours and their 40 % dims (`ui_wear_data_index`,
+  `ui/palette.h`). A pixel is data only if all of these hold:
+  - its colour is in the data set;
+  - it is at x ≥ 44 (`UI_WEAR_X0`, the labels' column is never worn);
+  - it is in no text box.
+
+  Every other pixel is measure and is never written. That covers GRID (the ZERO-LINE, rulers), TEXT, RED,
+  `ui_dim(TEXT)`, any grey, and any colour added later. Data that the ripple moves onto a GRID pixel stays hidden
+  under it, so the ZERO-LINE stays whole.
+- **Text boxes.** `ui_text` records its opaque box, clipped to the band, in `ui_band.wrect` (at most `UI_WEAR_RECTS`, 20). One box more
+  sets `wover`, and the pass leaves that band alone (counted by the app as `wear_skipped`). `ui_clear` resets both.
+  The most boxes any scene puts in one band is 14 (SIGNAL page 2's rulers); `ui_render --sweep` fails if a scene
+  leaves fewer than 4 spare.
+- **Ghost partner.** The pairs are KIT ↔ FM and CLOUD ↔ TAPE, dims to dims (`ui_wear_partner`). They are not
+  complementary hues, because FM cyan's complement is red, and red is reserved. No colour the pass writes is red or
+  near red (tested: every writable colour has a hue at least 15° from red).
+- **No feedback.** The pass works row by row from the band as drawn. It classifies the row into two 240-byte stack
+  rows, and the data layer is shifted and rotated before anything is written. The trail shades and the ghost never
+  feed another step: the shades are outside the data set (tested), and the ghost reads the layer.
+- **Cost.** Rows with no data are skipped after the classifying pass. Integers only, no heap, no state.
+- **CLEAN SCREEN** (`ui_stage.clean`): the pass never runs, so every band is the WEAR 0 band bit for bit
+  (`stage-clean` has the same hash as `basic`). In the app it is a flag set by the simulator command `clean 0|1`.
+  Its item in the SETUP menu (GLO) and its persistence come in phase 7.
+- **Animation.** At WEAR ≥ 66 with CLEAN SCREEN off, the app steps `wear_tick` every 250 ms and redraws bands 1–4,
+  still at most two bands a frame.
+
+**No strobe (AC-19).** The meter lives in `app/npiq/strobe.c` and is pure.
+- **Bands.** It keeps each band's mean relative luminance as last drawn, scaled 0..10 000 (`ui_lum_band`: sRGB to
+  linear from 32- and 64-entry tables, weights 2126 / 7152 / 722).
+- **Regions.** For each of the 15 runs of 2 or more adjacent bands, the region's value is the mean of its bands. One
+  band alone is never a region.
+- **Changes.** A region changes when its mean moves 1 000 (10 %) or more from its anchor; the anchor then moves to
+  the new mean. A 9 % wobble counts nothing.
+- **`flash_max`** is the most changes of any region in any 1 000 ms window.
+- **The guard.** Before an *animated* redraw (the wear tick, the playheads, SIGNAL's live bands, PITCH's words,
+  TIME page 2's marker), the app asks `strobe_may`. If a region holding the band already has 3 changes in the
+  window, the band waits. The worst case is assumed: a full swing of one band moves any region holding it by more
+  than 10 %. A hold lasts at most 1 s (`strobe_forced` counts the draws forced at 1 s). Edits and screen changes
+  are never held.
+- **A proxy.** The rule measures mean luminance, not the area that changed. On the dark screens the bands sit
+  between 0 and 9 % luminance (wear_ui.txt), so the 10 % step is rarely in reach.
+
+**Scenes:** `stage-wear50`, `stage-wear100` (basic at WEAR 50 / 100), `time-wear100` (time-kit), `pitch-wear100`
+(pitch-fm), `signal-p1-wear100` (signal-p1-wear's data), all at tick 5, and `stage-clean`. All six are in
+`tests/golden/ui`. `host/ui_render --sweep` renders a scene at WEAR 33 / 50 / 66 / 83 / 100 × tick 0..15 and checks
+three things against the WEAR 0 render: the measure is identical, there is no new red, and CLEAN SCREEN equals
+WEAR 0. `make test` runs it on all 30 scenes; `stage-wear100` must change at least 15 % of its data. `--bench N`
+times the pass and the meter on a scene's busiest band.
+
 ## Colours and contrast
 
 The colours are HANDOFF 5.5.2's, in `ui/palette.h`:

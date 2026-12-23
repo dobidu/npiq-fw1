@@ -32,7 +32,7 @@ typedef void (*ui_text_hook)(void *ctx, const ui_text_rec *rec);
 
 /* The text boxes a band's drawing put down, kept for the wear pass (plan 05-06): it never writes inside one. More
  * than UI_WEAR_RECTS sets wover, and the pass leaves that band alone. */
-#define UI_WEAR_RECTS 16
+#define UI_WEAR_RECTS 20   /* the busiest band (SIGNAL page 2) records 14: 6 spare (plan 05-06) */
 
 /* px points at the caller's UI_BAND_PX pixels (on the device: fm1-base's canvas, which the app owns while it draws;
  * no second buffer). ui_clear resets nwrect and wover. */

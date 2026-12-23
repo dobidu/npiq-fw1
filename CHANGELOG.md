@@ -7,6 +7,20 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 5 — SIGNAL deviation (host, before M1)
 
+- **05-06** The wear visual (docs/UI.md "Wear visual", docs/APP.md):
+  - **The pass** (`ui/wear.c`): bands 1–4's data wears with the master WEAR macro. From 33 % a trail and a ghost in
+    the partner colour (KIT ↔ FM, CLOUD ↔ TAPE). From 66 % a ripple and palette rotation, animated every 250 ms.
+    From 83 % a knock-out.
+  - **The measure never melts (AC-15).** The data set is a whitelist of the TRACK colours and their dims. Text boxes
+    (recorded by `ui_text`), GRID, TEXT, RED and greys are never written. `ui_render --sweep` checks all 30 scenes at
+    every WEAR stage and tick.
+  - **CLEAN SCREEN**: an app flag (simulator `clean 0|1`; the SETUP item comes in phase 7). With it on, the screen
+    is the WEAR 0 screen bit for bit.
+  - **No strobe (AC-19).** A luminance meter over every run of ≥ 2 bands (`app/npiq/strobe.c`) and a guard that
+    holds animated redraws (never edits) before a 4th 10 % change in a second. Edits take a frame's two slots
+    before animation.
+  - **Scenes** `stage-wear50`, `stage-wear100`, `time-wear100`, `pitch-wear100`, `signal-p1-wear100` and
+    `stage-clean` appended to `tests/golden/ui`; the 24 old scenes are unchanged.
 - **05-05** The SIGNAL screen (docs/UI.md, docs/CONTROLS.md):
   - **Scope tap** in core/ (`npiq_scope`, app-owned; docs/CORE.md "Scope"): every 4th frame of the bus, mono, into
     two 256-entry int16 rings, clean before WEAR and worn after the limiter; the phase carried across calls; on only
