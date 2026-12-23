@@ -492,6 +492,42 @@ def signal(d):
           f"figure ({fig} px) in their TRACK's colour")
 
 
+def wear_ui(d):
+    """the wear visual (plan 05-06): no red in any shot; stopped, the CLEAN SCREEN shot equals the WEAR 0 shot; the
+    WEAR 100 shot keeps every measure pixel of the WEAR 0 shot (any pixel not black and not in the data set: the four
+    TRACK colours and their 40 % dims) and wears some data"""
+    fails = []
+    RED, BLACK = to565(csp.RED), to565(csp.BLACK)
+
+    def dim(c):   # ui_dim on (r5, g6, b5)
+        return (c[0] * 2 // 5, c[1] * 2 // 5, c[2] * 2 // 5)
+
+    full = [to565(csp.c565(h)) for h in (0xFF7A00, 0x00E5FF, 0xFF2BD6, 0xC6FF00)]
+    data = set(full) | {dim(c) for c in full}
+    shots = ("wu_stage_w0.png", "wu_stage_w100.png", "wu_stage_clean.png", "wu_stage_play100.png",
+             "wu_time100.png", "wu_pitch100.png", "wu_signal100.png")
+    img = {n: [[to565(c) for c in row] for row in csp.read_png(os.path.join(d, n))] for n in shots}
+    for n in shots:
+        red = sum(row.count(RED) for row in img[n])
+        if red:
+            fails.append(f"{n}: {red} red pixels")
+    w0, w100 = img["wu_stage_w0.png"], img["wu_stage_w100.png"]
+    if img["wu_stage_clean.png"] != w0:
+        fails.append("wu_stage_clean.png differs from wu_stage_w0.png (CLEAN SCREEN is the WEAR 0 screen)")
+    melted = sum(1 for y in range(240) for x in range(240)
+                 if w0[y][x] != BLACK and w0[y][x] not in data and w100[y][x] != w0[y][x])
+    if melted:
+        fails.append(f"wu_stage_w100.png: {melted} measure pixels differ from WEAR 0 (AC-15)")
+    worn = sum(1 for y in range(40, 200) for x in range(240) if w100[y][x] != w0[y][x])
+    if worn < 50:
+        fails.append(f"wu_stage_w100.png: only {worn} px worn")
+    for f in fails:
+        print("FAIL " + f)
+    if fails:
+        sys.exit(1)
+    print(f"wear_ui ok: no red; CLEAN SCREEN = WEAR 0; at WEAR 100 the measure identical, {worn} data px worn")
+
+
 def main():
     if len(sys.argv) == 4 and sys.argv[1] == "png":
         png(sys.argv[2], sys.argv[3])
@@ -513,8 +549,10 @@ def main():
         sound(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 3 and sys.argv[1] == "signal":
         signal(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "wear_ui":
+        wear_ui(sys.argv[2])
     else:
-        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR | keys DIR | time DIR | time2 DIR | pitch DIR REF.png | sound DIR REF.png | signal DIR")
+        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR | keys DIR | time DIR | time2 DIR | pitch DIR REF.png | sound DIR REF.png | signal DIR | wear_ui DIR")
 
 
 if __name__ == "__main__":

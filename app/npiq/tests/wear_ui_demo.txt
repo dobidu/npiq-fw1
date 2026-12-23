@@ -1,0 +1,107 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The wear visual for looking (plan 05-06 checkpoint): shots of STAGE, TIME, PITCH and SIGNAL page 1 at WEAR 0, 40, 70
+# and 100 while playing (build/demo-app/wear-ui-SCREEN-WEAR.png), and the STAGE at WEAR 100 with CLEAN SCREEN.
+master 4096
+wait 1000
+# FM in focus (PITCH and SIGNAL show its data)
+press SEL
+turn SELECT 1
+release SEL
+wait 100
+tap PLAY
+wait 1000
+# stage
+wait 1500
+expect wear_ui 0
+shot wear-ui-stage-0.png
+turn ALGO 40
+wait 1500
+expect wear_ui 40
+shot wear-ui-stage-40.png
+turn ALGO 30
+wait 1500
+expect wear_ui 70
+shot wear-ui-stage-70.png
+turn ALGO 30
+wait 1500
+expect wear_ui 100
+shot wear-ui-stage-100.png
+turn ALGO -100
+wait 300
+# time
+tap ENV
+wait 300
+wait 1500
+expect wear_ui 0
+shot wear-ui-time-0.png
+turn ALGO 40
+wait 1500
+expect wear_ui 40
+shot wear-ui-time-40.png
+turn ALGO 30
+wait 1500
+expect wear_ui 70
+shot wear-ui-time-70.png
+turn ALGO 30
+wait 1500
+expect wear_ui 100
+shot wear-ui-time-100.png
+turn ALGO -100
+wait 300
+tap HOME
+wait 300
+# pitch
+tap LFO
+wait 300
+wait 1500
+expect wear_ui 0
+shot wear-ui-pitch-0.png
+turn ALGO 40
+wait 1500
+expect wear_ui 40
+shot wear-ui-pitch-40.png
+turn ALGO 30
+wait 1500
+expect wear_ui 70
+shot wear-ui-pitch-70.png
+turn ALGO 30
+wait 1500
+expect wear_ui 100
+shot wear-ui-pitch-100.png
+turn ALGO -100
+wait 300
+tap HOME
+wait 300
+# signal
+tap FX
+wait 300
+wait 1500
+expect wear_ui 0
+shot wear-ui-signal-0.png
+turn ALGO 40
+wait 1500
+expect wear_ui 40
+shot wear-ui-signal-40.png
+turn ALGO 30
+wait 1500
+expect wear_ui 70
+shot wear-ui-signal-70.png
+turn ALGO 30
+wait 1500
+expect wear_ui 100
+shot wear-ui-signal-100.png
+turn ALGO -100
+wait 300
+tap HOME
+wait 300
+# CLEAN SCREEN at WEAR 100
+turn ALGO 100
+wait 500
+clean 1
+wait 500
+shot wear-ui-stage-100-clean.png
+clean 0
+wait 300
+expect flash_max <4
+expect strobe_forced 0
+expect bands_max <3

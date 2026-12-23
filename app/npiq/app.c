@@ -21,9 +21,11 @@
 #include "../../ui/palette.h"
 #include "../../ui/stage.h"
 #include "../../ui/strings.h"
+#include "../../ui/wear.h"
 #include "live.h"
 #include "steps.h"
 #include "keys.h"
+#include "strobe.h"
 
 #define KIT_SEED 0x6B697431u             /* the KIT golden's seed (tests/golden/kit_beat.sha256): the simulator plays it */
 #define EDIT_HOLD_MS 800u                /* a knob column shows its value this long after the last turn (HANDOFF 5.5.3) */
@@ -154,6 +156,8 @@ static npiq_scope scope;
 static const uint8_t fx_white[STEPS_PAGE] = STEPS_WHITE_KEYS;
 #define FX_HIT_KEY (1u << fx_white[0])   /* FX's LAYER: white key 1 fires a PUMP hit (AC-12) */
 #define SIG_RES_MS 125u                  /* the residual redraws at most 8 times a second */
+#define WEAR_TICK_MS 250u                /* the wear visual's animation step (plan 05-06), at WEAR >= UI_WEAR_HOT */
+#define STROBE_HOLD_MS 1000u             /* the guard holds an animated band at most this long */
 
 static struct {
     ui_stage m;                          /* the STAGE's view model */
@@ -196,6 +200,15 @@ static struct {
     uint32_t scope_torn, scope_kept;     /* scope copies dropped (the render wrote over the window) and kept */
     uint32_t hits_asked;                 /* PUMP hits asked for from FX's LAYER */
     int res_moves;                       /* residual redraws (host checks) */
+    /* the wear visual and the strobe guard (plan 05-06, docs/APP.md) */
+    uint8_t anim;                        /* dirty bands whose redraw comes only from animation (the guard may hold) */
+    uint8_t clean;                       /* CLEAN SCREEN: never worn (host: "clean 1"; the SETUP item is phase 7's) */
+    uint8_t wear_tick;                   /* the animation's counter */
+    uint32_t wear_at;                    /* when it last stepped */
+    uint32_t held_since[UI_BANDS];       /* when the guard first held each band (0: not held) */
+    strobe sb;                           /* the meter (AC-19) */
+    uint32_t strobe_held, strobe_forced; /* animated redraws held (once per hold); drawn at STROBE_HOLD_MS anyway */
+    uint32_t wear_skipped;               /* bands left unworn: more text boxes than UI_WEAR_RECTS */
 } ui;
 
 /* the user TUNING tables (plan 04-09): the app's bank is the source of truth. MTS writes it in the main loop
@@ -1339,6 +1352,9 @@ static void draw_band(int k)
         ui_fill(&b, 0, 0, UI_W, UI_BAND_H, UI_C_BLACK);
         ui_text(&b, 4, 14, UI_TEXT_LABEL, ui.say, UI_C_TEXT, UI_C_BLACK, UI_W - 1);
     }
+    if (b.wover && k >= 1 && k <= UI_TRACKS && !ui.m.clean && ui.m.wear >= UI_WEAR_CLEAN)
+        ui.wear_skipped++;
+    strobe_note(&ui.sb, k, ui_lum_band(&b));   /* AC-19: the band's luminance as the panel will show it */
 #ifdef PLAT_HOST
     {                                    /* host checks (expect band_snap / bands_moved): each band's pixels, hashed */
         uint32_t h = 2166136261u;
@@ -1361,6 +1377,43 @@ void app_ui_init(void)
             ui.seen_ph[t] = NPIQ_PLAYHEAD_NONE;
     }
     ui.dirty = 0x3Fu;
+    strobe_init(&ui.sb);
+}
+
+/* the wear visual (plan 05-06), once a frame: the model takes the master WEAR macro as ALGORITHM shows it (a stage
+ * change, or a value change from UI_WEAR_CLEAN up, redraws bands 1-4: an edit); at UI_WEAR_HOT and up, with CLEAN
+ * SCREEN off, the animation steps every WEAR_TICK_MS and redraws bands 1-4 (animation: the guard may hold them) */
+static int wear_stage(int w)
+{
+    return w < UI_WEAR_CLEAN ? 0 : (w < UI_WEAR_HOT ? 1 : 2);
+}
+
+static uint8_t wear_edit(void)
+{
+    uint8_t w = cur_master()->wear, d = 0;
+    if (w > 100u)
+        w = 100u;
+    if (wear_stage(w) != wear_stage(ui.m.wear) || (w >= UI_WEAR_CLEAN && w != ui.m.wear) || ui.m.clean != ui.clean)
+        d = 0x1Eu;
+    ui.m.wear = w;
+    ui.m.clean = ui.clean;
+    ui.m.wear_tick = ui.wear_tick;
+    return d;
+}
+
+static uint8_t wear_anim(void)
+{
+    uint32_t now = plat_ms();
+    if (ui.m.wear < UI_WEAR_HOT || ui.clean) {
+        ui.wear_at = now;
+        return 0;
+    }
+    if (now - ui.wear_at < WEAR_TICK_MS)
+        return 0;
+    ui.wear_at = now;
+    ui.wear_tick++;
+    ui.m.wear_tick = ui.wear_tick;
+    return 0x1Eu;
 }
 
 /* SIGNAL (plan 05-05), once a frame: the PUMP word joins the curve; the live bands take turns, and only when none of
@@ -1466,27 +1519,70 @@ static void follow_render(void)
     }
 }
 
+/* AC-19's guard: an animated band may be drawn now, or waits (at most STROBE_HOLD_MS, then drawn and counted) */
+static int strobe_go(int k, uint32_t now)
+{
+    if (strobe_may(&ui.sb, k, now)) {
+        ui.held_since[k] = 0;
+        return 1;
+    }
+    if (!ui.held_since[k]) {
+        ui.held_since[k] = now ? now : 1u;
+        ui.strobe_held++;
+        return 0;
+    }
+    if (now - ui.held_since[k] < STROBE_HOLD_MS)
+        return 0;
+    ui.held_since[k] = 0;
+    ui.strobe_forced++;
+    return 1;
+}
+
 void app_frame(void)
 {
     int k, drawn = 0;
+    uint8_t before = ui.dirty, edits, anim;
+    uint32_t now;
     input();
     stamps();
     handover();
     tuning_handover();
     after_handover();
+    edits = (uint8_t)(ui.dirty & ~before);   /* from the controls and the handover: edits */
+    edits |= wear_edit();
+    before = ui.dirty | edits;
     follow_render();
+    anim = (uint8_t)(ui.dirty & ~before & 0x1Eu);   /* the playheads, SIGNAL's live bands, PITCH's words */
+    anim |= wear_anim();
+    before = ui.dirty | edits | anim;
     observe();
     if (ui.say_until && plat_ms() >= ui.say_until) {
         ui.say_until = 0;
         ui.say[0] = 0;
         ui.dirty |= 1u;
     }
-    for (k = 0; k < UI_BANDS && drawn < 2; k++)   /* HANDOFF 5.5.8: at most two bands a UI cycle */
-        if (ui.dirty >> k & 1u) {
+    edits |= (uint8_t)(ui.dirty & ~before);
+    edits |= (uint8_t)(ui.dirty & ~0x1Eu);   /* bands 0 and 5 are never held */
+    ui.dirty |= edits | anim;
+    ui.anim = (uint8_t)((ui.anim | anim) & ~edits & ui.dirty);
+    now = plat_ms();
+    /* HANDOFF 5.5.8: at most two bands a UI cycle. Edits and screen changes first (band order), then animated bands
+     * (band order) as the strobe guard lets them (plan 05-06 AC-4) */
+    for (k = 0; k < UI_BANDS && drawn < 2; k++)
+        if ((ui.dirty >> k & 1u) && !(ui.anim >> k & 1u)) {
             draw_band(k);
             ui.dirty &= (uint8_t)~(1u << k);
+            ui.held_since[k] = 0;
             drawn++;
         }
+    for (k = 0; k < UI_BANDS && drawn < 2; k++)
+        if ((ui.dirty & ui.anim) >> k & 1u && strobe_go(k, now)) {
+            draw_band(k);
+            ui.dirty &= (uint8_t)~(1u << k);
+            ui.anim &= (uint8_t)~(1u << k);
+            drawn++;
+        }
+    strobe_frame(&ui.sb, now);
     if (drawn > ui.bands_max)
         ui.bands_max = drawn;
     ui.frames++;
@@ -1556,7 +1652,21 @@ static uint32_t fig_gaps(uint32_t g[NPIQ_RICO_COUNT_MAX], int32_t *gap1)
     *gap1 = n ? (int32_t)((g[0] + 64u) >> 7) : -1;
     return n;
 }
+/* the app's own simulator commands (plan 05-06): "clean 0|1" sets CLEAN SCREEN (the SETUP item is phase 7's) */
+int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, const char *d)
+{
+    (void)b;
+    (void)c;
+    (void)d;
+    if (!strcmp(cmd, "clean") && (a[0] == '0' || a[0] == '1') && !a[1]) {
+        ui.clean = (uint8_t)(a[0] - '0');
+        return 1;
+    }
+    return 0;
+}
+
 static uint32_t mark_snap;
+static uint8_t wear_snap;                /* the wear tick at the last "expect wear_snap 0" */
 static int res_snap;                     /* SIGNAL's residual redraws at the last "expect sig_res_snap 0" */
 
 static int num_after(const char *what, const char *prefix, int *n)
@@ -1954,6 +2064,41 @@ int app_expect(const char *what, int *got)
         *got = ui.m.edit;
     else if (!strcmp(what, "bands_max"))
         *got = ui.bands_max;
+    else if (!strcmp(what, "clean"))            /* the wear visual (plan 05-06): CLEAN SCREEN */
+        *got = ui.clean;
+    else if (!strcmp(what, "wear_ui"))          /* the model's WEAR as the screen draws it */
+        *got = ui.m.wear;
+    else if (!strcmp(what, "wear_tick"))
+        *got = ui.wear_tick;
+    else if (!strcmp(what, "wear_snap")) {      /* a snapshot of the tick (always 0); wear_since counts from it */
+        wear_snap = ui.wear_tick;
+        *got = 0;
+    }
+    else if (!strcmp(what, "wear_since"))
+        *got = (uint8_t)(ui.wear_tick - wear_snap);
+    else if (num_after(what, "lum", &n) && n < UI_BANDS)   /* band n's luminance as last drawn, 0..10 000 */
+        *got = ui.sb.lum[n];
+    else if (!strcmp(what, "dirty0"))           /* band 0 (the knobs) still waiting */
+        *got = ui.dirty & 1u;
+    else if (!strcmp(what, "flash_max"))        /* AC-19's meter: the most changes of a region in a second */
+        *got = ui.sb.flash_max;
+    else if (!strcmp(what, "flash_reset")) {    /* a fresh meter from here (always 0); the screen keeps */
+        int b;
+        uint16_t l[UI_BANDS];
+        for (b = 0; b < UI_BANDS; b++)
+            l[b] = ui.sb.lum[b];
+        strobe_init(&ui.sb);
+        for (b = 0; b < UI_BANDS; b++)
+            strobe_note(&ui.sb, b, l[b]);
+        strobe_frame(&ui.sb, plat_ms());
+        *got = 0;
+    }
+    else if (!strcmp(what, "strobe_held"))
+        *got = (int)ui.strobe_held;
+    else if (!strcmp(what, "strobe_forced"))
+        *got = (int)ui.strobe_forced;
+    else if (!strcmp(what, "wear_skipped"))
+        *got = (int)ui.wear_skipped;
     else if (!strcmp(what, "dirty"))
         *got = ui.dirty;
     else if (!strcmp(what, "play"))

@@ -36,3 +36,6 @@ int app_sysex(const uint8_t *p, uint32_t n);
 /* the host simulator's checks (expect WHAT VALUE): docs/APP.md */
 #define APP_HOST_EXPECT
 int app_expect(const char *what, int *got);
+/* the app's own simulator commands (docs/APP.md): "clean 0|1" (CLEAN SCREEN, plan 05-06) */
+#define APP_HOST_CMD
+int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, const char *d);

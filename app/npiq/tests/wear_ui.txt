@@ -1,0 +1,159 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The wear visual (plan 05-06, docs/UI.md "Wear visual"): ALGORITHM turns the master WEAR macro and the data of bands
+# 1-4 wears on every screen; at WEAR >= 66 it animates every 250 ms. AC-19: playing 4 s on STAGE, TIME, PITCH and
+# SIGNAL at WEAR 0, 50 and 100, no region of >= 2 bands changes luminance more than 3 times in a second
+# (flash_max < 4), never more than two bands a frame, and the guard never had to force a band (strobe_forced 0). An
+# edit at WEAR 100 is drawn in its own frame. CLEAN SCREEN ("clean 1") stops the animation and draws the WEAR 0
+# screen.
+master 4096
+wait 1000
+expect wear_ui 0
+expect clean 0
+expect wear_skipped 0
+shot wu_stage_w0.png
+# WEAR 100 stopped: the measure as at WEAR 0 (check_app_sim.py wear_ui)
+turn ALGO 100
+wait 100
+expect wear 100
+expect wear_ui 100
+wait 300
+expect wear_snap 0
+wait 1000
+expect wear_since >2
+expect wear_since <6
+shot wu_stage_w100.png
+# CLEAN SCREEN: the WEAR 0 picture, no animation
+clean 1
+wait 200
+expect clean 1
+expect wear_snap 0
+wait 1000
+expect wear_since 0
+shot wu_stage_clean.png
+clean 0
+wait 200
+expect clean 0
+# an edit at WEAR 100 is drawn in the frame after it (the animated bands wait behind it)
+tap PLAY
+wait 500
+spin K1 1
+wait 40
+expect dirty0 0
+spin K1 -1
+wait 40
+expect dirty0 0
+# --- STAGE: WEAR 0, 50, 100, playing 4 s each
+turn ALGO -100
+wait 200
+expect wear_ui 0
+expect flash_reset 0
+wait 4000
+expect flash_max <4
+turn ALGO 50
+wait 200
+expect wear_ui 50
+expect flash_reset 0
+wait 4000
+expect flash_max <4
+turn ALGO 50
+wait 200
+expect wear_ui 100
+expect flash_reset 0
+wait 4000
+expect flash_max <4
+expect wear_skipped 0
+shot wu_stage_play100.png
+# the bands' luminance at WEAR 100 (0..10 000; a change counts at 1 000): reported
+expect lum1 >-1
+expect lum2 >-1
+expect lum3 >-1
+expect lum4 >-1
+# --- TIME page 1
+tap ENV
+wait 200
+expect screen 1
+turn ALGO -100
+wait 200
+expect flash_reset 0
+wait 4000
+expect flash_max <4
+turn ALGO 50
+wait 200
+expect flash_reset 0
+wait 4000
+expect flash_max <4
+turn ALGO 50
+wait 200
+expect flash_reset 0
+wait 4000
+expect flash_max <4
+shot wu_time100.png
+# the bands' luminance at WEAR 100 (0..10 000; a change counts at 1 000): reported
+expect lum1 >-1
+expect lum2 >-1
+expect lum3 >-1
+expect lum4 >-1
+tap HOME
+wait 200
+# --- PITCH page 1, on FM (the KIT has no pitch)
+press SEL
+turn SELECT 1
+release SEL
+wait 100
+expect focus 1
+tap LFO
+wait 200
+expect screen 2
+turn ALGO -100
+wait 200
+expect flash_reset 0
+wait 4000
+expect flash_max <4
+turn ALGO 50
+wait 200
+expect flash_reset 0
+wait 4000
+expect flash_max <4
+turn ALGO 50
+wait 200
+expect flash_reset 0
+wait 4000
+expect flash_max <4
+shot wu_pitch100.png
+# the bands' luminance at WEAR 100 (0..10 000; a change counts at 1 000): reported
+expect lum1 >-1
+expect lum2 >-1
+expect lum3 >-1
+expect lum4 >-1
+tap HOME
+wait 200
+# --- SIGNAL page 1 (the residual redraws up to 8 times a second over two bands)
+tap FX
+wait 200
+expect screen 4
+turn ALGO -100
+wait 200
+expect flash_reset 0
+wait 4000
+expect flash_max <4
+turn ALGO 50
+wait 200
+expect flash_reset 0
+wait 4000
+expect flash_max <4
+turn ALGO 50
+wait 200
+expect flash_reset 0
+wait 4000
+expect flash_max <4
+shot wu_signal100.png
+# the bands' luminance at WEAR 100 (0..10 000; a change counts at 1 000): reported
+expect lum1 >-1
+expect lum2 >-1
+expect lum3 >-1
+expect lum4 >-1
+# the whole run
+expect bands_max <3
+expect strobe_forced 0
+expect wear_skipped 0
+expect strobe_held >-1

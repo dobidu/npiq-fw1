@@ -12,3 +12,4 @@
 #include "../live.c"
 #include "../steps.c"
 #include "../keys.c"
+#include "../strobe.c"

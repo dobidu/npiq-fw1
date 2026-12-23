@@ -88,6 +88,9 @@ $(B)/test_ui: tests/test_ui.c tests/t.h $(UI_HOST) $(UI_HOST_HDR) $(UI_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_ui.c $(UI_HOST) $(UI_OBJ) -lm -o $@
 
 LIVE := app/npiq/live.c
+$(B)/test_strobe: tests/test_strobe.c tests/t.h app/npiq/strobe.c app/npiq/strobe.h
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_strobe.c app/npiq/strobe.c -o $@
+
 $(B)/test_wear_ui: tests/test_wear_ui.c tests/t.h $(UI_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_wear_ui.c $(UI_OBJ) -o $@
 
@@ -177,12 +180,13 @@ $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_wear $(B)/test_echo $(B)/test_reverb $(B)/test_pump $(B)/test_scope $(B)/test_live $(B)/test_steps $(B)/test_keys
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_wear $(B)/test_echo $(B)/test_reverb $(B)/test_pump $(B)/test_scope $(B)/test_live $(B)/test_steps $(B)/test_keys
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_wear_ui
+	$(B)/test_strobe
 	$(B)/test_seq
 	$(B)/test_kit
 	$(B)/test_pitch
@@ -346,10 +350,11 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/u
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_wear_ui $(B)/ui_render $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_wear $(B)/test_pump $(B)/test_scope $(B)/test_live $(B)/test_steps $(B)/test_keys
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B)/ui_render $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_wear $(B)/test_pump $(B)/test_scope $(B)/test_live $(B)/test_steps $(B)/test_keys
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_wear_ui
+	$(B)/test_strobe
 	$(B)/ui_render --scene stage-wear100 --sweep --visible 15
 	$(B)/test_seq
 	$(B)/test_kit
@@ -762,6 +767,7 @@ demo-app: app-host
 	$(APP_SIM) $(APP_DIR)/tests/sound_demo.txt build/demo-app > build/demo-app/sound_run.log 2>&1 || { cat build/demo-app/sound_run.log; exit 1; }
 	$(APP_SIM) $(APP_DIR)/tests/mts_demo.txt build/demo-app > build/demo-app/mts_run.log 2>&1 || { cat build/demo-app/mts_run.log; exit 1; }
 	$(APP_SIM) $(APP_DIR)/tests/signal_demo.txt build/demo-app > build/demo-app/signal_run.log 2>&1 || { cat build/demo-app/signal_run.log; exit 1; }
+	$(APP_SIM) $(APP_DIR)/tests/wear_ui_demo.txt build/demo-app > build/demo-app/wear_ui_run.log 2>&1 || { cat build/demo-app/wear_ui_run.log; exit 1; }
 	@ls build/demo-app
 
 # STEPS for listening and looking (plan 03-04 checkpoint): play.wav, numbered shots, leds.txt
@@ -835,8 +841,8 @@ app-test:
 	build/gcc/ui_render --scene demo --out build/app/ref_demo.png
 	build/gcc/ui_render --scene pitch-fm --out build/app/ref_pitch_fm.png
 	build/gcc/ui_render --scene sound-keys --out build/app/ref_sound_keys.png
-	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts signal; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
-	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound mts signal"
+	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
+	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui"
 	$(PYTHON) tests/check_app_sim.py png build/app/stage.png build/app/ref_demo.png
 	$(PYTHON) tests/check_app_sim.py audio build/app/audio.wav build/app/core.wav
 	$(PYTHON) tests/check_app_sim.py audio build/app/fm.wav build/app/core_fm.wav
@@ -849,6 +855,7 @@ app-test:
 	$(PYTHON) tests/check_app_sim.py pitch build/app build/app/ref_pitch_fm.png
 	$(PYTHON) tests/check_app_sim.py sound build/app build/app/ref_sound_keys.png
 	$(PYTHON) tests/check_app_sim.py signal build/app
+	$(PYTHON) tests/check_app_sim.py wear_ui build/app
 	$(PYTHON) tools/cost/check_store_map.py --app-h $(APP_DIR)/app.h docs/FLASH-MAP.md
 
 app-device:
