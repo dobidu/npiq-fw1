@@ -54,5 +54,6 @@ const unsigned char npiq_pump_size_probe[sizeof(npiq_pump)] = { 0 };
 
 /* plan 05-05: the SIGNAL screen's scope in the engine is one pointer (the npiq_scope is the app's): 4 B of the 124 left
  * after 05-04 (24 452 of 24 576) */
-typedef char scope_fits[(sizeof(npiq_engine) <= 24452u + 4u) ? 1 : -1];
+typedef char scope_fits[(sizeof(npiq_engine) <= 24452u + 4u + 8u) ? 1 : -1];
+/* plan 05-07: + 8 B, the limiter's hold count and the echo clip's ADAA history (24 464 of 24 576: 112 left) */
 const unsigned char npiq_scope_size_probe[sizeof(npiq_scope)] = { 0 };

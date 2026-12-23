@@ -739,24 +739,59 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t pump_live0(const npiq_engine *e)
 typedef char npiq_scope_pow2[(NPIQ_SCOPE_LEN & (NPIQ_SCOPE_LEN - 1u)) == 0u &&
                              (NPIQ_SCOPE_DECIM & (NPIQ_SCOPE_DECIM - 1u)) == 0u ? 1 : -1];
 
+/* a frame of the bus as mono int16: (L + R) / 2 at full scale 32768, saturated as the echo's line, NaN as 0 */
+NPIQ_INLINE int16_t scope_q(const float *mix, uint32_t f)
+{
+    float s = (mix[2u * f] + mix[2u * f + 1u]) * 16384.0f;
+    if (!(s == s))                       /* NaN: 0 (the cast would be undefined) */
+        s = 0.0f;
+    else if (s > 32767.0f)
+        s = 32767.0f;
+    else if (s < -32767.0f)
+        s = -32767.0f;
+    return (int16_t)(int32_t)s;
+}
+
+/* which 0 (before WEAR): the chunk's clean frames into the scratch. which 1 (after the limiter): each frame's
+ * |worn - clean| against the group's best so far; a group's DECIM-th frame writes its best frame's pair. A group runs
+ * across chunks (k, br, bc, bw carried), so the entries are the same at any chunk split (plan 05-07, D2) */
 static NPIQ_NOINLINE void scope_tap(npiq_scope *sc, const float *mix, uint32_t m, uint32_t which)
 {
-    volatile int16_t *ring = which ? sc->worn : sc->clean;
-    uint32_t n = sc->n, f = sc->ph, k = 0;
-    for (; f < m; f += NPIQ_SCOPE_DECIM, k++) {
-        float s = (mix[2u * f] + mix[2u * f + 1u]) * 16384.0f;   /* (L + R) / 2 at full scale 32768 */
-        if (!(s == s))                   /* NaN: 0 (the cast would be undefined) */
-            s = 0.0f;
-        else if (s > 32767.0f)           /* saturated as the echo's line (core/fx/echo.c) */
-            s = 32767.0f;
-        else if (s < -32767.0f)
-            s = -32767.0f;
-        ring[(n + k) & (NPIQ_SCOPE_LEN - 1u)] = (int16_t)(int32_t)s;
+    uint32_t n, k, f, w = 0;
+    int32_t br;
+    int16_t bc, bw;
+    if (!which) {
+        for (f = 0; f < m; f++)
+            sc->scratch[f] = scope_q(mix, f);
+        return;
     }
-    if (which) {
-        sc->ph = f - m;
-        sc->n = n + k;
+    n = sc->n;
+    k = sc->k;
+    br = sc->br;
+    bc = sc->bc;
+    bw = sc->bw;
+    for (f = 0; f < m; f++) {
+        int16_t c = sc->scratch[f], v = scope_q(mix, f);
+        int32_t r = (int32_t)v - (int32_t)c;
+        r = r < 0 ? -r : r;
+        if (k == 0u || r > br) {         /* strictly larger: the earliest on a tie */
+            br = r;
+            bc = c;
+            bw = v;
+        }
+        if (++k == NPIQ_SCOPE_DECIM) {
+            sc->clean[(n + w) & (NPIQ_SCOPE_LEN - 1u)] = bc;
+            sc->worn[(n + w) & (NPIQ_SCOPE_LEN - 1u)] = bw;
+            w++;
+            k = 0;
+        }
     }
+    sc->k = k;
+    sc->br = br;
+    sc->bc = bc;
+    sc->bw = bw;
+    sc->ph = (NPIQ_SCOPE_DECIM - k) & (NPIQ_SCOPE_DECIM - 1u);
+    sc->n = n + w;                       /* last: the index after the entries (the UI's torn-safe copy) */
 }
 
 static NPIQ_HOT NPIQ_NOINLINE void bus_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne)
@@ -1110,6 +1145,9 @@ uint32_t npiq_engine_scope_attach(npiq_engine *e, npiq_scope *s)
     s->on = 0;
     s->n = 0;
     s->ph = 0;
+    s->k = 0;
+    s->br = 0;
+    s->bc = s->bw = 0;
     for (i = 0; i < NPIQ_SCOPE_LEN; i++) {   /* volatile: no memset from the compiler (core/ has no libc) */
         s->clean[i] = 0;
         s->worn[i] = 0;
@@ -1120,8 +1158,14 @@ uint32_t npiq_engine_scope_attach(npiq_engine *e, npiq_scope *s)
 
 void npiq_engine_scope_on(npiq_engine *e, uint32_t on)
 {
-    if (e->scope)
-        e->scope->on = on ? 1u : 0u;
+    if (!e->scope)
+        return;
+    if (on && !e->scope->on) {           /* a group left over from before the scope was off is dropped: the render
+                                          * does not run the tap while off, so these writes race nothing */
+        e->scope->k = 0;
+        e->scope->ph = 0;
+    }
+    e->scope->on = on ? 1u : 0u;
 }
 
 uint32_t npiq_engine_scope_index(const npiq_engine *e)

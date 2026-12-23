@@ -24,7 +24,7 @@ CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c
         "core/clock/clock.c", "core/seq/seq.c", "core/seq/demo.c", "core/voice/kit.c", "core/voice/fm.c",
         "core/voice/fm_sine.c", "core/voice/fm_patches.c", "core/pitch/tuning.c", "core/pitch/pmod.c",
         "core/pitch/mts.c", "core/voice/cloud.c", "core/voice/cloud_saw.c", "core/voice/cloud_patches.c"]
-UI = ["ui/draw.c", "ui/font.c", "ui/stage.c", "ui/strings.c"]
+UI = ["ui/draw.c", "ui/font.c", "ui/stage.c", "ui/strings.c", "ui/wear.c"]
 TAP0 = """    if (e->scope && e->scope->on)        /* the SIGNAL screen's scope (plan 05-05): XIP, off unless shown */
         NPIQ_FAR(scope_tap)(e->scope, mix, m, 0u);
 """
@@ -39,28 +39,32 @@ M = [
     ("clean tapped after wear_run", TAP0 + WEAR, WEAR + TAP0, E),
     ("worn tapped before the limiter", LIM + TAP1, TAP1 + LIM, E),
     ("worn tapped before WEAR (both clean)", WEAR + LIM + TAP1, TAP1 + WEAR + LIM, E),
-    # decimation, phase, index
-    ("phase not carried (reset each chunk)", "        sc->ph = f - m;", "        sc->ph = 0u;", E),
-    ("phase from the chunk, not the render", "    uint32_t n = sc->n, f = sc->ph, k = 0;",
-     "    uint32_t n = sc->n, f = 0u, k = 0;", E),
-    ("decimation by 2", "    for (; f < m; f += NPIQ_SCOPE_DECIM, k++) {", "    for (; f < m; f += 2u, k++) {", E),
-    ("index advanced by the clean call too", "    if (which) {\n        sc->ph = f - m;",
-     "    if (1) {\n        sc->ph = f - m;", E),
-    ("index one short", "        sc->n = n + k;", "        sc->n = n + k - (k != 0u);", E),
+    # the groups (plan 05-07 D2), the index
+    ("group not carried (reset each chunk)", "    k = sc->k;\n", "    k = 0u;\n", E),
+    ("group's best not carried", "    br = sc->br;\n", "    br = 0;\n", E),
+    ("groups of 2", "        if (++k == NPIQ_SCOPE_DECIM) {", "        if (++k == 2u) {", E),
+    ("the group's first frame (05-05's point sample)", "        if (k == 0u || r > br) {", "        if (k == 0u) {", E),
+    ("the group's last frame on a tie", "        if (k == 0u || r > br) {", "        if (k == 0u || r >= br) {", E),
+    ("the smallest residual", "        if (k == 0u || r > br) {", "        if (k == 0u || r < br) {", E),
+    ("signed residual, not its size", "        r = r < 0 ? -r : r;\n", "", E),
+    ("worn from the group's last frame", "            bw = v;\n        }", "        }\n        bw = v;", E),
+    ("index one short", "    sc->n = n + w;", "    sc->n = n + w - (w != 0u);", E),
+    ("phase not reported", "    sc->ph = (NPIQ_SCOPE_DECIM - k) & (NPIQ_SCOPE_DECIM - 1u);", "    sc->ph = 0u;", E),
+    ("turning on keeps an open group", "        e->scope->k = 0;\n", "", E),
     # the sample
     ("mono sum without the half", "(mix[2u * f] + mix[2u * f + 1u]) * 16384.0f", "(mix[2u * f] + mix[2u * f + 1u]) * 32768.0f", E),
     ("left channel only", "(mix[2u * f] + mix[2u * f + 1u]) * 16384.0f", "(mix[2u * f] + mix[2u * f]) * 16384.0f", E),
-    ("no saturation", "        else if (s > 32767.0f)           /* saturated as the echo's line (core/fx/echo.c) */\n            s = 32767.0f;\n        else if (s < -32767.0f)\n            s = -32767.0f;",
+    ("no saturation", "    else if (s > 32767.0f)\n        s = 32767.0f;\n    else if (s < -32767.0f)\n        s = -32767.0f;",
      "", E),
-    ("saturation at 32000", "        else if (s > 32767.0f)           /* saturated as the echo's line (core/fx/echo.c) */\n            s = 32767.0f;",
-     "        else if (s > 32000.0f)           /* saturated as the echo's line (core/fx/echo.c) */\n            s = 32000.0f;", E),
-    ("ring mask off by one", "        ring[(n + k) & (NPIQ_SCOPE_LEN - 1u)] = (int16_t)(int32_t)s;",
-     "        ring[(n + k) & (NPIQ_SCOPE_LEN - 2u)] = (int16_t)(int32_t)s;", E),
-    ("clean and worn rings swapped", "    volatile int16_t *ring = which ? sc->worn : sc->clean;",
-     "    volatile int16_t *ring = which ? sc->clean : sc->worn;", E),
+    ("saturation at 32000", "    else if (s > 32767.0f)\n        s = 32767.0f;", "    else if (s > 32000.0f)\n        s = 32000.0f;", E),
+    ("ring mask off by one", "            sc->clean[(n + w) & (NPIQ_SCOPE_LEN - 1u)] = bc;",
+     "            sc->clean[(n + w) & (NPIQ_SCOPE_LEN - 2u)] = bc;", E),
+    ("clean and worn rings swapped", "            sc->clean[(n + w) & (NPIQ_SCOPE_LEN - 1u)] = bc;\n            sc->worn[(n + w) & (NPIQ_SCOPE_LEN - 1u)] = bw;",
+     "            sc->clean[(n + w) & (NPIQ_SCOPE_LEN - 1u)] = bw;\n            sc->worn[(n + w) & (NPIQ_SCOPE_LEN - 1u)] = bc;", E),
+    ("clean scratch from the frame before", "            sc->scratch[f] = scope_q(mix, f);", "            sc->scratch[f] = scope_q(mix, f ? f - 1u : 0u);", E),
     # the mix buffer, the on word, attach
-    ("tap writes into the mix buffer", "        ring[(n + k) & (NPIQ_SCOPE_LEN - 1u)] = (int16_t)(int32_t)s;",
-     "        ring[(n + k) & (NPIQ_SCOPE_LEN - 1u)] = (int16_t)(int32_t)s;\n        ((float *)mix)[2u * f] *= 0.5f;", E),
+    ("tap writes into the mix buffer", "        int16_t c = sc->scratch[f], v = scope_q(mix, f);",
+     "        int16_t c = sc->scratch[f], v = scope_q(mix, f);\n        ((float *)mix)[2u * f] *= 0.5f;", E),
     ("scope_on ignored", TAP0, TAP0.replace("e->scope && e->scope->on", "e->scope"), E),
     ("attach leaves it on", "    s->on = 0;\n    s->n = 0;", "    s->n = 0;", E),
     ("attach keeps the old rings", "        s->clean[i] = 0;\n        s->worn[i] = 0;", "        s->worn[i] = 0;", E),

@@ -144,16 +144,22 @@ typedef char npiq_mix_tracks_fit[NPIQ_MIX_TRACKS <= NPIQ_TRACKS && NPIQ_TRACK_CL
 #define NPIQ_PLAYHEAD_NONE 0xFFu
 
 /* The SIGNAL screen's scope (plan 05-05, docs/CORE.md "Scope"): the caller's static struct, attached by
- * npiq_engine_scope_attach. While on, every NPIQ_SCOPE_DECIM-th frame of the bus is written as mono int16: clean (after
- * the FX returns, before WEAR) at clean[i & (LEN-1)], worn (the limiter's output, before MASTER) at worn[i & (LEN-1)],
- * the same instant for the same i. on: written by the UI only (npiq_engine_scope_on). n, ph and the rings: written by
- * the render only; n is advanced after both rings' entries of a chunk are written. */
+ * npiq_engine_scope_attach. While on, the bus is taken as mono int16, clean (after the FX returns, before WEAR) and
+ * worn (the limiter's output, before MASTER); each group of NPIQ_SCOPE_DECIM frames gives one entry, clean[i & (LEN-1)]
+ * and worn[i & (LEN-1)] from the same frame: the group's frame with the largest |worn - clean|, the earliest on a tie
+ * (plan 05-07, D2: the residual's peak, not its first frame). on: written by the UI only (npiq_engine_scope_on, which
+ * also drops a group in progress when it turns on). Everything else: written by the render only; n is advanced after
+ * both rings' entries of a chunk are written. */
 #define NPIQ_SCOPE_LEN   256u
 #define NPIQ_SCOPE_DECIM 4u
 typedef struct npiq_scope {
     volatile uint32_t on;          /* 1: the render writes the scope */
     volatile uint32_t n;           /* entries written so far (each ring's) */
-    uint32_t ph;                   /* the frame offset of the next entry in the next chunk (0..DECIM-1) */
+    uint32_t ph;                   /* the frame offset of the next group's start in the next chunk (0..DECIM-1) */
+    uint32_t k;                    /* frames of the group in progress already scanned (0..DECIM-1) */
+    int32_t br;                    /* the group in progress: its largest |worn - clean| so far, */
+    int16_t bc, bw;                /* and that frame's clean and worn */
+    int16_t scratch[NPIQ_ENGINE_CHUNK];   /* a chunk's clean frames, from the clean tap to the worn tap */
     volatile int16_t clean[NPIQ_SCOPE_LEN];
     volatile int16_t worn[NPIQ_SCOPE_LEN];
 } npiq_scope;
