@@ -696,3 +696,172 @@ Not audited, with the reason:
 - **Reverb** (05-03): a linear FDN at Fs/2 (its modulation is a slow delay drift, no non-linearity); its 05-03
   numbers are rerun with the echo for the record.
 - **The SIGNAL scope (D2)**: reads the bus, writes nothing into it (test_scope checks the output is unchanged).
+
+## Results (`make alias-phase5`, 2026-12-23)
+
+`make alias-phase5` reruns `alias-limiter`, `alias-fx`, `alias-pump` and `alias-wear` on the code as built, then
+`tools/alias/wear_options.py`. Reports: `build/gcc/limiter_alias.txt`, `fx_alias.txt`, `pump_alias.txt`,
+`wear_alias.txt`, `wear_options.txt`.
+
+### Classification (the skill's step 1)
+
+| Source | Class | Why |
+|---|---|---|
+| Limiter | Time-varying gain (a product, no static curve) | The gain is a function of the peaks: its corners and its ripple at f0 make sidebands that fold. |
+| Echo loop | Non-linear loop | A soft clip (cubic, ceiling 0.8) inside a feedback loop at Fs/2, with the tone filter and the wow in the loop. |
+| PUMP | Time-varying gain | A ramped envelope from the key TRACK: its corners only. |
+| WEAR saturation | Smooth static non-linearity, hard beyond the knee | The cubic S(u) = u − 4u³/27 is flat at ±1.5 (a corner in the second derivative), after up to 18 dB of drive. |
+
+### Limiter: before (05-01, no hold) and after (5 ms hold)
+
+Onset and steady frames are equal in both runs; one row per case.
+
+| f0 | over | before SAR / AMAX | after SAR / AMAX | largest alias after | verdict after |
+|---|---|---|---|---|---|
+| 1 kHz | +6 dB | 62.6 / −66.6 | 61.2 / −68.8 | 883 Hz | FAIL (1.2 dB short) |
+| 1 kHz | +12 dB | 61.9 / −66.2 | 52.8 / −63.6 | 883 Hz | FAIL |
+| 5 kHz | +6 dB | 55.2 / −59.9 | 83.6 / −92.7 | 4 960 Hz | pass |
+| 5 kHz | +12 dB | 48.2 / −52.6 | 75.4 / −92.7 | 4 960 Hz | pass |
+| 10 kHz | +6 dB | 51.3 / −54.9 | 86.3 / −99.7 | 10 038 Hz | pass |
+| 10 kHz | +12 dB | 48.4 / −53.8 | 77.3 / −95.8 | 9 608 Hz | pass |
+| 15 kHz | +6 dB | 56.4 / −58.8 | 84.3 / −94.9 | 14 961 Hz | pass |
+| 15 kHz | +12 dB | 46.9 / −49.3 | 75.7 / −93.2 | 10 098 Hz | pass |
+
+**0 of 16 → 12 of 16.** The kick-like burst, power 2–16 kHz: −66.8 dB → **−73.0 dB** (unlimited −120.2 dB).
+
+The 1 kHz cases (4 of 16) still fail. Their alias is one line 117 Hz below f0. A 1 kHz cycle is 44.12 samples, so
+the sampled peak repeats its pattern every 1 / 0.1176 ≈ 8.5 cycles (8.5 ms). A 5 ms hold runs out between two of the
+pattern's highest peaks, so the gain releases and attacks again 117 times a second. Proposals, not applied: a hold of
+at least 10 ms (0 cycles; a longer duck after each peak), or a true-peak detector (interpolate the peak between
+samples: about +10 cycles a frame). The higher sines' patterns repeat faster than 5 ms and pass.
+
+### Echo loop: before (05-03, plain soft clip) and after (ADAA1)
+
+The grid's measure, then the ±5 % diagnostic (the wow's smear left out):
+
+| fb | f0 | in | before: grid SAR / AMAX | after: grid SAR / AMAX | before: ±5 % SAR / AMAX | after: ±5 % SAR / AMAX |
+|---|---|---|---|---|---|---|
+| 50 % | 1 kHz | −12 | 51.2 / −51.1 | 51.3 / −51.2 | 61.8 / −63.1 | 62.0 / −63.2 |
+| 50 % | 1 kHz | 0 | 51.2 / −51.3 | 51.3 / −51.3 | 62.0 / −63.3 | 62.2 / −63.4 |
+| 50 % | 5 kHz | −12 | 24.2 / −25.0 | 26.0 / −27.8 | 51.6 / −58.9 | 52.0 / −59.7 |
+| 50 % | 5 kHz | 0 | 24.9 / −26.5 | 26.1 / −27.8 | 45.0 / −47.4 | 51.9 / −59.9 |
+| 100 % | 1 kHz | −12 | 38.6 / −46.1 | 39.9 / −46.0 | 43.1 / −53.2 | 43.5 / −54.7 |
+| 100 % | 1 kHz | 0 | 45.4 / −49.1 | 49.3 / −50.5 | 60.0 / −61.2 | 60.3 / −61.2 |
+| 100 % | 5 kHz | −12 | 7.5 / −7.0 | 14.1 / −13.8 | 41.1 / −44.8 | 47.3 / −58.5 |
+| 100 % | 5 kHz | 0 | 14.9 / −14.7 | 19.0 / −18.8 | 24.1 / −28.0 | 43.7 / −47.4 |
+| 120 % | 1 kHz | −12 | 30.4 / −35.0 | 33.0 / −44.2 | 37.4 / −52.9 | 34.8 / −50.4 |
+| 120 % | 1 kHz | 0 | 40.3 / −42.5 | 45.6 / −48.9 | 59.9 / −61.0 | 60.4 / −61.1 |
+| 120 % | 5 kHz | −12 | 4.9 / −4.6 | 8.7 / −9.7 | 15.8 / −26.7 | 14.4 / −30.4 |
+| 120 % | 5 kHz | 0 | 13.7 / −14.0 | 17.4 / −16.8 | 20.5 / −24.6 | 37.1 / −41.4 |
+
+Of the 48 numbers, ADAA1 improves 42 (by up to 19.6 dB: ±5 %, 100 %, 5 kHz, 0 dBFS), leaves 2 within 0.05 dB and
+makes 4 worse: 100 %, 1 kHz, −12 dBFS, grid AMAX by 0.1 dB; 120 %, 1 kHz, −12 dBFS, ±5 % SAR and AMAX by 2.6 and
+2.5 dB; 120 %, 5 kHz, −12 dBFS, ±5 % SAR by 1.4 dB. At 120 % the loop self-oscillates, and the half sample given back
+moves its period, so the frame lands on a different state. The grid's measure stays far below the threshold, as in 05-03,
+because the wow's smear is counted as alias. The half-rate round trip is unchanged (6 of 6 pass, the same numbers);
+the reverb is unchanged.
+
+### PUMP: re-confirmed
+
+Every number equals the 05-04 table (docs/PUMP.md "Results"): no PUMP code changed. Every folded sideband is below
+−87 dBFS. Nothing to correct.
+
+### WEAR saturation options (`build/gcc/wear_options.txt`)
+
+**Model check: ok.** The (c) model matches the C (`wear_tone`) within 0.05 dB in SAR and AMAX in all 16 cases.
+
+**ADAA2's eps in float32.** 10 978 sample triples that take the general branch, checked against a Gauss-Legendre
+quadrature of the mean of S under the hat. Below eps 0.01 float32 loses up to 1.2e-3 to cancellation; at **0.03**
+the largest error is 3.4e-5 (the midpoint approximation's own, 2.6e-5 in double). No case of the grid is more than
+3 dB worse in float32 than in double (0 flagged).
+
+SAR / AMAX in dB; ✓ pass, ✗ FAIL:
+
+| % | f0 | in | (c) as built (C) | (a) ADAA2, float32 | (b) 2 Fs + ADAA1 | (b) 2 Fs, plain curve |
+|---|---|---|---|---|---|---|
+| 50 | 1 kHz | −12 | 90.2 / −94.1 ✓ | 90.2 / −94.1 ✓ | 90.2 / −94.1 ✓ | 90.2 / −94.1 |
+| 50 | 1 kHz | 0 | 85.6 / −88.7 ✓ | 89.3 / −94.1 ✓ | 90.2 / −94.1 ✓ | 89.6 / −94.1 |
+| 50 | 5 kHz | −12 | 88.9 / −92.7 ✓ | 88.9 / −92.6 ✓ | 88.9 / −92.7 ✓ | 88.9 / −92.7 |
+| 50 | 5 kHz | 0 | 62.1 / −63.3 ✗ | 73.5 / −76.7 ✓ | 80.4 / −81.2 ✓ | 63.5 / −65.3 |
+| 50 | 10 kHz | −12 | 57.7 / −58.2 ✗ | 70.2 / −70.7 ✓ | 95.4 / −99.8 ✓ | 94.3 / −99.8 |
+| 50 | 10 kHz | 0 | 32.7 / −33.9 ✗ | 43.5 / −45.5 ✗ | 81.3 / −83.0 ✓ | 57.9 / −59.1 |
+| 50 | 15 kHz | −12 | 48.3 / −48.1 ✗ | 54.3 / −54.2 ✗ | 90.8 / −94.9 ✓ | 90.5 / −94.9 |
+| 50 | 15 kHz | 0 | 28.8 / −28.7 ✗ | 33.1 / −32.9 ✗ | 60.4 / −60.7 ✗ | 30.9 / −31.2 |
+| 100 | 1 kHz | −12 | 85.3 / −88.0 ✓ | 89.1 / −94.1 ✓ | 90.4 / −94.1 ✓ | 89.8 / −94.1 |
+| 100 | 1 kHz | 0 | 55.7 / −58.2 ✗ | 64.2 / −65.6 ✗ | 87.3 / −94.1 ✓ | 69.7 / −76.7 |
+| 100 | 5 kHz | −12 | 56.4 / −56.7 ✗ | 69.6 / −73.3 ✓ | 78.7 / −79.9 ✓ | 61.6 / −62.3 |
+| 100 | 5 kHz | 0 | 31.0 / −31.1 ✗ | 49.2 / −49.9 ✗ | 48.0 / −47.7 ✗ | 30.1 / −31.5 |
+| 100 | 10 kHz | −12 | 29.1 / −29.8 ✗ | 41.6 / −42.3 ✗ | 66.5 / −67.0 ✗ | 54.7 / −55.3 |
+| 100 | 10 kHz | 0 | 18.5 / −19.8 ✗ | 24.8 / −27.8 ✗ | 46.7 / −47.2 ✗ | 21.5 / −22.0 |
+| 100 | 15 kHz | −12 | 20.7 / −20.6 ✗ | 2.8 / −2.6 ✗ | 52.0 / −52.3 ✗ | 31.5 / −31.8 |
+| 100 | 15 kHz | 0 | 16.7 / −16.8 ✗ | −6.9 / +7.1 ✗ | 33.7 / −34.1 ✗ | 14.3 / −15.0 |
+| | | | **4 of 16** | **7 of 16** | **10 of 16** | (reference) |
+
+(a) in double gives the same numbers as float32 to 0.1 dB. The largest alias below 2 kHz with (b) is −59.1 dBFS or
+lower in every case; with (c) it reaches −31.4 dBFS (wear_alias.txt).
+
+**The stage's response** (a −40 dBFS sine, where the curve is linear; output over input, dB). At 100 % the make-up
+adds +4.2 dB:
+
+| amount | option | 5 kHz | 10 kHz | 15 kHz | 20 kHz |
+|---|---|---|---|---|---|
+| 50 % | (c) ADAA1, wet ½ sample behind the dry | −0.17 | −1.47 | −3.59 | −5.73 |
+| 50 % | (a) ADAA2, wet 1 sample behind | −1.07 | −4.75 | −5.90 | −3.66 |
+| 50 % | (a) with the dry delayed 1 sample | −0.51 | −2.76 | −6.24 | −9.40 |
+| 50 % | (b) 2 Fs, one path | +0.14 | −0.17 | −0.71 | −1.47 |
+| 100 % | (c) | +3.68 | +1.83 | −2.10 | −12.46 |
+| 100 % | (a) | +2.71 | −3.07 | −28.19 | −6.07 |
+| 100 % | (b) | +4.10 | +3.68 | +2.94 | +1.83 |
+
+On a linear signal Bilbao's second-order ADAA is the 3-tap mean (u[n] + u[n−1] + u[n−2]) / 3. That mean has a zero
+at Fs/3 (14.7 kHz). So (a) darkens the wet far more than (c), and at 100 % it nearly removes a 15 kHz fundamental,
+while that sine's aliases, lower down, are kept. That is why its 15 kHz SAR is negative. Delaying the dry does not
+help it.
+
+**Engage of (b) from the bypass** (amount 0 → 40 % over one tick, 1 kHz at −12 dBFS; the largest first difference in
+the 10 ms after the engage; (c) 0.0362, the sine alone 0.0357):
+
+| (b) variant | largest step | vs (c) |
+|---|---|---|
+| raw (the half-band's state from 0) | 0.1493 | +312 % OVER |
+| primed (the half-band run all along) | 0.0399 | +10 % OVER |
+| crossfade from the bypass, 1 tick | 0.0414 | +14.5 % OVER |
+| crossfade, 4 ticks | 0.0369 | +1.8 % OVER |
+| crossfade, 16 ticks (11.6 ms) | 0.0357 | −1.3 % ok |
+
+Raw, the transient peaks at −14.5 dBFS: a click. Priming is not enough. The path is about 2.5 samples late (the
+half-band's group delay), so going from the undelayed bypass to it is itself a step. A 16-tick crossfade from the
+bypass into the path (and back, on the way out) removes it, for about 1 multiply-add a sample while it runs and a
+4-byte counter.
+
+**Cost and state** (the kernels in `tools/alias/wear_options_kernels.c` compiled for the target. tools/cost/'s static
+model counts every branch, so these are upper bounds, in cycles a frame × 2, make cost's form. The calibration copy
+of (c) costs 480.4 against make cost's wear_sat at 476.9, +0.7 %.):
+
+| option | cycles a frame × 2 | over (c) | % of the ceiling (4 896) | state |
+|---|---|---|---|---|
+| (c) as built | 476.9 | — | — | 8 B |
+| (a) ADAA2 | 2 099.0 | +1 618.6 | +33.1 % | 16 B (+8) |
+| (a) + the dry delayed 1 | 2 133.4 | +1 653.0 | +33.8 % | 24 B (+16) |
+| (b) 2 Fs + half-band | 1 298.8 | +818.4 | +16.7 % | 104 B (+96), + 4 B for the crossfade |
+
+The engine has 112 B left of its 24 576 (after 05-07's +8). (b) would leave 12 B. The WEAR line is already 1 135
+against `NPIQ_CYC_WEAR` 230 (05-02).
+
+## Verdicts and proposals (the skill's step 3)
+
+For Carlos at the 05-07 checkpoint. Costs are cycles a frame at ×2.
+
+| # | Source | Verdict | Proposal and cost | Recommendation |
+|---|---|---|---|---|
+| P1 | Limiter, 5 ms hold | 12 of 16 meet the threshold (0 before). The 1 kHz cases are 1.2 and 6.4 dB short: the sampled peak's 8.5 ms pattern. | A 10 ms hold (0 cycles; the duck lasts longer after each peak) or a true-peak detector (about +10). | **Keep the hold; accept the 1 kHz cases.** The kick's highs improved by 6 dB, and a sustained full-scale 1 kHz sine over the threshold is not the bus's normal material. |
+| P2 | Echo loop, ADAA1 | 42 of 48 numbers better, 4 worse by up to 2.6 dB (120 %). The loop still fails the grid's measure, as in 05-03: wow smear plus the clip in a self-oscillating loop. | Already applied. The loss in the loop is for Carlos to judge by ear (Task 3: per-repeat magnitude). | **Keep.** |
+| P3 | PUMP | Re-confirmed, unchanged. | none | none |
+| P4 | WEAR saturation | (c) 4 of 16, (a) 7 of 16, (b) 10 of 16. (a) is not cheaper in the static model, and it darkens the wet (a zero at Fs/3). (b) fixes everything at −12 dBFS up to 15 kHz at 50 % and the 1 kHz cases at 0 dBFS. | (a) +1 619 and +8 B: not recommended. (b) +818 and +100 B, with a 16-tick crossfade at the engage. | **(c), accept**, unless the demo (Task 3) is heard as harsh. WEAR is the degradation chain: its line is already 5× over, and the remaining folds sit at full drive on full-scale highs. If it is heard: (b). |
+
+Sources: Parker, Zavalishin, Le Bivic, "Reducing the aliasing of nonlinear waveshaping using continuous-time
+convolution", DAFx-16 (ADAA1); Bilbao, Esqueda, Parker, Välimäki, "Antiderivative antialiasing for memoryless
+nonlinearities", IEEE Signal Processing Letters 24(7), 2017 (ADAA2; its ill-conditioned cases); Valenzuela and
+Constantinides, IEE Proc. G 130(6), 1983 (the polyphase half-band). One departure from the published method: inside
+the knee (a)'s second divided difference is computed in closed form (the complete homogeneous polynomials h1 and h3),
+so the common case has no division and no cancellation.

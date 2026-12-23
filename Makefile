@@ -71,7 +71,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat golden-wear-beat golden-fx-beat golden-pump-beat demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix alias-wear demo-wear alias-fx demo-fx demo-pump alias-pump emu-smoke
+.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat golden-wear-beat golden-fx-beat golden-pump-beat demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix alias-wear demo-wear alias-fx demo-fx demo-pump alias-pump alias-phase5 emu-smoke
 
 all: test
 
@@ -443,6 +443,18 @@ $(B)/pump_tone: host/pump_tone.c $(CORE_OBJ)
 alias-pump:
 	$(MAKE) --no-print-directory build/gcc/pump_tone HCC=gcc
 	$(PYTHON) tools/alias/pump_aliasing.py build/gcc/pump_tone --out build/gcc/pump_alias.txt
+
+# the WEAR saturation options of plan 05-07 (docs/ALIASING.md "Phase 5"), compiled for the target only to be costed
+build/target/alias/wear_options_kernels.o: tools/alias/wear_options_kernels.c $(CORE_HDR)
+	@mkdir -p $(dir $@)
+	$(TARGET_CC) $(CFLAGS_TARGET) -c $< -o $@
+
+# the phase 5 aliasing audit (plan 05-07, docs/ALIASING.md "Phase 5"): the limiter (05-01 grid, with the hold), the
+# FX (05-03 grid, the echo loop with ADAA1), PUMP (05-04, re-confirmed), WEAR (05-02) and its saturation options.
+# numpy; not part of make test; reports in build/gcc/
+alias-phase5: alias-limiter alias-fx alias-pump alias-wear build/target/cost.elf build/target/alias/wear_options_kernels.o
+	$(PYTHON) tools/alias/wear_options.py build/gcc/wear_tone --objdump $(TARGET_OBJDUMP) \
+	  --kernels build/target/alias/wear_options_kernels.o --cost-elf build/target/cost.elf --out build/gcc/wear_options.txt
 
 # the FX heard (plan 05-03): dub on the FX demo, feedback 40 -> 120 % until it self-oscillates, a time glide, the
 # echo cut, the reverb's tail
