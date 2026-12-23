@@ -11,15 +11,15 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-23)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 6 (TAPE e glitch) a planejar; fase 5 fechada no host (7/7; [M0] pior caso de CPU e tela aberto); fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 6 (TAPE e glitch), 06-01 motor da TAPE planejado; fase 5 fechada no host (7/7; [M0] pior caso de CPU e tela aberto); fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 6 of 8 (TAPE e glitch) — não iniciada (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-23 — 05-07 UNIFY (05-07-SUMMARY.md); fase 5 fechada no host, transição para a fase 6
+Phase: 6 of 8 (TAPE e glitch) — Planning, 0 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 06-01 created, awaiting approval (motor da TAPE: grava o master depois do WEAR com dub, varispeed, reverso, TRACK 4 no mix)
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-23 — Created .paul/phases/06-tape-e-glitch/06-01-PLAN.md
 
 Progress:
 - Milestone: [████░░░░░░] 38%
@@ -34,12 +34,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop fechado: fase 5 completa no host; próximo PLAN = fase 6]
+  ✓        ○        ○     [06-01 planejado; auditoria e APPLY a seguir]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-23 (Carlos): fase 6 em 5 planos: 06-01 motor da TAPE, 06-02 fatias + sequenciador, 06-03 LAYER de glitch, 06-04 telas da TAPE, 06-05 fechamento; TAPE grava o master depois do WEAR e antes do limitador, incluindo a própria TAPE, com regravação (dub) 0–100 % (a); só o master na 1.0 por ora, entrada USB adiada (HANDOFF §12 #4) | Phase 6 | 06-01-PLAN.md
 - 2026-12-23 (Carlos, checkpoint 05-07): "pode seguir com suas recomendações": WEAR saturação (c) como está; peak hold mantido (casos de 1 kHz aceitos); ADAA1 no laço do eco mantido (repetições mais escuras aceitas, sem mudar o tom); D2 mantido; NPIQ_RAM_RAMCODE 45 056 → 45 568 (NPIQ_RAM_FREE 6 144 → 5 632); plano não dividido | Phase 5 | 05-07-EVIDENCE.md
 - 2026-12-23T11:20: Enterprise audit on 05-07-PLAN.md. Applied 5 must-have, 7 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 5 | ADAA1 do eco é filtro no laço (≈ −2,4 dB por repetição a 5 kHz: medido e decidido por Carlos), ADAA2 modelado em float32, pente do crossfade de (a) e clique de entrada de (b) medidos, previsão de goldens com --no-limiter, um commit por mudança (revert se rejeitada), custo/RAM do D2
 - 2026-12-23 (Carlos, rascunho 05-07): "aprovado": um plano só; peak hold de 5 ms no limitador; ADAA1 na saturação do laço do eco (meia amostra devolvida no atraso); WEAR em drive alto medido em três opções (a) ADAA2, (b) 2× na saturação, (c) aceitar, decisão no checkpoint; D2 = quadro de pico |worn − clean| por grupo no tap (scratch no npiq_scope); auditoria de aliasing da fase em docs/ALIASING.md; transição no UNIFY | Phase 5 | 05-07-PLAN.md
@@ -317,9 +318,9 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-23
-Stopped at: Phase 5 complete (host), ready to plan Phase 6
-Next action: /paul:plan para a fase 6 (TAPE e glitch)
-Resume file: .paul/ROADMAP.md
+Stopped at: Plan 06-01 created
+Next action: /paul:audit 06-01, depois /paul:apply .paul/phases/06-tape-e-glitch/06-01-PLAN.md
+Resume file: .paul/phases/06-tape-e-glitch/06-01-PLAN.md
 Resume context:
 - 05-05: tela SIGNAL (resíduo worn − clean com ZERO-LINE e LENS, curva e pistão do PUMP), ALGORITHM = macro WEAR do master, FX segurado + tecla branca 1 = hit do PUMP; scope tap só com SIGNAL p1 aberta
 - 05-04: PUMP; pump_beat a77518bb. 05-03: eco + reverb; fx_beat c14492f1. 05-02: WEAR; wear_beat 605a4d60
