@@ -11,15 +11,15 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 5 (desvio de SIGNAL) no host, 05-05 tela SIGNAL fechada, 05-06 (desgaste visual + CLEAN SCREEN) planejado; fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 5 (desvio de SIGNAL) no host, 05-05 tela SIGNAL fechada, 05-06 (desgaste visual + CLEAN SCREEN) aplicado, falta UNIFY; fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
 Phase: 5 of 8 (Desvio de sinal) — 5 de 7 feitos (fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 05-06 created + audited (desgaste visual + CLEAN SCREEN), awaiting approval
-Status: PLAN created
-Last activity: 2026-12-22 — Audited .paul/phases/05-desvio-de-sinal/05-06-PLAN.md (05-06-AUDIT.md)
+Plan: 05-06 applied (desgaste visual + CLEAN SCREEN), checkpoint aprovado
+Status: APPLY complete
+Last activity: 2026-12-23 — Checkpoint 05-06 aprovado por Carlos; APPLY concluído
 
 Progress:
 - Milestone: [███░░░░░░░] 34%
@@ -33,12 +33,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [05-06 planejado; auditoria e aprovação antes do APPLY]
+  ✓        ✓        ○     [05-06 aplicado; UNIFY a seguir]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-23 (Carlos, checkpoint 05-06): "sim" sem ajustes: estágios de força como estão; parceiros do fantasma KIT ↔ FM, CLOUD ↔ TAPE; marcas na cor da TRACK (cursor, contorno do algoritmo FM, envelopes, barras de DRIFT) desgastam, sem área protegida; flash_max 0 em todas as telas aceito (medidor provado pelos testes unitários); custo ~432 ciclos/quadro sustentado e ~1 619 no pior quadro registrado para o M0; .bss +608 B; UI_WEAR_RECTS 20; AC-18 em WEAR ≥ 66 coberto pela CLEAN SCREEN | Phase 5 | 05-06-EVIDENCE.md
 - 2026-12-22T15:30: Enterprise audit performed on .paul/phases/05-desvio-de-sinal/05-06-PLAN.md. Applied 5 must-have, 6 strongly-recommended upgrades. Deferred 3. Verdict: conditionally acceptable | Phase 5 | Plan strengthened for enterprise standards
 - 2026-12-22 (Carlos, rascunho 05-06): "sim" com as recomendações: passada de desgaste sobre as bandas 1–4 já desenhadas (pixels GRID/TEXT/RED e caixas de texto protegidos); fantasma no par da paleta KIT ↔ FM, CLOUD ↔ TAPE (sem vermelho); CLEAN SCREEN = flag do app + comando do host, item do SETUP na fase 7; todas as telas (dado das bandas 1–4); D2 fica para a 05-07; medidor + guarda de estrobo | Phase 5 | 05-06-PLAN.md
 - 2026-12-22: 05-05 UNIFY: tela SIGNAL concluída (5 ACs pass); 8 correções automáticas (API do scope com npiq_scope do app, seed/mode nos buracos de alinhamento, guarda de NaN, saturação no padrão do eco, live_signal com os blocos, atk/rel, snap+keep, 25 mutantes); D2 (decimação min/max) adiado | Phase 5 | 05-05-SUMMARY.md
@@ -299,9 +300,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 
 ## Session Continuity
 
-Last session: 2026-12-22
-Stopped at: Plan 05-06 created
-Next action: /paul:audit 05-06, depois /paul:apply .paul/phases/05-desvio-de-sinal/05-06-PLAN.md
+Last session: 2026-12-23
+Stopped at: 05-06 APPLY complete (b5d6b24, 62048b0, d14f6ef; checkpoint aprovado)
+Next action: /paul:unify .paul/phases/05-desvio-de-sinal/05-06-PLAN.md
 Resume file: .paul/phases/05-desvio-de-sinal/05-06-PLAN.md
 Resume context:
 - 05-05: tela SIGNAL (resíduo worn − clean com ZERO-LINE e LENS, curva e pistão do PUMP), ALGORITHM = macro WEAR do master, FX segurado + tecla branca 1 = hit do PUMP; scope tap só com SIGNAL p1 aberta
