@@ -71,7 +71,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat golden-wear-beat golden-fx-beat golden-pump-beat demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix alias-wear demo-wear alias-fx demo-fx demo-pump alias-pump alias-phase5 emu-smoke
+.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat golden-wear-beat golden-fx-beat golden-pump-beat demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix alias-wear demo-wear alias-fx demo-fx demo-pump alias-pump alias-phase5 demo-close emu-smoke
 
 all: test
 
@@ -456,6 +456,28 @@ alias-phase5: alias-limiter alias-fx alias-pump alias-wear build/target/cost.elf
 	$(PYTHON) tools/alias/wear_options.py build/gcc/wear_tone --objdump $(TARGET_OBJDUMP) \
 	  --kernels build/target/alias/wear_options_kernels.o --cost-elf build/target/cost.elf --out build/gcc/wear_options.txt
 
+# the phase 5 close heard (plan 05-07): the limiter (mix tour) and the echo (FX tour) before / after, built from
+# CLOSE_BEFORE (the commit before 05-07) in a scratch worktree; WEAR saturation 100 % (the C, and the options' models);
+# the SIGNAL screen at WEAR 40 before (point sample) / after (D2). Host only.
+CLOSE_BEFORE ?= 5d06d38
+demo-close:
+	$(MAKE) --no-print-directory build/gcc/npiq_render build/gcc/ui_render build/gcc/wear_tone build/gcc/fx_tone HCC=gcc
+	rm -rf build/close-before; git worktree prune
+	git worktree add --detach build/close-before $(CLOSE_BEFORE)
+	cp host/ui_render.c host/fx_tone.c build/close-before/host/
+	$(MAKE) --no-print-directory -C build/close-before build/gcc/npiq_render build/gcc/ui_render build/gcc/fx_tone HCC=gcc
+	@mkdir -p build/demo-close
+	build/close-before/build/gcc/npiq_render --instrument --mix-tour --fm-patch 4 --cloud-patch 1 --seconds 30 --out build/demo-close/mix_before.wav
+	build/gcc/npiq_render --instrument --mix-tour --fm-patch 4 --cloud-patch 1 --seconds 30 --out build/demo-close/mix_after.wav
+	build/gcc/npiq_render --instrument --mix-tour --no-limiter --fm-patch 4 --cloud-patch 1 --seconds 10 --out build/demo-close/mix_after_nolim.wav
+	build/close-before/build/gcc/npiq_render --instrument --fx-tour --fm-patch 4 --cloud-patch 1 --seconds 40 --out build/demo-close/fx_before.wav
+	build/gcc/npiq_render --instrument --fx-tour --fm-patch 4 --cloud-patch 1 --seconds 40 --out build/demo-close/fx_after.wav
+	build/close-before/build/gcc/ui_render --scene signal-p1-wear40 --scale 3 --out build/demo-close/signal_wear40_before.png
+	build/gcc/ui_render --scene signal-p1-wear40 --scale 3 --out build/demo-close/signal_wear40_after.png
+	cp build/close-before/build/gcc/fx_tone build/demo-close/fx_tone_before
+	git worktree remove --force build/close-before
+	$(PYTHON) tools/alias/close_demo.py build/demo-close build/gcc/wear_tone build/demo-close/fx_tone_before build/gcc/fx_tone
+
 # the FX heard (plan 05-03): dub on the FX demo, feedback 40 -> 120 % until it self-oscillates, a time glide, the
 # echo cut, the reverb's tail
 demo-fx:
@@ -550,14 +572,15 @@ target: $(TARGET_OBJ) build/target/sizeof_engine.o $(TARGET_UI_OBJ)
 build/target/cost.elf: $(TARGET_OBJ)
 	$(TARGET_LD) -e npiq_render -o $@ $(TARGET_OBJ)
 
-cost: target build/target/cost.elf
+cost: target build/target/cost.elf build/target/alias/wear_options_kernels.o
 	$(PYTHON) tools/cost/target_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --per-block npiq_seq_block --block 256 \
 	  --loop-trips $(SEQ_LOOP_TRIPS) --trips npiq_clock_advance=$(SEQ_CLOCK_TRIPS) --budget core/budget.h \
 	  --budget-name NPIQ_CYC_SEQ > build/target/cost_seq.txt; s=$$?; cat build/target/cost_seq.txt; [ $$s -eq 0 ] || exit $$s
 	$(PYTHON) tools/cost/render_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --seq-trips $(SEQ_LOOP_TRIPS) \
 	  --clock-trips $(SEQ_CLOCK_TRIPS) --kind-trips $(KIND_LOOP_TRIPS) --kit-voices $(KIT_VOICES) \
 	  --render-trips $(RENDER_LOOP_TRIPS) --probe-trips $(PROBE_LOOP_TRIPS) $(RENDER_CALL_BOUNDS) \
-	  --budget core/budget.h > build/target/cost.txt; s=$$?; cat build/target/cost.txt; [ $$s -eq 0 ] || exit $$s
+	  --budget core/budget.h --wear-options build/target/alias/wear_options_kernels.o > build/target/cost.txt; s=$$?; \
+	  cat build/target/cost.txt; [ $$s -eq 0 ] || exit $$s
 	@echo "--- one voice's pitch modulation (plan 04-01; an input to the FM and CLOUD voice counts, no line of its own):"
 	$(PYTHON) tools/cost/target_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --per-block npiq_pmod_run_inc --block 256 \
 	  --loop-trips $(PITCH_LOOP_TRIPS) --budget core/budget.h --budget-name NPIQ_CYC_FM > build/target/cost_pitch.txt; \

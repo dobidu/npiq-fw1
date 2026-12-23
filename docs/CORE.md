@@ -416,17 +416,25 @@ a panic gives the envelope a 32-sample fall. Envelope, tables, routing and numbe
 ## Scope (plan 05-05)
 
 The SIGNAL screen's scope. The app owns an `npiq_scope` (an on word, the index `n`, the decimation phase `ph`, two
-rings of `NPIQ_SCOPE_LEN` 256 int16: clean and worn) and attaches it once (`npiq_engine_scope_attach`: zeroes it, off;
+rings of `NPIQ_SCOPE_LEN` 256 int16: clean and worn; since 05-07 also the group in progress `k`, `br`, `bc`, `bw` and a
+scratch of `NPIQ_ENGINE_CHUNK` int16, 512 B) and attaches it once (`npiq_engine_scope_attach`: zeroes it, off;
 NULL detaches). While `on` (`npiq_engine_scope_on`, the UI's side), `bus_chunk` calls `scope_tap` (XIP, through
 `NPIQ_FAR`) twice a chunk, in render order:
 
 1. after `npiq_fx_run`, **before** `npiq_wear_run`: the clean ring;
 2. after `npiq_limit`: the worn ring (the output before MASTER).
 
-Each call takes every `NPIQ_SCOPE_DECIM`-th frame (4) from `ph`: the sample is (L + R) / 2 at full scale 32 768, NaN
-→ 0, saturated to ±32 767 (as the echo's line), written at `(n + k) & 255`. The worn call then stores `ph` (carried
-across calls, so the entries do not depend on the block size) and, last, the index `n + k` (a word the UI reads; it
-counts entries, wraps at 2^32). The tap only reads the mix: every golden is unchanged with the scope on, at every
+A frame's sample is (L + R) / 2 at full scale 32 768, NaN → 0, saturated to ±32 767 (as the echo's line).
+
+**D2 (05-07): each entry is its group's peak.** The clean call writes every frame of the chunk into the scratch. The
+worn call compares each frame with its clean value and keeps, per group of `NPIQ_SCOPE_DECIM` (4) frames, the frame
+with the largest |worn − clean| (strictly larger: the earliest on a tie). The group's 4th frame writes that frame's
+pair at `(n + w) & 255`. A group runs across chunks (`k`, `br`, `bc`, `bw` carried), so the ring is the same at every
+chunk split, and an entry is never smaller in |worn − clean| than the 05-05 point sample (the group's first frame).
+The worn call then stores `ph` (the offset of the next group's start) and, last, the index `n + w` (a word the UI
+reads; it counts entries, wraps at 2^32). An entry appears only when its group is complete. Turning the scope on
+drops a group left open from before (`k = 0`, `ph = 0`; the render does not run the tap while it is off). On, it
+costs 135.2 cycles a frame at ×2 (make cost), against 23.9 for the point sample. The tap only reads the mix: every golden is unchanged with the scope on, at every
 block size. The UI reads the index, copies the window it wants, reads the index again and keeps the copy only if the
 render wrote at most 64 entries meanwhile (docs/UI.md). That test is exact because the render preempts the UI on
 one core and finishes each call before the UI resumes; with a render beside the UI it would need `n1 == n0`. Off,

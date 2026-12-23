@@ -880,6 +880,33 @@ while SIGNAL page 1 is shown.
 - `.data+.bss` **118 844 B** (+2 184: the scope, the `want` blocks and `ui_signal`); image 235 164 B; free
   276 384 B.
 
+### The phase 5 close (05-07, 2026-12-23)
+
+`make cost`, the parts 05-07 changed, before (the commit before 05-07, built in a scratch worktree) and after. Every
+number is the static model's upper bound (every branch counted). **No line moves without Carlos.**
+
+| | before | after | change | line |
+|---|---|---|---|---|
+| LIMITER (`npiq_limit` + the 5 ms hold) | 154.4 | 178.4 | +24.0 | `NPIQ_CYC_LIMITER` 60 (over since 05-01) |
+| ECHO (the loop with ADAA1 on its clip) | 378.4 | 487.4 | +109.0 | `NPIQ_CYC_ECHO` 120 (over since 05-03) |
+| SCOPE (D2: every frame compared, the group's peak) | 23.9 | 135.2 | +111.3 | none (reported; only while SIGNAL page 1 is shown) |
+| **the whole instrument render** | **7 963.2** | **8 207.6** | +244.4 | 4 496: 183 %, over (reported, not a gate) |
+
+The WEAR saturation options (`tools/alias/wear_options_kernels.c`, estimates, not built; printed by `make cost`):
+(c) as built 476.9 (its kernel copy 480.4); (a) ADAA2 2 099.0; (a) with the dry delayed 2 133.4; (b) 2 Fs through the
+half-band 1 298.8. docs/ALIASING.md "Phase 5" has the comparison.
+
+**RAM (`make target`, `make app-device`, built and not installed):**
+- `sizeof(npiq_engine)` **24 464 B** of 24 576 on the target (+8: the limiter's hold count, the echo clip's ADAA
+  history): **112 B** left.
+- `npiq_scope` **1 560 B** (was 1 036: the group in progress and the 512 B scratch), in the app's `.bss`.
+- `.app_ram` is **45 324 B** against `NPIQ_RAM_RAMCODE` 45 056: **over by 268 B** (was 44 928: +396, the echo's
+  ADAA1 +336, the limiter's hold +34, `fx_tick` +20). Shown at the 05-07 checkpoint; the line does not move without
+  Carlos. SRAM is not short: 274 848 B free.
+- `.data+.bss` **119 980 B** (+528: the scope); image 238 248 B.
+- Stack frames (target objects, before → after): `npiq_echo_run` 28 → 52 B of locals, `scope_tap` +12 B,
+  `npiq_limit` +4 B, `bus_chunk` 48 → 56 B. All on the audio path's chain only once.
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

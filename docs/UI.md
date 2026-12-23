@@ -195,8 +195,9 @@ to the screen's RAM: the canvas stays `NPIQ_RAM_CANVAS` = 23 040 bytes.
 FX opens SIGNAL (HANDOFF 5.5.4) for the focus TRACK (`ui_stage.screen = UI_SCREEN_SIGNAL`, filled by `live_signal`
 in `app/npiq/live.c` from the blocks as the knobs show them).
 
-- **The residual (bands 1–2):** the master bus worn minus clean, 192 columns, one per scope entry (every 4th frame:
-  192 entries are 17 ms). Clean is tapped before WEAR, worn after the limiter (docs/CORE.md "Scope"), so the
+- **The residual (bands 1–2):** the master bus worn minus clean, 192 columns, one per scope entry (a group of 4
+  frames: 192 entries are 17 ms). Since 05-07 (D2) each entry is the group's frame with the largest |worn − clean|,
+  so a short spike between two point samples still shows. Clean is tapped before WEAR, worn after the limiter (docs/CORE.md "Scope"), so the
   residual is what WEAR and the limiter did to the signal: the SIGNAL DEVIATION, measured. Each column is a vline
   from the ZERO-LINE (row 80) in the TRACK colour, up for positive; past the LENS it is clamped to the reach (36 px)
   and marked with a short TEXT line. The ZERO-LINE (GRID) is drawn last.

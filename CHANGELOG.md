@@ -7,6 +7,18 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 5 — SIGNAL deviation (host, before M1)
 
+- **05-07** The phase 5 close:
+  - **Limiter peak hold** (docs/MIX.md): each attack holds the gain 5 ms (221 frames); the gain is never 0
+    (`NPIQ_LIM_DMAX`). Aliasing 0 → 12 of 16 cases meet the 04-04 threshold; no golden moves.
+  - **Echo loop ADAA1** (docs/FX.md): the loop's soft clip is first-order ADAA, its half sample given back on the
+    head. Aliasing better in 42 of 48 numbers; the repeats darken faster at the top (−2.7 dB more a pass at 5 kHz).
+    `fx_beat` golden regenerated.
+  - **D2** (docs/CORE.md "Scope", docs/UI.md): each scope entry is its group's frame with the largest
+    |worn − clean|. Two SIGNAL scenes regenerated.
+  - **The phase 5 aliasing audit** (docs/ALIASING.md "Phase 5", `make alias-phase5`) and the WEAR saturation
+    options measured (`tools/alias/wear_options.py`): (c) as built 4, (a) ADAA2 7, (b) 2× oversampling 10 of 16.
+  - **`make demo-close`**: the limiter and the echo before / after, WEAR at 100 % (the firmware and the options'
+    models), the SIGNAL screen at WEAR 40 before / after.
 - **05-06** The wear visual (docs/UI.md "Wear visual", docs/APP.md):
   - **The pass** (`ui/wear.c`): bands 1–4's data wears with the master WEAR macro. From 33 % a trail and a ghost in
     the partner colour (KIT ↔ FM, CLOUD ↔ TAPE). From 66 % a ripple and palette rotation, animated every 250 ms.

@@ -8,6 +8,8 @@
  *                                          into the echo send all along; settle 2 s
  *   fx_tone reverb F DB SECONDS OUT        the reverb alone: decay 50, damp 0, return 100 %, the sine into the reverb
  *                                          send all along; settle 1 s
+ *   fx_tone burst FB F DB SECONDS OUT      the echo as above, but only a 20 ms Hann-shaped burst of the sine at the
+ *                                          start, no settle: each repeat's level (plan 05-07, make demo-close)
  * The output is the wet return only (the sends' own sine is not added). */
 #include <math.h>
 #include <stdio.h>
@@ -36,10 +38,10 @@ int main(int argc, char **argv)
     FILE *o;
     if (argc < 6)
         return 2;
-    mode = strcmp(argv[1], "rt") == 0 ? 0 : strcmp(argv[1], "echo") == 0 ? 1 : strcmp(argv[1], "reverb") == 0 ? 2 : -1;
-    if (mode < 0 || (mode == 1 && argc < 7))
+    mode = strcmp(argv[1], "rt") == 0 ? 0 : strcmp(argv[1], "echo") == 0 ? 1 : strcmp(argv[1], "reverb") == 0 ? 2 : strcmp(argv[1], "burst") == 0 ? 3 : -1;
+    if (mode < 0 || ((mode == 1 || mode == 3) && argc < 7))
         return 2;
-    if (mode == 1)
+    if (mode == 1 || mode == 3)
         fb = (unsigned)atoi(argv[k++]);
     f = atof(argv[k++]);
     a = pow(10.0, atof(argv[k++]) / 20.0);
@@ -47,6 +49,8 @@ int main(int argc, char **argv)
         settle = 2.0;
     else if (mode == 2)
         settle = 1.0;
+    else if (mode == 3)
+        settle = 0.0;
     n = (unsigned long)(atof(argv[k++]) * FS);
     o = fopen(argv[k], "wb");
     if (!o)
@@ -56,7 +60,7 @@ int main(int argc, char **argv)
     b.echo_sync = 0u;
     b.echo_fb = (uint8_t)fb;
     b.echo_tone = 0u;
-    b.echo_ret = mode == 1 ? 100u : 0u;
+    b.echo_ret = mode == 1 || mode == 3 ? 100u : 0u;
     b.rev_decay = 50u;
     b.rev_damp = 0u;
     b.rev_ret = mode == 2 ? 100u : 0u;
@@ -68,7 +72,11 @@ int main(int argc, char **argv)
         unsigned long m = set + n - done < BLK ? set + n - done : BLK;
         for (i = 0; i < m; i++) {
             float v = (float)(a * sin(2.0 * PI * f * (double)(done + i) / FS));
-            se[i] = mode == 1 ? v : 0.0f;
+            if (mode == 3) {               /* the burst: 20 ms, Hann */
+                double t = (double)(done + i) / (0.020 * FS);
+                v = t < 1.0 ? (float)((double)v * 0.5 * (1.0 - cos(2.0 * PI * t))) : 0.0f;
+            }
+            se[i] = mode == 1 || mode == 3 ? v : 0.0f;
             sr[i] = mode == 2 ? v : 0.0f;
             x[2u * i] = x[2u * i + 1u] = 0.0f;
         }

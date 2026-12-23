@@ -100,12 +100,14 @@ static void signal_scene(ui_stage *m, uint32_t t, uint32_t page, uint32_t sel, u
             continue;
         if (!peak_min)
             break;
+        if (peak_min < 0 && c < UI_SIG_COLS + 512u)   /* a fixed render (demo-close), then one snapshot */
+            continue;
         peak = live_scope_snap(sc.clean, sc.worn, npiq_engine_scope_index(&pe), m->signal.res);
-        if (peak >= peak_min)
+        if (peak_min < 0 || peak >= peak_min)
             break;
     }
     live_signal(&p.signal[t], &p.master, &p.fx, &p.pump, t, page, sel, m);
-    m->signal.lens = (uint8_t)(peak_min ? UI_SLENS_6 : ui_scope_lens_for(peak));   /* wear: past the LENS */
+    m->signal.lens = (uint8_t)(peak_min > 0 ? UI_SLENS_6 : ui_scope_lens_for(peak));   /* wear: past the LENS */
 }
 
 static void rec_text(void *ctx, const ui_text_rec *r)
@@ -417,6 +419,9 @@ int main(int argc, char **argv)
             signal_scene(&m, 1u, 1u, 0u, 0u, 0u, 0);
         else if (!strcmp(scene, "signal-p1-wear"))
             signal_scene(&m, 1u, 1u, 0u, 100u, 0u, 4096);
+        else if (!strcmp(scene, "signal-p1-wear40"))   /* demo-close (plan 05-07): WEAR 40, a fixed render, the
+                                                          * LENS from the residual; not a golden scene */
+            signal_scene(&m, 1u, 1u, 0u, 40u, 0u, -1);
         else if (!strcmp(scene, "signal-p1-sel"))
             signal_scene(&m, 1u, 1u, 1u, 0u, 0u, 0);
         else if (!strcmp(scene, "signal-p2"))

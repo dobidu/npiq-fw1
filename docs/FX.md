@@ -104,7 +104,9 @@ would not fit `NPIQ_RAM_ECHO`), so its indices wrap by one compare.
 y   = line[wr - d]                      linear interpolation
 lp += c (y - lp)                        tone (one pole; c = 1: open)
 h   = lp - lp1 + 0.994303 h1            DC blocker, 20 Hz
-v   = send + 0.8 S(fb h / 0.8)          soft clip: S(u) = u - 4/27 u^3 within +-1.5, +-1 beyond
+u   = fb h / 0.8
+v   = send + 0.8 Sbar(u, u1); u1 = u   soft clip, first-order ADAA (05-07): S(u) = u - 4/27 u^3 within +-1.5,
+                                        +-1 beyond; Sbar = the mean of S over [u1, u]
 line[wr] = v, truncated toward zero
 out = return x y
 ```
@@ -116,6 +118,19 @@ out = return x y
 - Truncation toward zero makes a decaying loop reach exact zeros, so the quiet counter knows when the line is clean.
 - The return is the read itself, not the filtered loop: the first repeat is the send as recorded; the tone and the
   clip act on the repeats after it.
+- **ADAA1 (05-07).** Sbar is the clip's mean over the step from the last sample (Parker, Zavalishin, Le Bivic,
+  DAFx-16): both inside the knee, the closed form (u + u1)(1/2 − (u² + u1²)/27) times 0.8, no division; both beyond
+  on one side, ±0.8; across the knee, (F(u) − F(u1)) / (u − u1) clamped to ±1, or S at the midpoint when
+  |u − u1| < 1e-3 (`NPIQ_ECHO_ADAA_EPS`). It delays the loop by half a sample, given back on the head
+  (`NPIQ_ECHO_ADAA_DELAY` 0.5 off the read delay, before the guard clamp), so the repeats keep their spacing
+  (`test_echo`: 0.5 ± 0.05). The first repeat lands one Fs sample earlier than before 05-07 (within the ±2 test).
+- **What it costs in the loop.** On a linear signal the mean is a two-tap average at the loop's rate, a low-pass of
+  cos(π f / (Fs/2)) every pass. Measured (`make demo-close`, a burst, tone open), the loss a repeat at fb 50 / 90 %:
+  1 kHz −0.10 dB more; 5 kHz −2.7 dB more; 10 kHz −19.3 / −18.1 dB more. The repeats darken faster, as tape does;
+  the 05-07 checkpoint decides whether to give it back in the tone.
+- **A pre-existing finding (05-07).** The loop's period is the target minus the converters' round trip (about
+  5.04 Fs samples), because the target subtracts `NPIQ_HB_DELAY_H` from the head and the loop never leaves the half
+  rate. The first repeat lands on time; the ones after it come 0.11 ms early each. Not changed.
 
 ## The reverb
 
@@ -242,6 +257,8 @@ of the grid: the same frame with each harmonic's band widened to ±5 %.
 The aliasing left outside ±5 % is real. Its source is the loop's soft clip, a smooth static nonlinearity inside a
 feedback loop, running at Fs/2. Its third harmonic of 5 kHz (15 kHz) folds to 22 058 − 15 000 ≈ 7 058 Hz. At 0 dBFS
 the int16 line's ±2.0 limit adds a hard clip. At 1 kHz the products stay below Fs/4 and mostly land on harmonics.
+**Built in 05-07** (docs/ALIASING.md "Phase 5"): of the 48 numbers above, 42 improve (by up to 19.6 dB), 4 get
+worse by up to 2.6 dB (120 %, where the loop self-oscillates). The 05-03 reading follows.
 The cheapest cure is first-order ADAA on the loop's clip (the audit's deferred D2): the cubic has a closed-form
 antiderivative, it adds half a sample to the loop (taken off the head's delay), and it costs about a division a
 sample. Oversampling the loop is not proposed: the effect already runs at half rate to save cycles. With the tone

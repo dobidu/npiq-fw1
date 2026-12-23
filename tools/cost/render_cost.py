@@ -327,19 +327,21 @@ def pump_part(funcs, k, block):
 
 
 def scope_part(funcs, k, block):
-    """The SIGNAL screen's scope tap (plan 05-05, docs/CORE.md "Scope"), one block: attached and on, two calls of
-    scope_tap (clean before WEAR, worn after the limiter), each taking every NPIQ_SCOPE_DECIM-th frame of the chunk
-    (ceil(block / decim) entries at most: the carried phase can start the walk at frame 0). scope_tap has one loop,
-    over those entries."""
+    """The SIGNAL screen's scope tap (plan 05-05, docs/CORE.md "Scope"; D2, plan 05-07), one block: attached and on,
+    two calls of scope_tap. The clean call (before WEAR) writes every frame of the chunk into the scratch; the worn
+    call (after the limiter) compares every frame with its clean value, keeps the group's largest residual and writes
+    one entry a group of NPIQ_SCOPE_DECIM. scope_tap has two loops, one a call, each over the chunk's frames: each
+    call counted with its own loop at the block and the other at 0 (the sum does not depend on their order)."""
     chunk, decim = k["NPIQ_ENGINE_CHUNK"], k["NPIQ_SCOPE_DECIM"]
     if block > chunk:
         raise tc.CostError(f"scope_part models one chunk a block ({block} > NPIQ_ENGINE_CHUNK {chunk})")
     nl = len(tc.loops_of("scope_tap", funcs["scope_tap"]))
-    if nl != 1:
-        raise tc.CostError(f"scope_tap: {nl} loops, the model expects 1 (the entries)")
+    if nl != 2:
+        raise tc.CostError(f"scope_tap: {nl} loops, the model expects 2 (the clean frames, the worn frames)")
     n = (block + decim - 1) // decim
-    c = {"n": n, "TAP": fmc.one(funcs, "scope_tap", ["@%d" % n])}
-    c["SCOPE"] = 2 * c["TAP"]
+    c = {"n": n, "TAP0": fmc.one(funcs, "scope_tap", ["@%d" % block, "@0"]),
+         "TAP1": fmc.one(funcs, "scope_tap", ["@0", "@%d" % block])}
+    c["SCOPE"] = c["TAP0"] + c["TAP1"]
     return c
 
 
@@ -426,6 +428,7 @@ def main(argv=None):
     ap.add_argument("--budget", default="core/budget.h")
     ap.add_argument("--block", type=int, default=256)
     ap.add_argument("--core", default="core", help="where the engine's headers are (the FM constants)")
+    ap.add_argument("--wear-options", help="tools/alias/wear_options_kernels.c compiled for the target (plan 05-07)")
     a = ap.parse_args(argv)
 
     text = subprocess.run([a.objdump, "-d", "-mcpu=r3", a.elf], check=True, capture_output=True, text=True).stdout
@@ -590,7 +593,7 @@ def main(argv=None):
           f"{': over (shown at the 05-01 checkpoint)' if mix > lim_m else ''}")
     lim_l = budget["NPIQ_CYC_LIMITER"]
     limc = x["LIM"] / a.block * factor
-    print(f"  LIM   npiq_limit, every frame over the threshold      {x['LIM']:8d}")
+    print(f"  LIM   npiq_limit + 5 ms hold, every frame over thr  {x['LIM']:8d}")
     print(f"LIMITER:         {limc:7.1f} cycles/frame x{factor} = {100.0 * limc / lim_l:.0f} % of NPIQ_CYC_LIMITER "
           f"({lim_l}){': over (shown at the 05-01 checkpoint)' if limc > lim_l else ''}")
     mix += limc
@@ -632,7 +635,7 @@ def main(argv=None):
               ("TICK", f"fx_tick x {q['runs']} (control, sin, glide, ramps, flushes)"),
               ("DECAY", "npiq_reverb_decay (4 exp2, once)"), ("CLEAR", "fx_clear (32 samples, once)"),
               ("FRAMES", "fx_frames' own code"), ("DOWN", "fx_down: two decimators"),
-              ("UP", "fx_up: two interpolators"), ("ECHO", "npiq_echo_run (the loop)"),
+              ("UP", "fx_up: two interpolators"), ("ECHO", "npiq_echo_run (the loop, ADAA1 clip: 05-07)"),
               ("REVERB", "npiq_reverb_run (diffusers, FDN)")]
     for key, label in rows_q:
         print(f"  {key:7s}{label:47s} {q[key]:8d} {q[key] / a.block * factor:8.1f}")
@@ -668,9 +671,22 @@ def main(argv=None):
         print(f"FAIL SCOPE part: {e}")
         return 1
     scope = sc["SCOPE"] / a.block * factor
-    print(f"\nSCOPE, one block of {a.block} (attached and on: scope_tap x 2, {sc['n']} entries each, "
-          f"{sc['TAP']} cycles a call; docs/CORE.md \"Scope\"): {sc['SCOPE']} cycles a block, {scope:.1f} cycles/frame "
-          f"x{factor} (reported, not a gate: only while SIGNAL page 1 is shown)")
+    print(f"\nSCOPE, one block of {a.block} (attached and on: scope_tap x 2, the clean frames and the groups' "
+          f"peaks (D2, {sc['n']} entries), one loop a call: {sc['TAP0']} + {sc['TAP1']} cycles; docs/CORE.md \"Scope\"): {sc['SCOPE']} cycles a "
+          f"block, {scope:.1f} cycles/frame x{factor} (reported, not a gate: only while SIGNAL page 1 is shown)")
+    # the WEAR saturation options of plan 05-07 (tools/alias/wear_options_kernels.c): estimates, not built
+    if a.wear_options:
+        wo = tc.parse(subprocess.run([a.objdump, "-d", "-mcpu=r3", a.wear_options], check=True, capture_output=True,
+                                     text=True).stdout)
+        runs = a.block // 32 + 1
+        print("WEAR saturation options (plan 05-07, docs/ALIASING.md \"Phase 5\"; estimate, not built; "
+              "every branch counted), cycles/frame x%d:" % factor)
+        for nm, label in (("opt_c", "(c) as built, the kernels' calibration copy"), ("opt_a", "(a) ADAA2"),
+                          ("opt_ad", "(a) ADAA2, the dry delayed 1 sample"), ("opt_b", "(b) 2 Fs through the half-band")):
+            nl = len(tc.loops_of(nm, wo[nm]))
+            z0 = fmc.one(wo, nm, ["@0"] * nl)
+            z1 = fmc.one(wo, nm, ["@1"] * nl) - z0
+            print(f"  {label:58s} {(runs * z0 + a.block * z1) / a.block * factor:8.1f}")
     inst = render_per * factor + mix
     lim_i = sum(budget[y] for y in LINES)
     print(f"instrument path x{factor}: KIT + SEQ {render_per * factor:.1f} + MIX + LIMITER {mix:.1f} = {inst:.1f} cycles/frame "

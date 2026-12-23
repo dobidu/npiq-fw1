@@ -226,6 +226,39 @@ static void test_time(void)
            conv, 2.0 * NPIQ_HB_DELAY_H);
 }
 
+/* AC-2 (plan 05-07): the half sample given back on the head keeps the line's lower guard. At the shortest time
+ * (time 0 = 20 ms, the wow on, every block size) the head never clamps and stays at the target minus the wow's depth
+ * and the half sample; a base forced onto the guard is clamped there and counted (the compensation comes before the
+ * clamp) */
+static void test_short_guard(void)
+{
+    uint32_t c, i, done = 0;
+    float dmin = 1e30f, want;
+    want = npiq_fx_echo_target(0u, 0u, INC120, &c) - NPIQ_HB_DELAY_H - NPIQ_ECHO_WOW_A - NPIQ_ECHO_ADAA_DELAY;
+    clear_sends(132000u);
+    for (i = 0; i < 132000u; i++)
+        se[i] = 0.25f * (float)sin(2.0 * PI * 440.0 * (double)i / FS);
+    setup(&X, eline, rline, blk(0u, 0u, 100u, 0u, 100u, 0u, 0u, 0u), INC120);
+    while (done < 132000u) {               /* 3 s: the wow's 0.5 Hz swept more than once */
+        uint32_t m = 1u + rnd() % 512u;
+        if (m > 132000u - done)
+            m = 132000u - done;
+        npiq_fx_run(&X, xa, se + done, sr + done, m);
+        dmin = X.echo.d < dmin ? X.echo.d : dmin;
+        done += m;
+    }
+    T_CHECK(X.head_clamps == 0u && dmin >= NPIQ_ECHO_GUARD, "time 0, the wow on: no clamp (%u), the head at least %.3f",
+            X.head_clamps, (double)dmin);
+    T_CHECK(fabs((double)(dmin - want)) < 0.1, "the head's low point %.3f = target - wow - 1/2 = %.3f", (double)dmin,
+            (double)want);
+    X.echo.base = X.echo.tgt = NPIQ_ECHO_GUARD;   /* forced onto the guard: minus the half sample it would pass it */
+    X.echo.wow = 0.25f;                    /* the wow at its low point (fx_sin is -sin: -1 at 0.25) */
+    for (i = 0; i < 4u * NPIQ_FX_TICK; i++)
+        npiq_fx_run(&X, xa, se, sr, 1u);
+    T_CHECK(X.head_clamps > 0u && X.echo.d >= NPIQ_ECHO_GUARD, "a base on the guard: clamped (%u) at %.3f",
+            X.head_clamps, (double)X.echo.d);
+}
+
 static void test_sync(void)
 {
     /* at 120 BPM: 1/16 = 125 ms, 1/8 = 250, 1/8D = 375, 1/4T = 333.3, 1/4 = 500, 1/4D = 750, 1/2 = 1 000; 1 bar
@@ -894,6 +927,7 @@ int main(void)
     T_RUN(test_block);
     T_RUN(test_off);
     T_RUN(test_time);
+    T_RUN(test_short_guard);
     T_RUN(test_sync);
     T_RUN(test_feedback);
     T_RUN(test_adaa_clip);

@@ -70,11 +70,12 @@ the whole thing down, so MASTER below unity never makes the limiter work harder)
 |---|---|
 | Threshold | −1 dBFS: 10^(−1/20) = 0.891250908f |
 | Detection | stereo-linked peak: the louder of \|L\| and \|R\| |
-| Attack | instant: g = min(release gain, thr / peak); no lookahead, so no added latency |
+| Attack | instant: g = min(release gain, thr / peak); no lookahead, so no added latency. d is capped at 1 − 2⁻²⁴ (`NPIQ_LIM_DMAX`): the gain is never exactly 0 |
+| Hold (05-07) | each attack holds the gain for 5 ms (`NPIQ_LIM_HOLD` = 221 frames, round(0.005 Fs)); a new attack re-arms it. The release waits for the hold to run out |
 | Release | one pole, 80 ms toward 1: d = 1 − g, d ← d × exp(−1 / (0.08 Fs)) = 0.999716699f; d < 1e-6 snaps to 0 |
 | Output bound | after the gain, each sample is clamped to ±thr: no sample is ever above thr in float |
 | NaN / Inf | ±Inf is taken as ±1e30 (held at ±thr, gain finite); NaN passes and the output stage makes it 0 |
-| State | the distance to unity `d` (4 B) and `off` (host demos only) |
+| State | the distance to unity `d` (4 B), the hold count (4 B, 05-07) and `off` (host demos only) |
 | Init | g = 1 (d = 0). A panic, a stop or a pattern change keeps the state: it releases on its own |
 | Cost | one division a frame, only on a frame over the threshold |
 
@@ -171,7 +172,12 @@ clipped: the bypass writes the float).
 - The kick's −66.8 dB above 2 kHz has the same cause: the gain follows the 55 Hz waveform. Whether it is audible
   is for the listening check (`make demo-mix`, from 20 s).
 
-**Proposed fix, for the checkpoint (not applied: the limiter does not change in 05-01).** A **peak hold** of 5 ms
+**Built in 05-07** (`make alias-phase5`, docs/ALIASING.md "Phase 5"): 12 of 16 cases now meet the threshold, 0
+before; the kick's highs −66.8 → −73.0 dB. The 1 kHz cases are still 1.2 and 6.4 dB short: the sampled peak of a
+1 kHz sine repeats its pattern every 8.5 ms, longer than the hold, so the gain releases and re-attacks 117 times a
+second (a line 117 Hz below f0). On the mix tour (`make demo-close`) peak and RMS move by at most 0.01 dB.
+
+**The 05-01 proposal (kept for the record).** A **peak hold** of 5 ms
 before the gain: the detector holds the largest peak for 220 samples, so within a sine's cycle the gain stays flat.
 The release starts only after the hold. Measured on a Python model of exactly this limiter with the hold added,
 steady frame:
