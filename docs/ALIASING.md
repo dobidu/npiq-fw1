@@ -870,3 +870,44 @@ nonlinearities", IEEE Signal Processing Letters 24(7), 2017 (ADAA2; its ill-cond
 Constantinides, IEE Proc. G 130(6), 1983 (the polyphase half-band). One departure from the published method: inside
 the knee (a)'s second divided difference is computed in closed form (the complete homogeneous polynomials h1 and h3),
 so the common case has no division and no cancellation.
+
+# Phase 6 (plan 06-01): the TAPE
+
+Plan 06-01, Task 2 (`/aliasing-auditor`). The TAPE records the worn master at Fs/2 through the half-band decimator
+and plays it back at 25–200 % (or reversed) through a four-point Hermite read and the half-band interpolator
+(docs/TAPE.md). The threshold and the grid below were written and committed before anything was measured.
+
+## Threshold (fixed before measuring)
+
+The 04-04 threshold, unchanged, at Fs = 24 MHz / 544 = 44 117.647 Hz, with tools/alias/alias_common.py's measure
+(an 8192-point Blackman-Harris window, harmonics k·f0 folded with ±6 bins, alias = everything else in 20 Hz – 16 kHz).
+The line itself is at Fs/2 (22 058.8 Hz): its cases are measured at Fs/2 with the band 20 Hz – 10 kHz.
+
+- **SAR ≥ 60 dB**: harmonic power over non-harmonic power.
+- **AMAX ≤ −70 dB**: the largest non-harmonic component re the fundamental.
+- A2k (the largest alias below 2 kHz, dBFS) is reported beside them.
+
+## Grid (fixed before measuring)
+
+Through the C as built (a host build of core/tape, `host/tape_tone.c`), measured by `tools/alias/tape_aliasing.py`
+(`make alias-tape`). Every case is gated; a case over the threshold goes to the checkpoint with its cause and a costed
+remedy, and nothing is tuned to pass without being shown.
+
+| Source | Grid | Where measured |
+|---|---|---|
+| R1. The record decimator | Sines at 1 / 5 / 10 kHz, −12 dBFS, through `npiq_tape_rec` (dub 0, input 100 %), after 0.5 s | the line, at Fs/2, band 20 Hz – 10 kHz |
+| R2. Its stopband (reported) | Sines at 12 / 15 / 19 kHz, −12 dBFS, the same path: what is left in the line (dBFS), folded to 22 059 − f | the line, at Fs/2 |
+| R3. The int16 clamp | Sines at 1 / 5 kHz driven 6 dB into the clamp (the tap at 2× full scale: a hard clip at Fs/2) | the line, at Fs/2, band 20 Hz – 10 kHz |
+| P1. The read | The line filled with a sine at 1 / 5 / 10 kHz, −12 dBFS (written as int16 at Fs/2, the full 131 072-sample line), played at 50 / 100 / 141 / 200 % and reversed (−100 %), the output at Fs, a frame away from the seam, after the glide | the TAPE's output, at Fs, band 20 Hz – 16 kHz; the harmonic is f·|v| |
+
+The causes to look for, classified before measuring (the skill's step 1):
+- **Varispeed folding (P1, v > 100 %).** The read resamples by v with no anti-alias filter of its own: line content
+  above (Fs/4)/v (11 029 Hz / v) lands above the half-rate Nyquist and folds. A pure tone at f folds when f·v >
+  11 029 Hz: 10 kHz at 141 and 200 %, 5 kHz at 200 % are expected to.
+- **Interpolation images (P1, every v ≠ 100 %).** The Hermite's own images (a non-ideal interpolator), then the
+  half-band interpolator's images above Fs/4.
+- **The clamp (R3).** A hard clip at Fs/2: a discontinuity in the derivative, with no ADAA.
+- **The decimator (R1, R2).** Linear; its only alias is the stopband's leak.
+
+Not audited, with the reason: the dub (a gain), the crossfades and windows (gains of 32–135 samples, linear), the
+PUMP on TRACK 4 (05-04's gain, already measured).
