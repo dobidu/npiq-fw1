@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-23)
 
 Milestone: v0.1 Initial Release
 Phase: 6 of 8 (TAPE e glitch) — In progress, 1 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-02 created, awaiting approval (fatias: N = 8, pula e segue, velocity = ganho; eventos da TRACK 4 do seq e das teclas)
+Plan: 06-02 created + audited, awaiting approval (fatias: N = 8, pula e segue, velocity = ganho; eventos da TRACK 4 do seq e das teclas)
 Status: PLAN created, ready for APPLY
-Last activity: 2026-12-24 — Created .paul/phases/06-tape-e-glitch/06-02-PLAN.md
+Last activity: 2026-12-24 — Enterprise audit on 06-02-PLAN.md (06-02-AUDIT.md)
 
 Progress:
 - Milestone: [████░░░░░░] 40%
@@ -40,6 +40,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-24: Enterprise audit on 06-02-PLAN.md. Applied 6 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 6 | evento no 1.º meio-sample ≥ frame (paridade do chunk), salto durante crossfade espera (slice_late), fatia sob a cabeça de gravação vai a w + HEAD (slice_near), skips contados no retorno quieto, gravação em tempo real da TAPE só com notas armadas (pergunta no checkpoint), passos da TRACK 4 do boot picotam o laço do app (decisão no checkpoint)
 - 2026-12-24 (Carlos, rascunho 06-02): "aceito as recomendações": N = 8 fatias iguais fixas; evento pula a cabeça de leitura para a fatia e segue tocando (chopper); velocity = ganho; rise do RICOCHET não usado (06-03 pode) | Phase 6 | 06-02-PLAN.md
 - 2026-12-24: 06-01 UNIFY: motor da TAPE concluído (5 ACs pass); 12 desvios aprovados (zona em duas corridas, peso da costura, primeira passada até o fim da linha, MIN_LEN 512, três chamadas por render, 3 funções em XIP, NOINLINE, folga do motor no host, mutante equivalente, hot bus a +6 dB); T1 aplicado; tape_beat 206757f0 | Phase 6 | 06-01-SUMMARY.md
 - 2026-12-24 (Carlos, checkpoint 06-01): "ouvi a demo, aceito as recomendações, pode seguir": custo TAPE 851,5 ×2 contra 100 registrado para o M0 (render ×2 9 347,3, 208 %); T1 (a) cabeça de leitura para frente no inteiro 3 (leitura plana a 100 %, deriva 22 µs mais cedo por passada); aliasing T2–T5 aceitos; desvios 1–12, margens de RAM e as 3 funções em XIP aprovados; nenhuma linha muda | Phase 6 | 06-01-EVIDENCE.md
