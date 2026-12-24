@@ -21,7 +21,9 @@ status = "in_progress"
 plans_completed = 1
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "06-02"
+plan_path = "phases/06-tape-e-glitch/06-02-PLAN.md"
 
 [satellite]
 groom = true
@@ -29,4 +31,4 @@ groom = true
 [stats]
 total_plans = 27
 total_phases = 8
-last_activity = "2026-12-24T05:30:00-03:00"
+last_activity = "2026-12-24T06:30:00-03:00"

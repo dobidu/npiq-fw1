@@ -46,7 +46,7 @@ Phases: 1 of 8 complete
 | 3 | Relógio, sequenciador e KIT | 8 (est.) | In progress (7/8; 03-08 [M0]) | **M1** | - |
 | 4 | FM, CLOUD e desvio de tom | 9 + [M0] | In progress (9/9 host; [M0]) | — | 2026-12-20 (host) |
 | 5 | Desvio de sinal | 7 + [M0] | In progress (7/7 host; [M0]) | — | 2026-12-23 (host) |
-| 6 | TAPE e glitch | 5 + [M0] | In progress (1/5: 06-01) | — | - |
+| 6 | TAPE e glitch | 5 + [M0] | In progress (1/5; 06-02 planned) | — | - |
 | 7 | Persistência, MIDI e acabamento | TBD | Not started | — | - |
 | 8 | Endurecimento e 1.0 | TBD | Not started | 1.0 | - |
 

@@ -11,15 +11,15 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-23)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 6 (TAPE e glitch), 06-01 motor da TAPE concluído (1/5), 06-02 fatias + sequenciador a seguir; fase 5 fechada no host (7/7; [M0] pior caso de CPU e tela aberto); fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 6 (TAPE e glitch), 06-01 motor da TAPE concluído (1/5), 06-02 fatias + sequenciador planejado; fase 5 fechada no host (7/7; [M0] pior caso de CPU e tela aberto); fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
 Phase: 6 of 8 (TAPE e glitch) — In progress, 1 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-01 complete (motor da TAPE); próximo 06-02 (fatias + sequenciador)
-Status: Loop complete, ready for next PLAN
-Last activity: 2026-12-24 — 06-01 UNIFY (06-01-SUMMARY.md)
+Plan: 06-02 created, awaiting approval (fatias: N = 8, pula e segue, velocity = ganho; eventos da TRACK 4 do seq e das teclas)
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-24 — Created .paul/phases/06-tape-e-glitch/06-02-PLAN.md
 
 Progress:
 - Milestone: [████░░░░░░] 40%
@@ -34,12 +34,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [06-01 fechado; pronto para o PLAN da 06-02]
+  ✓        ○        ○     [06-02 planejado; auditoria e APPLY a seguir]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-24 (Carlos, rascunho 06-02): "aceito as recomendações": N = 8 fatias iguais fixas; evento pula a cabeça de leitura para a fatia e segue tocando (chopper); velocity = ganho; rise do RICOCHET não usado (06-03 pode) | Phase 6 | 06-02-PLAN.md
 - 2026-12-24: 06-01 UNIFY: motor da TAPE concluído (5 ACs pass); 12 desvios aprovados (zona em duas corridas, peso da costura, primeira passada até o fim da linha, MIN_LEN 512, três chamadas por render, 3 funções em XIP, NOINLINE, folga do motor no host, mutante equivalente, hot bus a +6 dB); T1 aplicado; tape_beat 206757f0 | Phase 6 | 06-01-SUMMARY.md
 - 2026-12-24 (Carlos, checkpoint 06-01): "ouvi a demo, aceito as recomendações, pode seguir": custo TAPE 851,5 ×2 contra 100 registrado para o M0 (render ×2 9 347,3, 208 %); T1 (a) cabeça de leitura para frente no inteiro 3 (leitura plana a 100 %, deriva 22 µs mais cedo por passada); aliasing T2–T5 aceitos; desvios 1–12, margens de RAM e as 3 funções em XIP aprovados; nenhuma linha muda | Phase 6 | 06-01-EVIDENCE.md
 - 2026-12-23: Enterprise audit on 06-01-PLAN.md. Applied 4 must-have, 6 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 6 | leitura adiantada D (sem laço curto no overdub), head gap G (independência de bloco gravando), len = gravado (sem resto velho após apagar), relógio do laço pelo início do TRACK 4 (seq), pitch_set recusa a TAPE, clamp na grade
@@ -329,9 +330,9 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-24
-Stopped at: 06-01 UNIFY complete
-Next action: /paul:plan para a 06-02 (fatias + sequenciador)
-Resume file: .paul/phases/06-tape-e-glitch/06-01-SUMMARY.md
+Stopped at: Plan 06-02 created
+Next action: /paul:audit .paul/phases/06-tape-e-glitch/06-02-PLAN.md, depois /paul:apply
+Resume file: .paul/phases/06-tape-e-glitch/06-02-PLAN.md
 Resume context:
 - 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador (com a própria reprodução), dub/input 0–100 %, varispeed 25–200 % com glide de 20 ms, reverso, cabeça para frente no inteiro 3 (T1), zona em duas corridas, peso da costura, apagar O(1); tape_beat 206757f0; docs/TAPE.md
 - Fase 6 em 5 planos: 06-02 fatias + sequenciador, 06-03 LAYER de glitch, 06-04 telas da TAPE, 06-05 fechamento; entrada USB adiada (HANDOFF §12 #4)
