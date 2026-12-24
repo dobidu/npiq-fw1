@@ -18,17 +18,15 @@ phases = 8
 number = 6
 name = "TAPE e glitch"
 status = "in_progress"
-plans_completed = 0
+plans_completed = 1
 
 [loop]
-position = "PLAN"
-plan = "06-01"
-plan_path = "phases/06-tape-e-glitch/06-01-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 26
+total_plans = 27
 total_phases = 8
-last_activity = "2026-12-23T19:00:00-03:00"
+last_activity = "2026-12-24T05:30:00-03:00"
