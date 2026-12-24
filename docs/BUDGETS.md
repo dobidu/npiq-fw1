@@ -939,6 +939,29 @@ path without a crossfade is shorter; the model does not separate it.
 - **Decision (Carlos, 2026-12-24, the 06-01 checkpoint):** the TAPE's 851.5 accepted as reported until the M0
   calibration (as FM and CLOUD); the RAM margins and the three XIP moves accepted. No budget line moves.
 
+### TAPE slices (06-02, 2026-12-24)
+
+`make cost`, before (30f754e, the audit commit, built in a scratch worktree) and after. Every number is the static
+model's upper bound. **No line moves without Carlos.**
+
+| | before | after | change | line |
+|---|---|---|---|---|
+| TAPE (`tape_part`) | 851.5 | 1 022.4 | +170.9 | `NPIQ_CYC_TAPE` 100: 1 022 %, over (reported, the 06-02 checkpoint) |
+| of which: the play loop's costliest half-rate sample | 701 | 831 | +130 | the landing block: one scan iteration, the skip and held tests, the slice gain's slew |
+| of which: TRACK 4's event scans, `NPIQ_ENGINE_EV_MAX` iterations a chunk in all | — | 8.4 | +8.4 | |
+| of which: `tape_slice` × 5 a chunk (A2: one a crossfade, plus the loop start's sample) | — | 3.6 | +3.6 | |
+| KIT + SEQ | 3 062.6 | 3 062.6 | 0 | 3 063 |
+| **the whole instrument render** | **9 347.3** | **9 518.2** | +170.9 | 4 496: 212 %, over (reported, not a gate) |
+
+The model counts the landing block on every half-rate sample at its costliest path (a scan step, a skip, a hold and
+the slice gain's slew), although a chunk has at most 63 events and 5 slices. A model counting it per event would be
+tighter; it is not built.
+
+The TAPE key first went through `take_notes` as a live event at offset 0, as a KIT key. Any code there (also in
+`pools_live`) moves `npiq_render`'s register allocation, and KIT + SEQ went to 3 064.0–3 064.5 against its line
+3 063. The key now reaches the TAPE as one word written by `npiq_note_push` (UI side) and taken by `npiq_tape_begin`
+(BEGIN 1.4 → 1.7), so KIT + SEQ is unchanged, bit for bit in the model.
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

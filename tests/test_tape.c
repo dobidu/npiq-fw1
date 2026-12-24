@@ -65,6 +65,35 @@ static npiq_tape_cfg cfg(uint32_t speed, uint32_t rev, uint32_t dub, uint32_t in
 }
 
 static uint32_t ufr;                      /* the harness's frame count (= the TAPE's since attach) */
+/* TRACK 4 events for the unit harness (plan 06-02): at absolute frames, in order; others' events mixed in */
+#define SCH_MAX 4096u
+static uint32_t sch_f[SCH_MAX], sch_n, sch_i;
+static uint8_t sch_note[SCH_MAX], sch_vel[SCH_MAX], sch_trk[SCH_MAX];
+static void sch_add(uint32_t f, uint32_t note, uint32_t vel)
+{
+    sch_f[sch_n] = f;
+    sch_note[sch_n] = (uint8_t)note;
+    sch_vel[sch_n] = (uint8_t)vel;
+    sch_trk[sch_n] = (uint8_t)NPIQ_TRACK_TAPE;
+    sch_n++;
+}
+/* the chunk [a, a + m)'s events into ev, offsets in the chunk; returns their count */
+static uint32_t sch_chunk(uint32_t a, uint32_t m, npiq_event *ev)
+{
+    uint32_t n = 0;
+    while (sch_i < sch_n && sch_f[sch_i] < a)
+        sch_i++;
+    while (sch_i < sch_n && sch_f[sch_i] < a + m && n < 64u) {
+        npiq_event *e = &ev[n++];
+        memset(e, 0, sizeof *e);
+        e->offset = sch_f[sch_i] - a;
+        e->track = sch_trk[sch_i];
+        e->note = sch_note[sch_i];
+        e->vel = sch_vel[sch_i];
+        sch_i++;
+    }
+    return n;
+}
 static uint32_t lper, lph;                /* loop starts every lper frames from lph (lper 0: none) */
 
 static uint32_t loop_in(uint32_t a, uint32_t m)
@@ -88,8 +117,9 @@ static void urun(npiq_tape *t, uint32_t n, uint32_t block, const npiq_tape_cfg *
             call = n - done;
         npiq_tape_begin(t, playing, 0u, c);
         while (call > 0u) {
-            uint32_t m = call < NPIQ_TAPE_CHUNK ? call : NPIQ_TAPE_CHUNK, i;
-            uint32_t got = npiq_tape_play(t, m, loop_in(ufr, m));
+            npiq_event ev[64];
+            uint32_t m = call < NPIQ_TAPE_CHUNK ? call : NPIQ_TAPE_CHUNK, i, ne = sch_chunk(ufr, m, ev);
+            uint32_t got = npiq_tape_play(t, m, loop_in(ufr, m), ev, ne);
             if (!got && silent_chunks)
                 (*silent_chunks)++;
             for (i = 0; i < m; i++) {
@@ -110,6 +140,7 @@ static void uattach(npiq_tape *t, int16_t *line)
 {
     T_CHECK(npiq_tape_attach(t, line, NPIQ_TAPE_LEN) == 1u, "attached");
     ufr = 0;
+    sch_n = sch_i = 0;
 }
 
 /* the reference decimator over the master (the same converter, run alongside on the same frames) */
@@ -137,7 +168,7 @@ static void test_attach(void)
     T_CHECK(npiq_tape_attach(&T, NULL, NPIQ_TAPE_LEN) == 0u && T.line == NULL, "NULL line: off");
     T_CHECK(npiq_tape_attach(&T, LINE, NPIQ_TAPE_LEN - 1u) == 0u && T.line == NULL, "short line: off");
     T_CHECK(LINE[0] == 0x5555, "a refused line is not touched");
-    T_CHECK(npiq_tape_play(&T, 64u, 0u) == 0u, "off: silent");
+    T_CHECK(npiq_tape_play(&T, 64u, 0u, 0, 0u) == 0u, "off: silent");
     for (i = 0; i < GUARD; i++)
         LINE[NPIQ_TAPE_LEN + i] = 0x1234;
     T_CHECK(npiq_tape_attach(&T, LINE, NPIQ_TAPE_LEN) == 1u && T.line == LINE && T.len == 0u, "attached, empty");
@@ -1043,6 +1074,411 @@ static void test_engine_wiring(void)
             (unsigned)E.mixch[NPIQ_TRACK_TAPE].left);
 }
 
+/* ---- slices (plan 06-02, docs/TAPE.md "Slices"; the rules A1-A7 of 06-02-AUDIT.md) ---- */
+
+static npiq_tape_cfg sl_cfg;
+
+/* a loop of L half-rate samples recorded (lper = 2L frames from 0; a 437 Hz sine), then: arm 0 disarmed (the loop
+ * plays, nothing written) or arm 1 overdubbing with the line unchanged (dub 100 %, input 0); rev: reversed. The
+ * harness then stands at frame 2L + 1000 (even, the speed's glide done, mid-loop) */
+static void sl_loop(uint32_t L, uint32_t arm, uint32_t rev)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 0u, 100u);
+    uattach(&T, LINE);
+    xk = X_SINE; xa = 0.3f; xf = 437.0f;
+    lper = 2u * L; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 2u * L + 2u, 256u, &c, 1u, 0, NULL, NULL);    /* armed through the loop start: the first pass ends */
+    T_CHECK(T.len == L && T.rec == NPIQ_TAPE_DUB && T.over == 0u, "the loop recorded (len %u)", (unsigned)T.len);
+    sl_cfg = cfg(100u, rev, 100u, 0u);
+    T.rec_req = arm;
+    xk = X_ZERO;
+    urun(&T, 998u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+}
+
+/* one chunk of m frames by hand with one TRACK 4 event at offset o (o >= m: none); playing */
+static void sl_chunk(uint32_t m, uint32_t o, uint32_t note, uint32_t vel, uint32_t playing)
+{
+    static float mix[2u * NPIQ_TAPE_CHUNK];
+    npiq_event e;
+    memset(&e, 0, sizeof e);
+    e.track = (uint8_t)NPIQ_TRACK_TAPE;
+    e.note = (uint8_t)note;
+    e.vel = (uint8_t)vel;
+    e.offset = o;
+    npiq_tape_begin(&T, playing, 0u, &sl_cfg);
+    (void)npiq_tape_play(&T, m, loop_in(ufr, m), &e, o < m ? 1u : 0u);
+    npiq_tape_rec(&T, mix, m);
+    ufr += m;
+}
+
+/* the slice's start: (k x len) >> 3 forward (fraction 0), its last sample reversed, k = note mod 8, odd len */
+static void test_slice_start(void)
+{
+    static const uint32_t notes[12] = { 0u, 1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u, 63u, 48u, 127u };
+    uint32_t r, j, bad = 0, L = 10001u;
+    for (r = 0; r < 2u; r++) {
+        sl_loop(L, 0u, r);
+        for (j = 0; j < 12u; j++) {
+            uint32_t k = notes[j] & 7u, at = r ? (((k + 1u) * L) >> 3) - 1u : (k * L) >> 3;
+            uint32_t want = r ? at - 1u : at + 1u;        /* one half-rate sample played from it at +-100 % */
+            sl_chunk(2u, 0u, notes[j], 100u, 1u);
+            if (T.rd.i != want || T.rd.f != 0.0f || T.slice_last != k) {
+                if (!bad)
+                    printf("    %s note %u: head %u + %g, want %u (slice %u)\n", r ? "reversed" : "forward",
+                           (unsigned)notes[j], (unsigned)T.rd.i, (double)T.rd.f, (unsigned)want, (unsigned)k);
+                bad++;
+            }
+            urun(&T, 100u, 256u, &sl_cfg, 1u, 0, NULL, NULL);   /* the crossfade done */
+        }
+        T_CHECK(bad == 0u && T.slices == 12u && T.slice_late == 0u && T.slice_near == 0u,
+                "%s: 12 slices land on their exact start (%u wrong)", r ? "reversed" : "forward", (unsigned)bad);
+    }
+}
+
+/* A1: an event lands on the first half-rate sample at or after its frame; on a chunk's odd last frame, at the next
+ * chunk's first; with events at every frame parity, every block split gives the same output, bit for bit */
+static void test_slice_landing(void)
+{
+    static const uint32_t blocks[] = { 256u, 1u, 7u, 64u, 1000u, 0u };
+    uint32_t b, j, i, diff, n = 120000u;
+    uint32_t s0;
+    sl_loop(12000u, 0u, 0u);
+    s0 = T.slices;
+    sl_chunk(5u, 4u, 3u, 100u, 1u);       /* frames f .. f + 4 (f even): offset 4 is even: lands here */
+    T_CHECK(T.slices == s0 + 1u && T.held == NPIQ_TAPE_NO_EV, "an even frame lands in its chunk");
+    urun(&T, 99u, 256u, &sl_cfg, 1u, 0, NULL, NULL);        /* now at an even frame again */
+    s0 = T.slices;
+    sl_chunk(4u, 3u, 5u, 100u, 1u);       /* the chunk's last frame, odd: held */
+    T_CHECK(T.slices == s0 && T.held != NPIQ_TAPE_NO_EV, "the chunk's odd last frame: held");
+    sl_chunk(2u, 9u, 0u, 0u, 1u);
+    T_CHECK(T.slices == s0 + 1u && T.slice_last == 5u && T.held == NPIQ_TAPE_NO_EV && T.slice_late == 0u,
+            "held: taken at the next chunk's first sample");
+    urun(&T, 100u, 256u, &sl_cfg, 1u, 0, NULL, NULL);       /* the crossfade done; still even */
+    s0 = T.slices;
+    sl_chunk(3u, 1u, 6u, 100u, 1u);       /* starts even: offset 1 (odd) lands on offset 2 */
+    T_CHECK(T.slices == s0 + 1u && T.slice_last == 6u, "an odd frame lands on the next even one in the chunk");
+    urun(&T, 100u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    s0 = T.slices;
+    j = ufr + 11u + ((ufr + 11u) & 1u ? 0u : 1u);   /* an odd frame and the even one after it: one half-rate sample */
+    sch_add(j, 1u, 100u);                 /* the last wins */
+    sch_add(j + 1u, 2u, 100u);
+    urun(&T, 100u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    T_CHECK(T.slices == s0 + 1u && T.slice_last == 2u && T.slice_late == 0u, "two on one sample: one jump, the last");
+    for (b = 0; b < sizeof blocks / sizeof blocks[0]; b++) {
+        float *o = b ? OUT2 : OUT;
+        sl_loop(12000u, 0u, 0u);
+        rng_s = 11u;
+        for (j = 0; j < 600u; j++) {      /* every parity; a pair 9 frames apart now and then (held: late) */
+            uint32_t f = ufr + 100u + j * 191u;
+            sch_add(f, j, 30u + (j * 37u) % 98u);
+            if (j % 5u == 0u)
+                sch_add(f + 9u, j + 3u, 127u);
+        }
+        urun(&T, n, blocks[b], &sl_cfg, 1u, 0, o, NULL);
+        if (b == 0u) {
+            T_CHECK(T.slices > 600u && T.slice_late > 50u, "%u slices, %u late", (unsigned)T.slices,
+                    (unsigned)T.slice_late);
+            continue;
+        }
+        for (i = 0, diff = 0; i < n; i++)
+            diff += memcmp(&OUT[i], &OUT2[i], sizeof(float)) != 0;
+        T_CHECK(diff == 0u, "slices at every frame parity: block %u = 256, bit for bit (%u differ)",
+                (unsigned)blocks[b], (unsigned)diff);
+    }
+}
+
+/* A2: an event while a crossfade runs is held and lands when it ends (slice_late); no sample step beyond 06-01's
+ * restart bound, however close the events */
+static void test_slice_late(void)
+{
+    uint32_t j, s0, at0 = 0, at1 = 0, h;
+    float steady, worst;
+    sl_loop(12000u, 0u, 0u);
+    s0 = T.slices;
+    sch_add(ufr + 10u, 2u, 100u);
+    sch_add(ufr + 30u, 6u, 100u);         /* 10 half-rate samples later: inside the first's crossfade */
+    for (h = 0; h < 200u; h++) {
+        uint32_t before = T.slices;
+        urun(&T, 2u, 2u, &sl_cfg, 1u, 0, NULL, NULL);
+        if (T.slices != before && T.slices == s0 + 1u)
+            at0 = h;
+        if (T.slices != before && T.slices == s0 + 2u)
+            at1 = h;
+    }
+    T_CHECK(T.slices == s0 + 2u && T.slice_late == 1u && at1 - at0 == NPIQ_TAPE_XF && T.slice_last == 6u,
+            "the second waits for the crossfade: %u half-rate samples later (XF %u), late %u", (unsigned)(at1 - at0),
+            NPIQ_TAPE_XF, (unsigned)T.slice_late);
+    /* a live key (its word, taken at the call's start) inside a crossfade: held, counted late, then played */
+    sch_add(ufr + 10u, 1u, 100u);
+    urun(&T, 20u, 20u, &sl_cfg, 1u, 0, NULL, NULL);
+    s0 = T.slices;
+    j = T.slice_late;
+    T.key_req = (((T.key_req >> 16) + 1u) << 16) | 100u << 8 | 4u;
+    T_CHECK(T.xf != 0u, "a crossfade runs (%u)", (unsigned)T.xf);
+    urun(&T, 2u, 2u, &sl_cfg, 1u, 0, NULL, NULL);
+    T_CHECK(T.slice_late == j + 1u && T.slices == s0, "a key in a crossfade: held, late");
+    urun(&T, 2u * NPIQ_TAPE_XF, 2u, &sl_cfg, 1u, 0, NULL, NULL);
+    T_CHECK(T.slices == s0 + 1u && T.slice_last == 4u, "then played (slice %u)", (unsigned)T.slice_last);
+    /* a burst: events every 3 to 40 frames over a sine loop, velocities moving */
+    sl_loop(15001u, 0u, 0u);
+    for (j = 0, h = ufr + 10u; j < 3000u; j++, h += 3u + (j * 7u) % 38u)
+        sch_add(h, j * 5u, 20u + (j * 53u) % 108u);
+    urun(&T, 80000u, 256u, &sl_cfg, 1u, 0, OUT, NULL);
+    steady = 0.3f * powf(6.2831853f * 437.0f / FS, 2.0f);
+    worst = d2max(OUT, 2000u, 80000u);
+    printf("    slices every 3-40 frames: 2nd difference %.5f (06-01's restart bound %.5f), %u late\n", worst,
+           0.6f / (2.0f * NPIQ_TAPE_XF) + 1.5f * steady, (unsigned)T.slice_late);
+    T_CHECK(worst < 0.6f / (2.0f * NPIQ_TAPE_XF) + 1.5f * steady && T.slice_late > 1000u,
+            "close slices click no more than a restart (%.5f)", worst);
+}
+
+/* A3: overdubbing at 100 %, a slice whose start is under the write head lands NPIQ_TAPE_HEAD ahead of it, as the loop
+ * start: at velocity 127 the output is the same, bit for bit, as with no event (it is where the head is); without the
+ * rule the slice would be silent to its end. Reversed: the start as given */
+static void test_slice_near(void)
+{
+    static const uint32_t drag[3] = { 0u, 88u, 232u };   /* half-rate samples after the slice's start; UNDER 234 */
+    uint32_t q, i, diff, n = 40000u, L = 16000u, at;
+    sl_loop(L, 1u, 0u);
+    urun(&T, 32000u - 1000u, 256u, &sl_cfg, 1u, 0, NULL, NULL);   /* at the second loop start after the first pass */
+    urun(&T, n, 256u, &sl_cfg, 1u, 0, OUT, NULL);
+    for (q = 0; q < 3u; q++) {
+        sl_loop(L, 1u, 0u);
+        urun(&T, 32000u - 1000u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+        at = ufr + 2u * ((2u * L) >> 3) + 2u * drag[q];         /* slice 2's start, played drag samples late */
+        sch_add(at, 50u, 127u);
+        urun(&T, n, 256u, &sl_cfg, 1u, 0, OUT2, NULL);
+        for (i = 0, diff = 0; i < n; i++)
+            diff += memcmp(&OUT[i], &OUT2[i], sizeof(float)) != 0;
+        T_CHECK(diff == 0u && T.slice_near == 1u && T.slices == 1u && T.rec == NPIQ_TAPE_DUB,
+                "under the write head (%u samples behind): it plays on from HEAD ahead, bit for bit (%u differ)",
+                (unsigned)drag[q], (unsigned)diff);
+    }
+    sl_loop(L, 1u, 0u);                   /* just past UNDER: the start as given (a jump back, not silent) */
+    urun(&T, 32000u - 1000u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    sch_add(ufr + 2u * ((2u * L) >> 3) + 2u * (NPIQ_TAPE_UNDER + 2u), 50u, 127u);
+    urun(&T, n, 256u, &sl_cfg, 1u, 0, OUT2, NULL);
+    {
+        double e = 0.0;
+        for (i = 2u * ((2u * L) >> 3) + 2u * (NPIQ_TAPE_UNDER + 2u) + 200u; i < 2u * ((3u * L) >> 3); i++)
+            e += (double)OUT2[i] * (double)OUT2[i];
+        T_CHECK(T.slice_near == 0u && e > 50.0, "past UNDER: the start as given, sounding (energy %.1f)", e);
+    }
+    sl_loop(L, 1u, 1u);                   /* reversed while overdubbing: the slice's last sample */
+    sl_chunk(2u, 0u, 2u, 100u, 1u);
+    T_CHECK(T.rd.i == ((3u * L) >> 3) - 2u && T.slice_near == 0u, "reversed: the start as given (%u)",
+            (unsigned)T.rd.i);
+}
+
+/* A4: skipped and counted on every path: empty (the quiet return), stopped, a first pass; nothing with no line */
+static void test_slice_skips(void)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 0u, 100u);
+    uint32_t sil = 0, j;
+    uattach(&T, LINE);
+    lper = 20000u; lph = 0u;
+    xk = X_ZERO;
+    for (j = 0; j < 5u; j++)
+        sch_add(100u + j * 700u, j, 100u);
+    urun(&T, 4000u, 256u, &c, 1u, 0, NULL, &sil);
+    T_CHECK(T.slice_skips == 5u && T.slices == 0u && sil == 16u, "empty: 5 skipped on the quiet return (%u), %u silent",
+            (unsigned)T.slice_skips, (unsigned)sil);
+    T.rec_req = 1u;                       /* the first pass: skipped too */
+    xk = X_SINE; xa = 0.3f; xf = 300.0f;
+    for (j = 0; j < 3u; j++)
+        sch_add(25000u + j * 1000u, j, 100u);
+    urun(&T, 20000u + 16000u, 256u, &c, 1u, 0, NULL, NULL);
+    T_CHECK(T.rec == NPIQ_TAPE_FIRST && T.slice_skips == 8u && T.slices == 0u, "first pass: skipped (%u)",
+            (unsigned)T.slice_skips);
+    urun(&T, 6000u, 256u, &c, 1u, 0, NULL, NULL);
+    T.rec_req = 0u;
+    urun(&T, 2000u, 256u, &c, 0u, 0, NULL, NULL);      /* stopped: the fade, then the quiet return */
+    for (j = 0; j < 4u; j++)
+        sch_add(ufr + 10u + j * 300u, j, 100u);
+    urun(&T, 2000u, 256u, &c, 0u, 0, NULL, NULL);
+    T_CHECK(T.len == 10000u && T.slice_skips == 12u && T.slices == 0u, "stopped: skipped (%u)",
+            (unsigned)T.slice_skips);
+    {
+        npiq_tape off;
+        npiq_event e;
+        memset(&e, 0, sizeof e);
+        e.track = (uint8_t)NPIQ_TRACK_TAPE;
+        (void)npiq_tape_attach(&off, NULL, 0u);
+        T_CHECK(npiq_tape_play(&off, 64u, 0u, &e, 1u) == 0u && off.slice_skips == 0u, "no line: nothing counted");
+    }
+    /* in the fades: stopped and erasing, the gain not yet 0 (the per-sample path, not the quiet return) */
+    sl_loop(12000u, 0u, 0u);
+    urun(&T, 200u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    sch_add(ufr + 10u, 3u, 100u);
+    urun(&T, 20u, 256u, &sl_cfg, 0u, 0, NULL, NULL);
+    T_CHECK(T.g > 0.0f && T.slice_skips == 1u && T.slices == 0u, "stopped, fading: skipped (g %g)", (double)T.g);
+    sl_loop(12000u, 0u, 0u);
+    urun(&T, 200u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    T.erase_req = T.erase_req + 1u;
+    sch_add(ufr + 10u, 3u, 100u);
+    urun(&T, 20u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    T_CHECK(T.erase && T.slice_skips == 1u && T.slices == 0u, "erasing, fading: skipped");
+    /* other TRACKS' events: never read */
+    sl_loop(12000u, 0u, 0u);
+    sch_add(ufr + 10u, 3u, 100u);
+    sch_trk[sch_n - 1u] = (uint8_t)NPIQ_TRACK_FM;
+    urun(&T, 1000u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    T_CHECK(T.slices == 0u && T.slice_skips == 0u, "an FM event is not a slice");
+}
+
+/* A6: the slice gain lands on vel / 127 exactly in NPIQ_TAPE_XF samples, scales the output by it; a loop start brings it
+ * to 1; an erase and a first pass's end reset it */
+static void test_slice_gain(void)
+{
+    uint32_t h, i, ok = 1, n = 6000u;
+    float want = 64.0f * (1.0f / 127.0f);
+    double worst = 0.0;
+    sl_loop(12000u, 0u, 0u);
+    sl_chunk(2u, 0u, 1u, 64u, 1u);        /* the event's sample: the first of the XF */
+    for (h = 1; h < NPIQ_TAPE_XF; h++) {
+        ok &= T.sg != want;
+        sl_chunk(2u, 9u, 0u, 0u, 1u);
+    }
+    T_CHECK(ok && T.sg == want && T.sg_left == 0u, "sg lands on 64/127 on the XF-th sample exactly (%.9g)",
+            (double)T.sg);
+    for (h = 0; h < 2u; h++) {            /* the level: vel 64 against vel 127, the same jump */
+        sl_loop(12000u, 0u, 0u);
+        sch_add(ufr + 10u, 1u, h ? 127u : 64u);
+        urun(&T, n, 256u, &sl_cfg, 1u, 0, h ? OUT2 : OUT, NULL);
+    }
+    for (i = 400u, h = 0; i < n; i++)
+        if (fabsf(OUT2[i]) > 0.05f) {
+            double r = fabs((double)OUT[i] / (double)OUT2[i] - 64.0 / 127.0);
+            worst = r > worst ? r : worst;
+            h++;
+        }
+    T_CHECK(worst < 1e-6 && h > 2000u, "the level scales by vel / 127 (worst %.2e over %u samples)", worst,
+            (unsigned)h);
+    sl_loop(12000u, 0u, 0u);
+    sch_add(ufr + 10u, 1u, 30u);
+    urun(&T, 24000u - 1000u + 200u, 256u, &sl_cfg, 1u, 0, NULL, NULL);   /* past the next loop start */
+    T_CHECK(T.sg == 1.0f && T.sg_tgt == 1.0f, "the loop start: sg back to 1 (%g)", (double)T.sg);
+    sl_loop(12000u, 0u, 0u);
+    sch_add(ufr + 10u, 1u, 30u);
+    urun(&T, 200u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    T.erase_req = T.erase_req + 1u;
+    urun(&T, 2000u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    T_CHECK(T.len == 0u && T.sg == 1.0f && T.sg_left == 0u, "an erase: sg 1 (%g)", (double)T.sg);
+}
+
+/* A7 and the loop start: an event on the loop start's own sample wins (one jump from the old head); one after it is a
+ * second jump; a new len gives new slices */
+static void test_slice_loop(void)
+{
+    uint32_t L = 12000u, L2 = 9000u, pre;
+    sl_loop(L, 0u, 0u);
+    sch_add(ufr + 100u, 6u, 127u);        /* a slice first: at the loop start the head is not at HEAD (a crossfade) */
+    urun(&T, 2u * L - 1000u - 4u, 256u, &sl_cfg, 1u, 0, NULL, NULL);   /* 4 frames before the loop start */
+    pre = T.rd.i;
+    T_CHECK(pre != NPIQ_TAPE_HEAD && T.slices == 1u, "the head elsewhere before the loop start (%u)", (unsigned)pre);
+    sl_chunk(4u, 9u, 0u, 0u, 1u);
+    T_CHECK(T.g == 1.0f && T.xf == 0u, "the loop sounds before its start (g %g)", (double)T.g);
+    sl_chunk(2u, 0u, 3u, 100u, 1u);       /* the loop start's frame, and the event on it */
+    T_CHECK(T.slices == 2u && T.rd.i == ((3u * L) >> 3) + 1u && T.old.i == pre + 3u && T.xf == NPIQ_TAPE_XF - 1u,
+            "on the loop start's sample the slice wins: one jump from the old head (%u -> %u)", (unsigned)T.old.i,
+            (unsigned)T.rd.i);
+    urun(&T, 2u * L - 2u, 256u, &sl_cfg, 1u, 0, NULL, NULL);            /* to the next loop start */
+    sl_chunk(2u, 9u, 0u, 0u, 1u);
+    T_CHECK(T.rd.i == NPIQ_TAPE_HEAD + 1u && T.slices == 2u, "the loop start alone: HEAD (%u)", (unsigned)T.rd.i);
+    urun(&T, 174u, 256u, &sl_cfg, 1u, 0, NULL, NULL);                   /* DRAG +4 ms: 88 samples after it */
+    sl_chunk(2u, 0u, 5u, 100u, 1u);
+    T_CHECK(T.rd.i == ((5u * L) >> 3) + 1u && T.slices == 3u, "a dragged step 0: a second jump after the loop start");
+    T.erase_req = T.erase_req + 1u;       /* a new first pass of another length: the next event uses it */
+    urun(&T, 2000u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    lper = 2u * L2; lph = ufr + 1000u;
+    T.rec_req = 1u;
+    xk = X_SINE;
+    urun(&T, 1000u + 2u * L2 + 600u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    T.rec_req = 0u;
+    urun(&T, 400u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    if (ufr & 1u)
+        urun(&T, 1u, 1u, &sl_cfg, 1u, 0, NULL, NULL);
+    sl_chunk(2u, 0u, 7u, 100u, 1u);
+    T_CHECK(T.len == L2 && T.rd.i == ((7u * L2) >> 3) + 1u, "a new len: its slices (len %u, head %u)", (unsigned)T.len,
+            (unsigned)T.rd.i);
+}
+
+/* the engine: TRACK 4's steps (DRAG, JITTER, chance, a RICOCHET) and a live key reach the TAPE; nothing is lost */
+static void test_slice_engine(void)
+{
+    uint32_t c, k, tr = 0, bounces = 0, s0;
+    eng(&E, fe, fr_, &T, LINE, 0u);
+    npiq_engine_tape_arm(&E, 1u);
+    {
+        npiq_pattern *q = npiq_edit_begin(&E);
+        for (k = 0; k < NPIQ_STEPS_MAX; k++)
+            q->trk[NPIQ_TRACK_TAPE].step[k].on = 0;
+        (void)npiq_edit_publish(&E);
+    }
+    erender(&E, LR, 150000u, 256u);
+    npiq_engine_tape_arm(&E, 0u);
+    while (npiq_edit_sync(&E) != 0)
+        ;
+    {
+        npiq_pattern *q = npiq_edit_begin(&E);
+        npiq_pattern_tape_slices(q);
+        (void)npiq_edit_publish(&E);
+    }
+    s0 = T.slices + T.slice_skips;
+    for (c = 0; c < 1500u; c++) {         /* one chunk a call: E.ev holds the call's events */
+        uint32_t e0 = E.events, i;
+        npiq_render(&E, LR, 256u, NPIQ_MASTER_UNITY);
+        for (i = 0; i < E.events - e0; i++)
+            if (E.ev[i].track == NPIQ_TRACK_TAPE) {
+                tr++;
+                bounces += E.ev[i].bounce != 0u;
+            }
+    }
+    T_CHECK(T.len > 40000u && tr > 60u && bounces > 6u && T.slices + T.slice_skips + (T.held != NPIQ_TAPE_NO_EV) - s0 == tr,
+            "every TRACK 4 event reached the TAPE: %u events (%u bounces), %u slices, %u skipped", (unsigned)tr,
+            (unsigned)bounces, (unsigned)(T.slices - s0), (unsigned)T.slice_skips);
+    {
+        npiq_note nt;
+        uint32_t s1;
+        nt.track = (uint8_t)NPIQ_TRACK_TAPE;
+        nt.inst = 0;
+        nt.note = 53u;
+        nt.vel = 100u;
+        nt.id = 7u;
+        s1 = T.slices;
+        T_CHECK(npiq_note_push(&E, &nt) == 0, "pushed");
+        npiq_render(&E, LR, 2u, NPIQ_MASTER_UNITY);
+        T_CHECK((T.slices >= s1 + 1u && T.slice_last == 5u) || (T.held & 0xFFu) == 5u,
+                "a live key plays its slice at offset 0 (slice %u)", (unsigned)T.slice_last);
+        npiq_transport(&E, 0u);           /* stopped: no sequencer events; a key would be a skip */
+        npiq_render(&E, LR, 512u, NPIQ_MASTER_UNITY);
+        nt.vel = 100u;
+        s1 = T.slice_skips;
+        (void)npiq_note_push(&E, &nt);
+        npiq_render(&E, LR, 2u, NPIQ_MASTER_UNITY);
+        T_CHECK(T.slice_skips == s1 + 1u, "stopped: a key is a skip");
+        nt.vel = 0u;
+        s1 = T.slices + T.slice_skips + T.slice_late;
+        (void)npiq_note_push(&E, &nt);
+        npiq_render(&E, LR, 2u, NPIQ_MASTER_UNITY);
+        T_CHECK(T.slices + T.slice_skips + T.slice_late == s1, "a key-up does nothing");
+        nt.vel = 100u;
+        (void)npiq_note_push(&E, &nt);
+        npiq_panic(&E);                   /* a panic before the call: the key dropped */
+        npiq_render(&E, LR, 2u, NPIQ_MASTER_UNITY);
+        T_CHECK(T.slices + T.slice_skips + T.slice_late == s1 && T.held == NPIQ_TAPE_NO_EV, "a panic drops a key");
+        npiq_render(&E, LR, 2u, NPIQ_MASTER_UNITY);
+        T_CHECK(T.slices + T.slice_skips + T.slice_late == s1, "a key is taken once");
+        nt.note = 61u;                    /* the word: slice note & 7, vel clamped to 127 */
+        nt.vel = 200u;
+        (void)npiq_note_push(&E, &nt);
+        T_CHECK((T.key_req & 0xFFu) == 5u && (T.key_req >> 8 & 0xFFu) == 127u, "the key's word (%x)",
+                (unsigned)T.key_req);
+        npiq_render(&E, LR, 2u, NPIQ_MASTER_UNITY);
+    }
+}
+
 int main(void)
 {
     T_RUN(test_attach);
@@ -1070,5 +1506,13 @@ int main(void)
     T_RUN(test_loop_word);
     T_RUN(test_engine);
     T_RUN(test_engine_wiring);
+    T_RUN(test_slice_start);
+    T_RUN(test_slice_landing);
+    T_RUN(test_slice_late);
+    T_RUN(test_slice_near);
+    T_RUN(test_slice_skips);
+    T_RUN(test_slice_gain);
+    T_RUN(test_slice_loop);
+    T_RUN(test_slice_engine);
     return T_EXIT();
 }

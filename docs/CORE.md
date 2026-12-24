@@ -97,7 +97,8 @@ chokes the open hat, and the hit ends the voice's RICOCHET ball, as a step's hit
 plays at 1. An FM note (TRACK 1) is a note-on at offset 0 of the first chunk, or with velocity 0 a key-up; at most
 `NPIQ_ENGINE_FM_LIVE_MAX` = 3 a call, the next one waits ("FM TRACK"). A CLOUD note (TRACK 2) likewise, on the
 CLOUD pool, at most `NPIQ_ENGINE_CLOUD_LIVE_MAX` = 3 a call ("CLOUD TRACK"). TRACK 3 notes are taken and stamped, with
-no sound (no voices yet). A key-up gets no stamp. Take order is push order: a note that must wait holds every note
+no sound of their own here: a TRACK 3 note-on also writes the TAPE's key word in `npiq_note_push` (plan 06-02), and
+the TAPE plays its slice at the next call's start (docs/TAPE.md "Slices"). A key-up gets no stamp. Take order is push order: a note that must wait holds every note
 pushed after it, whatever its TRACK, until the next call (a burst of 8 FM + 8 CLOUD notes is taken in at most 6
 calls, none lost, each TRACK in order: `tests/test_engine_cloud.c`).
 
@@ -454,7 +455,11 @@ TRACK 4's slot in the pattern (`npiq_track_cfg.slot.tape`, a union with the PITC
 The render: `npiq_tape_begin` once a call (the settings, the requests, the panic), then in `bus_chunk`
 `npiq_tape_play` after the pools (its output ducked by PUMP and mixed as TRACK 4, or `npiq_mix_skip` when it adds
 nothing) and `npiq_tape_rec` after WEAR, before the limiter. The loop start is TRACK 4's step 0
-(`npiq_seq.tape_loop`: its frame in the block, or `NPIQ_SEQ_NO_LOOP`). All three are XIP, through `NPIQ_FAR`.
+(`npiq_seq.tape_loop`: its frame in the block, or `NPIQ_SEQ_NO_LOOP`). `npiq_tape_play` also takes the chunk's events
+(`e->ev`, `ne`; plan 06-02): TRACK 4's are slices. A TAPE key is not one of those events: `npiq_note_push` writes it
+into the TAPE's key word (`key_req`: keys so far, vel, slice; one aligned word, the UI its only writer), and
+`npiq_tape_begin` takes it as an event at the call's start, held to the first sample. Its key-up writes nothing. Out
+of `take_notes`, the TAPE key adds nothing to KIT + SEQ (docs/BUDGETS.md, 06-02). All three are XIP, through `NPIQ_FAR`.
 Heads, first pass, overdub, varispeed, seam and erase: docs/TAPE.md. `tests/test_tape.c`, `tests/mutate_tape.py`;
 golden `tests/golden/tape_beat.sha256` (`host/render --instrument --tape-demo`).
 

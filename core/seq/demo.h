@@ -93,4 +93,13 @@ void npiq_pattern_tape_rev(npiq_pattern *p);
 #define NPIQ_TAPE_DEMO_SLOW 180007u
 #define NPIQ_TAPE_DEMO_REV 300011u
 
+/* The slices (plan 06-02; the golden tests/golden/tape_slices.sha256). host/render --tape-slices starts as
+ * --tape-demo (the first pass, then one overdub); at NPIQ_TAPE_SLICES_ON it disarms the TAPE and hands over this edit:
+ * TRACK 4's 16 steps play slices (note 48 + slice) in a re-ordered bar, velocities 60-127, DRAG +4 ms, JITTER 30,
+ * chance 70 % on steps 5 and 13, a RICOCHET on step 8; at NPIQ_TAPE_SLICES_REV the TAPE reversed (npiq_pattern_tape_rev).
+ * Not for the audio path. */
+void npiq_pattern_tape_slices(npiq_pattern *p);
+#define NPIQ_TAPE_SLICES_ON 180007u
+#define NPIQ_TAPE_SLICES_REV 360007u
+
 #endif

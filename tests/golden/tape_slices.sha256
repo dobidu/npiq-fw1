@@ -1,0 +1,1 @@
+32d9d299ea9e0adf7139bdc7b8bdeadb417720ac1930257b32130428f19853ac  tape_slices npiq_render --instrument --tape-slices --seconds 12 rate=44118 block=256 seed=0x6B697431

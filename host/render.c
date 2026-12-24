@@ -53,6 +53,10 @@
  *            before the first call, the first bar recorded (the first pass), the second overdubbed at 50 %; at exactly
  *            NPIQ_TAPE_DEMO_SLOW frames disarmed and at 50 % speed, at NPIQ_TAPE_DEMO_REV reversed (a call ends at each).
  *            The golden tests/golden/tape_beat.sha256. The TAPE's length and clamps on stdout at the end
+ * --tape-slices instrument mode: the TAPE's slices (plan 06-02, core/seq/demo.h npiq_pattern_tape_slices): as
+ *            --tape-demo for the first pass and one overdub; at exactly NPIQ_TAPE_SLICES_ON frames disarmed and TRACK 4's
+ *            steps playing slices, at NPIQ_TAPE_SLICES_REV reversed (a call ends at each). The golden
+ *            tests/golden/tape_slices.sha256. The slice counters on stdout at the end
  * --tape-hold instrument mode (make demo-tape): the TAPE demo armed throughout at dub 100 %, input 100 %: the clamp
  *            holds it (the count on stdout)
  * Every instrument mode attaches an empty TAPE (plan 06-01): unarmed, it adds nothing (the older goldens prove it).
@@ -135,7 +139,7 @@ static int usage(void)
     fprintf(stderr, "usage: npiq_render --out F.wav [--seed S] [--seconds T] "
                     "[--block N | --random-blocks] [--master Q] [--instrument [--fm-patch P] [--cloud-patch P] "
                     "[--pitch-demo | --sound-demo | --own-copy | --mix-demo | --mix-tour | --wear-demo | --wear-tour | --fx-demo | --fx-tour | "
-                    "--pump-demo | --pump-tour | --tape-demo | --tape-hold] [--no-limiter]]\n");
+                    "--pump-demo | --pump-tour | --tape-demo | --tape-slices | --tape-hold] [--no-limiter]]\n");
     return 2;
 }
 
@@ -145,8 +149,10 @@ int main(int argc, char **argv)
     uint32_t cloud_patch = 0u;
     int random_blocks = 0, instrument = 0, pitch_demo = 0, sound_demo = 0, own_copy = 0, mix_demo = 0, seed_given = 0, i;
     int mix_tour = 0, no_limiter = 0, stage = 0, wear_demo = 0, wear_sw = 0, wear_tour = 0, fx_demo = 0, fx_sw = 0, fx_tour = 0;
-    int pump_demo = 0, pump_sw = 0, pump_tour = 0, tape_demo = 0, tape_sw = 0, tape_hold = 0;
-    static const uint32_t tape_at[2] = { NPIQ_TAPE_DEMO_SLOW, NPIQ_TAPE_DEMO_REV };
+    int pump_demo = 0, pump_sw = 0, pump_tour = 0, tape_demo = 0, tape_sw = 0, tape_hold = 0, tape_slices = 0;
+    static const uint32_t tape_at0[2] = { NPIQ_TAPE_DEMO_SLOW, NPIQ_TAPE_DEMO_REV };
+    static const uint32_t slices_at[2] = { NPIQ_TAPE_SLICES_ON, NPIQ_TAPE_SLICES_REV };
+    const uint32_t *tape_at = tape_at0;
     static const uint32_t pump_at[2] = { NPIQ_PUMP_DEMO_SWITCH, NPIQ_PUMP_DEMO_OFF };
     npiq_pump_signal pump_last;
     uint32_t kick_last = 1000u, beat_last = 0u, win = 0u;
@@ -182,6 +188,7 @@ int main(int argc, char **argv)
         if (strcmp(a, "--pump-tour") == 0) { pump_tour = 1; continue; }
         if (strcmp(a, "--tape-demo") == 0) { tape_demo = 1; continue; }
         if (strcmp(a, "--tape-hold") == 0) { tape_hold = 1; continue; }
+        if (strcmp(a, "--tape-slices") == 0) { tape_slices = 1; continue; }
         if (v == NULL) return usage();
         if (strcmp(a, "--out") == 0) out = v;
         else if (strcmp(a, "--seed") == 0) { if (!parse_u32(v, &seed)) return usage(); seed_given = 1; }
@@ -197,10 +204,14 @@ int main(int argc, char **argv)
         else return usage();
         i++;
     }
-    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy || mix_demo || mix_tour || no_limiter || wear_demo || wear_tour || fx_demo || fx_tour || pump_demo || pump_tour || tape_demo || tape_hold) && !instrument) ||
+    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy || mix_demo || mix_tour || no_limiter || wear_demo || wear_tour || fx_demo || fx_tour || pump_demo || pump_tour || tape_demo || tape_hold || tape_slices) && !instrument) ||
         pitch_demo + sound_demo + own_copy + mix_demo + mix_tour + wear_demo + wear_tour + fx_demo + fx_tour + pump_demo +
-        pump_tour + tape_demo + tape_hold > 1)
+        pump_tour + tape_demo + tape_hold + tape_slices > 1)
         return usage();
+    if (tape_slices) {                     /* the TAPE demo's run, with the slice edits (plan 06-02) */
+        tape_demo = 1;
+        tape_at = slices_at;
+    }
 
     frames = seconds * NPIQ_FS_NOMINAL;
     f = fopen(out, "wb");
@@ -317,7 +328,10 @@ int main(int argc, char **argv)
             }
             if (tape_sw == 0) {
                 npiq_engine_tape_arm(&eng, 0u);
-                npiq_pattern_tape_slow(p);
+                if (tape_slices)
+                    npiq_pattern_tape_slices(p);
+                else
+                    npiq_pattern_tape_slow(p);
             } else {
                 npiq_pattern_tape_rev(p);
             }
@@ -327,7 +341,8 @@ int main(int argc, char **argv)
                 return 1;
             }
             printf("tape-demo %.2f s: %s (len %u, passes %u, clamps %u)\n", done / (double)NPIQ_FS_NOMINAL,
-                   tape_sw == 0 ? "disarmed, 50 % speed" : "100 % reversed", (unsigned)tape.len,
+                   tape_sw == 0 ? (tape_slices ? "disarmed, slices" : "disarmed, 50 % speed") : "100 % reversed",
+                   (unsigned)tape.len,
                    (unsigned)tape.passes, (unsigned)tape.clamps);
             tape_sw++;
         }
@@ -509,5 +524,8 @@ int main(int argc, char **argv)
     if (tape_demo || tape_hold)
         printf("tape: len %u half-rate samples (%.3f s), first passes %u, passes %u, clamps %u\n", (unsigned)tape.len,
                tape.len / (NPIQ_FS_NOMINAL / 2.0), (unsigned)tape.firsts, (unsigned)tape.passes, (unsigned)tape.clamps);
+    if (tape_slices)
+        printf("slices: %u jumps, %u skipped, %u late, %u moved ahead of the write head\n", (unsigned)tape.slices,
+               (unsigned)tape.slice_skips, (unsigned)tape.slice_late, (unsigned)tape.slice_near);
     return 0;
 }

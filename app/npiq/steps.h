@@ -34,6 +34,8 @@ enum steps_op_kind { STEPS_OP_TOGGLE, STEPS_OP_LOCK_ADD, STEPS_OP_LOCK_CLEAR, ST
 #define STEPS_QUEUE     32u       /* edits waiting for the handover; a 33rd is refused (counted), never overwrites */
 #define STEPS_PAGE      16u
 #define STEPS_NOTE      60u       /* TRACKS 1-3: the note and velocity a step gets (phase 4 adds the rest) */
+#define STEPS_TAPE_NOTE 48u       /* TAPE (plan 06-02): a fresh step on key k of the page plays slice (k - 1) mod 8:
+                                   * note 48 + step mod 8 (the TAPE reads the note mod 8) */
 #define STEPS_VEL       100u
 #define STEPS_LOCK_NONE (-32768)
 

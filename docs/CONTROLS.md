@@ -70,7 +70,8 @@ The encoders have no end stops, so there is no jump and no soft takeover. One de
 | Focus | Keys |
 |---|---|
 | KIT | white keys 1–8: kick, snare, closed hat, open hat, clap, low tom, high tom, click (SEL + ALGORITHM's order). The other keys play nothing |
-| TRACKS 1–3 | every key a note: key 1 is F3 (53) at octave 0, a semitone a key, OCT−/OCT+ ±12 (−2..+2). Stamped. FM (TRACK 1) sounds while the key is held (plan 04-03): its release is a key-up for the note and TRACK it started, whatever the octave or focus is by then, and goes out even with REC or SEL down. Leaving KEYS (SEQ) releases every note still held. CLOUD (TRACK 2) the same way since plan 04-06. TAPE: the keys play nothing (its sound is its recording, docs/TAPE.md) |
+| TRACKS 1–3 | every key a note: key 1 is F3 (53) at octave 0, a semitone a key, OCT−/OCT+ ±12 (−2..+2). Stamped. FM (TRACK 1) sounds while the key is held (plan 04-03): its release is a key-up for the note and TRACK it started, whatever the octave or focus is by then, and goes out even with REC or SEL down. Leaving KEYS (SEQ) releases every note still held. CLOUD (TRACK 2) the same way since plan 04-06 |
+| TAPE | slices (plan 06-02, docs/TAPE.md "Slices"): white key k (1–16) plays slice (k − 1) mod 8 of the loop (note 48 + it), as STEPS' step k. It plays at the next block start, at velocity 100, and plays on until the next slice or loop start. Black keys play nothing; OCT−/OCT+ are ignored; a release does nothing. Stamped: armed and playing, a slice becomes a TRACK 4 step with its note. **But** a REC tap with focus TAPE arms the TAPE, never the notes, so the notes must be armed on another focus first, and REC's light then shows the TAPE's arm (06-02-AUDIT M5, kept for now). An empty TAPE, a first pass or a stopped transport: nothing (counted) |
 
 A note sounds at the start of the next audio block after the frame that read the key (the render takes the queue
 there, before the sequencer's events; a KIT note at offset 0 of the block). A full queue (16) drops the note and
@@ -102,7 +103,8 @@ playing; on the KIT white keys 1–8 dim; the rest off. REC is lit while armed.
 | OP5, OP6, PIT, GLO, POLY | nothing yet (SCENES phase 7, POLY phase 4) |
 
 Rules: a step past the TRACK's length is ignored. A step that goes fully off loses its time lock (a TRACK has 16).
-TRACKS 1–3 steps get note 60, velocity 100: sequenced and drawn, silent until phase 4. Keys pressed in one frame
+TRACKS 1–3 steps get note 60, velocity 100: sequenced and drawn, silent until phase 4. A fresh TAPE step on key k
+gets note 48 + (k − 1) mod 8, so it plays slice (k − 1) mod 8 (plan 06-02); a step already on keeps its note. Keys pressed in one frame
 are taken releases first, then presses, in key order. Every press is kept, in order, until the handover takes it
 (32 at most; the LEDs and the LANE show it at once).
 

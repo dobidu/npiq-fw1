@@ -103,6 +103,13 @@ uint32_t keys_press(keys_state *k, uint32_t keys, int sel_held, uint8_t *focus, 
                 continue;                /* nothing on the KIT */
             o->inst = (uint8_t)w;
             o->note = 60;
+        } else if (*focus == NPIQ_TRACK_TAPE) {   /* plan 06-02: white key k plays slice (k - 1) mod 8, as STEPS'
+                                                   * step k; black keys nothing; no OCT, no key-up (none needed) */
+            w = white_of(key);
+            if (w < 0)
+                continue;
+            o->inst = 0;
+            o->note = (uint8_t)(KEYS_TAPE_BASE + ((uint32_t)w & 7u));
         } else {
             int32_t note = (int32_t)KEYS_NOTE_BASE + (int32_t)key + 12 * k->octave;
             o->inst = 0;

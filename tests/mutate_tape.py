@@ -4,7 +4,10 @@
 # first pass (its start, its end, its cap, its cut), the record (dub forced 0 on a first pass, the clamp, the tap, the
 # ramps, NaN), the read (the wrap, the taps, D, the zone, the windows, the crossfade, the overrun), the reverse, the
 # glide, the erase, the empty skip and the quiet state, the loop word (seq), the TAPE slot's setter, the engine's
-# wiring (the order after WEAR, the duck, the amount, the panic, the mix skip). Each mutant is written into its file;
+# wiring (the order after WEAR, the duck, the amount, the panic, the mix skip); the slices (plan 06-02: the start, the
+# reverse end, note mod 8, the landing and the odd last frame, the last wins, the track filter, the hold in a
+# crossfade, the loop start's sample, under the write head, the skips, the velocity gain, the engine's events and keys,
+# the TAPE demo's empty TRACK 4). Each mutant is written into its file;
 # then tests/test_tape.c and host/render.c are built with gcc. The mutant is caught if the test fails, or if the TAPE
 # golden's render (npiq_render --tape-demo, at the default block and at --block 7) differs from
 # tests/golden/tape_beat.sha256, or if the KIT golden's (the demo beat with an empty TAPE attached) differs. A pattern
@@ -12,6 +15,8 @@
 # always restored (and touched, so make rebuilds). Never run while building: it rewrites core/ files. Run from
 # anywhere: python3 tests/mutate_tape.py (MUT_ONLY="a,b" runs only the mutants whose names contain a or b).
 #
+# Not a mutant, with the reason (equivalent): a first pass playing slices. A first pass runs only with len 0 (it starts
+# from WAIT, which only an empty TAPE takes), so "len 0" already skips its events (plan 06-02; the term was removed).
 # Not a mutant, with the reason (equivalent): erase keeping the zone's runs. An erase is taken only after the fade;
 # the next write is a first pass at a loop start, and the next read comes after it, >= NPIQ_TAPE_MIN_LEN (512) half-rate
 # samples later, when every run from before the erase has aged past NPIQ_TAPE_G (135): none is live.
@@ -27,6 +32,7 @@ T = os.path.join(ROOT, "core/tape/tape.c")
 E = os.path.join(ROOT, "core/engine.c")
 Q = os.path.join(ROOT, "core/seq/seq.c")
 X = os.path.join(ROOT, "core/mix/mix.c")
+D = os.path.join(ROOT, "core/seq/demo.c")
 CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/mix/limiter.c",
         "core/wear/wear.c", "core/fx/fx.c", "core/fx/echo.c", "core/fx/reverb.c", "core/pump/pump.c", "core/util/fixed.c",
         "core/clock/clock.c", "core/seq/seq.c", "core/seq/demo.c", "core/voice/kit.c", "core/voice/fm.c",
@@ -114,8 +120,8 @@ M = [
     ("skip: glide frozen", "            t->s_left = t->s_left > nh ? t->s_left - nh : 0u;", "            t->s_left = t->s_left;", T),
     # the erase
     ("erase never taken", "    if (t->erase_req != t->erase_ack) {", "    if (0) {", T),
-    ("erase without the fade (begin)", "    if (t->erase && t->g == 0.0f && t->xf == 0u)\n        tape_erase_now(t);\n}",
-     "    if (t->erase)\n        tape_erase_now(t);\n}", T),
+    ("erase without the fade (begin)", "    if (t->erase && t->g == 0.0f && t->xf == 0u)\n        tape_erase_now(t);\n    {   /* a live key",
+     "    if (t->erase)\n        tape_erase_now(t);\n    {   /* a live key", T),
     ("erase keeps the length", "    t->len = 0;\n    t->w = 0;\n    t->over = 0;\n    t->rec = t->armed",
      "    t->w = 0;\n    t->over = 0;\n    t->rec = t->armed", T),
     # the skip and the quiet state
@@ -151,6 +157,62 @@ M = [
     ("no mix skip (the TAPE's ramps stall)", "        npiq_mix_skip(&e->mixch[NPIQ_TRACK_TAPE], m);", "        (void)0;", E),
     ("mix skip one sample long", "    c->left = c->left > m ? c->left - m + 1u : 1u;", "    c->left = c->left > m ? c->left - m + 2u : 1u;", X),
     ("loop word not passed", "        loop = e->seq.tape_loop;", "        loop = NPIQ_SEQ_NO_LOOP;", E),
+    # the slices (plan 06-02, 06-02-AUDIT.md A1-A7)
+    ("slice start one late", "        h.i = (k * len) >> 3;", "        h.i = ((k * len) >> 3) + 1u;", T),
+    ("reversed slice: not its last sample", "        h.i = (((k + 1u) * len) >> 3) - 1u;",
+     "        h.i = (((k + 1u) * len) >> 3) - 2u;", T),
+    ("note mod 4, not 8", "(uint32_t)(ev[k].note & (NPIQ_TAPE_SLICES - 1u))", "(uint32_t)(ev[k].note & 3u)", T),
+    ("an event a sample late (offset < upto)", "    for (; k < ne && ev[k].offset <= upto; k++)",
+     "    for (; k < ne && ev[k].offset < upto; k++)", T),
+    ("the odd last frame dropped (A1)", "        uint32_t d = tape_due(ev, ne, &e, m);\n        if (d != NPIQ_TAPE_NO_EV) {\n            if (t->xf != 0u)",
+     "        uint32_t d = NPIQ_TAPE_NO_EV;\n        if (d != NPIQ_TAPE_NO_EV) {\n            if (t->xf != 0u)", T),
+    ("the first event on a sample wins", "        if (ev[k].track == NPIQ_TRACK_TAPE)\n            got =",
+     "        if (ev[k].track == NPIQ_TRACK_TAPE && got == NPIQ_TAPE_NO_EV)\n            got =", T),
+    ("the track filter takes FM too", "        if (ev[k].track == NPIQ_TRACK_TAPE)\n            got =",
+     "        if (ev[k].track != NPIQ_TRACK_KIT)\n            got =", T),
+    ("a jump during a crossfade, not held (A2)",
+     "            if (t->held != NPIQ_TAPE_NO_EV && (t->xf == 0u || t->xf == NPIQ_TAPE_XF)) {",
+     "            if (t->held != NPIQ_TAPE_NO_EV) {", T),
+    ("the loop start's sample: the event waits (two jumps)",
+     "            if (t->held != NPIQ_TAPE_NO_EV && (t->xf == 0u || t->xf == NPIQ_TAPE_XF)) {",
+     "            if (t->held != NPIQ_TAPE_NO_EV && t->xf == 0u) {", T),
+    ("under the write head: not moved (A3)", "            if (b < NPIQ_TAPE_UNDER || b + NPIQ_TAPE_HEAD > len) {",
+     "            if (0) {", T),
+    ("under the write head: the zone only", "            if (b < NPIQ_TAPE_UNDER || b + NPIQ_TAPE_HEAD > len) {",
+     "            if (b < NPIQ_TAPE_G || b + NPIQ_TAPE_HEAD > len) {", T),
+    ("under the write head: moved to it, not HEAD ahead", "                h.i = t->w + NPIQ_TAPE_HEAD;\n",
+     "                h.i = t->w;\n", T),
+    ("a stopped TAPE plays slices (A4)", "    return !t->playing || t->len == 0u || t->erase;",
+     "    return t->len == 0u || t->erase;", T),
+    ("an erasing TAPE plays slices (A4)", "    return !t->playing || t->len == 0u || t->erase;",
+     "    return !t->playing || t->len == 0u;", T),
+    ("the quiet return counts no skip (A4)", "            if (ev[e].track == NPIQ_TRACK_TAPE)\n                t->slice_skips",
+     "            if (0)\n                t->slice_skips", T),
+    ("the velocity over 128 (A6)", "    tape_sg_to(t, (float)vel * (1.0f / 127.0f));", "    tape_sg_to(t, (float)vel * (1.0f / 128.0f));", T),
+    ("the slice gain never lands exactly (A6)", "            t->sg = t->sg_left ? t->sg + t->sg_step : t->sg_tgt;",
+     "            t->sg = t->sg + t->sg_step;", T),
+    ("the slice gain not in the output", "        u = t->g * t->sg * v;", "        u = t->g * v;", T),
+    ("the loop start keeps the velocity", "    tape_sg_to(t, 1.0f);                   /* a slice's velocity",
+     "    (void)0;                   /* a slice's velocity", T),
+    ("an erase keeps the slice gain", "    t->held = NPIQ_TAPE_NO_EV;\n    tape_sg_reset(t);\n}", "    t->held = NPIQ_TAPE_NO_EV;\n}", T),
+    ("the engine passes no events", "NPIQ_FAR(npiq_tape_play)(e->tape, m, loop, e->ev, ne)",
+     "NPIQ_FAR(npiq_tape_play)(e->tape, m, loop, e->ev, 0u)", E),
+    ("a live TAPE key dropped", "    if (n->track == NPIQ_TRACK_TAPE && n->vel != 0u && e->tape) {",
+     "    if (0) {", E),
+    ("a TAPE key-up plays", "    if (n->track == NPIQ_TRACK_TAPE && n->vel != 0u && e->tape) {",
+     "    if (n->track == NPIQ_TRACK_TAPE && e->tape) {", E),
+    ("a key from TRACK 3 plays", "    if (n->track == NPIQ_TRACK_TAPE && n->vel != 0u && e->tape) {",
+     "    if (n->track == NPIQ_TRACK_CLOUD && n->vel != 0u && e->tape) {", E),
+    ("a key's slice unmasked", "                           (uint32_t)(n->note & (NPIQ_TAPE_SLICES - 1u));",
+     "                           (uint32_t)n->note;", E),
+    ("a key's velocity unclamped", "(uint32_t)(n->vel > 127u ? 127u : n->vel) << 8 |", "(uint32_t)n->vel << 8 |", E),
+    ("a key taken every call", "            t->key_ack = k >> 16;\n", "", T),
+    ("a panic keeps a key", "            if (!panicked) {\n                if (t->xf != 0u && t->playing",
+     "            if (1) {\n                if (t->xf != 0u && t->playing", T),
+    ("a key held during a crossfade not counted late", "                    t->slice_late = t->slice_late + 1u;\n                t->held = k & 0xFFFFu;",
+     "                    (void)0;\n                t->held = k & 0xFFFFu;", T),
+    ("the TAPE demo keeps TRACK 4's steps", "        p->trk[NPIQ_TRACK_TAPE].step[k].on = 0;\n        p->trk[NPIQ_TRACK_TAPE].step[k].flags = 0;",
+     "        (void)p;", D),
 ]
 
 

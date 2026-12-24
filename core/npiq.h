@@ -87,7 +87,9 @@ uint32_t npiq_tuning_pending(const npiq_engine *e);
  * npiq_note_push: 0, or -1 when the queue is full (counted in note_full; nothing overwritten). The note plays at the
  * next render call's start: a KIT note as its instrument's hit (velocity 1..127; 0 plays at 1); an FM (TRACK 1) note
  * on the FM pool, velocity 0 = its key-up (it releases only a note a live note-on started; plan 04-03); a CLOUD
- * (TRACK 2) note likewise on the CLOUD pool (plan 04-06); a TRACK 3 note silently (no voices yet). A key-up gets no
+ * (TRACK 2) note likewise on the CLOUD pool (plan 04-06); a TRACK 3 note plays slice note & 7 of the TAPE (plan
+ * 06-02) at the next call's start, whatever the queue holds before it (its stamp follows the queue), its key-up
+ * nothing. A key-up gets no
  * stamp. At most NPIQ_ENGINE_FM_LIVE_MAX FM and as many CLOUD notes a call: more wait for the next call, and so does
  * every note pushed after them (take order = push order). npiq_note_taken: 1 and the oldest stamp not yet read, or 0. npiq_note_lost: stamps dropped (the UI did not read
  * them in time). */

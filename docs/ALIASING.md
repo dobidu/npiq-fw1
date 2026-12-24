@@ -990,3 +990,20 @@ and the 6p5o images); Laakso, Välimäki, Karjalainen, Laine, "Splitting the uni
 Magazine 13(1), 1996 (fractional-delay interpolators, their frequency response at half a sample); Valenzuela and
 Constantinides, IEE Proc. G 130(6), 1983 (the polyphase half-band). No departure from the grid: every case was run as
 committed in 844405e. Added beside it, not gated: the read's gain column and R2's "under 1 LSB" wording.
+
+### Slices (plan 06-02): no new nonlinear path
+
+The aliasing-auditor's step 1 (classification), on the slice path that 06-02 adds to `npiq_tape_play`:
+
+- **The jump** is 06-01's crossfade between two read heads: a sum of two linear reads with linear weights over 32
+  half-rate samples. Each head is the same Hermite read and half-band interpolator that P1 measured (T1–T4). Forward,
+  a slice starts at fraction 0, so at 100 % it reads exact samples, as the loop start does.
+- **The velocity** is a gain that ramps linearly to vel / 127 over the same 32 samples, then holds. That is amplitude
+  modulation, not a static nonlinearity: it spreads a tone by about 1/1.45 ms around itself and folds nothing.
+- **The click.** A jump is a step in the signal, softened by the crossfade. Its bound is 06-01's restart bound, which
+  `test_slice_late` holds: 2nd difference 0.0090 against the bound 0.0111, with events every 3 to 40 frames. A jump
+  never crossfades twice at once (06-02-AUDIT A2), so no step goes through without a fade.
+- **The record** is unchanged. While armed, a chop is re-recorded through the same decimator and int16 clamp (R1, R3,
+  T5).
+
+So there is no new grid and no new threshold case. 06-01's verdicts T1–T5 cover the slices as they are.

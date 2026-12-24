@@ -64,6 +64,10 @@ TAPE_BEAT_GOLDEN := tests/golden/tape_beat.sha256
 # the TAPE golden's render (plan 06-01): the demo beat with WEAR 30 %, the TAPE armed: the first bar recorded, the
 # second overdubbed at 50 %, then disarmed at 50 % speed, then reversed, each edit handed over at a call boundary
 TAPE_BEAT_ARGS := --instrument --tape-demo --seconds 10
+TAPE_SLICES_GOLDEN := tests/golden/tape_slices.sha256
+# the slices golden's render (plan 06-02): the TAPE demo's first pass and overdub, then disarmed with TRACK 4 playing
+# slices (DRAG, JITTER, chance, a RICOCHET step), then reversed, each edit handed over at a call boundary
+TAPE_SLICES_ARGS := --instrument --tape-slices --seconds 12
 CLOUD_GOLDEN := tests/golden/cloud_demo.sha256
 SEED       := 0x6E706971
 PYTHON     := python3 -I
@@ -76,7 +80,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat golden-wear-beat golden-fx-beat golden-pump-beat golden-tape-beat demo-tape alias-tape demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix alias-wear demo-wear alias-fx demo-fx demo-pump alias-pump alias-phase5 demo-close emu-smoke
+.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat golden-wear-beat golden-fx-beat golden-pump-beat golden-tape-beat golden-tape-slices demo-tape alias-tape demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix alias-wear demo-wear alias-fx demo-fx demo-pump alias-pump alias-phase5 demo-close emu-smoke
 
 all: test
 
@@ -338,6 +342,17 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/t
 	 $(B)/npiq_render $(TAPE_BEAT_ARGS) --random-blocks --out $(B)/engine.wav > /dev/null || exit 1; \
 	 cmp -s $(B)/engine.wav $(B)/tape_beat.wav || { echo "FAIL engine (TAPE) --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/engine.wav; echo "tape_beat golden at blocks 1 7 64 128 256 1000 random ($(HCC))"
+	$(B)/npiq_render $(TAPE_SLICES_ARGS) --out $(B)/tape_slices.wav > /dev/null
+	@want=$$(cut -c1-64 $(TAPE_SLICES_GOLDEN)); got=$$(sha256sum $(B)/tape_slices.wav | cut -c1-64); \
+	 if [ "$$got" = "$$want" ]; then echo "tape_slices golden ok ($(HCC)): $$got"; \
+	 else echo "FAIL tape_slices golden ($(HCC)): renderer $$got, golden $$want"; exit 1; fi
+	@for b in 1 7 64 128 256 1000; do \
+	   $(B)/npiq_render $(TAPE_SLICES_ARGS) --block $$b --out $(B)/engine.wav > /dev/null || exit 1; \
+	   cmp -s $(B)/engine.wav $(B)/tape_slices.wav || { echo "FAIL engine (TAPE slices) --block $$b differs from the tape_slices golden"; exit 1; }; \
+	 done; \
+	 $(B)/npiq_render $(TAPE_SLICES_ARGS) --random-blocks --out $(B)/engine.wav > /dev/null || exit 1; \
+	 cmp -s $(B)/engine.wav $(B)/tape_slices.wav || { echo "FAIL engine (TAPE slices) --random-blocks differs"; exit 1; }; \
+	 rm -f $(B)/engine.wav; echo "tape_slices golden at blocks 1 7 64 128 256 1000 random ($(HCC))"
 	@$(B)/npiq_render $(CLOUD_BEAT_ARGS) --own-copy --out $(B)/own_copy.wav || exit 1; \
 	 cmp -s $(B)/own_copy.wav $(B)/cloud_beat.wav || { echo "FAIL own 1 with the factory patches copied differs from cloud_beat"; exit 1; }; \
 	 $(B)/npiq_render --instrument --fm-patch 4 --seconds 10 --own-copy --out $(B)/own_copy.wav || exit 1; \
@@ -528,8 +543,10 @@ demo-tape:
 	@mkdir -p build/demo-tape
 	build/gcc/npiq_render --instrument --tape-demo --seconds 12 --out build/demo-tape/tape_stages.wav
 	build/gcc/npiq_render --instrument --tape-hold --seconds 60 --out build/demo-tape/tape_hold.wav
+	build/gcc/npiq_render $(TAPE_SLICES_ARGS) --out build/demo-tape/tape_slices.wav
 	@echo "build/demo-tape/tape_stages.wav: 0-1.94 s the first pass (TRACK 4 silent), then the overdub at dub 50 %; from 4.08 s disarmed at 50 % speed; from 6.80 s reversed at 100 %"
 	@echo "build/demo-tape/tape_hold.wav: 60 s armed at dub 100 %, input 100 %: the bus re-recorded on itself until the clamp holds it"
+	@echo "build/demo-tape/tape_slices.wav: 0-3.88 s the first pass and an overdub (the beat); from 4.08 s disarmed, TRACK 4 chops the loop in 8 slices (a re-ordered bar, DRAG +4 ms, JITTER 30, chance 70 % on two steps, a RICOCHET on step 9); from 8.16 s reversed"
 
 $(B)/kit_tone: host/kit_tone.c $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/kit_tone.c $(CORE_OBJ) -o $@
@@ -821,6 +838,21 @@ golden-tape-beat:
 	 printf '%s  tape_beat npiq_render $(TAPE_BEAT_ARGS) rate=44118 block=256 seed=0x6B697431\n' "$$new" > $(TAPE_BEAT_GOLDEN); \
 	 printf '| %s | tape_beat %s | tape_beat %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial tape_beat golden (plan 06-01))" >> $(GOLDEN_LOG); \
 	 echo "tape_beat golden: $$old -> $$new"
+
+golden-tape-slices:
+	@if [ -f $(TAPE_SLICES_GOLDEN) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \
+	   echo "refusing: $(TAPE_SLICES_GOLDEN) exists. Regenerate only on purpose: make golden-tape-slices GOLDEN_UPDATE=1 REASON=\"why\""; exit 1; fi
+	@if [ -f $(TAPE_SLICES_GOLDEN) ] && [ -z "$(REASON)" ]; then echo "refusing: REASON=\"...\" is required to replace a golden"; exit 1; fi
+	$(MAKE) --no-print-directory build/gcc/npiq_render HCC=gcc
+	$(MAKE) --no-print-directory build/clang/npiq_render HCC=clang
+	build/gcc/npiq_render $(TAPE_SLICES_ARGS) --out build/gcc/tape_slices_golden.wav
+	build/clang/npiq_render $(TAPE_SLICES_ARGS) --out build/clang/tape_slices_golden.wav
+	@cmp -s build/gcc/tape_slices_golden.wav build/clang/tape_slices_golden.wav || { echo "refusing: gcc and clang renders differ"; exit 1; }
+	@old=$$( [ -f $(TAPE_SLICES_GOLDEN) ] && cut -c1-64 $(TAPE_SLICES_GOLDEN) || echo none ); \
+	 new=$$(sha256sum build/gcc/tape_slices_golden.wav | cut -c1-64); \
+	 printf '%s  tape_slices npiq_render $(TAPE_SLICES_ARGS) rate=44118 block=256 seed=0x6B697431\n' "$$new" > $(TAPE_SLICES_GOLDEN); \
+	 printf '| %s | tape_slices %s | tape_slices %s | %s | %s |\n' "$$(date -u +%Y-%m-%dT%H:%MZ)" "$$old" "$$new" "$$(gcc --version | head -1)" "$(if $(REASON),$(REASON),initial tape_slices golden (plan 06-02))" >> $(GOLDEN_LOG); \
+	 echo "tape_slices golden: $$old -> $$new"
 
 golden-cloud:
 	@if [ -f $(CLOUD_GOLDEN) ] && [ "$(GOLDEN_UPDATE)" != "1" ]; then \

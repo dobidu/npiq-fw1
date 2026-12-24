@@ -7,6 +7,19 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 6 — TAPE and glitch (host, before M1)
 
+- **06-02** TAPE slices (docs/TAPE.md "Slices"):
+  - **TRACK 4's events chop the loop**: note n jumps the head to slice n mod 8 of 8 (forward: its start, reversed: its
+    last sample) with the 06-01 crossfade, and the TAPE plays on from there; velocity is the slice's gain (a 32-sample
+    slew to vel / 127; a loop start brings it back to 1). DRAG, JITTER, chance, locks and RICOCHET act on the steps as
+    on every TRACK.
+  - **Landing rules** (06-02-AUDIT A1–A7): the first half-rate sample at or after the event, any block split the same;
+    the last event on a sample wins; one landing in a crossfade waits for it (`slice_late`); a forward start under
+    the write head lands ahead of it (`slice_near`); empty, stopped or erasing: skipped and counted.
+  - **Controls** (docs/CONTROLS.md): KEYS with focus TAPE, white key w plays slice w mod 8 (REC records it); a fresh
+    STEPS step on TAPE gets note 48 + (step mod 8).
+  - **Golden** `tape_slices` (`host/render --instrument --tape-slices`: a recorded loop, then a 16-step chop with
+    DRAG, JITTER, chance and a RICOCHET bounce, forward then reversed). Every older golden unchanged.
+  - **Cost** (docs/BUDGETS.md "TAPE slices"): TAPE 851.5 → 1 022.4 cycles/frame ×2 (reported); KIT + SEQ unchanged.
 - **06-01** The TAPE engine (docs/TAPE.md):
   - **TRACK 4** records the worn master (after WEAR, before the limiter; its own playback included) into a 256 KiB
     line at Fs/2 (5.94 s), overdubs with dub 0–100 % and input 0–100 %, and plays back at 25–200 % (a 20 ms glide)

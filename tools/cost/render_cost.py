@@ -362,7 +362,18 @@ def iter_path(funcs, name, head, end, longest=True):
     return best[head]
 
 
-TAPE_EVENTS = (("tape_loop_start", 1), ("tape_first_end", 1), ("tape_erase_now", 2))
+# plan 06-02: tape_slice at most 5 a chunk (06-02-AUDIT A2: a slice only with no crossfade running, so one every
+# NPIQ_TAPE_XF half-rate samples: 4 in a chunk's 128, plus the loop start's sample)
+TAPE_EVENTS = (("tape_loop_start", 1), ("tape_first_end", 1), ("tape_erase_now", 2), ("tape_slice", 5))
+
+
+def tape_scan_loop(funcs, name, a, b, loops):
+    """1 if the loop [a, b] of name is a TRACK 4 event scan (plan 06-02: tape_due, inlined twice, and the quiet
+    return's skip count): no loop nested in it, a byte load (the event's TRACK) compared with NPIQ_TRACK_TAPE (3)."""
+    if any((x, y) != (a, b) and a <= x and y <= b for x, y in loops):
+        return False
+    body = [t for x, t in funcs[name] if a <= x <= b]
+    return any(re.search(r"[!=]= 3\)", t) for t in body) and any("b[" in t for t in body)
 
 
 def tape_part(funcs, k, block):
@@ -373,7 +384,11 @@ def tape_part(funcs, k, block):
     record: the decimator, the ramps, the overdub's read-modify-write and the clamp) and block / 2 at its cheapest
     (the odd frame's store), plus the code around the loop whole (its bounds 0). The events of a block at most are
     out of line (NPIQ_NOINLINE) and counted once each (the erase: both its call sites): TAPE_EVENTS. The quiet
-    settle's clearing loop (6 stores) is counted once."""
+    settle's clearing loop (6 stores) is counted once. Plan 06-02: the TRACK 4 event scans (the quiet return's skip
+    count; tape_due at each half-rate sample and at the chunk's end) share one cursor over the chunk's events, so
+    they run at most NPIQ_ENGINE_EV_MAX iterations a chunk in all: SCAN, that many at the costliest scan's
+    iteration (each path through one iteration is already in the frame loop's). The loops that only hold a scan
+    (the landing's skip and held paths, joined by the compiler) run once a sample: counted in the frame loop's path."""
     chunk = k["NPIQ_ENGINE_CHUNK"]
     if block > chunk:
         raise tc.CostError(f"tape_part models one chunk a block ({block} > NPIQ_ENGINE_CHUNK {chunk})")
@@ -388,9 +403,16 @@ def tape_part(funcs, k, block):
         zero = {f: 0 for f, _ in TAPE_EVENTS}
         out = fmc.one(funcs, nm, ["0"] * len(loops), zero)
         hi, lo = iter_path(funcs, nm, h, e), iter_path(funcs, nm, h, e, longest=False)
-        inner = [x for x in loops if x[0] > h and x[1] - x[0] < (e - h) // 4]   # the quiet settle's clearing
+        small = [x for x in loops if x[0] > h and x[1] - x[0] < (e - h) // 4]
+        scans = [x for x in small if tape_scan_loop(funcs, nm, x[0], x[1], loops)]
+        holds = [x for x in small if x not in scans and any(x[0] <= a and b <= x[1] for a, b in scans)]
+        inner = [x for x in small if x not in scans and x not in holds]   # the quiet settle's clearing
+        if nm == "npiq_tape_play" and (len(scans) != 3 or len(inner) != 1):
+            raise tc.CostError(f"{nm}: {len(scans)} event scans and {len(inner)} other inner loops, the model "
+                               "expects 3 (tape_due twice, the quiet skip count) and 1 (the quiet settle's clearing)")
         clr = sum(6 * iter_path(funcs, nm, a, b) for a, b in inner)
-        c[key] = out + even * hi + odd * lo + clr
+        c[key + "_SCAN"] = k["NPIQ_ENGINE_EV_MAX"] * max((iter_path(funcs, nm, a, b) for a, b in scans), default=0)
+        c[key] = out + even * hi + odd * lo + clr + c[key + "_SCAN"]
         c[key + "_IT"] = (hi, lo)
     c["EVENTS"] = sum(n * fmc.path(funcs, f) for f, n in TAPE_EVENTS)
     c["TAPE"] = c["BEGIN"] + c["PLAY"] + c["REC"] + c["EVENTS"]
@@ -748,8 +770,9 @@ def main(argv=None):
           f"{tp['REC_IT'][0]} cycles; docs/TAPE.md \"Cost\"), cycles a block and cycles/frame x{factor}:")
     for key, label in (("BEGIN", "npiq_tape_begin (settings, requests, panic)"),
                        ("PLAY", "npiq_tape_play (loop clock, heads, zone, window, interpolator)"),
+                       ("PLAY_SCAN", "  of which TRACK 4's event scans (EV_MAX in all, 06-02)"),
                        ("REC", "npiq_tape_rec (decimator, ramps, overdub, clamp)"),
-                       ("EVENTS", "loop start, first pass end, erase x 2 (once each)")):
+                       ("EVENTS", "loop start, first pass end, erase x 2 (once each), slices x 5")):
         print(f"  {key:7s}{label:62s} {tp[key]:8d} {tp[key] / a.block * factor:8.1f}")
     print(f"TAPE:            {tape:7.1f} cycles/frame x{factor} = {100.0 * tape / lim_t:.0f} % of NPIQ_CYC_TAPE ({lim_t})"
           f"{': over (shown at the 06-01 checkpoint)' if tape > lim_t else ''}")

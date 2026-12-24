@@ -56,7 +56,7 @@ int main(int argc, char **argv)
         while (done < n) {
             uint32_t m = n - done < BLK ? (uint32_t)(n - done) : BLK;
             npiq_tape_begin(&T, 1u, 0u, &c);
-            (void)npiq_tape_play(&T, m, done == 0 ? 0u : m);   /* the loop start at frame 0: the first pass */
+            (void)npiq_tape_play(&T, m, done == 0 ? 0u : m, 0, 0u);   /* the loop start at frame 0: the first pass */
             for (i = 0; i < m; i++)
                 mix[2u * i] = mix[2u * i + 1u] = (float)(a * sin(2.0 * TAPE_PI * f * (double)(done + i) / FS));
             npiq_tape_rec(&T, mix, m);
@@ -77,7 +77,7 @@ int main(int argc, char **argv)
         while (done < n) {
             uint32_t m = n - done < BLK ? (uint32_t)(n - done) : BLK;
             npiq_tape_begin(&T, 1u, 0u, &c);
-            (void)npiq_tape_play(&T, m, done == 0 ? 0u : m);
+            (void)npiq_tape_play(&T, m, done == 0 ? 0u : m, 0, 0u);
             npiq_tape_rec(&T, mix, m);
             fwrite(T.out, sizeof(float), m, o);
             done += m;

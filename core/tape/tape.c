@@ -3,6 +3,7 @@
  * NPIQ_FAR, once a call (npiq_tape_begin) and twice a chunk (npiq_tape_play, npiq_tape_rec), from RAM code that
  * app/npiq/fm1.toml's ram_code_allow lists (npiq_render, bus_chunk). */
 #include "tape.h"
+#include "../seq/seq.h"
 
 /* zeros in a row at the interpolator's input before its state is set to zeros (then the output is exactly 0) */
 #define TAPE_ZQ 16u
@@ -37,6 +38,8 @@ uint32_t npiq_tape_attach(npiq_tape *t, int16_t *line, uint32_t n)
     t->quiet = 1;
     t->s = t->s_tgt = 1.0f;
     t->inp = t->inp_tgt = 1.0f;
+    t->sg = t->sg_tgt = 1.0f;
+    t->held = NPIQ_TAPE_NO_EV;
     return 1;
 }
 
@@ -46,12 +49,30 @@ NPIQ_INLINE uint32_t tape_min(uint32_t a, uint32_t b) { return a < b ? a : b; }
 
 /* tape_first_end, tape_erase_now and tape_loop_start: out of line (NPIQ_NOINLINE), events of a block at most; the
  * play loop's per-sample path stays short and make cost counts them once a block (docs/TAPE.md "Cost") */
+/* the slice gain at once (the playback silent: attach, an erase, a first pass's end) */
+NPIQ_INLINE void tape_sg_reset(npiq_tape *t)
+{
+    t->sg = t->sg_tgt = 1.0f;
+    t->sg_left = 0;
+}
+
+/* the slice gain toward tgt, landing on it in NPIQ_TAPE_XF samples (plan 06-02) */
+NPIQ_INLINE void tape_sg_to(npiq_tape *t, float tgt)
+{
+    if (tgt == t->sg_tgt)                  /* there, or on its way (sg lands on sg_tgt exactly) */
+        return;
+    t->sg_tgt = tgt;
+    t->sg_step = (tgt - t->sg) * NPIQ_TAPE_XF_INV;
+    t->sg_left = NPIQ_TAPE_XF;
+}
+
 /* the first pass ends with w samples written: len, or empty under NPIQ_TAPE_MIN_LEN */
 static NPIQ_NOINLINE void tape_first_end(npiq_tape *t)
 {
     t->len = t->w >= NPIQ_TAPE_MIN_LEN ? t->w : 0u;
     if (t->len)
         t->firsts = t->firsts + 1u;
+    tape_sg_reset(t);
 }
 
 static NPIQ_NOINLINE void tape_erase_now(npiq_tape *t)
@@ -66,6 +87,8 @@ static NPIQ_NOINLINE void tape_erase_now(npiq_tape *t)
     t->wprev = NPIQ_TAPE_NOW;
     t->xf = 0;
     t->lpend = 0;
+    t->held = NPIQ_TAPE_NO_EV;
+    tape_sg_reset(t);
 }
 
 void npiq_tape_begin(npiq_tape *t, uint32_t playing, uint32_t panicked, const npiq_tape_cfg *c)
@@ -120,6 +143,17 @@ void npiq_tape_begin(npiq_tape *t, uint32_t playing, uint32_t panicked, const np
     }
     if (t->erase && t->g == 0.0f && t->xf == 0u)
         tape_erase_now(t);
+    {   /* a live key (plan 06-02): an event at this call's start, held to its first sample (A2); a panic drops it */
+        uint32_t k = t->key_req;
+        if ((k >> 16) != t->key_ack) {
+            t->key_ack = k >> 16;
+            if (!panicked) {
+                if (t->xf != 0u && t->playing && t->len != 0u && !t->erase)   /* held, it can play (tape_noslice) */
+                    t->slice_late = t->slice_late + 1u;
+                t->held = k & 0xFFFFu;
+            }
+        }
+    }
 }
 
 /* ---- the play pass ---- */
@@ -267,6 +301,58 @@ static NPIQ_NOINLINE void tape_loop_start(npiq_tape *t)
         }
         t->rd = h;
     }
+    tape_sg_to(t, 1.0f);                   /* a slice's velocity lasts to the loop start (plan 06-02) */
+}
+
+/* 1 if a TRACK 4 event cannot play now: the TAPE empty (a first pass included: it runs only with len 0), stopped or
+ * erasing (plan 06-02) */
+NPIQ_INLINE uint32_t tape_noslice(const npiq_tape *t)
+{
+    return !t->playing || t->len == 0u || t->erase;
+}
+
+/* a slice (plan 06-02): ev = slice | vel << 8. The head to the slice's start, (k x len) >> 3 forward (fraction 0), the
+ * slice's last sample reversed; forward under the write head while it writes: NPIQ_TAPE_HEAD ahead of it (as the loop
+ * start). A crossfade from where the head is, unless one started on this very sample (the loop start's: the slice wins,
+ * one jump from the old head) or the gain is 0. Called only with no crossfade running or one just started */
+static NPIQ_NOINLINE void tape_slice(npiq_tape *t, uint32_t ev)
+{
+    npiq_tape_head h;
+    uint32_t len = t->len, k = ev & (NPIQ_TAPE_SLICES - 1u), vel = (ev >> 8) & 0x7Fu;
+    if (t->s_tgt < 0.0f) {
+        h.i = (((k + 1u) * len) >> 3) - 1u;
+    } else {
+        h.i = (k * len) >> 3;
+        if (t->playing && t->rec == NPIQ_TAPE_DUB && t->w < len) {
+            uint32_t b = tape_dist(t->w, h.i, len);    /* how far the start is behind the write head */
+            if (b < NPIQ_TAPE_UNDER || b + NPIQ_TAPE_HEAD > len) {
+                h.i = t->w + NPIQ_TAPE_HEAD;
+                if (h.i >= len)
+                    h.i -= len;
+                t->slice_near = t->slice_near + 1u;
+            }
+        }
+    }
+    h.f = 0.0f;
+    if (t->xf == 0u && t->g > 0.0f && (h.i != t->rd.i || h.f != t->rd.f)) {
+        t->old = t->rd;
+        t->xf = NPIQ_TAPE_XF;
+    }
+    t->rd = h;
+    tape_sg_to(t, (float)vel * (1.0f / 127.0f));
+    t->slice_last = k;
+    t->slices = t->slices + 1u;
+}
+
+/* the TRACK 4 events among ev[0..ne): the last of those with offset <= upto (ev[*e..) on), packed, or NPIQ_TAPE_NO_EV */
+NPIQ_INLINE uint32_t tape_due(const npiq_event *ev, uint32_t ne, uint32_t *e, uint32_t upto)
+{
+    uint32_t got = NPIQ_TAPE_NO_EV, k = *e;
+    for (; k < ne && ev[k].offset <= upto; k++)
+        if (ev[k].track == NPIQ_TRACK_TAPE)
+            got = (uint32_t)(ev[k].note & (NPIQ_TAPE_SLICES - 1u)) | (uint32_t)(ev[k].vel & 0x7Fu) << 8;
+    *e = k;
+    return got;
 }
 
 /* the window (0..1) of the read head: the seam's (its depth the seam's weight) and the head gap's */
@@ -298,9 +384,9 @@ NPIQ_INLINE float tape_window(const npiq_tape *t, uint32_t hb, uint32_t writing)
     return win;
 }
 
-uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop)
+uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop, const npiq_event *ev, uint32_t ne)
 {
-    uint32_t fr = t->frame, nh = (m + 1u - (fr & 1u)) >> 1, i, k = 0;
+    uint32_t fr = t->frame, nh = (m + 1u - (fr & 1u)) >> 1, i, k = 0, e = 0;
     if (!t->line) {
         t->nh = 0;
         return 0;
@@ -321,6 +407,14 @@ uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop)
         }
         t->z[0].age = t->z[0].age + nh < NPIQ_TAPE_G ? t->z[0].age + nh : NPIQ_TAPE_G;
         t->z[1].age = t->z[1].age + nh < NPIQ_TAPE_G ? t->z[1].age + nh : NPIQ_TAPE_G;
+        /* TRACK 4's events (and one held) cannot play here (empty or stopped): skipped, counted (plan 06-02 A4) */
+        if (t->held != NPIQ_TAPE_NO_EV) {
+            t->held = NPIQ_TAPE_NO_EV;
+            t->slice_skips = t->slice_skips + 1u;
+        }
+        for (; e < ne; e++)
+            if (ev[e].track == NPIQ_TRACK_TAPE)
+                t->slice_skips = t->slice_skips + 1u;
         t->nh = 0;
         return 0;
     }
@@ -335,6 +429,28 @@ uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop)
             t->lpend = 0;
             loop = m;
             tape_loop_start(t);
+        }
+        /* TRACK 4's events landing here (plan 06-02): the newest wins; skipped if it cannot play; held while a
+         * crossfade runs (xf == XF: the loop start's, started on this sample: the slice wins it) */
+        {
+            uint32_t d = tape_due(ev, ne, &e, i);
+            if (d != NPIQ_TAPE_NO_EV) {
+                if (tape_noslice(t)) {
+                    t->slice_skips = t->slice_skips + 1u;
+                } else {
+                    if (t->xf != 0u && t->xf != NPIQ_TAPE_XF)
+                        t->slice_late = t->slice_late + 1u;
+                    t->held = d;
+                }
+            }
+            if (t->held != NPIQ_TAPE_NO_EV && (t->xf == 0u || t->xf == NPIQ_TAPE_XF)) {
+                d = t->held;
+                t->held = NPIQ_TAPE_NO_EV;
+                if (tape_noslice(t))
+                    t->slice_skips = t->slice_skips + 1u;
+                else
+                    tape_slice(t, d);
+            }
         }
         if (t->s_left) {                   /* the speed's glide */
             t->s_left--;
@@ -410,7 +526,11 @@ uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop)
             if (t->g < tgt)
                 t->g = tgt;
         }
-        u = t->g * v;
+        if (t->sg_left) {                  /* the slice gain lands on its target in NPIQ_TAPE_XF samples */
+            t->sg_left--;
+            t->sg = t->sg_left ? t->sg + t->sg_step : t->sg_tgt;
+        }
+        u = t->g * t->sg * v;
         if (t->erase && t->g == 0.0f && t->xf == 0u)
             tape_erase_now(t);
         if (u != 0.0f) {
@@ -426,6 +546,14 @@ uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop)
     }
     if (loop < m)                          /* on the chunk's last frame, odd: at the next chunk's first sample */
         t->lpend = 1;
+    {                                      /* likewise TRACK 4's events there (plan 06-02 A1) */
+        uint32_t d = tape_due(ev, ne, &e, m);
+        if (d != NPIQ_TAPE_NO_EV) {
+            if (t->xf != 0u)
+                t->slice_late = t->slice_late + 1u;
+            t->held = d;
+        }
+    }
     t->nh = k;
     return 1;
 }

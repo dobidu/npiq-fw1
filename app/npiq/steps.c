@@ -309,7 +309,9 @@ static void toggle(const steps_op *o, npiq_pattern *w)
             x->prob = 100;
             x->cond_a = x->cond_b = 0;
             x->flags = 0;
-            if (!kit)
+            if (o->track == NPIQ_TRACK_TAPE)
+                x->note = (uint8_t)(STEPS_TAPE_NOTE + (o->step & 7u));   /* its slice (plan 06-02) */
+            else if (!kit)
                 x->note = STEPS_NOTE;
         }
         x->on = 1;

@@ -1,7 +1,7 @@
 # TAPE: the bus recording itself
 
 Plan 06-01 (HANDOFF 5.3, 6). TAPE is TRACK 4. It records the worn master into a RAM line and plays it back as TRACK
-4, at another speed, reversed, or overdubbed. The code is in `core/tape/`:
+4, at another speed, reversed, or overdubbed. Plan 06-02: TRACK 4's steps and keys chop it into slices. The code is in `core/tape/`:
 
 | File | What |
 |---|---|
@@ -59,7 +59,7 @@ how the render's calls are cut (tested at blocks 1, 7, 64, 256 and random sizes,
 ## The loop
 
 The loop is TRACK 4's: its loop start is the sequencer's step 0 of TRACK 4 (`npiq_seq.tape_loop`, the frame within
-the block, sample-accurate). TRACK 4's length and division set the loop's length; its steps play nothing.
+the block, sample-accurate). TRACK 4's length and division set the loop's length; its steps play slices (below).
 
 - **The first pass**: armed, the TAPE waits for a loop start, records one loop with dub forced 0 (whatever the line
   held), and its length becomes the loop's. A pass shorter than 512 half-rate samples (23 ms) is no loop: a new first
@@ -72,6 +72,50 @@ the block, sample-accurate). TRACK 4's length and division set the loop's length
   its weight (`seam`, 0…1): 1 when they were not; each pass that writes through the loop start scales it by its dub
   (what is left of the old step under the new material; dub 0 leaves none). A 64-position window fades the read
   toward 1 − seam near the seam.
+
+## Slices
+
+Plan 06-02 (decisions by Carlos, 2026-12-24: 8 slices, jump and play on, velocity = gain; the rules come from
+06-02-AUDIT.md). Every TRACK 4 event of the sequencer (a step, a RICOCHET bounce) and every TAPE key reaches
+`npiq_tape_play` with its frame in the chunk. Only TRACK 4's are read (`NPIQ_TRACK_TAPE`).
+
+- **The slice.** The loop is cut into 8 equal slices, recomputed from `len` at every event (no table). Note n plays
+  slice k = n mod 8. Forward, the head lands on `(k · len) >> 3` with fraction 0; reversed, on the slice's last
+  sample, `((k + 1) · len >> 3) − 1`. From there it **plays on** at the TAPE's speed and direction until the next
+  event or loop start. It is a chopper, not a one-shot.
+- **The jump.** It is the 06-01 crossfade: the old head fades out over 32 samples as the new one fades in.
+- **The velocity.** The slice plays at vel / 127. The slice gain reaches it in exactly 32 samples and holds it. A loop
+  start brings it back to 1, and so do an erase and a first pass's end. RICOCHET's rise is not used.
+- **When.** An event lands on the first half-rate sample at or after its frame. One on a chunk's odd last frame lands
+  at the next chunk's first sample, so any block split gives the same output. Several events on one sample: the last
+  one wins.
+- **The loop start.** It still restarts the head (`NPIQ_TAPE_HEAD`) with gain 1. An event on the loop start's own
+  sample wins over it: one jump, from where the head was. A step 0 moved off the grid by DRAG or JITTER is a second
+  jump in the bar: the loop start is the TAPE's clock, the step is the player's.
+- **During a crossfade.** An event that lands while one runs is held and taken when it ends (at most 32 samples,
+  1.45 ms, late; `slice_late`). The newest held event wins. One old head is all there is: restarting a running
+  crossfade would drop the old head's share in one sample. The hold also bounds the jumps to 5 a chunk.
+- **Under the write head.** While the TAPE overdubs, a forward slice start inside the zone and the window behind it
+  (`NPIQ_TAPE_UNDER` = 234 half-rate samples behind the write head), or less than `NPIQ_TAPE_HEAD` ahead of it, lands
+  `NPIQ_TAPE_HEAD` ahead of the write head instead, as the loop start does (`slice_near`). At 100 % the two heads move
+  together, so a slice there would read the zone and be silent to its end. The case is a step that plays its own
+  slice at its own time, DRAG up to +10 ms. Reversed, or not writing: the start as given.
+- **Skips.** An event while the TAPE is empty, in its first pass, stopped or erasing changes nothing and is counted
+  (`slice_skips`), on the quiet early return too.
+- **DEVIATION.** DRAG, JITTER, chance, conditions, locks and RICOCHET act on TRACK 4's steps in the sequencer, as on
+  the other TRACKS. A bounce retriggers its slice at its decayed velocity.
+- **A TAPE key** (KEYS with focus TAPE: white key w plays slice w mod 8) is an event at the start of the next render
+  call, ahead of that call's sequencer events (one of those on the call's first sample wins over it). It reaches the
+  TAPE as one word, `key_req` (keys so far << 16 | vel << 8 | slice), written by `npiq_note_push` and taken by
+  `npiq_tape_begin`; a panic before the call drops it. It still goes through the note queue (silent there), so REC
+  records it as a TRACK 4 step with its note. Its key-up writes nothing. This route keeps it out of the render's note
+  loop, which is KIT + SEQ's line (docs/BUDGETS.md, 06-02).
+- **Re-recording.** While armed, the record tap takes the master with the TAPE in it, so the chop is recorded and the
+  next pass chops the chopped. That is the TAPE's thesis; the golden disarms first, so it chops a fixed loop.
+
+The counters are read by the UI and the tests, and written only by the render: `slices`, `slice_last`, `slice_skips`,
+`slice_late` and `slice_near`. New state in `npiq_tape` (the app's .bss, not the engine): the slice gain, its target,
+step and samples left, the held event, the key word and the keys taken (+48 B).
 
 ## The settings
 

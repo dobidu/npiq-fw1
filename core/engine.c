@@ -508,8 +508,8 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t route_live(npiq_route *r, const npiq_note
     return 1;
 }
 
-/* a key's note on TRACK t (1..3) to its pool's route: 0 if it must wait (that route's live notes are full); TRACK 3
- * has no voices yet (1: taken, silent). One call from the render: what the CLOUD adds is counted as the CLOUD's own
+/* a key's note on TRACK t (1..3) to its pool's route: 0 if it must wait (that route's live notes are full); TRACK 4
+ * has no pool (1: taken, silent here: its slice is the push's key word, plan 06-02). One call from the render: what the CLOUD adds is counted as the CLOUD's own
  * code (make cost) */
 static NPIQ_HOT NPIQ_NOINLINE uint32_t pools_live(npiq_engine *e, const npiq_note *q, uint32_t t)
 {
@@ -815,7 +815,7 @@ static NPIQ_HOT NPIQ_NOINLINE void bus_chunk(npiq_engine *e, float *mix, uint32_
         npiq_pump_duck(&e->pump, pm, mix, m, 1u, NPIQ_TRACK_KIT);
     npiq_mix_stereo(&e->mixch[NPIQ_TRACK_KIT], mix, m, e->sends_on, e->send_echo, e->send_rev);
     pools_chunk(e, mix, m, ne, duck, pm);
-    if (e->tape && NPIQ_FAR(npiq_tape_play)(e->tape, m, loop)) {
+    if (e->tape && NPIQ_FAR(npiq_tape_play)(e->tape, m, loop, e->ev, ne)) {   /* TRACK 4's events: slices (06-02) */
         if (duck & (1u << NPIQ_TRACK_TAPE))
             npiq_pump_duck(&e->pump, pm, e->tape->out, m, 0u, NPIQ_TRACK_TAPE);
         npiq_mix_mono(&e->mixch[NPIQ_TRACK_TAPE], e->tape->out, mix, m, e->sends_on, e->send_echo, e->send_rev);
@@ -1032,6 +1032,11 @@ int npiq_note_push(npiq_engine *e, const npiq_note *n)
     q->id = n->id;
     NPIQ_BARRIER();                        /* the note before the index that publishes it */
     e->note_head = h + 1u;
+    if (n->track == NPIQ_TRACK_TAPE && n->vel != 0u && e->tape) {   /* a slice: one word, taken at the next call */
+        uint32_t k = e->tape->key_req;
+        e->tape->key_req = (((k >> 16) + 1u) << 16) | (uint32_t)(n->vel > 127u ? 127u : n->vel) << 8 |
+                           (uint32_t)(n->note & (NPIQ_TAPE_SLICES - 1u));
+    }
     return 0;
 }
 

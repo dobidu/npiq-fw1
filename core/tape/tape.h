@@ -32,6 +32,18 @@
  *   continuously scales it by its dub (what is left of the old step under the new material). A positional window
  *   fades the read toward 1 - seam at the seam.
  *
+ * Slices (plan 06-02). TRACK 4's events (its steps, RICOCHET bounces, live keys) chop the loop: event note n plays
+ * slice k = n mod 8 of 8 equal slices, the head jumping (crossfaded) to the slice's start, (k x len) >> 3 forward
+ * (fraction 0) or the slice's last sample reversed, and playing on from there at the TAPE's speed; the playback gain
+ * goes to vel / 127 in NPIQ_TAPE_XF samples (the loop start brings it back to 1). The rules (06-02-AUDIT.md):
+ * - an event lands on the first half-rate sample at or after its frame (one on a chunk's odd last frame: the next
+ *   chunk's first); several on one sample: the last wins; on the loop start's own sample it wins over it (one jump);
+ * - one landing while a crossfade runs is held (the newest held wins) and taken when it ends (slice_late);
+ * - while the write head writes, a forward start under it (inside the zone and the window behind it, or less than
+ *   NPIQ_TAPE_HEAD ahead) becomes NPIQ_TAPE_HEAD ahead of it, as at the loop start (slice_near): at 100 % the two
+ *   heads move together and the slice would be silent to its end;
+ * - the TAPE empty, in its first pass, stopped or erasing: skipped and counted (slice_skips), on every path.
+ *
  * Erase is O(1): len = 0 (the line keeps its stale samples; nothing reads past len). A playing tape fades out first.
  *
  * No libm, no division per sample, no struct copies. */
@@ -41,6 +53,8 @@
 #include <stdint.h>
 #include "../util/hot.h"
 #include "../fx/halfrate.h"
+
+struct npiq_event;                 /* core/seq/seq.h (it includes this header through pattern.h) */
 
 #define NPIQ_TAPE_LEN     131072u   /* half-rate samples: 5.94 s; x 2 B = NPIQ_RAM_TAPE (checked in core/budget.h) */
 #define NPIQ_TAPE_CHUNK   256u      /* frames in a chunk at most (NPIQ_ENGINE_CHUNK, checked in core/engine.c) */
@@ -72,6 +86,14 @@
 #define NPIQ_TAPE_GLIDE_INV (1.0f / 441.0f)
 #define NPIQ_TAPE_RAMP    32u
 #define NPIQ_TAPE_RAMP_INV (1.0f / 32.0f)
+
+/* a forward slice start at most this far behind the write head lands NPIQ_TAPE_HEAD ahead of it: the zone (G), the
+ * window behind it (GAP_W) and the taps (3) */
+#define NPIQ_TAPE_UNDER   (NPIQ_TAPE_G + NPIQ_TAPE_GAP_W + 3u)
+/* slices: 8 equal ones (Carlos, 2026-12-24); the start of slice k is (k x len) >> 3 */
+#define NPIQ_TAPE_SLICES  8u
+/* the held event: none */
+#define NPIQ_TAPE_NO_EV   0xFFFFFFFFu
 
 typedef char npiq_tape_min_len[NPIQ_TAPE_MIN_LEN >= 2u * (NPIQ_TAPE_G + NPIQ_TAPE_GAP_W) &&
                                NPIQ_TAPE_MIN_LEN >= 2u * NPIQ_TAPE_SEAM_W ? 1 : -1];
@@ -128,6 +150,10 @@ typedef struct npiq_tape {
     npiq_tape_head rd, old;      /* the read head; the old head of a crossfade */
     uint32_t xf;                 /* crossfade samples left (old fading out) */
     float g;                     /* the gain (gate x windows), slewed 1/XF a sample */
+    float sg, sg_tgt, sg_step;   /* the slice gain (vel / 127, 1 at a loop start), its target and step (plan 06-02) */
+    uint32_t sg_left;            /* slice gain samples left (it lands on sg_tgt exactly) */
+    uint32_t held;               /* an event waiting for a sample: slice | vel << 8, or NPIQ_TAPE_NO_EV */
+    uint32_t key_ack;            /* live keys taken (key_req >> 16 seen) */
     float s, s_tgt, s_step;      /* the signed speed, its target and step */
     uint32_t s_left;
     float dub, dub_tgt, dub_step;      /* the record gains, ramped over NPIQ_TAPE_RAMP */
@@ -141,11 +167,17 @@ typedef struct npiq_tape {
     /* written by the UI only */
     volatile uint32_t rec_req;   /* 1: armed (a level) */
     volatile uint32_t erase_req; /* erases asked for so far */
+    volatile uint32_t key_req;   /* the last live key (plan 06-02): keys so far << 16 | vel << 8 | slice */
     /* written by the render only */
     volatile uint32_t erase_ack;
     volatile uint32_t clamps;    /* samples clamped to int16 at the record tap since attach */
     volatile uint32_t passes;    /* loop starts with the tape not empty, since attach */
     volatile uint32_t firsts;    /* first passes ended (len set) since attach */
+    volatile uint32_t slices;    /* slice jumps since attach (plan 06-02) */
+    volatile uint32_t slice_last;   /* the last slice played (0..7) */
+    volatile uint32_t slice_skips;  /* TRACK 4 events skipped: empty, first pass, stopped or erasing */
+    volatile uint32_t slice_late;   /* events held while a crossfade ran */
+    volatile uint32_t slice_near;   /* slice starts moved ahead of the write head */
 } npiq_tape;
 
 /* Attach a line of n samples (n >= NPIQ_TAPE_LEN; only NPIQ_TAPE_LEN are used): zeroes t and the line (not the audio
@@ -158,8 +190,9 @@ uint32_t npiq_tape_attach(npiq_tape *t, int16_t *line, uint32_t n);
 void npiq_tape_begin(npiq_tape *t, uint32_t playing, uint32_t panicked, const npiq_tape_cfg *c);
 
 /* the play pass of a chunk of m frames (1..NPIQ_TAPE_CHUNK); loop: the frame of TRACK 4's loop start in the chunk,
- * or >= m (none). Returns 1 if t->out holds sound to mix (0: silence, out untouched) */
-uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop);
+ * or >= m (none); ev: the chunk's events (ne, offsets non-decreasing, < m), of which the TAPE reads TRACK 4's
+ * (NPIQ_TRACK_TAPE) as slices. Returns 1 if t->out holds sound to mix (0: silence, out untouched) */
+uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop, const struct npiq_event *ev, uint32_t ne);
 
 /* the record pass of the same chunk: mix (2m floats, the master after WEAR). Moves the frame count on */
 void npiq_tape_rec(npiq_tape *t, const float *mix, uint32_t m);

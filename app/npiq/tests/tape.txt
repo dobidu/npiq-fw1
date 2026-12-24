@@ -101,3 +101,72 @@ wait 50
 expect focus 0
 expect tape_lit_rec 0
 expect armed 0
+# Slices (plan 06-02, docs/CONTROLS.md "KEYS" and "STEPS"). The boot pattern's TRACK 4 (7 steps, note 60, at 1/32, its
+# loop clock) chops the loop just recorded at slice 4, seven times a loop (06-02-AUDIT M6: the checkpoint decides
+# whether the boot pattern keeps those steps). tape_slices: jumps; tape_slice_last: the last slice; tape_noteN /
+# tape_step_onN: TRACK 4's step N as shown.
+wait 500
+expect tape_slices >20
+expect tape_slice_last 4
+expect tape_note0 60
+# focus TAPE, STEPS: the seven steps off (white keys 1-7), then step 3 again: a fresh step holds note 48 + 2 (slice 2)
+press SEL
+turn SELECT -1
+release SEL
+wait 50
+expect focus 3
+expect keysmode 0
+tapkey w0
+tapkey w1
+tapkey w2
+tapkey w3
+tapkey w4
+tapkey w5
+tapkey w6
+wait 100
+expect tape_step_on0 0
+expect tape_step_on6 0
+tapkey w2
+wait 100
+expect tape_step_on2 1
+expect tape_note2 50
+tapkey w2
+wait 100
+expect tape_step_on2 0
+# KEYS on TAPE: white key k plays slice (k - 1) mod 8 at once (velocity 100); black keys nothing; OCT ignored
+tap SEQ
+wait 50
+expect keysmode 1
+tapkey w5
+wait 50
+expect tape_slice_last 5
+tapkey w9
+wait 50
+expect tape_slice_last 1
+tap OCT+
+tapkey w3
+wait 50
+expect tape_slice_last 3
+tap OCT-
+# a REC tap with focus TAPE arms the TAPE, never the notes (06-01): real-time recording of slices needs the notes armed
+# on another focus first (06-02-AUDIT M5, the checkpoint's question); then a slice key becomes a TRACK 4 step
+press SEL
+turn SELECT 1
+release SEL
+wait 50
+expect focus 0
+tap REC
+wait 100
+expect armed 1
+press SEL
+turn SELECT -1
+release SEL
+wait 50
+expect focus 3
+expect armed 1
+expect tape_armed 0
+tapkey w6
+wait 300
+expect tape_slice_last 6
+expect recorded >0
+expect tape_rec_note 54

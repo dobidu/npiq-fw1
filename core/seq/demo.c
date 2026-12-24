@@ -260,10 +260,14 @@ void npiq_pattern_pump_off(npiq_pattern *p)
 
 uint32_t npiq_pattern_tape_demo(npiq_pattern *p)
 {
-    uint32_t bpm100 = npiq_pattern_demo_beat(p);
+    uint32_t bpm100 = npiq_pattern_demo_beat(p), k;
     npiq_master_signal m = p->master;
     p->trk[NPIQ_TRACK_TAPE].length = 16u;  /* TRACK 4's loop: one bar */
     p->trk[NPIQ_TRACK_TAPE].div = NPIQ_DIV_16;
+    for (k = 0; k < NPIQ_STEPS_MAX; k++) { /* no slices (plan 06-02): the demo beat's TRACK 4 steps would chop it */
+        p->trk[NPIQ_TRACK_TAPE].step[k].on = 0;
+        p->trk[NPIQ_TRACK_TAPE].step[k].flags = 0;
+    }
     m.wear = 30u;
     (void)npiq_pattern_master_set(p, &m);
     (void)npiq_pattern_tape_set(p, 100u, 0u, 50u, 50u);
@@ -278,4 +282,30 @@ void npiq_pattern_tape_slow(npiq_pattern *p)
 void npiq_pattern_tape_rev(npiq_pattern *p)
 {
     (void)npiq_pattern_tape_set(p, 100u, 1u, 50u, 50u);
+}
+
+void npiq_pattern_tape_slices(npiq_pattern *p)
+{
+    /* slice a step plays (note 48 + slice), its velocity: the bar re-ordered, a stutter on 0 and 4 */
+    static const uint8_t slice[16] = { 0, 0, 5, 2, 4, 4, 7, 1, 0, 3, 6, 2, 4, 7, 5, 1 };
+    static const uint8_t vel[16] = { 127, 70, 100, 80, 120, 60, 90, 75, 127, 85, 100, 65, 115, 70, 95, 80 };
+    npiq_rico r = { 50u, 60u, 3u, 35u, 0, NPIQ_RICO_NORMAL, 0 };
+    npiq_track_cfg *c = &p->trk[NPIQ_TRACK_TAPE];
+    uint32_t k;
+    for (k = 0; k < 16u; k++) {
+        npiq_step *st = &c->step[k];
+        st->on = 1;
+        st->kit = 0;
+        st->note = (uint8_t)(48u + slice[k]);
+        st->vel = vel[k];
+        st->prob = 100;
+        st->cond_a = st->cond_b = 0;
+        st->flags = 0;
+    }
+    c->step[5].prob = 70;
+    c->step[13].prob = 70;
+    c->drag10 = 40;                        /* +4 ms */
+    c->jitter = 30;
+    (void)npiq_pattern_rico_set(p, NPIQ_TRACK_TAPE, 0, &r);
+    c->step[8].flags = NPIQ_STEP_RICOCHET;
 }

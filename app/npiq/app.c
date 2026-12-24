@@ -1763,6 +1763,18 @@ int app_expect(const char *what, int *got)
         else if (!strncmp(w, "label", 5) && w[5] >= '0' && w[5] <= '3' && !w[6]) *got = ui.m.knob_label[w[5] - '0'];
         else if (!strcmp(w, "lit_rec")) *got = (int)(ui.lit >> B_REC & 1u);
         else if (!strcmp(w, "pict")) *got = ui.m.rec;
+        else if (!strcmp(w, "slices")) *got = (int)tape.slices;            /* plan 06-02 */
+        else if (!strcmp(w, "slice_last")) *got = (int)tape.slice_last;
+        else if (!strcmp(w, "skips")) *got = (int)tape.slice_skips;
+        else if (!strcmp(w, "late")) *got = (int)tape.slice_late;
+        else if (!strcmp(w, "near")) *got = (int)tape.slice_near;
+        else if (!strcmp(w, "rec_note"))   /* the last recorded note's step on TRACK 4, as shown (-1: not TRACK 4) */
+            *got = rec_last.track == NPIQ_TRACK_TAPE
+                       ? view()->trk[NPIQ_TRACK_TAPE].step[rec_last.pos & (NPIQ_STEPS_MAX - 1u)].note : -1;
+        else if (!strncmp(w, "step_on", 7) && w[7] >= '0' && w[7] <= '9' && !w[8])
+            *got = view()->trk[NPIQ_TRACK_TAPE].step[w[7] - '0'].on;
+        else if (!strncmp(w, "note", 4) && w[4] >= '0' && w[4] <= '9' && !w[5])
+            *got = view()->trk[NPIQ_TRACK_TAPE].step[w[4] - '0'].note;
         else return 0;
     }
     else if (!strcmp(what, "notes_pushed"))

@@ -26,6 +26,7 @@
 #define KEYS_OCT_MAX    2
 #define KEYS_VEL        100u
 #define KEYS_KIT_KEYS   8u        /* white keys 1-8 */
+#define KEYS_TAPE_BASE  48u       /* TAPE (plan 06-02): white key k (1-16) plays slice (k - 1) mod 8, note 48 + it */
 
 typedef struct keys_state {
     int8_t octave;           /* -2..+2 */
