@@ -7,6 +7,7 @@
 #include "../voice/kit.h"
 #include "../voice/fm_patch.h"
 #include "../voice/cloud_patch.h"
+#include "../tape/tape.h"
 
 #define NPIQ_TRACKS      4u
 #define NPIQ_TRACK_KIT   0u
@@ -78,6 +79,7 @@ typedef struct npiq_track_pitch {
 } npiq_track_pitch;        /* 16 bytes */
 
 typedef char npiq_track_pitch_size[sizeof(npiq_track_pitch) == 16u ? 1 : -1];
+typedef char npiq_tape_slot_size[sizeof(npiq_tape_cfg) == sizeof(npiq_track_pitch) ? 1 : -1];   /* plan 06-01 */
 
 typedef struct npiq_track_cfg {
     npiq_step step[NPIQ_STEPS_MAX];
@@ -93,7 +95,11 @@ typedef struct npiq_track_cfg {
     int16_t drag10;        /* DRAG, tenths of ms (+ late) */
     uint32_t seed;
     npiq_rico rico;        /* non-KIT TRACKS (the KIT has one per instrument: npiq_pattern.kit_rico) */
-    npiq_track_pitch pitch;/* FM and CLOUD (plan 04-07) */
+    union {                /* 16 bytes: the PITCH block of FM and CLOUD (plan 04-07); the TAPE's settings on TRACK 4
+                            * (plan 06-01, core/tape/tape.h: a zeroed block is 100 %, forward, dub 0, input 100 %) */
+        npiq_track_pitch pitch;
+        npiq_tape_cfg tape;
+    } slot;
 } npiq_track_cfg;
 
 /* The sound of a pitched TRACK (plan 04-08, docs/CORE.md "Sound per TRACK"): own 0 plays the factory patch chosen
@@ -233,7 +239,7 @@ void npiq_pattern_lock_clear(npiq_pattern *p, uint32_t track, uint32_t step, uin
 int npiq_pattern_rico_set(npiq_pattern *p, uint32_t track, uint32_t inst, const npiq_rico *r);
 
 /* PITCH block of a TRACK, clamped to its ranges (own to 0/1). Returns how many fields were clamped, or -1 for a bad
- * TRACK. Not for the audio path. */
+ * TRACK and for TRACK 4 (its slot holds the TAPE's settings, plan 06-01). Not for the audio path. */
 int npiq_pattern_pitch_set(npiq_pattern *p, uint32_t track, const npiq_track_pitch *b);
 
 /* Sound blocks (plan 04-08): copied and clamped (own to 0/1, factory to the factory count, the patch by
@@ -257,6 +263,12 @@ int npiq_pattern_fx_set(npiq_pattern *p, const npiq_fx_signal *b);
 /* The PUMP block (plan 05-04): key to 0..9, depth, attack, hold and release to 0..100, the pad zeroed. Returns how many
  * fields were clamped. Not for the audio path. */
 int npiq_pattern_pump_set(npiq_pattern *p, const npiq_pump_signal *b);
+
+/* The TAPE's settings (plan 06-01, TRACK 4's slot): speed to 25..200 % (stored - 100), rev to 0/1, dub to 0..100,
+ * input to 0..100 (stored as 100 - input), the pad zeroed. Returns how many fields were clamped. Not for the audio
+ * path. */
+#define NPIQ_TRACK_TAPE 3u
+int npiq_pattern_tape_set(npiq_pattern *p, uint32_t speed, uint32_t rev, uint32_t dub, uint32_t input);
 
 /* 1 if two PITCH blocks are equal, field by field (the render's per-call compare: 12 loads, no loop) */
 int npiq_track_pitch_same(const npiq_track_pitch *a, const npiq_track_pitch *b);

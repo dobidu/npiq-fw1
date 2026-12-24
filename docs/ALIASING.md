@@ -911,3 +911,82 @@ The causes to look for, classified before measuring (the skill's step 1):
 
 Not audited, with the reason: the dub (a gain), the crossfades and windows (gains of 32–135 samples, linear), the
 PUMP on TRACK 4 (05-04's gain, already measured).
+
+## Results (`make alias-tape`, 2026-12-23)
+
+`build/gcc/tape_alias.txt`. 10 of 25 gated cases are over the threshold; each one's cause is below.
+
+### R1. The record decimator: all pass
+
+| tone | SAR | AMAX | A2k |
+|---|---|---|---|
+| 1 kHz | 79.8 dB | −93.2 dB | −105.7 dBFS |
+| 5 kHz | 78.1 dB | −87.1 dB | −104.3 dBFS |
+| 10 kHz | 73.6 dB | −85.2 dB | −102.7 dBFS |
+
+### R2. The stopband (reported)
+
+| tone | what is left in the line |
+|---|---|
+| 12 kHz | −53.2 dBFS at 10 059 Hz (−41.2 dB re the input): the half-band's transition band (11 029 – 12 000 Hz) |
+| 15 kHz | the line holds 0 throughout: what is left is under 1 LSB (−84.3 dBFS), more than 72 dB under the input |
+| 19 kHz | the same |
+
+### R3. The int16 clamp: both over
+
+| tone | SAR | AMAX | A2k |
+|---|---|---|---|
+| 1 kHz, 6 dB into the clamp | 38.7 dB | −42.0 dB at 7 058 Hz | −40.1 dBFS |
+| 5 kHz, 6 dB into the clamp | 12.7 dB | −13.5 dB at 7 058 Hz | −25.4 dBFS |
+
+A hard clip at Fs/2 with no ADAA: the classified cause. The clamp is reached only past ±2.0 (the line's full range,
+6 dB over the master's full scale): overdub accumulation (dub and input both high; the 60 s test at 100 / 100 clamps
+1.2 M times) or a bus driven past the limiter's input.
+
+### P1. The read
+
+| tone | 50 % | 100 % | 141 % | 200 % | −100 % |
+|---|---|---|---|---|---|
+| 1 kHz | 81.7 / −94.1 pass | 80.1 / −93.8 pass | 70.7 / −73.5 pass | 80.0 / −93.3 pass | 80.1 / −93.7 pass |
+| 5 kHz | 27.4 / −27.4 at 8 531 Hz | 80.0 / −86.0 pass | 26.5 / −26.8 at 1 993 Hz | 43.7 / −43.7 at 12 058 Hz | 80.0 / −86.0 pass |
+| 10 kHz | 3.8 / −3.8 at 6 032 Hz | 43.7 / −43.7 at 12 058 Hz | f·v = 14 100 Hz > Fs/4: −16.6 dBFS | f·v = 20 000 Hz > Fs/4: −12.3 dBFS | 43.7 / −43.7 at 12 058 Hz |
+
+(Measured after T1 (a), the forward head at the integer 3, approved at the 06-01 checkpoint. Before it, at the
+fraction 0.518: the same verdicts; 10 kHz at 200 % −25.3 dBFS, the Hermite's low-pass hiding part of the fold.)
+
+(SAR dB / AMAX dB.) The causes, each matched to its frequency:
+- **The Hermite's images (50 %, 141 %).** At v, the line's image at (Fs/2 − f) comes out at (Fs/2 − f)·v: 5 kHz at
+  50 % → 8 530 Hz, 10 kHz at 50 % → 6 030 Hz. At 141 % the image (17 059 Hz × 1.41 = 24 053 Hz) passes the half-rate
+  Nyquist and folds to 1 994 Hz: 5 kHz at 141 % → 1 993 Hz (A2k −39.2 dBFS). A four-point Hermite barely rejects a
+  tone at 0.45 of the line's rate (10 kHz): its image is 3.8 dB under it.
+- **The half-band interpolator's image (10 kHz at ±100 %, 5 kHz at 200 %).** A tone at 10 kHz in the half-rate
+  domain images at 22 059 − 10 000 = 12 059 Hz, inside the half-band's transition band (−43.7 dB). The same at
+  5 kHz × 200 %. Reverse is identical: the read is linear and does not care about direction.
+- **Varispeed folding (10 kHz at 141 and 200 %).** As classified: the tone itself is above the half-rate Nyquist
+  and only folded products come out.
+
+**The read's passband (reported, not gated).** As first measured, the forward head started `NPIQ_TAPE_D` = 2.518 ahead
+of the write head (the round trip, so a pass lands where it was read), so at 100 % every read was at the fraction 0.518, where the
+Hermite is a low-pass: 9/8·cos(ω/2) − 1/8·cos(3ω/2) = −13.2 dB at 10 kHz, −0.7 dB at 5 kHz. Measured: −13.1 dB at
+10 kHz, −1.4 dB at 5 kHz (with the half-band). Reversed (fraction 0) the same tones lose −0.1 and −0.6 dB. At input
+100 % each pass re-records the playback, so the loss compounds: a generation loss steeper above 5 kHz than the
+Fs/2 line's own. **T1 (a) applied** at the checkpoint: the head starts at `NPIQ_TAPE_HEAD` = 3; at 100 % forward now
+−0.1 dB at 10 kHz, −0.6 dB at 5 kHz (as reversed), and test_passband holds 8 kHz flat within 0.5 dB through a pass.
+The re-recorded layer moves D − 3 = −0.48 half-rate samples a pass (22 µs earlier; test_alignment). The cost: at
+200 % every read lands on a sample too, so the fold of T4 comes out whole (10 kHz: −12.3 dBFS, −0.3 dB re the line).
+
+## Verdicts and proposals
+
+| # | Source | Verdict | Proposal and cost (estimates, not built) | Recommendation |
+|---|---|---|---|---|
+| T1 | Read at 100 %, the passband | −13 dB at 10 kHz, −1.4 dB at 5 kHz forward; compounds pass after pass | (a) Start the forward head at the integer 3 instead of 2.518: at 100 % every read lands on a sample, no loss at all; each pass lands 0.48 half-rate samples (22 µs) late, so the re-recorded layer drifts 22 µs a pass against the GRID (1 ms after 45 passes). 0 cycles. (b) A six-point interpolator (T2) halves the loss at 5 kHz and keeps 2.518. | **(a)**: 100 % is the TAPE's normal speed. **Approved and applied** (06-01 checkpoint, 2026-12-24); the drift is 22 µs *earlier* a pass. |
+| T2 | Read at 50 % and 141 %: the Hermite's images | 5 kHz −27 dB, 10 kHz −4 dB at 50 %; 5 kHz folds to 2 kHz at 141 % | (a) A six-point interpolator (Lagrange or Niemitalo's 6p5o): about +30 cycles/frame ×2 (two more taps on each of two heads). (b) A band-limited polyphase read (16 taps × 32 phases, its cut at min(1, 1/v)): about +80 cycles/frame ×2 and a 2 KiB table; it also removes T4. | **Accept**: the images sit under program material that has little left above 5 kHz after WEAR. Re-open at the Task 3 listening if 50 % sounds metallic: (a) first. |
+| T3 | Half-band interpolator's image | −43.7 dB at 12 059 Hz for a 10 kHz tone (any direction), and 5 kHz at 200 % | A longer half-band (halfband.h, shared with the FX): about +20 cycles/frame ×2 here, the same again in the FX if shared. | **Accept**: the transition band of an Fs/2 line (HANDOFF §5.1's 5.94 s). |
+| T4 | Varispeed folding above 100 % | 10 kHz at 141 / 200 % fold whole | T2 (b) only. | **Accept** as the varispeed's character (a sampler's pitch-up). |
+| T5 | The int16 clamp | SAR 39 / 13 dB at 6 dB into the clamp | An ADAA1 soft clip in the record (as the echo's loop, 05-07): about +25 cycles/frame ×2; it rounds the clamp, so the 60 s overdub at 100 / 100 still saturates, softer. | **Accept**: reached only by overdub accumulation past ±2.0; lower dub or input avoids it. |
+
+Sources: Niemitalo, "Polynomial interpolators for high-quality resampling of oversampled audio", 2001 (the Hermite
+and the 6p5o images); Laakso, Välimäki, Karjalainen, Laine, "Splitting the unit delay", IEEE Signal Processing
+Magazine 13(1), 1996 (fractional-delay interpolators, their frequency response at half a sample); Valenzuela and
+Constantinides, IEE Proc. G 130(6), 1983 (the polyphase half-band). No departure from the grid: every case was run as
+committed in 844405e. Added beside it, not gated: the read's gain column and R2's "under 1 LSB" wording.

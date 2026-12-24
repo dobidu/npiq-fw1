@@ -155,7 +155,8 @@ playhead past the end to 0; a new divisor applies from the next step; DRAG is he
 
 The platform calls `app_panic` from the main loop while the render may still run (fm1-base stops the audio
 after it). `npiq_panic` lowers the transport and asks the render for silence; the render, at its next call, fades
-every KIT, FM and CLOUD sound over 32 samples (as the hat's choke). Nothing else changes. Re-initialising there instead would
+every KIT, FM and CLOUD sound over 32 samples (as the hat's choke); since plan 06-01 it also disarms the TAPE (a
+first pass in progress is cut and kept; the tape survives). Nothing else changes. Re-initialising there instead would
 let the interrupt render a half-zeroed engine (RT review, 03-03).
 
 ## Pitch (plan 04-01)
@@ -440,6 +441,22 @@ render wrote at most 64 entries meanwhile (docs/UI.md). That test is exact becau
 one core and finishes each call before the UI resumes; with a render beside the UI it would need `n1 == n0`. Off,
 it costs one test a chunk. `tests/test_scope.c`,
 `tests/mutate_scope.py`.
+
+## TAPE (plan 06-01)
+
+TRACK 4. The app owns an `npiq_tape` and its line (`NPIQ_TAPE_LEN` int16, 256 KiB) and attaches them once
+(`npiq_engine_tape_attach(e, t, line, n)`: 1 if attached; a NULL state or line, or `n < NPIQ_TAPE_LEN`, leaves the
+TAPE off and the engine never calls in). The UI's side: `npiq_engine_tape_arm(e, on)` (a level) and
+`npiq_engine_tape_erase(e)` (a counter); both are taken at a call's start. The settings (speed, rev, dub, input) are
+TRACK 4's slot in the pattern (`npiq_track_cfg.slot.tape`, a union with the PITCH block: `npiq_pattern_tape_set`;
+`npiq_pattern_pitch_set` refuses TRACK 4).
+
+The render: `npiq_tape_begin` once a call (the settings, the requests, the panic), then in `bus_chunk`
+`npiq_tape_play` after the pools (its output ducked by PUMP and mixed as TRACK 4, or `npiq_mix_skip` when it adds
+nothing) and `npiq_tape_rec` after WEAR, before the limiter. The loop start is TRACK 4's step 0
+(`npiq_seq.tape_loop`: its frame in the block, or `NPIQ_SEQ_NO_LOOP`). All three are XIP, through `NPIQ_FAR`.
+Heads, first pass, overdub, varispeed, seam and erase: docs/TAPE.md. `tests/test_tape.c`, `tests/mutate_tape.py`;
+golden `tests/golden/tape_beat.sha256` (`host/render --instrument --tape-demo`).
 
 ## Rules for every file in core/
 

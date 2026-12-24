@@ -382,7 +382,7 @@ int main(int argc, char **argv)
         bpm100 = pitch_until(t == 1u ? fm_over : cloud_two);
         live_stage_init(&m, &pe.pat[pe.live], bpm100);
         m.play = 1;
-        live_pitch(&pe.pat[pe.live].trk[t].pitch, pe.fm.bank, t, pe.pitch_word[t == 2u], pe.pitch_drift[t == 2u], page, &m);
+        live_pitch(&pe.pat[pe.live].trk[t].slot.pitch, pe.fm.bank, t, pe.pitch_word[t == 2u], pe.pitch_drift[t == 2u], page, &m);
         k = 0;
     } else if (!strncmp(scene, "sound", 5)) {
         /* SOUND (plan 04-08) from the sound demo's pattern (an edited KEYS and an edited WARM, own 1): sound-fm page 1
@@ -409,7 +409,7 @@ int main(int argc, char **argv)
         op = page == 2u || fmp ? 0u : 1u;
         live_stage_init(&m, &p, bpm100);
         m.play = 1;
-        live_sound(&p.fm_sound, &p.cloud_sound, fmp, 0u, t, page, op, 0u, &m);
+        live_sound(&p.fm_sound, &p.cloud_sound, &p.trk[NPIQ_TRACK_TAPE].slot.tape, fmp, 0u, t, page, op, 0u, &m);
         k = 0;
     } else if (!strncmp(scene, "signal", 6)) {
         /* SIGNAL (plan 05-05): signal-p1 WEAR 0 (clean = worn: a flat residual) on FM, signal-p1-wear WEAR 100 with a

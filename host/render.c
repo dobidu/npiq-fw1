@@ -49,6 +49,13 @@
  *            eighth; 16-24 s depth 90 %, release a quarter; 24-28 s the snare as the key; 28-32 s manual hits on every
  *            beat with the kick muted (an unplayed instrument as the key). The FM at 0 dB and the CLOUD at -3 dB, so the
  *            pump is heard. Peak, RMS and the mean depth x env every 2 s on stdout
+ * --tape-demo instrument mode: the TAPE demo (core/seq/demo.c npiq_pattern_tape_demo, plan 06-01): the TAPE armed
+ *            before the first call, the first bar recorded (the first pass), the second overdubbed at 50 %; at exactly
+ *            NPIQ_TAPE_DEMO_SLOW frames disarmed and at 50 % speed, at NPIQ_TAPE_DEMO_REV reversed (a call ends at each).
+ *            The golden tests/golden/tape_beat.sha256. The TAPE's length and clamps on stdout at the end
+ * --tape-hold instrument mode (make demo-tape): the TAPE demo armed throughout at dub 100 %, input 100 %: the clamp
+ *            holds it (the count on stdout)
+ * Every instrument mode attaches an empty TAPE (plan 06-01): unarmed, it adds nothing (the older goldens prove it).
  * --no-limiter  host demos only: the master limiter bypassed (the bus goes to MASTER and the output stage's clamp),
  *            for make demo-mix's comparison file */
 #include <stdio.h>
@@ -67,6 +74,8 @@ static int16_t fx_echo_line[NPIQ_ECHO_LEN];   /* the FX's delay lines (plan 05-0
 static int16_t fx_rev_line[NPIQ_REV_LEN];
 static npiq_engine eng;
 static npiq_pattern demo;
+static npiq_tape tape;                        /* the TAPE (plan 06-01), as the app's */
+static int16_t tape_line[NPIQ_TAPE_LEN];
 
 static int parse_u32(const char *s, uint32_t *out)
 {
@@ -126,7 +135,7 @@ static int usage(void)
     fprintf(stderr, "usage: npiq_render --out F.wav [--seed S] [--seconds T] "
                     "[--block N | --random-blocks] [--master Q] [--instrument [--fm-patch P] [--cloud-patch P] "
                     "[--pitch-demo | --sound-demo | --own-copy | --mix-demo | --mix-tour | --wear-demo | --wear-tour | --fx-demo | --fx-tour | "
-                    "--pump-demo | --pump-tour] [--no-limiter]]\n");
+                    "--pump-demo | --pump-tour | --tape-demo | --tape-hold] [--no-limiter]]\n");
     return 2;
 }
 
@@ -136,7 +145,8 @@ int main(int argc, char **argv)
     uint32_t cloud_patch = 0u;
     int random_blocks = 0, instrument = 0, pitch_demo = 0, sound_demo = 0, own_copy = 0, mix_demo = 0, seed_given = 0, i;
     int mix_tour = 0, no_limiter = 0, stage = 0, wear_demo = 0, wear_sw = 0, wear_tour = 0, fx_demo = 0, fx_sw = 0, fx_tour = 0;
-    int pump_demo = 0, pump_sw = 0, pump_tour = 0;
+    int pump_demo = 0, pump_sw = 0, pump_tour = 0, tape_demo = 0, tape_sw = 0, tape_hold = 0;
+    static const uint32_t tape_at[2] = { NPIQ_TAPE_DEMO_SLOW, NPIQ_TAPE_DEMO_REV };
     static const uint32_t pump_at[2] = { NPIQ_PUMP_DEMO_SWITCH, NPIQ_PUMP_DEMO_OFF };
     npiq_pump_signal pump_last;
     uint32_t kick_last = 1000u, beat_last = 0u, win = 0u;
@@ -170,6 +180,8 @@ int main(int argc, char **argv)
         if (strcmp(a, "--fx-tour") == 0) { fx_tour = 1; continue; }
         if (strcmp(a, "--pump-demo") == 0) { pump_demo = 1; continue; }
         if (strcmp(a, "--pump-tour") == 0) { pump_tour = 1; continue; }
+        if (strcmp(a, "--tape-demo") == 0) { tape_demo = 1; continue; }
+        if (strcmp(a, "--tape-hold") == 0) { tape_hold = 1; continue; }
         if (v == NULL) return usage();
         if (strcmp(a, "--out") == 0) out = v;
         else if (strcmp(a, "--seed") == 0) { if (!parse_u32(v, &seed)) return usage(); seed_given = 1; }
@@ -185,9 +197,9 @@ int main(int argc, char **argv)
         else return usage();
         i++;
     }
-    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy || mix_demo || mix_tour || no_limiter || wear_demo || wear_tour || fx_demo || fx_tour || pump_demo || pump_tour) && !instrument) ||
+    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy || mix_demo || mix_tour || no_limiter || wear_demo || wear_tour || fx_demo || fx_tour || pump_demo || pump_tour || tape_demo || tape_hold) && !instrument) ||
         pitch_demo + sound_demo + own_copy + mix_demo + mix_tour + wear_demo + wear_tour + fx_demo + fx_tour + pump_demo +
-        pump_tour > 1)
+        pump_tour + tape_demo + tape_hold > 1)
         return usage();
 
     frames = seconds * NPIQ_FS_NOMINAL;
@@ -210,6 +222,7 @@ int main(int argc, char **argv)
                         : wear_demo ? npiq_pattern_wear_demo(&demo)
                         : fx_demo || fx_tour ? npiq_pattern_fx_demo(&demo)
                         : pump_demo || pump_tour ? npiq_pattern_pump_demo(&demo)
+                        : tape_demo || tape_hold ? npiq_pattern_tape_demo(&demo)
                         : wear_tour ? npiq_pattern_mix_demo(&demo) : npiq_pattern_demo_beat(&demo);
         if (own_copy) {
             npiq_fm_sound fs;
@@ -226,8 +239,13 @@ int main(int argc, char **argv)
         }
         if (!seed_given)
             seed = 0x6B697431u;
+        if (tape_hold)
+            (void)npiq_pattern_tape_set(&demo, 100u, 0u, 100u, 100u);
         npiq_init_instrument(&eng, seed, bpm100, &demo);
         (void)npiq_engine_fx_attach(&eng, fx_echo_line, NPIQ_ECHO_LEN, fx_rev_line, NPIQ_REV_LEN);
+        (void)npiq_engine_tape_attach(&eng, &tape, tape_line, NPIQ_TAPE_LEN);
+        if (tape_demo || tape_hold)
+            npiq_engine_tape_arm(&eng, 1u);
         npiq_fm_patch_select(&eng, fm_patch);
         npiq_cloud_patch_select(&eng, cloud_patch);
         npiq_transport(&eng, 1u);
@@ -285,6 +303,33 @@ int main(int argc, char **argv)
                 return 1;
             }
             fx_sw++;
+        }
+        if (tape_demo && tape_sw < 2 && done < tape_at[tape_sw] && n > tape_at[tape_sw] - done)
+            n = tape_at[tape_sw] - done;     /* a call ends at each TAPE edit */
+        if (tape_demo && tape_sw < 2 && done == tape_at[tape_sw]) {
+            npiq_pattern *p;
+            (void)npiq_edit_sync(&eng);
+            p = npiq_edit_begin(&eng);
+            if (p == NULL) {
+                fprintf(stderr, "npiq_render: the TAPE demo's edit was refused\n");
+                fclose(f);
+                return 1;
+            }
+            if (tape_sw == 0) {
+                npiq_engine_tape_arm(&eng, 0u);
+                npiq_pattern_tape_slow(p);
+            } else {
+                npiq_pattern_tape_rev(p);
+            }
+            if (npiq_edit_publish(&eng) != 0) {
+                fprintf(stderr, "npiq_render: the TAPE demo's edit was refused\n");
+                fclose(f);
+                return 1;
+            }
+            printf("tape-demo %.2f s: %s (len %u, passes %u, clamps %u)\n", done / (double)NPIQ_FS_NOMINAL,
+                   tape_sw == 0 ? "disarmed, 50 % speed" : "100 % reversed", (unsigned)tape.len,
+                   (unsigned)tape.passes, (unsigned)tape.clamps);
+            tape_sw++;
         }
         if (pump_demo && pump_sw < 2 && done < pump_at[pump_sw] && n > pump_at[pump_sw] - done)
             n = pump_at[pump_sw] - done;     /* a call ends at each PUMP edit */
@@ -461,5 +506,8 @@ int main(int argc, char **argv)
         perror(out);
         return 1;
     }
+    if (tape_demo || tape_hold)
+        printf("tape: len %u half-rate samples (%.3f s), first passes %u, passes %u, clamps %u\n", (unsigned)tape.len,
+               tape.len / (NPIQ_FS_NOMINAL / 2.0), (unsigned)tape.firsts, (unsigned)tape.passes, (unsigned)tape.clamps);
     return 0;
 }

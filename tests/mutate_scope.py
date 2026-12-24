@@ -20,7 +20,7 @@ S = tempfile.mkdtemp(prefix="npiq-mut-")
 E = os.path.join(ROOT, "core/engine.c")
 L = os.path.join(ROOT, "app/npiq/live.c")
 CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/mix/limiter.c",
-        "core/wear/wear.c", "core/fx/fx.c", "core/fx/echo.c", "core/fx/reverb.c", "core/pump/pump.c", "core/util/fixed.c",
+        "core/wear/wear.c", "core/fx/fx.c", "core/fx/echo.c", "core/fx/reverb.c", "core/pump/pump.c", "core/tape/tape.c", "core/util/fixed.c",
         "core/clock/clock.c", "core/seq/seq.c", "core/seq/demo.c", "core/voice/kit.c", "core/voice/fm.c",
         "core/voice/fm_sine.c", "core/voice/fm_patches.c", "core/pitch/tuning.c", "core/pitch/pmod.c",
         "core/pitch/mts.c", "core/voice/cloud.c", "core/voice/cloud_saw.c", "core/voice/cloud_patches.c"]
@@ -32,7 +32,7 @@ TAP1 = """    if (e->scope && e->scope->on)
         NPIQ_FAR(scope_tap)(e->scope, mix, m, 1u);
 """
 WEAR = "    npiq_wear_run(&e->wear, mix, m);\n"
-LIM = "    npiq_limit(&e->lim, mix, m);\n"
+LIM = "    if (e->tape)\n        NPIQ_FAR(npiq_tape_rec)(e->tape, mix, m);\n    npiq_limit(&e->lim, mix, m);\n"   # the TAPE's record between (plan 06-01)
 # (name, text, mutant, file)
 M = [
     # the tap's place in the bus

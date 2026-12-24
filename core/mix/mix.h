@@ -43,4 +43,8 @@ void npiq_mix_stereo(npiq_mix_ch *c, float *mix, uint32_t m, uint32_t sends, flo
  * o is zeroed for the next chunk */
 void npiq_mix_mono(npiq_mix_ch *c, float *o, float *mix, uint32_t m, uint32_t sends, float *se, float *sr);
 
+/* m samples of a TRACK that adds nothing this chunk (plan 06-01: the TAPE while silent): the ramp moves on exactly as
+ * npiq_mix_mono's would (each gain follows from its target, step and the samples left) */
+void npiq_mix_skip(npiq_mix_ch *c, uint32_t m);
+
 #endif

@@ -55,7 +55,10 @@ the same sample in every split.
 ## The buses
 
 - **Dry stereo bus.** The KIT's mix, scaled and panned in place (`npiq_mix_stereo`). The FM and CLOUD pools'
-  mono outputs are then scaled, panned and added (`npiq_mix_mono`).
+  mono outputs are then scaled, panned and added (`npiq_mix_mono`), then the TAPE's playback as TRACK 4 (plan
+  06-01, docs/TAPE.md; `NPIQ_MIX_TRACKS` 3 → 4). A chunk where the TAPE adds nothing (empty or stopped and faded)
+  moves its channel's ramp on without adding (`npiq_mix_skip`, the same arithmetic as `npiq_mix_mono` over
+  silence), so an empty TAPE leaves the bus bit for bit.
 - **Send buses** `send_echo`, `send_rev` (one chunk each, mono, in `npiq_engine`). The KIT sets them and the pools
   add, while any TRACK has a send on (`sends_on`, recomputed when a block changes). When the last send goes off,
   both buses are zeroed once (`sends_clear`), so a send never leaves stale samples behind. Nothing reads them yet:

@@ -62,9 +62,18 @@ typedef struct npiq_seq {
     npiq_track_run run[NPIQ_TRACKS];
     volatile uint32_t bpm_pending;   /* written by the UI (one word), read once a block; a start sets it clamped */
     uint8_t fill;
+    uint8_t tape_flags;    /* NPIQ_SEQ_TAPE_* (plan 06-01; in what was padding) */
     uint32_t dropped;      /* events refused: a full queue (should stay 0) */
     uint32_t late;         /* events that would have fallen before now (only at the start or after a jump) */
+    /* TRACK 4's loop start (plan 06-01, docs/TAPE.md): the TAPE's loop clock. Not an event: no event list or count
+     * moves. */
+    uint32_t tape_due;     /* the next loop start, an absolute sample (NPIQ_SEQ_TAPE_DUE) */
+    uint32_t tape_loop;    /* after npiq_seq_block: the offset of its first loop start in the block, or
+                            * NPIQ_SEQ_NO_LOOP (inside it: that start, absolute, while NPIQ_SEQ_TAPE_HIT) */
 } npiq_seq;
+#define NPIQ_SEQ_TAPE_DUE 1u
+#define NPIQ_SEQ_TAPE_HIT 2u
+#define NPIQ_SEQ_NO_LOOP  0xFFFFFFFFu
 
 /* Set up a sequencer that plays pattern p (kept by pointer: p must outlive it). */
 void npiq_seq_init(npiq_seq *s, const npiq_pattern *p, uint32_t bpm100);

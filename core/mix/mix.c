@@ -138,3 +138,11 @@ NPIQ_HOT void npiq_mix_mono(npiq_mix_ch *c, float *o, float *mix, uint32_t m, ui
         o[i] = 0.0f;
     }
 }
+
+NPIQ_HOT void npiq_mix_skip(npiq_mix_ch *c, uint32_t m)
+{
+    if (c->left == 0u)
+        return;
+    c->left = c->left > m ? c->left - m + 1u : 1u;   /* ramp_one takes the last one: the same arithmetic */
+    ramp_one(c);
+}

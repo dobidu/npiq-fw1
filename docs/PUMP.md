@@ -13,7 +13,8 @@ breathes with the key. PUMP is part of the SIGNAL DEVIATION. The code is in `cor
 The render order of one chunk (`bus_chunk`, docs/CORE.md):
 
 ```
-pump_begin -> duck KIT -> KIT mix -> FM: render, duck, mix -> CLOUD: render, duck, mix -> pump_end
+pump_begin -> duck KIT -> KIT mix -> FM: render, duck, mix -> CLOUD: render, duck, mix
+           -> TAPE (TRACK 4, plan 06-01): play, duck, mix -> pump_end
            -> FX returns added -> WEAR -> limiter -> MASTER
 ```
 
@@ -60,7 +61,8 @@ One envelope for the whole instrument, 0 … 1, per sample:
 A key event in any phase restarts the attack from where env is, so a retrigger never jumps. The attack's step
 ((1 − env) / att_n) is one division a key event, never a sample.
 
-Each TRACK's gain is 1 − depth × amount × env. Depth and the three amounts ramp together over `NPIQ_MIX_RAMP` = 64
+Each TRACK's gain is 1 − depth × amount × env. Depth and the four amounts (the TAPE's since plan 06-01:
+`NPIQ_PUMP_TRACKS` 4) ramp together over `NPIQ_MIX_RAMP` = 64
 samples when the block or a `pump` byte changes, from where they are (value = target − step × samples left: lands
 exactly, as in the mix). When depth reaches 0 at a ramp's end, PUMP is skipped from that sample: env 0, key events
 ignored.

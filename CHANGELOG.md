@@ -5,6 +5,24 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ## [Unreleased]
 
+### Phase 6 — TAPE and glitch (host, before M1)
+
+- **06-01** The TAPE engine (docs/TAPE.md):
+  - **TRACK 4** records the worn master (after WEAR, before the limiter; its own playback included) into a 256 KiB
+    line at Fs/2 (5.94 s), overdubs with dub 0–100 % and input 0–100 %, and plays back at 25–200 % (a 20 ms glide)
+    or reversed, through a four-point Hermite and the half-band interpolator. The loop is TRACK 4's pattern length:
+    the first armed pass sets it. Head gap, crossfaded restarts, the seam's weight, erase with a fade.
+  - **Controls** (docs/CONTROLS.md): REC with focus TAPE arms it; KNOB 1–4 on SOUND page 1: speed, rev, dub,
+    input; SEL + EDIT on SOUND erases it. A panic disarms it.
+  - **Mix and PUMP** take 4 TRACKS; an empty TAPE leaves the bus bit for bit (every older golden unchanged). New
+    golden `tape_beat` (`host/render --instrument --tape-demo`).
+  - **Aliasing** (docs/ALIASING.md "Phase 6", `make alias-tape`): the decimator passes; 10 cases over the
+    threshold (clamp, Hermite images, half-band transition, varispeed fold), proposals T1–T5. T1 applied at the
+    checkpoint: the forward read head starts at the integer 3 (`NPIQ_TAPE_HEAD`), so the read at 100 % is flat
+    (was −13 dB at 10 kHz); an overdub drifts 22 µs earlier a pass.
+  - **Cost** (docs/BUDGETS.md "The TAPE"): 851.5 cycles/frame ×2 against `NPIQ_CYC_TAPE` 100 (reported); the
+    whole render 9 347.3. `npiq_seq_stop`, `npiq_kit_silence`, `npiq_pump_panic` moved to XIP for RAM code room.
+
 ### Phase 5 — SIGNAL deviation (host, before M1)
 
 - **05-07** The phase 5 close:

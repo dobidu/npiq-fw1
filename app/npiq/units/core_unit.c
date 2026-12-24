@@ -55,3 +55,4 @@
 #include "../../../core/voice/cloud.c"
 #include "../../../core/voice/cloud_saw.c"
 #include "../../../core/voice/cloud_patches.c"
+#include "../../../core/tape/tape.c"   /* the TAPE (plan 06-01): XIP (no NPIQ_HOT), reached through PLAT_FAR */

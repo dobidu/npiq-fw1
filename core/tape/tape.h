@@ -1,0 +1,177 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* npiq FW-1 - the TAPE (plan 06-01, docs/TAPE.md, HANDOFF 5.1 and 5.4): TRACK 4, a mono int16 line at Fs/2 that
+ * re-records the master after WEAR (the TAPE's own playback included, Carlos's decision (a), 2026-12-23) with an
+ * overdub amount, and plays it back with varispeed (25..200 %, the pitch moves with it) and reverse.
+ *
+ * Both the line and this state are the app's memory (npiq_engine_tape_attach): the engine keeps one pointer.
+ *
+ * Time. Everything runs on half-rate samples: one at each even frame of the frame count since attach (the
+ * halfrate.h converters' phase rule). A chunk is two passes:
+ * - npiq_tape_play, before the mix: the heads. The loop clock, the write head's plan for the chunk (which position
+ *   each half-rate sample will write, wplan) and the read head's output, through the halfrate.h interpolator to Fs.
+ * - npiq_tape_rec, after WEAR and before the limiter: the master's mono (L + R) / 2 through the halfrate.h
+ *   decimator, written where wplan says: s = in x input + old x dub, truncated and clamped to int16 (clamps counted).
+ * The read of half-rate sample n never depends on which chunk a write fell in: a tap on a position written within the
+ * last NPIQ_TAPE_G half-rate samples (the zone) gives exactly 0, and a positional window fades the read before it
+ * gets there (the head gap). A tap ahead of the write head reads what the line held before this pass.
+ *
+ * The loop. Both heads restart at the loop start of TRACK 4 (the sequencer's npiq_seq.tape_loop). The write head
+ * writes at 1x from 0; the read head starts NPIQ_TAPE_HEAD ahead of it (forward): an integer, so at 100 % every read
+ * lands on a sample (no interpolation loss); the read-to-tap round trip is NPIQ_TAPE_D, so what is played from p is
+ * recorded back at p - (NPIQ_TAPE_HEAD - NPIQ_TAPE_D): a re-recorded layer moves 0.482 half-rate samples (22 us)
+ * earlier a pass.
+ * - An arm while the tape is empty waits for the next loop start; that pass is the first pass: it writes with dub
+ *   forced to 0 and the playback silent, and it ends at the next loop start (len = the samples written) or at the
+ *   line's end. A first pass cut short (disarm, stop, panic) keeps what it wrote (len = written; shorter than
+ *   NPIQ_TAPE_MIN_LEN: empty). Nothing beyond len is ever read.
+ * - After it, len is fixed. A loop longer than len: the write head stops at len and the playback fades out after
+ *   NPIQ_TAPE_XF samples, until the restart. Shorter: the restart comes early.
+ * - Every jump of the read head (a restart elsewhere than where it is) is a crossfade of NPIQ_TAPE_XF samples between
+ *   the old head and the new. The seam at len -> 0 keeps a weight (seam, 0..1): the share of a step there may hold.
+ *   1 when its two sides were not written one after the other; each pass that writes through the loop start
+ *   continuously scales it by its dub (what is left of the old step under the new material). A positional window
+ *   fades the read toward 1 - seam at the seam.
+ *
+ * Erase is O(1): len = 0 (the line keeps its stale samples; nothing reads past len). A playing tape fades out first.
+ *
+ * No libm, no division per sample, no struct copies. */
+#ifndef NPIQ_TAPE_H
+#define NPIQ_TAPE_H
+
+#include <stdint.h>
+#include "../util/hot.h"
+#include "../fx/halfrate.h"
+
+#define NPIQ_TAPE_LEN     131072u   /* half-rate samples: 5.94 s; x 2 B = NPIQ_RAM_TAPE (checked in core/budget.h) */
+#define NPIQ_TAPE_CHUNK   256u      /* frames in a chunk at most (NPIQ_ENGINE_CHUNK, checked in core/engine.c) */
+#define NPIQ_TAPE_HCHUNK  (NPIQ_TAPE_CHUNK / 2u)   /* half-rate samples in a chunk at most */
+#define NPIQ_TAPE_SCALE   16384.0f  /* the line's scale: +-2.0 full range (NPIQ_FX_SCALE) */
+#define NPIQ_TAPE_INV     (1.0f / 16384.0f)
+#define NPIQ_TAPE_BIG     4.0f      /* the tap's input held within +-BIG (the decimator's state stays finite) */
+
+/* the read-to-tap round trip in half-rate samples, read head ahead of the write head (forward, 100 %): the halfrate.h
+ * interpolator then decimator at DC; the mix and WEAR (wow/flutter off) add none. tests/test_tape.c measures it */
+#define NPIQ_TAPE_D       2.518f
+/* where the forward read head starts, half-rate samples ahead of the write head: the integer at or above D, so the read
+ * at 100 % is flat (at D's fraction 0.518 the 4-point Hermite is a low-pass: -13 dB at 10 kHz; docs/ALIASING.md T1) */
+#define NPIQ_TAPE_HEAD    3u
+/* crossfades, fades and the gain's slew: half-rate samples (1.45 ms) */
+#define NPIQ_TAPE_XF      32u
+#define NPIQ_TAPE_XF_INV  (1.0f / 32.0f)
+/* the zone: positions written within the last G half-rate samples (a chunk's worth, the taps' span and D) */
+#define NPIQ_TAPE_G       (NPIQ_TAPE_HCHUNK + 4u + 3u)
+/* the head gap's window outside the zone, positions: the gain's slew reaches 0 before a tap gets in at the fastest
+ * closing speed (reverse at 200 % against the write head: 3 positions a sample) */
+#define NPIQ_TAPE_GAP_W   (3u * NPIQ_TAPE_XF)
+/* the seam's window, positions (the read at 200 %: 2 positions a sample) */
+#define NPIQ_TAPE_SEAM_W  (2u * NPIQ_TAPE_XF)
+/* a loop shorter than this is no loop: a first pass cut sooner leaves the tape empty */
+#define NPIQ_TAPE_MIN_LEN 512u
+/* speed and dub/input glide: half-rate samples. Speed 20 ms; dub and input NPIQ_MIX_RAMP frames (32) */
+#define NPIQ_TAPE_GLIDE   441u
+#define NPIQ_TAPE_GLIDE_INV (1.0f / 441.0f)
+#define NPIQ_TAPE_RAMP    32u
+#define NPIQ_TAPE_RAMP_INV (1.0f / 32.0f)
+
+typedef char npiq_tape_min_len[NPIQ_TAPE_MIN_LEN >= 2u * (NPIQ_TAPE_G + NPIQ_TAPE_GAP_W) &&
+                               NPIQ_TAPE_MIN_LEN >= 2u * NPIQ_TAPE_SEAM_W ? 1 : -1];
+
+/* the TAPE's settings in the pattern (TRACK 4's 16-byte pitch slot, core/seq/pattern.h): a zeroed block is 100 %,
+ * forward, dub 0, input 100 % */
+#define NPIQ_TAPE_SPEED_MIN 25u
+#define NPIQ_TAPE_SPEED_MAX 200u
+typedef struct npiq_tape_cfg {
+    int8_t speed;          /* speed - 100: -75 .. +100 (25 .. 200 %) */
+    uint8_t rev;           /* 0 forward, 1 reverse */
+    uint8_t dub;           /* overdub, 0..100 % of the old sample kept */
+    uint8_t input_off;     /* 100 - input: 0..100 (input 100..0 %) */
+    uint8_t pad[12];
+} npiq_tape_cfg;           /* 16 bytes, the size of npiq_track_pitch */
+typedef char npiq_tape_cfg_size[sizeof(npiq_tape_cfg) == 16u ? 1 : -1];
+
+/* the write head's states */
+enum npiq_tape_rec { NPIQ_TAPE_IDLE, NPIQ_TAPE_WAIT, NPIQ_TAPE_FIRST, NPIQ_TAPE_DUB };
+
+/* wplan entries: a position, NPIQ_TAPE_NOW (no write), with NPIQ_TAPE_W1 on a first-pass write (dub forced 0) */
+#define NPIQ_TAPE_NOW 0xFFFFFFFFu
+#define NPIQ_TAPE_W1  0x80000000u
+
+/* A run of writes: n positions ending at last, written at consecutive half-rate samples, the newest age samples ago.
+ * Its positions written within the last NPIQ_TAPE_G samples: min(n, G - age). A write that does not continue the newest
+ * run (another position, or after a pause) starts a new run, and the older is dropped: it ended at a call's start (a
+ * disarm) or at least a loop (>= NPIQ_TAPE_MIN_LEN > G samples) before, so none of it is in the zone any more */
+typedef struct npiq_tape_seg {
+    uint32_t last, n, age;
+} npiq_tape_seg;
+
+/* a read head: position i + f, 0 <= i < len, 0 <= f < 1 */
+typedef struct npiq_tape_head {
+    uint32_t i;
+    float f;
+} npiq_tape_head;
+
+typedef struct npiq_tape {
+    int16_t *line;               /* NPIQ_TAPE_LEN samples, or NULL: the TAPE is off */
+    uint32_t len;                /* the loop, half-rate samples; 0: empty */
+    uint32_t frame;              /* frames since attach (the half-rate phase) */
+    uint32_t w;                  /* the write head: the position the next half-rate sample writes (<= len) */
+    uint32_t over;               /* half-rate samples the write head has stood at len (capped) */
+    uint32_t rec;                /* enum npiq_tape_rec */
+    uint32_t armed, playing;     /* taken at a call's start */
+    uint32_t erase;              /* an erase waits for the gain to reach 0 */
+    float seam;                  /* the seam's step weight: 1 not written through; x dub each pass written through */
+    npiq_tape_seg z[2];          /* the zone: the newest run of writes and the one before it */
+    uint32_t wprev;              /* the position the last half-rate sample wrote, or NPIQ_TAPE_NOW */
+    uint32_t quiet;              /* 1: the interpolator's state is zeros and the output is 0 */
+    uint32_t zq;                 /* zeros in a row at the interpolator's input (to TAPE_ZQ) */
+    uint32_t lpend;              /* a loop start fell after the chunk's last half-rate sample: at the next one */
+    npiq_tape_head rd, old;      /* the read head; the old head of a crossfade */
+    uint32_t xf;                 /* crossfade samples left (old fading out) */
+    float g;                     /* the gain (gate x windows), slewed 1/XF a sample */
+    float s, s_tgt, s_step;      /* the signed speed, its target and step */
+    uint32_t s_left;
+    float dub, dub_tgt, dub_step;      /* the record gains, ramped over NPIQ_TAPE_RAMP */
+    float inp, inp_tgt, inp_step;
+    uint32_t r_left;             /* dub and input ramp samples left */
+    npiq_hb_dec dec;
+    npiq_hb_int up;
+    uint32_t nh;                 /* this chunk's half-rate count (play -> rec) */
+    uint32_t wplan[NPIQ_TAPE_HCHUNK];   /* this chunk's writes, one entry a half-rate sample */
+    float out[NPIQ_TAPE_CHUNK];  /* this chunk's playback at Fs (mono), into the mix bus */
+    /* written by the UI only */
+    volatile uint32_t rec_req;   /* 1: armed (a level) */
+    volatile uint32_t erase_req; /* erases asked for so far */
+    /* written by the render only */
+    volatile uint32_t erase_ack;
+    volatile uint32_t clamps;    /* samples clamped to int16 at the record tap since attach */
+    volatile uint32_t passes;    /* loop starts with the tape not empty, since attach */
+    volatile uint32_t firsts;    /* first passes ended (len set) since attach */
+} npiq_tape;
+
+/* Attach a line of n samples (n >= NPIQ_TAPE_LEN; only NPIQ_TAPE_LEN are used): zeroes t and the line (not the audio
+ * path), empty. A NULL line or state, or a short line: the TAPE stays off (t's line NULL when t is given). Returns 1
+ * when attached. */
+uint32_t npiq_tape_attach(npiq_tape *t, int16_t *line, uint32_t n);
+
+/* a call's start (the render): the transport (playing), a panic, the arm level, an erase asked for, and the settings
+ * (speed, reverse, dub, input; a change glides) */
+void npiq_tape_begin(npiq_tape *t, uint32_t playing, uint32_t panicked, const npiq_tape_cfg *c);
+
+/* the play pass of a chunk of m frames (1..NPIQ_TAPE_CHUNK); loop: the frame of TRACK 4's loop start in the chunk,
+ * or >= m (none). Returns 1 if t->out holds sound to mix (0: silence, out untouched) */
+uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop);
+
+/* the record pass of the same chunk: mix (2m floats, the master after WEAR). Moves the frame count on */
+void npiq_tape_rec(npiq_tape *t, const float *mix, uint32_t m);
+
+/* 4-point, 3rd-order Hermite (x-form): Niemitalo, "Polynomial Interpolators for High-Quality Resampling of
+ * Oversampled Audio" (2001), section 6.2.2 (as code there). x at -1, 0, 1, 2; f in [0, 1) */
+NPIQ_INLINE float npiq_tape_hermite(float xm1, float x0, float x1, float x2, float f)
+{
+    float c1 = 0.5f * (x1 - xm1);
+    float c2 = xm1 - 2.5f * x0 + 2.0f * x1 - 0.5f * x2;
+    float c3 = 0.5f * (x2 - xm1) + 1.5f * (x0 - x1);
+    return ((c3 * f + c2) * f + c1) * f + x0;
+}
+
+#endif

@@ -79,4 +79,18 @@ void npiq_pattern_pump_off(npiq_pattern *p);
 #define NPIQ_PUMP_DEMO_SWITCH 150007u
 #define NPIQ_PUMP_DEMO_OFF 300011u
 
+/* p = the TAPE demo (plan 06-01; the golden tests/golden/tape_beat.sha256): the demo beat with WEAR at 30 % and TRACK 4
+ * one bar long (16 x 1/16), the TAPE at 100 %, forward, dub 50 %, input 50 %. host/render --tape-demo arms the TAPE
+ * before the first call: the first bar is the first pass (dub forced 0), the second an overdub at 50 %. Returns its
+ * tempo. Not for the audio path. */
+uint32_t npiq_pattern_tape_demo(npiq_pattern *p);
+
+/* The TAPE demo's edits, handed over by host/render --tape-demo at exactly these frames (a call ends there): at
+ * NPIQ_TAPE_DEMO_SLOW the TAPE disarmed and at 50 % speed; at NPIQ_TAPE_DEMO_REV 100 % reversed. Not for the audio
+ * path. */
+void npiq_pattern_tape_slow(npiq_pattern *p);
+void npiq_pattern_tape_rev(npiq_pattern *p);
+#define NPIQ_TAPE_DEMO_SLOW 180007u
+#define NPIQ_TAPE_DEMO_REV 300011u
+
 #endif

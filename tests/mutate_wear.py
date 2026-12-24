@@ -21,7 +21,7 @@ H = os.path.join(ROOT, "core/wear/wear.h")
 E = os.path.join(ROOT, "core/engine.c")
 Q = os.path.join(ROOT, "core/seq/seq.c")
 CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/mix/limiter.c",
-        "core/wear/wear.c", "core/fx/fx.c", "core/fx/echo.c", "core/fx/reverb.c", "core/pump/pump.c", "core/util/fixed.c", "core/clock/clock.c", "core/seq/seq.c", "core/seq/demo.c",
+        "core/wear/wear.c", "core/fx/fx.c", "core/fx/echo.c", "core/fx/reverb.c", "core/pump/pump.c", "core/tape/tape.c", "core/util/fixed.c", "core/clock/clock.c", "core/seq/seq.c", "core/seq/demo.c",
         "core/voice/kit.c", "core/voice/fm.c", "core/voice/fm_sine.c", "core/voice/fm_patches.c",
         "core/pitch/tuning.c", "core/pitch/pmod.c", "core/pitch/mts.c", "core/voice/cloud.c",
         "core/voice/cloud_saw.c", "core/voice/cloud_patches.c"]
@@ -75,8 +75,9 @@ M = [
     ("entry sanitising removed", "            wear_entry(x, n);\n", "", W),
     ("wear_take never copies", "    if (d != 0u) {\n        for (i = 0; i < WEAR_WORDS; i++)",
      "    if (0) {\n        for (i = 0; i < WEAR_WORDS; i++)", E),
-    ("WEAR after the limiter", "    npiq_wear_run(&e->wear, mix, m);\n    npiq_limit(&e->lim, mix, m);",
-     "    npiq_limit(&e->lim, mix, m);\n    npiq_wear_run(&e->wear, mix, m);", E),
+    ("WEAR after the limiter",
+     "    npiq_wear_run(&e->wear, mix, m);\n    if (e->tape)\n        NPIQ_FAR(npiq_tape_rec)(e->tape, mix, m);\n    npiq_limit(&e->lim, mix, m);",
+     "    npiq_limit(&e->lim, mix, m);\n    if (e->tape)\n        NPIQ_FAR(npiq_tape_rec)(e->tape, mix, m);\n    npiq_wear_run(&e->wear, mix, m);", E),
     ("setter: FOLLOW not kept", "(b->stage[k] == NPIQ_WEAR_FOLLOW ? NPIQ_WEAR_FOLLOW",
      "(b->stage[k] == 0xFEu ? NPIQ_WEAR_FOLLOW", Q),
     ("pattern default: stages held at 0", "        p->master.stage[i] = NPIQ_WEAR_FOLLOW;",

@@ -28,7 +28,8 @@ else arrives with the phase named.
 | KNOB 1–4 on SOUND, page 1, CLOUD | cutoff (a note a detent, shown in Hz), resonance (0–99), filter envelope (−96..+96 semitones), oscillators (1–2) | yes (plan 04-08) |
 | SEL held + KNOB 1–4 on SOUND, page 1, CLOUD | wave (clockwise pulse, anticlockwise saw), pulse width (5–95 %), tune (−1 200..+1 200 cents, 1 a detent), key follow (0–100 %) | yes (plan 04-08) |
 | KNOB 1–4 on SOUND, page 2, CLOUD | the amplitude envelope's attack, decay, sustain, release; with SEL held, the filter envelope's | yes (plan 04-08), the FM's steps |
-| KNOB 1–4 on SOUND, focus KIT / TAPE | nothing (no patch) | yes |
+| KNOB 1–4 on SOUND, focus KIT | nothing (no patch) | yes |
+| KNOB 1–4 on SOUND, page 1, focus TAPE | speed (25–200 %), rev (fwd / rev: clockwise rev, anticlockwise fwd), dub (0–100 %), input (0–100 %) | yes (plan 06-01): 1 a detent, taken at the next handover; a speed change glides over 20 ms; page 2 and the SEL LAYER: nothing. docs/TAPE.md |
 | KNOB 1–4 on SIGNAL, page 1 | WEAR (the master macro, as ALGORITHM), the focus TRACK's PUMP amount, echo send, reverb send | yes (plan 05-05): 0–100 %, 1 a detent; taken at the next handover |
 | SEL held + KNOB 1–4 on SIGNAL, page 1 | echo time, feedback, tone, return | yes (plan 05-05): time steps through 1/32 1/16t 1/16 1/16d 1/8t 1/8 1/8d 1/4t 1/4 1/4d 1/2 1bar, then 0–255 on the ms ruler (the ends hold); feedback 0–120 %; tone, return 0–100 |
 | KNOB 1–4 on SIGNAL, page 2 | PUMP depth, attack, hold, release | yes (plan 05-05): 0–100 a detent (attack, hold and release are table steps, shown in ms) |
@@ -48,12 +49,12 @@ The encoders have no end stops, so there is no jump and no soft takeover. One de
 | HOME | STAGE; hold for help | yes (plan 03-06): back to the STAGE, as it was. Help: phase 7 |
 | ENV | TIME of the focus TRACK | yes: opens page 1 (plan 03-06); ENV again turns the page, 1 ↔ 2: page 2 is the RICOCHET figure (plan 03-07). Lit while TIME is open; HOME, then ENV, opens page 1 again |
 | LFO | PITCH of the focus TRACK | yes (plan 04-07): opens page 1 (the 12 pitch classes); LFO again turns the page, 1 ↔ 2 (page 2: the DRIFT figure); lit while PITCH is open; HOME back to the STAGE, ENV to TIME. **SEL + LFO** on PITCH: the focus TRACK back to its patch's pitch (own 0) |
-| EDIT | SOUND of the focus TRACK | yes (plan 04-08): opens page 1 (FM: the algorithm; CLOUD: the filter and the oscillators); EDIT again turns the page, 1 ↔ 2 (page 2: the envelopes); lit while SOUND is open; HOME back to the STAGE, ENV to TIME, LFO to PITCH. **SEL + EDIT** on SOUND: the focus TRACK back to its factory patch (own 0). On KIT and TAPE the screen says `none` |
+| EDIT | SOUND of the focus TRACK | yes (plan 04-08): opens page 1 (FM: the algorithm; CLOUD: the filter and the oscillators); EDIT again turns the page, 1 ↔ 2 (page 2: the envelopes); lit while SOUND is open; HOME back to the STAGE, ENV to TIME, LFO to PITCH. **SEL + EDIT** on SOUND: the focus TRACK back to its factory patch (own 0); with focus TAPE it **erases the TAPE** (plan 06-01: it fades out, then empties; the next armed pass is a first pass). On KIT and TAPE the screen says `none` (TAPE: its four settings in the knob row) |
 | FX | SIGNAL of the focus TRACK | yes (plan 05-05): a **tap** (released within 300 ms, no key meanwhile) opens page 1 (the residual and the PUMP curve); FX again turns the page, 1 ↔ 2 (page 2: the PUMP figure); lit while SIGNAL is open; HOME back to the STAGE, ENV / LFO / EDIT to their screens |
 | GLO | SETUP | phase 7 (with the CLEAN SCREEN item: the wear visual off, plan 05-06; until then a simulator command) |
 | PLAY | start / stop the pattern | yes: from step 0; a stop lets the sounds ring out |
 | SEQ | toggles KEYS / STEPS | yes: lit in STEPS; the app boots in STEPS |
-| REC | real-time recording | yes (plan 03-05): a **tap** (released within 300 ms, no key pressed meanwhile) arms or disarms, in either mode; armed: the red rec pictogram, REC lit. Recording writes only from KEYS while playing |
+| REC | real-time recording | yes (plan 03-05): a **tap** (released within 300 ms, no key pressed meanwhile) arms or disarms, in either mode; armed: the red rec pictogram, REC lit. Recording writes only from KEYS while playing. **With focus TAPE** (plan 06-01) the tap arms or disarms the TAPE instead (never the notes): armed and playing, it records the worn bus from TRACK 4's next loop start; REC's light and the pictogram show the TAPE's arm while TAPE has the focus. A panic disarms it |
 | SAVE | save; held = undo | phase 7 |
 | OCT− / OCT+ | octave, page in STEPS, back / confirm in SETUP | yes: in KEYS the octave of TRACKS 1–3, −2..+2 (KNOB 3's column shows it, unit "oct"); in STEPS the 16-step pages of the focus TRACK, up to its length, no wrap |
 | ARP held | LAYER: glitch gestures on TAPE | phase 6 |
@@ -69,7 +70,7 @@ The encoders have no end stops, so there is no jump and no soft takeover. One de
 | Focus | Keys |
 |---|---|
 | KIT | white keys 1–8: kick, snare, closed hat, open hat, clap, low tom, high tom, click (SEL + ALGORITHM's order). The other keys play nothing |
-| TRACKS 1–3 | every key a note: key 1 is F3 (53) at octave 0, a semitone a key, OCT−/OCT+ ±12 (−2..+2). Stamped. FM (TRACK 1) sounds while the key is held (plan 04-03): its release is a key-up for the note and TRACK it started, whatever the octave or focus is by then, and goes out even with REC or SEL down. Leaving KEYS (SEQ) releases every note still held. CLOUD (TRACK 2) the same way since plan 04-06. TAPE: silent until its plan |
+| TRACKS 1–3 | every key a note: key 1 is F3 (53) at octave 0, a semitone a key, OCT−/OCT+ ±12 (−2..+2). Stamped. FM (TRACK 1) sounds while the key is held (plan 04-03): its release is a key-up for the note and TRACK it started, whatever the octave or focus is by then, and goes out even with REC or SEL down. Leaving KEYS (SEQ) releases every note still held. CLOUD (TRACK 2) the same way since plan 04-06. TAPE: the keys play nothing (its sound is its recording, docs/TAPE.md) |
 
 A note sounds at the start of the next audio block after the frame that read the key (the render takes the queue
 there, before the sequencer's events; a KIT note at offset 0 of the block). A full queue (16) drops the note and

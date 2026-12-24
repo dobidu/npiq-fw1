@@ -627,7 +627,7 @@ static void sound_knob_band(const ui_stage *m, ui_band *b)
 {
     const ui_sound *sd = &m->sound;
     int i;
-    if (sd->empty)
+    if (sd->empty && sd->kind != UI_SND_TAPE)   /* the TAPE (plan 06-01): its settings, no patch */
         return;
     for (i = 0; i < 4; i++) {
         int x = i * UI_KNOB_COL_W, x1 = x + UI_KNOB_COL_W - 1;

@@ -153,7 +153,12 @@
     X(SY_4,     "1/4")                     \
     X(SY_4D,    "1/4d")                    \
     X(SY_2,     "1/2")                     \
-    X(SY_BAR,   "1bar")
+    X(SY_BAR,   "1bar")                    \
+    X(SPEED,    "speed")                   \
+    X(REV,      "rev")                     \
+    X(FWD,      "fwd")                     \
+    X(DUB,      "dub")                     \
+    X(INPUT,    "input")
 
 #define UI_STR_ENUM_(id, text) UI_S_##id,
 enum ui_str_id { UI_STRING_TABLE(UI_STR_ENUM_) UI_S_COUNT };

@@ -257,3 +257,25 @@ void npiq_pattern_pump_off(npiq_pattern *p)
 {
     pump(p, 1u, 0u, 40u);
 }
+
+uint32_t npiq_pattern_tape_demo(npiq_pattern *p)
+{
+    uint32_t bpm100 = npiq_pattern_demo_beat(p);
+    npiq_master_signal m = p->master;
+    p->trk[NPIQ_TRACK_TAPE].length = 16u;  /* TRACK 4's loop: one bar */
+    p->trk[NPIQ_TRACK_TAPE].div = NPIQ_DIV_16;
+    m.wear = 30u;
+    (void)npiq_pattern_master_set(p, &m);
+    (void)npiq_pattern_tape_set(p, 100u, 0u, 50u, 50u);
+    return bpm100;
+}
+
+void npiq_pattern_tape_slow(npiq_pattern *p)
+{
+    (void)npiq_pattern_tape_set(p, 50u, 0u, 50u, 50u);
+}
+
+void npiq_pattern_tape_rev(npiq_pattern *p)
+{
+    (void)npiq_pattern_tape_set(p, 100u, 1u, 50u, 50u);
+}

@@ -375,7 +375,7 @@ static void test_clamp(void)
     npiq_pattern_init(&P);
     T_CHECK(npiq_pattern_pitch_set(&P, 1, &b) == 10, "ten fields clamped");
     T_CHECK(npiq_pattern_pitch_set(&P, 4, &b) == -1, "bad TRACK");
-    b = P.trk[1].pitch;
+    b = P.trk[1].slot.pitch;
     T_CHECK(b.own == 1u && b.table == 15u && b.ref == 11u && b.drift_depth == 100u && b.vib_depth == 100u &&
             b.spread == 100u && b.pad[0] == 0u && b.drift_rate == NPIQ_PMOD_DRIFT_RATE_MIN && b.glide_ms == 10000u &&
             b.vib_rate == NPIQ_PMOD_VIB_RATE_MIN && b.vib_delay_ms == 5000u, "clamped values");

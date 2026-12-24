@@ -711,8 +711,8 @@ static void test_worst_case(void)
 
 static void test_size(void)
 {
-    T_CHECK(sizeof(npiq_engine) <= NPIQ_RAM_ENGINE_MAX, "sizeof(npiq_engine) %u > %u", (unsigned)sizeof(npiq_engine),
-            NPIQ_RAM_ENGINE_MAX);
+    T_CHECK(sizeof(npiq_engine) <= NPIQ_RAM_ENGINE_MAX + T_ENGINE_HOST_SLACK, "sizeof(npiq_engine) %u > %u + host slack",
+            (unsigned)sizeof(npiq_engine), NPIQ_RAM_ENGINE_MAX);
     printf("     sizeof: engine %u (pattern %u x 2, seq %u, kit %u, events %u, FM pool %u + its chunk %u), host\n",
            (unsigned)sizeof(npiq_engine), (unsigned)sizeof(npiq_pattern), (unsigned)sizeof(npiq_seq),
            (unsigned)sizeof(npiq_kit), (unsigned)(sizeof(npiq_event) * NPIQ_ENGINE_EV_MAX), (unsigned)sizeof(npiq_fm),

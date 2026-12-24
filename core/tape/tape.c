@@ -1,0 +1,492 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* npiq FW-1 - the TAPE (see tape.h, docs/TAPE.md). XIP on the FM-1 (not NPIQ_HOT): the render reaches it through
+ * NPIQ_FAR, once a call (npiq_tape_begin) and twice a chunk (npiq_tape_play, npiq_tape_rec), from RAM code that
+ * app/npiq/fm1.toml's ram_code_allow lists (npiq_render, bus_chunk). */
+#include "tape.h"
+
+/* zeros in a row at the interpolator's input before its state is set to zeros (then the output is exactly 0) */
+#define TAPE_ZQ 16u
+/* the decimator's states are flushed to 0 below this once a call (as the FX's half-bands, docs/FX.md): a silent bus
+ * while armed would otherwise take the all-pass states through subnormals (docs/CORE.md rule 5) */
+#define TAPE_FLOOR 1e-15f
+
+static void tape_zero(void *p, uint32_t n)
+{
+    volatile uint8_t *b = (volatile uint8_t *)p;   /* no memset: core/ links no libc (attach only) */
+    uint32_t i;
+    for (i = 0; i < n; i++)
+        b[i] = 0;
+}
+
+uint32_t npiq_tape_attach(npiq_tape *t, int16_t *line, uint32_t n)
+{
+    uint32_t i;
+    if (!t)
+        return 0;
+    tape_zero(t, (uint32_t)sizeof *t);
+    if (!line || n < NPIQ_TAPE_LEN)
+        return 0;                          /* off: line NULL, the render never calls in */
+    {
+        volatile int16_t *l = line;        /* the line zeroed here, once (never in the audio path) */
+        for (i = 0; i < NPIQ_TAPE_LEN; i++)
+            l[i] = 0;
+    }
+    t->line = line;
+    t->wprev = NPIQ_TAPE_NOW;
+    t->seam = 1.0f;
+    t->quiet = 1;
+    t->s = t->s_tgt = 1.0f;
+    t->inp = t->inp_tgt = 1.0f;
+    return 1;
+}
+
+/* ---- the settings and the requests, at a call's start ---- */
+
+NPIQ_INLINE uint32_t tape_min(uint32_t a, uint32_t b) { return a < b ? a : b; }
+
+/* tape_first_end, tape_erase_now and tape_loop_start: out of line (NPIQ_NOINLINE), events of a block at most; the
+ * play loop's per-sample path stays short and make cost counts them once a block (docs/TAPE.md "Cost") */
+/* the first pass ends with w samples written: len, or empty under NPIQ_TAPE_MIN_LEN */
+static NPIQ_NOINLINE void tape_first_end(npiq_tape *t)
+{
+    t->len = t->w >= NPIQ_TAPE_MIN_LEN ? t->w : 0u;
+    if (t->len)
+        t->firsts = t->firsts + 1u;
+}
+
+static NPIQ_NOINLINE void tape_erase_now(npiq_tape *t)
+{
+    t->len = 0;
+    t->w = 0;
+    t->over = 0;
+    t->rec = t->armed ? NPIQ_TAPE_WAIT : NPIQ_TAPE_IDLE;
+    t->erase = 0;
+    t->seam = 1.0f;
+    t->z[0].n = t->z[1].n = 0;
+    t->wprev = NPIQ_TAPE_NOW;
+    t->xf = 0;
+    t->lpend = 0;
+}
+
+void npiq_tape_begin(npiq_tape *t, uint32_t playing, uint32_t panicked, const npiq_tape_cfg *c)
+{
+    uint32_t armed, v, d, in;
+    float tgt;
+    if (!t->line)
+        return;
+    /* speed: 25..200 %, signed by the direction; a change glides from where the speed is */
+    v = (uint32_t)(100 + (int32_t)c->speed);
+    v = v < NPIQ_TAPE_SPEED_MIN ? NPIQ_TAPE_SPEED_MIN : (v > NPIQ_TAPE_SPEED_MAX ? NPIQ_TAPE_SPEED_MAX : v);
+    tgt = (float)v * 0.01f;
+    if (c->rev)
+        tgt = -tgt;
+    if (tgt != t->s_tgt) {
+        t->s_tgt = tgt;
+        t->s_step = (tgt - t->s) * NPIQ_TAPE_GLIDE_INV;   /* one multiply a change, never a sample */
+        t->s_left = NPIQ_TAPE_GLIDE;
+    }
+    /* dub and input: ramped from where they are */
+    d = tape_min(c->dub, 100u);
+    in = 100u - tape_min(c->input_off, 100u);
+    {
+        float dt = (float)d * 0.01f, it = (float)in * 0.01f;
+        if (dt != t->dub_tgt || it != t->inp_tgt) {
+            t->dub_tgt = dt;
+            t->inp_tgt = it;
+            t->dub_step = (dt - t->dub) * NPIQ_TAPE_RAMP_INV;
+            t->inp_step = (it - t->inp) * NPIQ_TAPE_RAMP_INV;
+            t->r_left = NPIQ_TAPE_RAMP;
+        }
+    }
+    armed = t->rec_req != 0u && !panicked;
+    playing = playing != 0u;
+    if (!playing)
+        t->lpend = 0;
+    if (t->rec == NPIQ_TAPE_FIRST && (!armed || !playing)) {   /* cut short: keep what was written */
+        tape_first_end(t);
+        t->w = t->len;
+        t->over = NPIQ_TAPE_XF;             /* silent until the next loop start */
+        t->rec = t->len ? NPIQ_TAPE_DUB : NPIQ_TAPE_WAIT;
+    }
+    t->armed = armed;
+    t->playing = playing;
+    if (!armed)
+        t->rec = NPIQ_TAPE_IDLE;
+    else if (t->rec == NPIQ_TAPE_IDLE)
+        t->rec = t->len ? NPIQ_TAPE_DUB : NPIQ_TAPE_WAIT;
+    if (t->erase_req != t->erase_ack) {    /* erases since the last call: one */
+        t->erase_ack = t->erase_req;
+        t->erase = 1;
+    }
+    if (t->erase && t->g == 0.0f && t->xf == 0u)
+        tape_erase_now(t);
+}
+
+/* ---- the play pass ---- */
+
+/* the read at a head: the four taps (wrapped inside [0, len)); a tap in the zone gives exactly 0 */
+NPIQ_INLINE uint32_t tape_dist(uint32_t a, uint32_t b, uint32_t len)   /* how far b is behind a, 0..len-1 */
+{
+    return a >= b ? a - b : a + len - b;
+}
+
+NPIQ_INLINE float tape_read(const npiq_tape *t, const npiq_tape_head *h, uint32_t *hb)
+{
+    const int16_t *L = t->line;
+    uint32_t len = t->len, i = h->i;
+    uint32_t a = i == 0u ? len - 1u : i - 1u, b = i + 1u == len ? 0u : i + 1u, c = b + 1u == len ? 0u : b + 1u;
+    *hb = c;                               /* the highest tap */
+    return npiq_tape_hermite((float)L[a], (float)L[i], (float)L[b], (float)L[c], h->f) * NPIQ_TAPE_INV;
+}
+
+/* a run's positions written within the last G samples */
+NPIQ_INLINE uint32_t tape_live(const npiq_tape_seg *z)
+{
+    uint32_t r;
+    if (z->n == 0u || z->age >= NPIQ_TAPE_G)
+        return 0;
+    r = NPIQ_TAPE_G - z->age;
+    return z->n < r ? z->n : r;
+}
+
+/* 1 if a tap of a head whose highest tap is hb falls on a run's live positions (b: how far hb is behind its newest) */
+NPIQ_INLINE uint32_t tape_inrun(const npiq_tape *t, const npiq_tape_seg *z, uint32_t hb)
+{
+    uint32_t live = tape_live(z), b;
+    if (!live)
+        return 0;
+    b = tape_dist(z->last, hb, t->len);
+    return b < live || b + 3u >= t->len;   /* the four taps hb - 3 .. hb: one within the run */
+}
+
+NPIQ_INLINE uint32_t tape_inzone(const npiq_tape *t, uint32_t hb)
+{
+    return tape_inrun(t, &t->z[0], hb) | tape_inrun(t, &t->z[1], hb);
+}
+
+/* the window behind a run: 0 on it, rising over NPIQ_TAPE_GAP_W positions behind its oldest live position */
+NPIQ_INLINE float tape_behind(const npiq_tape *t, const npiq_tape_seg *z, uint32_t hb)
+{
+    uint32_t live = tape_live(z), b, back;
+    if (!live)
+        return 1.0f;
+    b = tape_dist(z->last, hb, t->len);
+    if (b < live || b + 3u >= t->len)
+        return 0.0f;
+    back = b - live;
+    return back < NPIQ_TAPE_GAP_W ? (float)back * (1.0f / (float)NPIQ_TAPE_GAP_W) : 1.0f;
+}
+
+/* the runs one half-rate sample on: a write at pos (or NPIQ_TAPE_NOW) */
+NPIQ_INLINE void tape_runs(npiq_tape *t, uint32_t pos)
+{
+    npiq_tape_seg *a = &t->z[0], *o = &t->z[1];
+    if (o->age < NPIQ_TAPE_G)
+        o->age++;
+    if (pos == NPIQ_TAPE_NOW) {
+        if (a->age < NPIQ_TAPE_G)
+            a->age++;
+        return;
+    }
+    if (a->n != 0u && a->age == 0u && pos == (a->last + 1u == t->len ? 0u : a->last + 1u)) {
+        a->last = pos;
+        if (a->n < NPIQ_TAPE_G)
+            a->n++;
+        return;
+    }
+    *o = *a;                               /* a new run; the one before it ages on */
+    if (o->age < NPIQ_TAPE_G)
+        o->age++;
+    a->last = pos;
+    a->n = 1;
+    a->age = 0;
+}
+
+/* the head moves by s (|s| <= 2), wrapping inside [0, len) */
+NPIQ_INLINE void tape_move(npiq_tape_head *h, float s, uint32_t len)
+{
+    float f = h->f + s;
+    int32_t k = (int32_t)(f + 2.0f) - 2;   /* floor(f): f + 2 in [0, 5) */
+    int32_t i = (int32_t)h->i + k;
+    h->f = f - (float)k;
+    if (h->f >= 1.0f) {                    /* rounding at the top: keep f in [0, 1) */
+        h->f -= 1.0f;
+        i++;
+    }
+    if (i < 0)
+        i += (int32_t)len;
+    else if (i >= (int32_t)len)
+        i -= (int32_t)len;
+    h->i = (uint32_t)i;
+}
+
+/* where the read head starts at a loop start: NPIQ_TAPE_HEAD ahead of the write head (forward), the loop's last
+ * sample (reverse) */
+NPIQ_INLINE void tape_start(const npiq_tape *t, npiq_tape_head *h)
+{
+    if (t->s_tgt < 0.0f) {
+        h->i = t->len - 1u;
+        h->f = 0.0f;
+    } else {
+        h->i = NPIQ_TAPE_HEAD;
+        h->f = 0.0f;
+    }
+}
+
+/* TRACK 4's loop start, at a half-rate sample */
+static NPIQ_NOINLINE void tape_loop_start(npiq_tape *t)
+{
+    npiq_tape_head h;
+    if (t->rec == NPIQ_TAPE_WAIT) {        /* the first pass begins */
+        t->rec = NPIQ_TAPE_FIRST;
+        t->w = 0;
+        t->over = 0;
+        return;
+    }
+    if (t->rec == NPIQ_TAPE_FIRST) {       /* the first pass ends: its length is the loop's */
+        tape_first_end(t);
+        t->w = 0;
+        t->over = 0;
+        if (!t->len)                       /* too short to be a loop: a new first pass */
+            return;
+        t->rec = NPIQ_TAPE_DUB;
+        t->passes = t->passes + 1u;
+        tape_start(t, &t->rd);
+        return;
+    }
+    if (!t->len)
+        return;
+    t->w = 0;
+    t->over = 0;
+    t->passes = t->passes + 1u;
+    tape_start(t, &h);
+    if (h.i != t->rd.i || h.f != t->rd.f) {
+        if (t->g > 0.0f) {                 /* a jump: the old head fades out as the new fades in */
+            t->old = t->rd;
+            t->xf = NPIQ_TAPE_XF;
+        }
+        t->rd = h;
+    }
+}
+
+/* the window (0..1) of the read head: the seam's (its depth the seam's weight) and the head gap's */
+NPIQ_INLINE float tape_window(const npiq_tape *t, uint32_t hb, uint32_t writing)
+{
+    float win = 1.0f, p = (float)t->rd.i + t->rd.f;
+    uint32_t len = t->len;
+    if (t->seam > 0.0f) {
+        float ds = p < (float)len - p ? p : (float)len - p;
+        if (ds < (float)NPIQ_TAPE_SEAM_W)
+            win = 1.0f - t->seam * (1.0f - ds * (1.0f / (float)NPIQ_TAPE_SEAM_W));
+    }
+    if (t->z[0].n != 0u || t->z[1].n != 0u || writing) {
+        float wb = tape_behind(t, &t->z[0], hb), w1 = tape_behind(t, &t->z[1], hb);
+        wb = wb < w1 ? wb : w1;
+        if (writing && t->s != 1.0f && wb > 0.0f) {  /* the write head may close in on the taps ahead of it */
+            uint32_t ze = t->w == 0u ? len - 1u : t->w - 1u;   /* the position written last (or about to be) */
+            uint32_t b = tape_dist(ze, hb, len);
+            if (b + 3u < len) {
+                uint32_t la = len - 3u - b;          /* the lowest tap's distance ahead of it */
+                if (la < NPIQ_TAPE_GAP_W) {
+                    float wa = (float)la * (1.0f / (float)NPIQ_TAPE_GAP_W);
+                    wb = wb < wa ? wb : wa;
+                }
+            }
+        }
+        win = win < wb ? win : wb;
+    }
+    return win;
+}
+
+uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop)
+{
+    uint32_t fr = t->frame, nh = (m + 1u - (fr & 1u)) >> 1, i, k = 0;
+    if (!t->line) {
+        t->nh = 0;
+        return 0;
+    }
+    if (t->erase && t->g == 0.0f && t->xf == 0u)
+        tape_erase_now(t);
+    /* nothing moves and nothing sounds this chunk: skipped, its counters moved on as the samples would */
+    if (t->quiet && t->g == 0.0f && t->xf == 0u && !t->lpend &&
+        (!t->playing || (t->len == 0u && (t->rec == NPIQ_TAPE_IDLE || (t->rec == NPIQ_TAPE_WAIT && loop >= m))))) {
+        if (t->s_left) {
+            t->s_left = t->s_left > nh ? t->s_left - nh : 0u;
+            t->s = t->s_tgt - t->s_step * (float)t->s_left;
+        }
+        if (t->wprev != NPIQ_TAPE_NOW && nh) {
+            if (t->len && t->wprev == t->len - 1u)
+                t->seam = 1.0f;
+            t->wprev = NPIQ_TAPE_NOW;
+        }
+        t->z[0].age = t->z[0].age + nh < NPIQ_TAPE_G ? t->z[0].age + nh : NPIQ_TAPE_G;
+        t->z[1].age = t->z[1].age + nh < NPIQ_TAPE_G ? t->z[1].age + nh : NPIQ_TAPE_G;
+        t->nh = 0;
+        return 0;
+    }
+    for (i = 0; i < m; i++) {
+        uint32_t wp = NPIQ_TAPE_NOW, writing, hb;
+        float u = 0.0f, tgt = 0.0f, v;
+        if ((fr + i) & 1u) {
+            t->out[i] = t->up.s[NPIQ_HB_ODD];
+            continue;
+        }
+        if (t->lpend || (loop < m && i >= loop)) {   /* the loop start, at its first half-rate sample */
+            t->lpend = 0;
+            loop = m;
+            tape_loop_start(t);
+        }
+        if (t->s_left) {                   /* the speed's glide */
+            t->s_left--;
+            t->s = t->s_tgt - t->s_step * (float)t->s_left;
+        }
+        /* the write head's plan for this sample */
+        if (t->playing) {
+            if (t->rec == NPIQ_TAPE_FIRST) {
+                if (t->w < NPIQ_TAPE_LEN) {
+                    wp = t->w | NPIQ_TAPE_W1;
+                    t->w++;
+                } else {                   /* the line is full: the first pass ends here */
+                    tape_first_end(t);
+                    t->rec = NPIQ_TAPE_DUB;
+                    t->w = t->len;
+                    tape_start(t, &t->rd);
+                }
+            } else if (t->len) {
+                if (t->w < t->len) {
+                    if (t->rec == NPIQ_TAPE_DUB)
+                        wp = t->w;
+                    t->w++;
+                } else if (t->over < NPIQ_TAPE_XF) {
+                    t->over++;
+                }
+            }
+        }
+        /* the zone and the seam's continuity */
+        if (wp != NPIQ_TAPE_NOW) {
+            uint32_t pos = wp & ~NPIQ_TAPE_W1;
+            tape_runs(t, pos);
+            if (pos == 0u)                 /* through the loop start: the old step under dub; else a new step */
+                t->seam = t->len != 0u && t->wprev == t->len - 1u && !(wp & NPIQ_TAPE_W1) ? t->seam * t->dub_tgt
+                                                                                        : 1.0f;
+            t->wprev = pos;
+        } else {
+            tape_runs(t, NPIQ_TAPE_NOW);
+            if (t->wprev != NPIQ_TAPE_NOW && t->len && t->wprev == t->len - 1u)
+                t->seam = 1.0f;
+            t->wprev = NPIQ_TAPE_NOW;
+        }
+        t->wplan[k++] = wp;
+        /* the read */
+        writing = t->playing && t->rec == NPIQ_TAPE_DUB;
+        if (t->len) {
+            uint32_t gate = t->playing && t->over < NPIQ_TAPE_XF && !t->erase;
+            v = tape_read(t, &t->rd, &hb);
+            if (tape_inzone(t, hb))
+                v = 0.0f;
+            if (gate)
+                tgt = tape_window(t, hb, writing);
+            if (t->xf) {                   /* the crossfade: the old head out, the new in */
+                float a = (float)t->xf * NPIQ_TAPE_XF_INV, vo = tape_read(t, &t->old, &hb);
+                if (tape_inzone(t, hb))
+                    vo = 0.0f;
+                v = v * (1.0f - a) + vo * a;
+                t->xf--;
+                tape_move(&t->old, t->s, t->len);
+            }
+            if (t->playing || t->g > 0.0f)
+                tape_move(&t->rd, t->s, t->len);
+        } else {
+            v = 0.0f;
+            t->xf = 0;
+        }
+        /* the gain slews toward the target, 1/XF a sample */
+        if (t->g < tgt) {
+            t->g += NPIQ_TAPE_XF_INV;
+            if (t->g > tgt)
+                t->g = tgt;
+        } else if (t->g > tgt) {
+            t->g -= NPIQ_TAPE_XF_INV;
+            if (t->g < tgt)
+                t->g = tgt;
+        }
+        u = t->g * v;
+        if (t->erase && t->g == 0.0f && t->xf == 0u)
+            tape_erase_now(t);
+        if (u != 0.0f) {
+            t->quiet = 0;
+            t->zq = 0;
+        } else if (!t->quiet && ++t->zq >= TAPE_ZQ) {   /* settled: the interpolator's state to zeros */
+            uint32_t j;
+            for (j = 0; j < 6u; j++)
+                t->up.s[j] = 0.0f;
+            t->quiet = 1;
+        }
+        t->out[i] = t->quiet ? 0.0f : npiq_hb_up(&t->up, u);
+    }
+    if (loop < m)                          /* on the chunk's last frame, odd: at the next chunk's first sample */
+        t->lpend = 1;
+    t->nh = k;
+    return 1;
+}
+
+/* ---- the record pass ---- */
+
+/* the tap's input held finite (a NaN as 0): the decimator's state never takes a non-finite value */
+NPIQ_INLINE float tape_san(float x)
+{
+    if (!(x == x))
+        return 0.0f;
+    return x > NPIQ_TAPE_BIG ? NPIQ_TAPE_BIG : (x < -NPIQ_TAPE_BIG ? -NPIQ_TAPE_BIG : x);
+}
+
+NPIQ_INLINE void tape_ramp(npiq_tape *t, uint32_t n)
+{
+    if (!t->r_left)
+        return;
+    t->r_left = t->r_left > n ? t->r_left - n : 0u;
+    t->dub = t->dub_tgt - t->dub_step * (float)t->r_left;
+    t->inp = t->inp_tgt - t->inp_step * (float)t->r_left;
+}
+
+void npiq_tape_rec(npiq_tape *t, const float *mix, uint32_t m)
+{
+    uint32_t fr = t->frame, nh = (m + 1u - (fr & 1u)) >> 1, i, k = 0, nplan = t->nh;
+    int16_t *L = t->line;
+    if (!L)
+        return;
+    t->frame = fr + m;
+    t->nh = 0;
+    if (!(t->armed && t->playing)) {       /* no write can come: the ramps move on, the decimator rests */
+        tape_ramp(t, nh);
+        return;
+    }
+    for (i = 0; i < m; i++) {
+        float x = tape_san((mix[2u * i] + mix[2u * i + 1u]) * 0.5f), h;
+        uint32_t wp;
+        if ((fr + i) & 1u) {
+            t->dec.s[NPIQ_HB_ODD] = x;
+            continue;
+        }
+        h = npiq_hb_down(&t->dec, x);
+        tape_ramp(t, 1u);
+        wp = k < nplan ? t->wplan[k] : NPIQ_TAPE_NOW;
+        k++;
+        if (wp != NPIQ_TAPE_NOW) {
+            uint32_t pos = wp & ~NPIQ_TAPE_W1;
+            float dub = (wp & NPIQ_TAPE_W1) ? 0.0f : t->dub;
+            float s = h * NPIQ_TAPE_SCALE * t->inp + (float)L[pos] * dub;
+            if (s > 32767.0f) {
+                s = 32767.0f;
+                t->clamps = t->clamps + 1u;
+            } else if (s < -32767.0f) {
+                s = -32767.0f;
+                t->clamps = t->clamps + 1u;
+            }
+            L[pos] = (int16_t)(int32_t)s;  /* truncated toward zero (as the echo's line) */
+        }
+    }
+    for (i = 0; i < 6u; i++)
+        if (t->dec.s[i] < TAPE_FLOOR && t->dec.s[i] > -TAPE_FLOOR)
+            t->dec.s[i] = 0.0f;
+}

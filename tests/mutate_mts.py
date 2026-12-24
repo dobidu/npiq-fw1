@@ -22,7 +22,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 S = tempfile.mkdtemp(prefix="npiq-mut-")
 T = os.path.join(ROOT, "core/pitch/mts.c")
 E = os.path.join(ROOT, "core/engine.c")
-CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/mix/limiter.c", "core/wear/wear.c", "core/fx/fx.c", "core/fx/echo.c", "core/fx/reverb.c", "core/pump/pump.c", "core/util/fixed.c", "core/clock/clock.c",
+CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/mix/limiter.c", "core/wear/wear.c", "core/fx/fx.c", "core/fx/echo.c", "core/fx/reverb.c", "core/pump/pump.c", "core/tape/tape.c", "core/util/fixed.c", "core/clock/clock.c",
         "core/seq/seq.c", "core/seq/demo.c", "core/voice/kit.c", "core/voice/fm.c", "core/voice/fm_sine.c",
         "core/voice/fm_patches.c", "core/pitch/tuning.c", "core/pitch/pmod.c", "core/pitch/mts.c",
         "core/voice/cloud.c", "core/voice/cloud_saw.c", "core/voice/cloud_patches.c"]

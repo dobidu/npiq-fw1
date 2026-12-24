@@ -117,8 +117,9 @@ NPIQ_INLINE void pump_amounts(const npiq_engine *e, uint8_t a[NPIQ_PUMP_TRACKS])
     a[0] = e->signal_in[NPIQ_TRACK_KIT].pump;
     a[1] = e->signal_in[NPIQ_TRACK_FM].pump;
     a[2] = e->signal_in[NPIQ_TRACK_CLOUD].pump;
+    a[3] = e->signal_in[NPIQ_TRACK_TAPE].pump;   /* plan 06-01 */
 }
-typedef char npiq_pump_tracks_3[NPIQ_PUMP_TRACKS == 3u && NPIQ_PUMP_TRACKS == NPIQ_MIX_TRACKS ? 1 : -1];
+typedef char npiq_pump_tracks_4[NPIQ_PUMP_TRACKS == 4u && NPIQ_PUMP_TRACKS == NPIQ_MIX_TRACKS ? 1 : -1];
 
 /* once a call, from the render through NPIQ_FAR: XIP on the FM-1 with the block's functions it calls (the 05-04
  * checkpoint: RAM code over its line; app/npiq/fm1.toml ram_code_allow npiq_render) */
@@ -243,6 +244,13 @@ void npiq_init_instrument(npiq_engine *e, uint32_t seed, uint32_t bpm100, const 
     }
 }
 
+uint32_t npiq_engine_tape_attach(npiq_engine *e, npiq_tape *t, int16_t *line, uint32_t n)
+{
+    uint32_t got = t ? npiq_tape_attach(t, line, n) : 0u;
+    e->tape = got ? t : 0;
+    return got;
+}
+
 uint32_t npiq_engine_fx_attach(npiq_engine *e, int16_t *echo, uint32_t echo_len, int16_t *rev, uint32_t rev_len)
 {
     uint32_t got = npiq_fx_attach(&e->fx, echo, echo_len, rev, rev_len);
@@ -320,7 +328,7 @@ NPIQ_INLINE void route_stop(npiq_route *r)
  * is copied over (field by field: no memcpy) and 1 is returned. A fixed compare, no pass over the pattern. */
 static NPIQ_HOT NPIQ_NOINLINE uint32_t pitch_take(npiq_engine *e, uint32_t track, npiq_track_pitch *in)
 {
-    const npiq_track_pitch *tp = &e->pat[e->live & 1u].trk[track].pitch;
+    const npiq_track_pitch *tp = &e->pat[e->live & 1u].trk[track].slot.pitch;
     if (npiq_track_pitch_same(tp, in))
         return 0;
     in->own = tp->own;
@@ -459,7 +467,7 @@ NPIQ_INLINE uint32_t take_transport(npiq_engine *e)
         for (t = 0; t < NPIQ_VOICES; t++)
             e->rico_k[t] = NPIQ_RICO_K_NONE;
     } else {
-        npiq_seq_stop(&e->seq);
+        NPIQ_FAR(npiq_seq_stop)(&e->seq);      /* XIP: once per stop */
         for (t = 0; t < NPIQ_TRACKS; t++)
             e->playhead[t] = NPIQ_PLAYHEAD_NONE;
     }
@@ -474,9 +482,9 @@ NPIQ_INLINE uint32_t take_panic(npiq_engine *e)
     uint32_t p = e->panic_req;
     if (p == e->panic_ack)
         return 0;
-    npiq_kit_silence(&e->kit);
+    NPIQ_FAR(npiq_kit_silence)(&e->kit);   /* XIP: once per panic */
     npiq_fx_panic(&e->fx);                 /* the returns fade, then the lines clear (plan 05-03) */
-    npiq_pump_panic(&e->pump);             /* the envelope falls to 0 over 32 samples (plan 05-04) */
+    NPIQ_FAR(npiq_pump_panic)(&e->pump);   /* XIP; the envelope falls to 0 over 32 samples (plan 05-04) */
     e->note_tail = e->note_head;           /* notes pushed before the panic never sound */
     e->panic_ack = p;
     return 1;
@@ -794,7 +802,10 @@ static NPIQ_NOINLINE void scope_tap(npiq_scope *sc, const float *mix, uint32_t m
     sc->n = n + w;                       /* last: the index after the entries (the UI's torn-safe copy) */
 }
 
-static NPIQ_HOT NPIQ_NOINLINE void bus_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne)
+/* loop: the frame of TRACK 4's loop start in the chunk (npiq_seq.tape_loop), or NPIQ_SEQ_NO_LOOP. The TAPE (plan
+ * 06-01, docs/TAPE.md): its play pass after the pools (its chunk computed from the line before this chunk's record),
+ * ducked and added as TRACK 4; its record pass on WEAR's output, before the limiter. XIP, through NPIQ_FAR */
+static NPIQ_HOT NPIQ_NOINLINE void bus_chunk(npiq_engine *e, float *mix, uint32_t m, uint32_t ne, uint32_t loop)
 {
     /* PUMP (plan 05-04): the chunk's key events, then each TRACK it ducks just before its mix call; the envelope
      * committed after the last */
@@ -804,11 +815,20 @@ static NPIQ_HOT NPIQ_NOINLINE void bus_chunk(npiq_engine *e, float *mix, uint32_
         npiq_pump_duck(&e->pump, pm, mix, m, 1u, NPIQ_TRACK_KIT);
     npiq_mix_stereo(&e->mixch[NPIQ_TRACK_KIT], mix, m, e->sends_on, e->send_echo, e->send_rev);
     pools_chunk(e, mix, m, ne, duck, pm);
+    if (e->tape && NPIQ_FAR(npiq_tape_play)(e->tape, m, loop)) {
+        if (duck & (1u << NPIQ_TRACK_TAPE))
+            npiq_pump_duck(&e->pump, pm, e->tape->out, m, 0u, NPIQ_TRACK_TAPE);
+        npiq_mix_mono(&e->mixch[NPIQ_TRACK_TAPE], e->tape->out, mix, m, e->sends_on, e->send_echo, e->send_rev);
+    } else {
+        npiq_mix_skip(&e->mixch[NPIQ_TRACK_TAPE], m);   /* silent: nothing added (the bus bit for bit) */
+    }
     npiq_pump_end(&e->pump, pm, m);
     npiq_fx_run(&e->fx, mix, e->send_echo, e->send_rev, m);
     if (e->scope && e->scope->on)        /* the SIGNAL screen's scope (plan 05-05): XIP, off unless shown */
         NPIQ_FAR(scope_tap)(e->scope, mix, m, 0u);
     npiq_wear_run(&e->wear, mix, m);
+    if (e->tape)
+        NPIQ_FAR(npiq_tape_rec)(e->tape, mix, m);
     npiq_limit(&e->lim, mix, m);
     if (e->scope && e->scope->on)
         NPIQ_FAR(scope_tap)(e->scope, mix, m, 1u);
@@ -860,11 +880,14 @@ NPIQ_INLINE void instrument_chunk(npiq_engine *e, int32_t *lr, uint32_t m, float
 {
     float *mix = e->mix;
     uint32_t ne = e->nlive, nl = e->nlive, k, v;   /* this call's live hits are ev[0..nl) (first chunk only) */
+    uint32_t loop = NPIQ_SEQ_NO_LOOP;
 
     e->nlive = 0;
     e->live_hits += nl;
-    if (e->playing)
+    if (e->playing) {
         ne += npiq_seq_block(&e->seq, m, &e->ev[nl], NPIQ_ENGINE_EV_MAX - nl);
+        loop = e->seq.tape_loop;
+    }
     for (k = nl; k < ne; k++) {                /* the words the UI reads (the sequencer's events) */
         const npiq_event *ev = &e->ev[k];
         if (ev->bounce == 0u)
@@ -946,7 +969,7 @@ NPIQ_INLINE void instrument_chunk(npiq_engine *e, int32_t *lr, uint32_t m, float
         VOICE_RUN(NPIQ_KIT_CLICK, npiq_kit_click)
 #undef VOICE_RUN
     }
-    bus_chunk(e, mix, m, ne);
+    bus_chunk(e, mix, m, ne, loop);
     /* MASTER and the output stage's clamp, after the limiter (HANDOFF 5.5.5) */
     npiq_out_block(mix, lr, 2u * m, gain);
 }
@@ -966,8 +989,11 @@ NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t mast
         fx_take(e);
         NPIQ_FAR(pump_take)(e);            /* after signal_take: the amounts are its pump bytes; XIP */
         {
-            uint32_t stopped = take_transport(e);
-            pools_begin(e, stopped, take_panic(e));
+            uint32_t stopped = take_transport(e), panicked = take_panic(e);
+            pools_begin(e, stopped, panicked);
+            if (e->tape)                   /* the TAPE's requests and settings (plan 06-01): XIP */
+                NPIQ_FAR(npiq_tape_begin)(e->tape, e->playing, panicked,
+                                          &e->pat[e->live & 1u].trk[NPIQ_TRACK_TAPE].slot.tape);
         }
         take_notes(e);
         while (n > 0u) {
@@ -1102,6 +1128,8 @@ void npiq_transport(npiq_engine *e, uint32_t play)
 void npiq_panic(npiq_engine *e)
 {
     e->play_req = 0u;
+    if (e->tape)
+        e->tape->rec_req = 0u;             /* a panic disarms the TAPE (it keeps the tape) */
     NPIQ_BARRIER();                        /* stopped before the panic is seen: no new hit after the fade */
     e->panic_req = e->panic_req + 1u;
 }
@@ -1186,4 +1214,18 @@ void npiq_fm_patch_select(npiq_engine *e, uint32_t patch)
 void npiq_cloud_patch_select(npiq_engine *e, uint32_t patch)
 {
     e->cloud_patch_req = patch;
+}
+
+/* ---- the TAPE (plan 06-01, docs/TAPE.md): the UI's side ---- */
+
+void npiq_engine_tape_arm(npiq_engine *e, uint32_t on)
+{
+    if (e->tape)
+        e->tape->rec_req = on != 0u;
+}
+
+void npiq_engine_tape_erase(npiq_engine *e)
+{
+    if (e->tape)
+        e->tape->erase_req = e->tape->erase_req + 1u;
 }

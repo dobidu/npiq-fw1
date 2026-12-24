@@ -124,6 +124,9 @@ static struct {
     npiq_fx_signal fx;
     npiq_pump_signal pump;
     uint8_t gset, mset, fxset, pumpset;
+    /* the TAPE (plan 06-01): its settings as the knobs left them, whole (clamped by core/'s setter at the handover) */
+    npiq_tape_cfg tcfg;
+    uint8_t tset;
     int any;
 } want;
 
@@ -148,6 +151,11 @@ static int16_t fx_echo_line[NPIQ_ECHO_LEN];
 static int16_t fx_rev_line[NPIQ_REV_LEN];
 typedef char fx_echo_line_fits[sizeof fx_echo_line <= NPIQ_RAM_ECHO ? 1 : -1];
 typedef char fx_rev_line_fits[sizeof fx_rev_line <= NPIQ_RAM_REVERB ? 1 : -1];
+/* the TAPE (plan 06-01, docs/TAPE.md): its line and its state, attached once at init; within its RAM line */
+static int16_t tape_line[NPIQ_TAPE_LEN];
+static npiq_tape tape;
+typedef char tape_line_fits[sizeof tape_line <= NPIQ_RAM_TAPE ? 1 : -1];
+static uint32_t tape_erases;             /* SEL + EDIT on SOUND with focus TAPE (host checks) */
 
 static int16_t pitch[UI_TRACKS];         /* cents (PRESETS: the PITCH DEVIATION; no sound until phase 4) */
 /* the SIGNAL screen's scope (plan 05-05): attached once at init, on while SIGNAL page 1 is shown */
@@ -361,6 +369,11 @@ static const npiq_cloud_sound *cur_cloud_sound(void)
 {
     return want.sset[1] ? &want.csnd : &view()->cloud_sound;
 }
+/* the TAPE's settings (plan 06-01) as the knobs show them */
+static const npiq_tape_cfg *cur_tape(void)
+{
+    return want.tset ? &want.tcfg : &view()->trk[NPIQ_TRACK_TAPE].slot.tape;
+}
 
 /* the patch in force as the UI shows it: the block's own patch (own 1), else the factory patch requested */
 static const npiq_fm_patch *fm_in_force(void)
@@ -383,7 +396,7 @@ static void cur_pitch(int t, npiq_track_pitch *out)
         *out = want.pblk[s];
         return;
     }
-    *out = view()->trk[t].pitch;
+    *out = view()->trk[t].slot.pitch;
     if (!out->own)
         live_pitch_patch((uint32_t)t, fm_in_force(), cloud_in_force(), out);
 }
@@ -577,6 +590,24 @@ static void sound_knob(int k, int t, int sel, int e)
                 v = b.patch.osc = (uint8_t)clampi(b.patch.osc + e, 1, (int)NPIQ_CLOUD_OSC_MAX);
         }
         sound_wait_cloud(&b);
+    } else if (t == (int)NPIQ_TRACK_TAPE) {   /* plan 06-01: page 1 only, no SEL LAYER */
+        npiq_tape_cfg b = *cur_tape();
+        if (ui.spage == 2u || sel)
+            return;
+        if (k == 0) {
+            v = clampi(100 + b.speed + e, (int)NPIQ_TAPE_SPEED_MIN, (int)NPIQ_TAPE_SPEED_MAX);
+            b.speed = (int8_t)(v - 100);
+        } else if (k == 1) {
+            v = b.rev = (uint8_t)(e > 0);
+        } else if (k == 2) {
+            v = b.dub = (uint8_t)clampi(b.dub + e, 0, 100);
+        } else {
+            v = clampi(100 - (int)b.input_off + e, 0, 100);
+            b.input_off = (uint8_t)(100 - v);
+        }
+        want.tcfg = b;
+        want.tset = 1;
+        want.any = 1;
     } else {
         return;
     }
@@ -745,6 +776,11 @@ static void handover(void)
         (void)npiq_pattern_cloud_sound_set(w, &want.csnd);
         want.sset[1] = 0;
     }
+    if (want.tset) {                                 /* the TAPE (plan 06-01): the whole block, clamped by core/ */
+        (void)npiq_pattern_tape_set(w, (uint32_t)(100 + want.tcfg.speed), want.tcfg.rev, want.tcfg.dub,
+                                    100u - want.tcfg.input_off);
+        want.tset = 0;
+    }
     for (t = 0; t < UI_TRACKS; t++)                  /* SIGNAL (plan 05-05): whole blocks, clamped by core/ */
         if (want.gset >> t & 1u)
             (void)npiq_pattern_signal_set(w, (uint32_t)t, &want.gsig[t]);
@@ -805,6 +841,7 @@ void app_init(void)
     keys_init(&ks);
     npiq_init_instrument(&eng, KIT_SEED, bpm100, &boot_pat);
     (void)npiq_engine_fx_attach(&eng, fx_echo_line, NPIQ_ECHO_LEN, fx_rev_line, NPIQ_REV_LEN);
+    (void)npiq_engine_tape_attach(&eng, &tape, tape_line, NPIQ_TAPE_LEN);   /* empty and unarmed (plan 06-01) */
     (void)npiq_engine_scope_attach(&eng, &scope);   /* off until SIGNAL page 1 is shown */
     npiq_tuning_bank_init(&tbank);       /* 12-TET, as the engine's: nothing to publish */
     tbank_dirty = 0;
@@ -1007,12 +1044,18 @@ static void labels(void)
     }
 }
 
+/* REC's light and the rec pictogram: with focus TAPE the TAPE's arm (plan 06-01; a panic clears it), else the notes' */
+static int rec_shown(void)
+{
+    return ui.m.focus == NPIQ_TRACK_TAPE ? tape.rec_req != 0u : ks.armed != 0u;
+}
+
 /* the key lights: STEPS' steps, cursor and beats (steps_leds), KEYS' held keys and playhead (keys_leds); buttons lit
  * while held, SEQ in STEPS, PLAY playing, REC armed */
 static void lights(uint32_t btn)
 {
     uint32_t b = btn | (eng.playing ? 1u << B_PLAY : 0u) | (st.mode == STEPS_MODE_STEPS ? 1u << B_SEQ : 0u) |
-                 (ks.armed ? 1u << B_REC : 0u) | (ui.m.screen == UI_SCREEN_TIME ? 1u << B_ENV : 0u) |
+                 (rec_shown() ? 1u << B_REC : 0u) | (ui.m.screen == UI_SCREEN_TIME ? 1u << B_ENV : 0u) |
                  (ui.m.screen == UI_SCREEN_PITCH ? 1u << B_LFO : 0u) |
                  (ui.m.screen == UI_SCREEN_SOUND ? 1u << B_EDIT : 0u) |
                  (ui.m.screen == UI_SCREEN_SIGNAL ? 1u << B_FX : 0u);
@@ -1086,9 +1129,13 @@ static void input(void)
         else
             set_screen(UI_SCREEN_PITCH);
     }
-    /* EDIT: SOUND (plan 04-08), EDIT again its page; SEL + EDIT on SOUND: the focus TRACK back to its factory patch */
+    /* EDIT: SOUND (plan 04-08), EDIT again its page; SEL + EDIT on SOUND: the focus TRACK back to its factory patch,
+     * with focus TAPE an erase (plan 06-01: taken at a chunk start once the TAPE has faded out) */
     if (down >> B_EDIT & 1u) {
-        if (sel && ui.m.screen == UI_SCREEN_SOUND)
+        if (sel && ui.m.screen == UI_SCREEN_SOUND && f == (int)NPIQ_TRACK_TAPE) {
+            npiq_engine_tape_erase(&eng);
+            tape_erases++;
+        } else if (sel && ui.m.screen == UI_SCREEN_SOUND)
             sound_to_factory(f);
         else
             set_screen(UI_SCREEN_SOUND);
@@ -1112,8 +1159,12 @@ static void input(void)
         steps_changed();
     }
     keys = plat_keys();
-    if (keys_rec(&ks, (int)(btn >> B_REC & 1u), plat_ms(), keys) && ui.m.rec != ks.armed) {
-        ui.m.rec = ks.armed;             /* the status band's rec pictogram, red while armed */
+    if (keys_rec(&ks, (int)(btn >> B_REC & 1u), plat_ms(), keys) && f == (int)NPIQ_TRACK_TAPE) {
+        ks.armed ^= 1u;                  /* focus TAPE (plan 06-01): the tap arms the TAPE, never the notes */
+        npiq_engine_tape_arm(&eng, tape.rec_req == 0u);
+    }
+    if ((int)ui.m.rec != rec_shown()) {  /* the status band's rec pictogram, red while armed (the focus's) */
+        ui.m.rec = (uint8_t)rec_shown();
         ui.dirty |= 1u << 5;
     }
     /* KEYS (keys.c): new presses play the focus TRACK; SEL + OP1-OP4 picks the focus. A full queue drops the note */
@@ -1508,7 +1559,7 @@ static void follow_render(void)
         }
     }
     if (ui.m.screen == UI_SCREEN_SOUND && (ui.dirty & 0x1Fu))   /* SOUND (plan 04-08): built whole when it changes */
-        live_sound(cur_fm_sound(), cur_cloud_sound(), eng.fm_patch_req, eng.cloud_patch_req, ui.m.focus, ui.spage,
+        live_sound(cur_fm_sound(), cur_cloud_sound(), cur_tape(), eng.fm_patch_req, eng.cloud_patch_req, ui.m.focus, ui.spage,
                    ui.sop, ui.ssel, &ui.m);
     if (ui.m.screen == UI_SCREEN_SIGNAL)
         signal_frame();
@@ -1690,6 +1741,30 @@ int app_expect(const char *what, int *got)
         *got = ks.octave;
     else if (!strcmp(what, "armed"))
         *got = ks.armed;
+    else if (!strncmp(what, "tape_", 5)) {   /* the TAPE (plan 06-01) */
+        const char *w = what + 5;
+        const npiq_tape_cfg *c = cur_tape();
+        if (!strcmp(w, "armed")) *got = tape.rec_req != 0u;
+        else if (!strcmp(w, "rec")) *got = tape.rec;      /* enum npiq_tape_rec: 0 idle, 1 wait, 2 first, 3 dub */
+        else if (!strcmp(w, "len")) *got = (int)tape.len;
+        else if (!strcmp(w, "firsts")) *got = (int)tape.firsts;
+        else if (!strcmp(w, "passes")) *got = (int)tape.passes;
+        else if (!strcmp(w, "clamps")) *got = (int)tape.clamps;
+        else if (!strcmp(w, "erases")) *got = (int)tape_erases;
+        else if (!strcmp(w, "erase_ack")) *got = (int)tape.erase_ack;
+        else if (!strcmp(w, "speed")) *got = 100 + c->speed;
+        else if (!strcmp(w, "rev")) *got = c->rev;
+        else if (!strcmp(w, "dub")) *got = c->dub;
+        else if (!strcmp(w, "input")) *got = 100 - c->input_off;
+        else if (!strcmp(w, "pending")) *got = want.tset;
+        else if (!strcmp(w, "pat_speed")) *got = 100 + view()->trk[NPIQ_TRACK_TAPE].slot.tape.speed;
+        else if (!strcmp(w, "pat_rev")) *got = view()->trk[NPIQ_TRACK_TAPE].slot.tape.rev;
+        else if (!strcmp(w, "s100")) *got = (int)(tape.s * 100.0f + (tape.s < 0.0f ? -0.5f : 0.5f));
+        else if (!strncmp(w, "label", 5) && w[5] >= '0' && w[5] <= '3' && !w[6]) *got = ui.m.knob_label[w[5] - '0'];
+        else if (!strcmp(w, "lit_rec")) *got = (int)(ui.lit >> B_REC & 1u);
+        else if (!strcmp(w, "pict")) *got = ui.m.rec;
+        else return 0;
+    }
     else if (!strcmp(what, "notes_pushed"))
         *got = (int)ks.pushed;
     else if (!strcmp(what, "notes_full"))
@@ -1876,7 +1951,7 @@ int app_expect(const char *what, int *got)
     } else if (!strncmp(what, "pv_tun", 6) && what[6] >= '0' && what[6] <= '9')
         *got = ui.m.pitch.tun10[atoi(what + 6) % UI_PITCH_CLASSES];   /* the PITCH view's band 1, tenths of a cent */
     else if (!strcmp(what, "pat_own") || !strcmp(what, "pat_table") || !strcmp(what, "pat_depth")) {
-        const npiq_track_pitch *b = &view()->trk[f].pitch;
+        const npiq_track_pitch *b = &view()->trk[f].slot.pitch;
         *got = what[4] == 'o' ? b->own : what[4] == 't' ? b->table : b->drift_depth;
     } else if (!strncmp(what, "pw_", 3) && pslot(f) >= 0 && (what[strlen(what) - 1] == '0' || what[strlen(what) - 1] == '1')) {
         int j = what[strlen(what) - 1] - '0';

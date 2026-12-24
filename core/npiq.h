@@ -31,6 +31,11 @@ void npiq_init_instrument(npiq_engine *e, uint32_t seed, uint32_t bpm100, const 
  * NULL or shorter: that effect stays off. Returns a bit per effect attached (1 echo, 2 reverb). */
 uint32_t npiq_engine_fx_attach(npiq_engine *e, int16_t *echo, uint32_t echo_len, int16_t *rev, uint32_t rev_len);
 
+/* The TAPE (plan 06-01, docs/TAPE.md): the caller's static state and line of n >= NPIQ_TAPE_LEN int16 samples
+ * (NPIQ_RAM_TAPE), attached once after npiq_init_instrument (it zeroes both, outside the audio path). A NULL state or
+ * line, or a short line: TRACK 4 stays silent and never records (0 returned). Returns 1 when attached. */
+uint32_t npiq_engine_tape_attach(npiq_engine *e, npiq_tape *t, int16_t *line, uint32_t n);
+
 /* Render n stereo frames, interleaved L R, 24-bit in int32 (+-8388607): the same shape as fm1-base's
  * app_render (plat.h), which calls it from the audio interrupt. master_q12: 0..4096 (4096 = unity,
  * higher values count as 4096), read once per call. Any n, including 0 (writes nothing); the output
@@ -118,6 +123,11 @@ void npiq_engine_scope_on(npiq_engine *e, uint32_t on);
  * chunk): entry i (i < this) is at clean[i & (LEN-1)] and worn[i & (LEN-1)] until entry i + LEN overwrites it; 0 when
  * none is attached. */
 uint32_t npiq_engine_scope_index(const npiq_engine *e);
+
+/* The TAPE's arm (a level, taken at the next call) and erase (O(1), taken at the next call: a playing tape fades out
+ * over NPIQ_TAPE_XF half-rate samples first). npiq_panic disarms it. Nothing without a TAPE attached. */
+void npiq_engine_tape_arm(npiq_engine *e, uint32_t on);
+void npiq_engine_tape_erase(npiq_engine *e);
 
 /* Tempo, BPM x 100 (one word; taken at the next block while playing, or at the next start). */
 void npiq_set_bpm(npiq_engine *e, uint32_t bpm100);

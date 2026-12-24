@@ -21,7 +21,7 @@ P = os.path.join(ROOT, "core/pump/pump.c")
 E = os.path.join(ROOT, "core/engine.c")
 Q = os.path.join(ROOT, "core/seq/seq.c")
 CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/mix/limiter.c",
-        "core/wear/wear.c", "core/fx/fx.c", "core/fx/echo.c", "core/fx/reverb.c", "core/pump/pump.c", "core/util/fixed.c",
+        "core/wear/wear.c", "core/fx/fx.c", "core/fx/echo.c", "core/fx/reverb.c", "core/pump/pump.c", "core/tape/tape.c", "core/util/fixed.c",
         "core/clock/clock.c", "core/seq/seq.c", "core/seq/demo.c", "core/voice/kit.c", "core/voice/fm.c",
         "core/voice/fm_sine.c", "core/voice/fm_patches.c", "core/pitch/tuning.c", "core/pitch/pmod.c",
         "core/pitch/mts.c", "core/voice/cloud.c", "core/voice/cloud_saw.c", "core/voice/cloud_patches.c"]
@@ -81,7 +81,7 @@ M = [
     ("panic keeps the manual hit", "    p->flags = (uint8_t)(p->flags & ~NPIQ_PUMP_F_HIT);   /* a manual hit taken", "    p->flags = (uint8_t)(p->flags);   /* a manual hit taken", P),
     ("panic cuts (no fall)", "        p->left = (uint16_t)NPIQ_PUMP_FALL_N;\n        p->ph = NPIQ_PUMP_FALL;",
      "        p->left = 0u;\n        p->ph = NPIQ_PUMP_IDLE;", P),
-    ("panic not given to PUMP", "    npiq_pump_panic(&e->pump);             /* the envelope falls to 0 over 32 samples (plan 05-04) */\n", "", E),
+    ("panic not given to PUMP", "    NPIQ_FAR(npiq_pump_panic)(&e->pump);   /* XIP; the envelope falls to 0 over 32 samples (plan 05-04) */\n", "", E),
     ("UI word without depth", "    return (uint32_t)(value_now(p, 0u) * env_of(p) * 255.0f + 0.5f);",
      "    return (uint32_t)(env_of(p) * 255.0f + 0.5f);", P),
     ("pump_take never copies", "    if (d != 0u) {\n        for (i = 0; i < PUMP_WORDS; i++)\n            in[i] = src[i];",

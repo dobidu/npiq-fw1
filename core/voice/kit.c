@@ -104,7 +104,9 @@ NPIQ_INLINE void svf_set(npiq_svf *f, float fc_hz, float k)
     f->a3 = g * f->a2;
 }
 
-NPIQ_HOT void npiq_kit_silence(npiq_kit *k)
+/* XIP (plan 06-01): called only at a transport change or a panic, through NPIQ_FAR; the RAM code it freed
+ * holds the TAPE's wiring (bus_chunk, the loop word, the PUMP's fourth amount) */
+void npiq_kit_silence(npiq_kit *k)
 {
     uint32_t i;
     for (i = 0; i < NPIQ_KIT_N; i++) {             /* as the hat's choke: each sound fades out over FADE_N samples */

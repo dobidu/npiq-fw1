@@ -1,0 +1,1074 @@
+/* SPDX-License-Identifier: GPL-3.0-only */
+/* npiq FW-1 - the TAPE (plan 06-01, docs/TAPE.md): attach, the first pass, overdub, the clamp, punch out, the read
+ * head's lead D (measured), glide, the seam and restart crossfades, reverse, block-split independence while
+ * recording, erase, no stale read after a cut first pass, empty = bit for bit, NaN at the tap, panic, the loop clock
+ * from TRACK 4 (the sequencer's word) and a tempo change.
+ *
+ * Two harnesses. The unit one drives core/tape alone: a call per chunk, the loop starts given, the master made of an
+ * external signal plus (fb) the TAPE's own playback at unity (the mix bus at its defaults, WEAR off). The engine one
+ * plays the demo beat with the TAPE attached. */
+#include <math.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "t.h"
+#include "../core/npiq.h"
+#include "../core/seq/demo.h"
+#include "../core/budget.h"
+
+#define FS 44117.647f
+#define NMAX 3000000u
+#define GUARD 64u
+
+static int16_t LINE[NPIQ_TAPE_LEN + GUARD];
+static int16_t SNAP[NPIQ_TAPE_LEN];
+static npiq_tape T, T2;
+static float OUT[NMAX], OUT2[NMAX];
+static npiq_engine E, E2;
+static npiq_pattern P;
+static int16_t fe[NPIQ_ECHO_LEN], fr_[NPIQ_REV_LEN], fe2[NPIQ_ECHO_LEN], fr2[NPIQ_REV_LEN];
+static int16_t LINE2[NPIQ_TAPE_LEN];
+static int32_t LR[2u * NMAX / 4u], LR2[2u * NMAX / 4u];
+
+static uint32_t rng_s = 4242u;
+static uint32_t rnd(void)
+{
+    rng_s = rng_s * 1664525u + 1013904223u;
+    return rng_s >> 8;
+}
+
+/* ---- the unit harness ---- */
+
+enum { X_ZERO, X_SINE, X_CONST, X_CLICK, X_SAW, X_NAN };
+static int xk;
+static float xa, xf;                      /* amplitude, frequency (Hz) or the click period (frames) */
+static uint32_t xper;
+
+static float ext(uint32_t f)
+{
+    switch (xk) {
+    case X_SINE: return xa * sinf(6.2831853f * xf * (float)f / FS);
+    case X_CONST: return xa;
+    case X_CLICK: return f % xper == 7u ? xa : 0.0f;
+    case X_SAW: return xa * (-1.0f + 2.0f * (float)(f % xper) / (float)xper);
+    case X_NAN: return (f % 97u == 3u) ? NAN : (f % 89u == 5u ? INFINITY : xa);
+    default: return 0.0f;
+    }
+}
+
+static npiq_tape_cfg cfg(uint32_t speed, uint32_t rev, uint32_t dub, uint32_t in)
+{
+    npiq_pattern_init(&P);
+    (void)npiq_pattern_tape_set(&P, speed, rev, dub, in);
+    return P.trk[NPIQ_TRACK_TAPE].slot.tape;
+}
+
+static uint32_t ufr;                      /* the harness's frame count (= the TAPE's since attach) */
+static uint32_t lper, lph;                /* loop starts every lper frames from lph (lper 0: none) */
+
+static uint32_t loop_in(uint32_t a, uint32_t m)
+{
+    uint32_t L;
+    if (!lper)
+        return NPIQ_SEQ_NO_LOOP;
+    L = a <= lph ? lph : lph + ((a - lph + lper - 1u) / lper) * lper;
+    return L - a < m ? L - a : NPIQ_SEQ_NO_LOOP;
+}
+
+/* n frames in calls of `block` (0: random 1..700), chunks of at most 256: begin at each call, play, the master, rec */
+static void urun(npiq_tape *t, uint32_t n, uint32_t block, const npiq_tape_cfg *c, uint32_t playing, int fb,
+                 float *out, uint32_t *silent_chunks)
+{
+    static float mix[2u * NPIQ_TAPE_CHUNK];
+    uint32_t done = 0;
+    while (done < n) {
+        uint32_t call = block ? block : 1u + rnd() % 700u;
+        if (call > n - done)
+            call = n - done;
+        npiq_tape_begin(t, playing, 0u, c);
+        while (call > 0u) {
+            uint32_t m = call < NPIQ_TAPE_CHUNK ? call : NPIQ_TAPE_CHUNK, i;
+            uint32_t got = npiq_tape_play(t, m, loop_in(ufr, m));
+            if (!got && silent_chunks)
+                (*silent_chunks)++;
+            for (i = 0; i < m; i++) {
+                float y = got ? t->out[i] : 0.0f, x = ext(ufr + i) + (fb ? y : 0.0f);
+                mix[2u * i] = mix[2u * i + 1u] = x;
+                if (out)
+                    out[done + i] = y;
+            }
+            npiq_tape_rec(t, mix, m);
+            ufr += m;
+            done += m;
+            call -= m;
+        }
+    }
+}
+
+static void uattach(npiq_tape *t, int16_t *line)
+{
+    T_CHECK(npiq_tape_attach(t, line, NPIQ_TAPE_LEN) == 1u, "attached");
+    ufr = 0;
+}
+
+/* the reference decimator over the master (the same converter, run alongside on the same frames) */
+static npiq_hb_dec RD;
+static float rdec(uint32_t f, float x)
+{
+    if (!(x == x))
+        x = 0.0f;
+    x = x > 4.0f ? 4.0f : (x < -4.0f ? -4.0f : x);
+    if (f & 1u) {
+        RD.s[NPIQ_HB_ODD] = x;
+        return 0.0f;
+    }
+    return npiq_hb_down(&RD, x);
+}
+
+/* ---- tests ---- */
+
+static void test_attach(void)
+{
+    uint32_t i;
+    for (i = 0; i < NPIQ_TAPE_LEN; i++)
+        LINE[i] = 0x5555;
+    T_CHECK(npiq_tape_attach(NULL, LINE, NPIQ_TAPE_LEN) == 0u, "NULL state refused");
+    T_CHECK(npiq_tape_attach(&T, NULL, NPIQ_TAPE_LEN) == 0u && T.line == NULL, "NULL line: off");
+    T_CHECK(npiq_tape_attach(&T, LINE, NPIQ_TAPE_LEN - 1u) == 0u && T.line == NULL, "short line: off");
+    T_CHECK(LINE[0] == 0x5555, "a refused line is not touched");
+    T_CHECK(npiq_tape_play(&T, 64u, 0u) == 0u, "off: silent");
+    for (i = 0; i < GUARD; i++)
+        LINE[NPIQ_TAPE_LEN + i] = 0x1234;
+    T_CHECK(npiq_tape_attach(&T, LINE, NPIQ_TAPE_LEN) == 1u && T.line == LINE && T.len == 0u, "attached, empty");
+    for (i = 0; i < NPIQ_TAPE_LEN && LINE[i] == 0; i++)
+        ;
+    T_CHECK(i == NPIQ_TAPE_LEN, "the line zeroed at attach");
+    npiq_init_instrument(&E, 1u, NPIQ_DEMO_BEAT_BPM100, NULL);
+    T_CHECK(npiq_engine_tape_attach(&E, NULL, LINE, NPIQ_TAPE_LEN) == 0u && E.tape == NULL, "engine: NULL state");
+    T_CHECK(npiq_engine_tape_attach(&E, &T, NULL, NPIQ_TAPE_LEN) == 0u && E.tape == NULL, "engine: NULL line");
+    T_CHECK(npiq_engine_tape_attach(&E, &T, LINE, 100u) == 0u && E.tape == NULL, "engine: short line");
+    T_CHECK(npiq_engine_tape_attach(&E, &T, LINE, NPIQ_TAPE_LEN) == 1u && E.tape == &T, "engine: attached");
+    T_CHECK(NPIQ_TAPE_LEN * 2u == NPIQ_RAM_TAPE, "the line is NPIQ_RAM_TAPE");
+    printf("    sizeof(npiq_tape) %u B (the app's), the line %u B\n", (unsigned)sizeof(npiq_tape),
+           (unsigned)(NPIQ_TAPE_LEN * 2u));
+}
+
+static void test_settings(void)
+{
+    npiq_pattern Q;
+    npiq_track_pitch b;
+    npiq_tape_cfg z;
+    memset(&Q, 0, sizeof Q);
+    memset(&b, 0, sizeof b);
+    T_CHECK(npiq_pattern_pitch_set(&Q, NPIQ_TRACK_TAPE, &b) == -1, "pitch_set refuses TRACK 4 (the TAPE's slot)");
+    T_CHECK(npiq_pattern_pitch_set(&Q, 1u, &b) >= 0, "and takes the FM");
+    T_CHECK(npiq_pattern_tape_set(&Q, 10u, 3u, 150u, 101u) == 4, "four clamps");
+    z = Q.trk[NPIQ_TRACK_TAPE].slot.tape;
+    T_CHECK(z.speed == -75 && z.rev == 1u && z.dub == 100u && z.input_off == 0u, "clamped to 25 %%, rev, 100, 100");
+    T_CHECK(npiq_pattern_tape_set(&Q, 100u, 0u, 0u, 100u) == 0, "the defaults");
+    z = Q.trk[NPIQ_TRACK_TAPE].slot.tape;
+    T_CHECK(z.speed == 0 && z.rev == 0u && z.dub == 0u && z.input_off == 0u, "the defaults are zeros");
+    memset(&z, 0, sizeof z);               /* a zeroed block: 100 %, forward, dub 0, input 100 % */
+    uattach(&T, LINE);
+    npiq_tape_begin(&T, 1u, 0u, &z);
+    T_CHECK(T.s_tgt == 1.0f && T.dub_tgt == 0.0f && T.inp_tgt == 1.0f, "zeroed: 100 %% fwd, dub 0, input 100 %%");
+    T_CHECK(sizeof(npiq_track_cfg) == 612u, "npiq_track_cfg's size unchanged by the union");
+    T_CHECK(npiq_pattern_tape_set(&Q, 250u, 0u, 0u, 100u) == 1 && Q.trk[NPIQ_TRACK_TAPE].slot.tape.speed == 100,
+            "the setter: 250 %% clamped to 200 %%");
+    z.speed = 127;                         /* a raw block past the range: begin holds 25..200 % too */
+    npiq_tape_begin(&T, 1u, 0u, &z);
+    T_CHECK(T.s_tgt == 2.0f, "begin: +127 held at 200 %% (%g)", (double)T.s_tgt);
+    z.speed = -100;
+    z.rev = 1u;
+    npiq_tape_begin(&T, 1u, 0u, &z);
+    T_CHECK(T.s_tgt == -0.25f, "begin: 0 %% held at 25 %%, reversed (%g)", (double)T.s_tgt);
+}
+
+/* a pass shorter than NPIQ_TAPE_MIN_LEN is no loop; a pass that fills the line ends there */
+static void test_pass_limits(void)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 0u, 100u);
+    uattach(&T, LINE);
+    xk = X_SINE; xa = 0.3f; xf = 300.0f;
+    lper = 2u * NPIQ_TAPE_MIN_LEN - 24u; lph = 0u;   /* 500 half-rate samples a loop */
+    T.rec_req = 1u;
+    urun(&T, 10u * lper + 10u, 256u, &c, 1u, 0, NULL, NULL);
+    T_CHECK(T.len == 0u && T.firsts == 0u && T.rec == NPIQ_TAPE_FIRST, "500-sample loops: none kept (len %u)",
+            (unsigned)T.len);
+    uattach(&T, LINE);
+    lper = 2u * NPIQ_TAPE_MIN_LEN; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 2u * lper + 10u, 256u, &c, 1u, 0, NULL, NULL);
+    T_CHECK(T.len == NPIQ_TAPE_MIN_LEN && T.firsts == 1u, "512: kept (len %u)", (unsigned)T.len);
+    uattach(&T, LINE);
+    lper = 4000000u; lph = 0u;             /* one loop start, never another: the line fills */
+    T.rec_req = 1u;
+    urun(&T, 2u * NPIQ_TAPE_LEN + 1000u, 256u, &c, 1u, 0, NULL, NULL);
+    T_CHECK(T.len == NPIQ_TAPE_LEN && T.firsts == 1u && T.rec == NPIQ_TAPE_DUB,
+            "the line full: the loop is the line (len %u)", (unsigned)T.len);
+}
+
+/* the dub and input ramps: 1/32 of the change a half-rate sample, while writing or not */
+static void test_ramps(void)
+{
+    npiq_tape_cfg c0 = cfg(100u, 0u, 0u, 100u), c1 = cfg(100u, 0u, 100u, 0u);
+    uattach(&T, LINE);
+    xk = X_ZERO;
+    lper = 20000u; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 10000u, 256u, &c0, 1u, 0, NULL, NULL);
+    urun(&T, 2u, 2u, &c1, 1u, 0, NULL, NULL);              /* one half-rate sample, writing */
+    T_CHECK(T.dub == 1.0f / 32.0f && T.inp == 1.0f - 1.0f / 32.0f, "writing: one step (dub %g, input %g)",
+            (double)T.dub, (double)T.inp);
+    urun(&T, 62u, 62u, &c1, 1u, 0, NULL, NULL);
+    T_CHECK(T.dub == 1.0f && T.inp == 0.0f, "32 steps: there (dub %g)", (double)T.dub);
+    T.rec_req = 0u;
+    urun(&T, 2u, 2u, &c0, 1u, 0, NULL, NULL);
+    T_CHECK(T.dub == 1.0f - 1.0f / 32.0f, "not writing: the ramp moves on too (dub %g)", (double)T.dub);
+    urun(&T, 256u, 256u, &c0, 1u, 0, NULL, NULL);
+    T_CHECK(T.dub == 0.0f && T.inp == 1.0f, "and arrives (dub %g)", (double)T.dub);
+}
+
+/* arm mid-loop: waits; the first pass: len, dub forced 0, silent, the line = the reference */
+static void test_first_pass(void)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 100u, 100u);   /* dub 100: forced to 0 on the first pass */
+    uint32_t i, k, f, bad = 0, loud = 0;
+    uattach(&T, LINE);
+    for (i = 0; i < NPIQ_TAPE_LEN; i++)
+        LINE[i] = 7777;                    /* stale: the first pass must not keep any of it */
+    xk = X_SINE; xa = 0.3f; xf = 441.0f;
+    lper = 20000u; lph = 1000u;
+    T.rec_req = 1u;
+    urun(&T, 999u, 0u, &c, 1u, 1, OUT, NULL);
+    T_CHECK(T.rec == NPIQ_TAPE_WAIT && T.len == 0u && LINE[0] == 7777, "armed while empty mid-loop: waits");
+    urun(&T, 21000u - 999u, 0u, &c, 1u, 1, OUT + 999u, NULL);
+    memcpy(SNAP, LINE, sizeof SNAP);
+    urun(&T, 2u, 0u, &c, 1u, 1, NULL, NULL);               /* the next loop start (frame 21000) */
+    T_CHECK(T.len == 10000u && T.firsts == 1u && T.rec == NPIQ_TAPE_DUB, "the first pass: len %u (10000)",
+            (unsigned)T.len);
+    for (f = 0; f < 21000u; f++)
+        loud |= OUT[f] != 0.0f;
+    T_CHECK(!loud, "silent during the first pass");
+    memset(&RD, 0, sizeof RD);
+    for (f = 0, k = 0; f < 21000u; f++) {
+        float h = rdec(f, ext(f));
+        if (f >= 1000u && !(f & 1u)) {
+            float s = h * 16384.0f;
+            int16_t q = (int16_t)(int32_t)(s > 32767.0f ? 32767.0f : (s < -32767.0f ? -32767.0f : s));
+            bad += SNAP[k] != q;
+            k++;
+        }
+    }
+    T_CHECK(k == 10000u && bad == 0u, "the line = the decimated master, dub forced 0 (%u differ)", (unsigned)bad);
+    for (i = 0, bad = 0; i < GUARD; i++)
+        bad += LINE[NPIQ_TAPE_LEN + i] != 0x1234;
+    T_CHECK(bad == 0u, "nothing written past the line");
+}
+
+/* the overdub's arithmetic, exact, against the reference (no feedback: the master is the external signal) */
+static void test_overdub(void)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 50u, 80u);
+    uint32_t f, k, bad = 0;
+    uattach(&T, LINE);
+    xk = X_CONST; xa = 0.3f;
+    lper = 8000u; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 8000u, 256u, &c, 1u, 0, NULL, NULL);          /* the first pass (input ramps 100 -> 80 meanwhile) */
+    memcpy(SNAP, LINE, sizeof SNAP);
+    xk = X_SINE; xa = 0.2f; xf = 1000.0f;
+    memset(&RD, 0, sizeof RD);
+    for (f = 0; f < 8000u; f++)            /* the reference decimator's state at the second pass */
+        (void)rdec(f, f < 8000u ? 0.3f : 0.0f);
+    urun(&T, 8000u, 256u, &c, 1u, 0, NULL, NULL);
+    for (f = 8000u, k = 0; f < 16000u; f++) {
+        float h = rdec(f, ext(f));
+        if (!(f & 1u)) {
+            float s = h * 16384.0f * 0.8f + (float)SNAP[k] * 0.5f;
+            int16_t q = (int16_t)(int32_t)(s > 32767.0f ? 32767.0f : (s < -32767.0f ? -32767.0f : s));
+            bad += LINE[k] != q;
+            k++;
+        }
+    }
+    T_CHECK(T.len == 4000u && bad == 0u, "s = trunc(in x input + old x dub), exact (%u differ)", (unsigned)bad);
+}
+
+/* the clamp and its count; 60 s at dub 100 % input 100 % with the TAPE in its own master: bounded and finite */
+static void test_clamp(void)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 100u, 100u);
+    uint32_t f, nf = 0, n = (uint32_t)(60.0f * FS);
+    float peak = 0.0f;
+    uattach(&T, LINE);
+    xk = X_CONST; xa = 1.9f;
+    lper = 8000u; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 16000u, 256u, &c, 1u, 0, NULL, NULL);
+    T_CHECK(T.clamps >= 3900u && T.clamps <= 4100u, "the second pass clamps: %u", (unsigned)T.clamps);
+    uattach(&T, LINE);
+    xk = X_SINE; xa = 0.5f; xf = 220.0f;
+    lper = 88235u; lph = 0u;
+    T.rec_req = 1u;
+    if (n > NMAX)
+        n = NMAX;
+    urun(&T, n, 0u, &c, 1u, 1, OUT, NULL);
+    for (f = 0; f < n; f++) {
+        float a = fabsf(OUT[f]);
+        nf += !(OUT[f] == OUT[f]) || a > 1e9f;
+        peak = a > peak ? a : peak;
+    }
+    T_CHECK(nf == 0u && peak < 3.0f, "60 s at dub 100 %%: finite, peak %.3f", peak);
+    T_CHECK(T.clamps > 0u, "clamps counted: %u", (unsigned)T.clamps);
+    printf("    60 s at dub 100 %% input 100 %%: %u clamps, playback peak %.3f\n", (unsigned)T.clamps, peak);
+    {
+        /* just past the clamp, both signs: each sample held at +-32767 and counted (no int16 wrap) */
+        int sgn;
+        for (sgn = 1; sgn >= -1; sgn -= 2) {
+            uint32_t i, bad = 0;
+            uattach(&T, LINE);
+            xk = X_CONST; xa = 1.07f * (float)sgn;
+            lper = 8000u; lph = 0u;
+            T.rec_req = 1u;
+            urun(&T, 16010u, 256u, &c, 1u, 0, NULL, NULL);
+            for (i = 0; i < 3900u; i++)
+                bad += LINE[i] != (int16_t)(32767 * sgn);
+            T_CHECK(bad == 0u && T.clamps >= 3900u && T.clamps <= 4010u, "%s: held at the clamp (%u off, %u counted)",
+                    sgn > 0 ? "positive" : "negative", (unsigned)bad, (unsigned)T.clamps);
+        }
+    }
+}
+
+/* punch out: a disarm mid-pass leaves the rest of the loop as it was */
+static void test_punch_out(void)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 0u, 100u);
+    uint32_t i, w, bad = 0, moved = 0;
+    uattach(&T, LINE);
+    xk = X_SINE; xa = 0.3f; xf = 300.0f;
+    lper = 20000u; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 20000u, 256u, &c, 1u, 0, NULL, NULL);
+    memcpy(SNAP, LINE, sizeof SNAP);
+    xk = X_CONST; xa = 0.1f;
+    urun(&T, 9000u, 256u, &c, 1u, 0, NULL, NULL);
+    T.rec_req = 0u;
+    urun(&T, 256u, 256u, &c, 1u, 0, NULL, NULL);
+    w = T.w;
+    urun(&T, 20000u - 9256u, 256u, &c, 1u, 0, NULL, NULL);
+    for (i = 0; i < T.len; i++) {
+        if (i + 1u < 4500u)
+            moved += LINE[i] != SNAP[i];
+        else if (i >= w)
+            bad += LINE[i] != SNAP[i];
+    }
+    T_CHECK(bad == 0u && moved > 4000u, "punch out: %u changed before, %u after (0)", (unsigned)moved, (unsigned)bad);
+}
+
+/* where a 300 Hz sine sits in the line (half-rate samples, positive = later), from its phase over 12000 positions */
+static double line_pos(double f)
+{
+    double c = 0.0, sn = 0.0, w = 6.283185307179586 * f / ((double)FS / 2.0);
+    uint32_t j;
+    for (j = 2000u; j < 14000u; j++) {
+        c += (double)LINE[j] * cos(w * (double)j);
+        sn += (double)LINE[j] * sin(w * (double)j);
+    }
+    return -atan2(c, sn) / w;   /* sin(w (j - p)): atan2 gives -w p */
+}
+
+/* the read-to-tap round trip D: the forward head starts NPIQ_TAPE_HEAD ahead, so what is played from p is recorded back
+ * at p + D - HEAD (one pass of its own playback, dub 0; measured on a 300 Hz sine's phase: a click's centroid is
+ * biased by the half-bands' dispersion); 10 passes more move it 11 (D - HEAD) (22 us earlier a pass, ALIASING T1) */
+static void test_alignment(void)
+{
+    npiq_tape_cfg c0 = cfg(100u, 0u, 0u, 100u);
+    uint32_t pass;
+    double p0, moved, step = (double)NPIQ_TAPE_D - (double)NPIQ_TAPE_HEAD;
+    uattach(&T, LINE);
+    xk = X_SINE; xa = 0.3f; xf = 300.0f;
+    lper = 32000u; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 32000u, 256u, &c0, 1u, 1, NULL, NULL);
+    p0 = line_pos(300.0);
+    xk = X_ZERO;
+    urun(&T, 32000u, 256u, &c0, 1u, 1, NULL, NULL);
+    moved = line_pos(300.0) - p0;
+    printf("    read-to-tap round trip: NPIQ_TAPE_HEAD %u %+.4f = %.4f half-rate samples (NPIQ_TAPE_D %.3f)\n",
+           NPIQ_TAPE_HEAD, moved, (double)NPIQ_TAPE_HEAD + moved, (double)NPIQ_TAPE_D);
+    T_CHECK(fabs(moved - step) < 0.01, "D measured within 0.01 of NPIQ_TAPE_D (%.4f)", (double)NPIQ_TAPE_HEAD + moved);
+    for (pass = 0; pass < 10u; pass++)
+        urun(&T, 32000u, 256u, &c0, 1u, 1, NULL, NULL);
+    moved = line_pos(300.0) - p0;
+    T_CHECK(fabs(moved - 11.0 * step) < 0.05, "11 passes move it 11 (D - HEAD) = %.3f (%.3f)", 11.0 * step, moved);
+    printf("    11 passes: moved %.3f half-rate samples (11 x %.3f)\n", moved, step);
+}
+
+/* the read wraps inside the loop at every tap: a line holding a sine periodic in len (136 cycles, seam weight 0), read
+ * forward at 141 % so the head crosses len -> 0 at a fraction: the output stays as smooth there as anywhere (its third
+ * difference: 3.5e-4 anywhere, the int16 line's own; a first tap read from 0 instead of len - 1 gives 1.3e-3) */
+static void test_wrap_taps(void)
+{
+    npiq_tape_cfg c = cfg(141u, 0u, 0u, 0u);
+    uint32_t i;
+    double worst = 0.0;
+    uattach(&T, LINE);
+    for (i = 0; i < 10001u; i++)
+        LINE[i] = (int16_t)(4915.0 * sin(6.283185307179586 * 136.0 * (double)i / 10001.0));
+    T.len = 10001u;                                    /* 3 + 1.41 t lands on [len, len + 1) at t = 7091: i = 0 */
+    T.seam = 0.0f;
+    xk = X_ZERO;
+    lper = 20002u; lph = 0u;
+    urun(&T, 100000u, 256u, &c, 1u, 0, OUT, NULL);
+    for (i = 2000u; i < 100000u; i++) {
+        double d3 = fabs((double)OUT[i] - 3.0 * (double)OUT[i - 1u] + 3.0 * (double)OUT[i - 2u] - (double)OUT[i - 3u]);
+        if (i % 20002u > 200u)                             /* away from the restart's crossfade */
+            worst = d3 > worst ? d3 : worst;
+    }
+    printf("    141 %% through len -> 0: the third difference at most %.2e\n", worst);
+    T_CHECK(worst < 6e-4, "the read wraps smoothly at every tap (third difference %.2e)", worst);
+}
+
+/* the read at 100 % is flat: one pass of its own playback (dub 0) keeps an 8 kHz sine within 0.5 dB (at D's fraction
+ * the Hermite took 7 dB off) */
+static void test_passband(void)
+{
+    npiq_tape_cfg c0 = cfg(100u, 0u, 0u, 100u);
+    uint32_t j;
+    double a0 = 0.0, a1 = 0.0, db;
+    uattach(&T, LINE);
+    xk = X_SINE; xa = 0.3f; xf = 8000.0f;
+    lper = 32000u; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 32000u, 256u, &c0, 1u, 1, NULL, NULL);
+    for (j = 2000u; j < 14000u; j++)
+        a0 += (double)LINE[j] * (double)LINE[j];
+    xk = X_ZERO;
+    urun(&T, 32000u, 256u, &c0, 1u, 1, NULL, NULL);
+    for (j = 2000u; j < 14000u; j++)
+        a1 += (double)LINE[j] * (double)LINE[j];
+    db = 10.0 * log10(a1 / a0);
+    printf("    8 kHz through one pass at 100 %%: %+.2f dB\n", db);
+    T_CHECK(db > -0.5 && db < 0.5, "the read at 100 %% is flat at 8 kHz (%+.2f dB)", db);
+}
+
+/* the speed glides: no jump of the speed, monotonic, at the end exactly the target */
+static void test_glide(void)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 0u, 100u), c2 = cfg(50u, 0u, 0u, 100u);
+    uint32_t h, bad = 0;
+    float prev;
+    uattach(&T, LINE);
+    xk = X_SINE; xa = 0.3f; xf = 300.0f;
+    lper = 40000u; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 40000u, 256u, &c, 1u, 0, NULL, NULL);
+    T.rec_req = 0u;
+    prev = T.s;
+    for (h = 0; h < 600u; h++) {           /* 2 frames = 1 half-rate sample at a time */
+        urun(&T, 2u, 2u, &c2, 1u, 0, NULL, NULL);
+        bad += T.s > prev || prev - T.s > 0.5f / 441.0f + 1e-6f;
+        prev = T.s;
+    }
+    T_CHECK(bad == 0u && T.s == 0.5f, "glide 100 -> 50 %%: steps of at most 1/441 of the change, ends at 0.5 (%u)",
+            (unsigned)bad);
+}
+
+/* the largest second difference of OUT over [a, b) */
+static float d2max(const float *o, uint32_t a, uint32_t b)
+{
+    float m = 0.0f;
+    uint32_t i;
+    for (i = a + 2u; i < b; i++) {
+        float d = fabsf(o[i] - 2.0f * o[i - 1u] + o[i - 2u]);
+        m = d > m ? d : m;
+    }
+    return m;
+}
+
+/* the seam (two sides not written one after the other) and the restart: the largest second difference stays within
+ * a linear fade's own kink over the crossfade (the peak-to-peak over 2 XF frames) plus the sine's curvature; an
+ * unfaded step would be the step itself (up to 0.6 here) */
+static void test_seam(void)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 0u, 100u), c2 = cfg(141u, 0u, 0u, 100u), c3 = cfg(100u, 1u, 0u, 100u);
+    float steady, seam, rv;
+    uattach(&T, LINE);
+    xk = X_SINE; xa = 0.3f; xf = 437.0f;   /* not periodic in the loop: the seam is a step */
+    lper = 30001u; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 30001u, 256u, &c, 1u, 0, NULL, NULL);
+    T.rec_req = 0u;
+    urun(&T, 200000u, 256u, &c2, 1u, 0, OUT, NULL);
+    T_CHECK(T.len == 15001u && T.seam == 1.0f, "a loop with a discontinuous seam (len %u, seam %g)", (unsigned)T.len,
+            (double)T.seam);
+    steady = 0.3f * powf(6.2831853f * 437.0f * 1.41f / FS, 2.0f);
+    seam = d2max(OUT, 2000u, 200000u);
+    T_CHECK(seam < 0.6f / (2.0f * NPIQ_TAPE_XF) + 1.5f * steady, "141 %%: seams and restarts, 2nd difference %.5f",
+            seam);
+    urun(&T, 200000u, 256u, &c3, 1u, 0, OUT, NULL);
+    rv = d2max(OUT, 2000u, 200000u);
+    T_CHECK(rv < 0.6f / (2.0f * NPIQ_TAPE_XF) + 1.5f * steady, "reverse: 2nd difference %.5f", rv);
+    printf("    seam/restart click (2nd difference): 141 %% %.5f, reverse %.5f; the sine's own %.5f\n", seam, rv,
+           steady);
+}
+
+/* the head gap's windows and the seam's weight: overdubbing a held loop (input 0, dub 100: the line unchanged, its
+ * seam's step kept) at 141 % (the read crosses the seam), 50 % and reversed (the read meets the write head every
+ * pass); no step anywhere (2nd difference as test_seam's) */
+static void test_gap(void)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 0u, 100u);
+    static const uint32_t sp[3] = { 141u, 50u, 100u };
+    uint32_t k;
+    uattach(&T, LINE);
+    xk = X_SINE; xa = 0.3f; xf = 437.0f;
+    lper = 30000u; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 30000u, 256u, &c, 1u, 0, NULL, NULL);
+    xk = X_ZERO;
+    for (k = 0; k < 3u; k++) {
+        npiq_tape_cfg c2 = cfg(sp[k], k == 2u, 100u, 0u);
+        float steady = 0.3f * powf(6.2831853f * 437.0f * (float)sp[k] * 0.01f / FS, 2.0f), d;
+        uint32_t i, zeros = 0;
+        urun(&T, 200000u, 256u, &c2, 1u, 0, OUT, NULL);
+        d = d2max(OUT, 2000u, 200000u);
+        for (i = 2000u; i < 200000u; i++)
+            zeros += OUT[i] == 0.0f;
+        if (k == 1u) {
+            /* 50 %: leaving the zone, the read fades in over NPIQ_TAPE_GAP_W positions (0.5 / 96 a half-rate
+             * sample), slower than the gain's own slew (1 / 32); the seam's fade is 0.5 / 64 */
+            float dg = 0.0f, g0;
+            uint32_t h;
+            for (h = 0; h < 20000u; h++) {
+                g0 = T.g;
+                urun(&T, 2u, 2u, &c2, 1u, 0, NULL, NULL);
+                dg = T.g - g0 > dg ? T.g - g0 : dg;
+            }
+            T_CHECK(dg < 1.0f / 64.0f, "50 %%: the gain rises at most %.5f a half-rate sample (< 1/64)", dg);
+        }
+        T_CHECK(d < 0.6f / (2.0f * NPIQ_TAPE_XF) + 1.5f * steady && (k == 0u || zeros > 50u),
+                "%s while writing: the gap faded (2nd difference %.5f, %u zeros)",
+                k == 0u ? "141 %" : (k == 1u ? "50 %" : "reversed"), d, (unsigned)zeros);
+    }
+}
+
+/* reverse reads the loop backwards: a rising saw recorded plays falling */
+static void test_reverse(void)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 0u, 100u), c2 = cfg(100u, 1u, 0u, 100u);
+    uint32_t i, up = 0, down = 0;
+    uattach(&T, LINE);
+    xk = X_SAW; xa = 0.5f; xper = 40000u;
+    lper = 40000u; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 40000u, 256u, &c, 1u, 0, NULL, NULL);
+    T.rec_req = 0u;
+    urun(&T, 40000u, 256u, &c2, 1u, 0, OUT, NULL);
+    for (i = 2000u; i + 200u < 38000u; i += 100u) {
+        up += OUT[i + 100u] > OUT[i];
+        down += OUT[i + 100u] < OUT[i];
+    }
+    T_CHECK(down > 300u && up < 20u, "reverse: the saw falls (%u falling, %u rising)", (unsigned)down, (unsigned)up);
+}
+
+/* block-split independence while recording, at 141 % and reversed (the head gap), with the TAPE in its master */
+static void split_run(uint32_t block, float *out, uint32_t *silent)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 50u, 100u), c2 = cfg(141u, 0u, 50u, 100u), c3 = cfg(100u, 1u, 70u, 90u);
+    uattach(&T, LINE);
+    rng_s = 99u;
+    xk = X_SINE; xa = 0.25f; xf = 523.0f;
+    lper = 33333u; lph = 500u;
+    T.rec_req = 1u;
+    urun(&T, 40000u, block, &c, 1u, 1, out, silent);
+    urun(&T, 100000u, block, &c2, 1u, 1, out + 40000u, silent);
+    urun(&T, 100000u, block, &c3, 1u, 1, out + 140000u, silent);
+}
+
+static void test_split(void)
+{
+    static const uint32_t blocks[] = { 1u, 7u, 64u, 256u, 0u };
+    uint32_t b, i, diff, gapped = 0;
+    split_run(256u, OUT, NULL);
+    memcpy(SNAP, LINE, sizeof SNAP);
+    for (i = 40000u; i < 240000u; i++)
+        gapped += OUT[i] == 0.0f;
+    for (b = 0; b < sizeof blocks / sizeof blocks[0]; b++) {
+        split_run(blocks[b], OUT2, NULL);
+        for (i = 0, diff = 0; i < 240000u; i++) {
+            if (diff == 0u && memcmp(&OUT[i], &OUT2[i], sizeof(float)) != 0)
+                printf("    block %u: first difference at frame %u: %.9g vs %.9g\n", (unsigned)blocks[b], (unsigned)i,
+                       OUT[i], OUT2[i]);
+            diff += memcmp(&OUT[i], &OUT2[i], sizeof(float)) != 0;
+        }
+        for (i = 0; i < NPIQ_TAPE_LEN; i++)
+            diff += LINE[i] != SNAP[i];
+        T_CHECK(diff == 0u, "recording at 141 %% and reversed: block %u = 256, bit for bit (%u differ)",
+                (unsigned)blocks[b], (unsigned)diff);
+    }
+    T_CHECK(gapped > 100u, "the head gap acted (%u samples at 0)", (unsigned)gapped);
+    {
+        /* reversed while overdubbing, every loop start in the middle of a chunk: the read just past the restart
+         * meets what the write head wrote just before it (the older run), the same under any split */
+        npiq_tape_cfg c = cfg(100u, 0u, 0u, 100u), c2;
+        static const uint32_t bl[3] = { 256u, 1u, 0u };
+        uint32_t q, dq;
+        /* 100 % dub 0 (the seam written through: no seam fade) and dub 100; 141 % dub 0: the read is far from the
+         * write head at the restart, so the new head starts, sounding, on what the write head has just written; the
+         * same with the loop 20 half-rate samples longer than the tape (the write head stands at len, then jumps to
+         * 0: what it wrote last is the older run) */
+        static const uint32_t dsp[4] = { 100u, 100u, 141u, 141u }, ddub[4] = { 0u, 100u, 0u, 0u };
+        static const uint32_t dper[4] = { 20100u, 20100u, 20100u, 20140u };
+        for (dq = 0; dq < 4u; dq++)
+        for (q = 0; q < 3u; q++) {
+            c2 = cfg(dsp[dq], 1u, ddub[dq], 100u);
+            uattach(&T, LINE);
+            rng_s = 7u;
+            xk = X_SINE; xa = 0.2f; xf = 523.0f;
+            lper = 20100u; lph = 100u;
+            T.rec_req = 1u;
+            urun(&T, 20200u, bl[q], &c, 1u, 1, q ? OUT2 : OUT, NULL);
+            lper = dper[dq]; lph = 20200u;  /* the first pass ends at 20200 (len 10050); then a loop every dper */
+            urun(&T, 100000u, bl[q], &c2, 1u, 1, (q ? OUT2 : OUT) + 20200u, NULL);
+            if (q) {
+                for (i = 0, diff = 0; i < 120200u; i++)
+                    diff += memcmp(&OUT[i], &OUT2[i], sizeof(float)) != 0;
+                T_CHECK(diff == 0u, "reversed overdub at %u %%, dub %u, block %u = 256: bit for bit (%u differ)",
+                        (unsigned)dsp[dq], (unsigned)ddub[dq], (unsigned)bl[q], (unsigned)diff);
+            }
+        }
+    }
+}
+
+/* a first pass cut short (disarm, stop, panic) reads nothing past len; erase is O(1) and the next pass is fresh */
+static void cut_case(int how)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 0u, 100u);
+    uint32_t i, loud = 0;
+    uattach(&T, LINE);
+    for (i = 0; i < NPIQ_TAPE_LEN; i++)
+        LINE[i] = 12345;                   /* stale: never to be heard */
+    xk = X_SINE; xa = 0.3f; xf = 300.0f;   /* the first pass holds a sine */
+    lper = 40000u; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 20000u, 256u, &c, 1u, 0, NULL, NULL);
+    xk = X_ZERO;
+    if (how == 0) {
+        T.rec_req = 0u;
+        urun(&T, 100000u, 256u, &c, 1u, 1, OUT, NULL);
+    } else if (how == 1) {
+        urun(&T, 256u, 256u, &c, 0u, 1, NULL, NULL);       /* stop */
+        T.rec_req = 0u;
+        urun(&T, 100000u, 256u, &c, 1u, 1, OUT, NULL);
+    } else {
+        npiq_tape_begin(&T, 0u, 1u, &c);                   /* a panic (the transport stopped with it) */
+        T_CHECK(!T.armed && T.rec == NPIQ_TAPE_IDLE && T.len == 10000u, "a panic disarms at begin, rec_req still set");
+        npiq_tape_begin(&T, 1u, 1u, &c);
+        T_CHECK(!T.armed && T.rec == NPIQ_TAPE_IDLE, "while panicked, armed stays off");
+        T.rec_req = 0u;
+        urun(&T, 100000u, 256u, &c, 1u, 1, OUT, NULL);
+    }
+    for (i = 0; i < 19000u; i++)           /* until the next loop start (frame 40000): silent */
+        loud |= OUT[i] != 0.0f;
+    {
+        float peak = 0.0f;
+        for (i = 21000u; i < 100000u; i++)
+            peak = fabsf(OUT[i]) > peak ? fabsf(OUT[i]) : peak;
+        T_CHECK(T.len == 10000u && !loud && peak > 0.2f && peak < 0.4f,
+                "cut %s: len %u = written, silent until the restart, then the sine (peak %.3f), nothing stale",
+                how == 0 ? "by disarm" : (how == 1 ? "by stop" : "by panic"), (unsigned)T.len, peak);
+    }
+}
+
+static void test_cut_and_erase(void)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 0u, 100u);
+    uint32_t i, same = 1, n = 0;
+    cut_case(0);
+    cut_case(1);
+    cut_case(2);
+    /* erase while playing: fades, then len 0; the line untouched (O(1)) */
+    uattach(&T, LINE);
+    xk = X_SINE; xa = 0.3f; xf = 300.0f;
+    lper = 20000u; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 20000u, 256u, &c, 1u, 0, NULL, NULL);
+    T.rec_req = 0u;
+    urun(&T, 5000u, 256u, &c, 1u, 0, NULL, NULL);
+    memcpy(SNAP, LINE, sizeof SNAP);
+    T.erase_req = T.erase_req + 1u;
+    urun(&T, 256u, 256u, &c, 1u, 0, OUT, NULL);
+    T_CHECK(T.len == 0u && T.erase_ack == T.erase_req, "erased within a chunk (len %u)", (unsigned)T.len);
+    for (i = 0; i < 256u; i++)
+        n += OUT[i] != 0.0f;
+    T_CHECK(n >= 2u * NPIQ_TAPE_XF - 4u && n <= 2u * NPIQ_TAPE_XF + 2u * 16u + 4u, "a fade of %u frames, then silence",
+            (unsigned)n);
+    for (i = 0; i < NPIQ_TAPE_LEN; i++)
+        same &= LINE[i] == SNAP[i];
+    T_CHECK(same, "erase writes nothing (O(1))");
+    T.rec_req = 1u;
+    urun(&T, 256u, 256u, &c, 1u, 0, NULL, NULL);
+    T_CHECK(T.rec == NPIQ_TAPE_WAIT, "armed after an erase: a fresh first pass waits for the loop start");
+}
+
+/* NaN and Inf at the tap: the line and the converters stay finite */
+static void test_nan(void)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 100u, 100u);
+    uint32_t i, bad = 0;
+    uattach(&T, LINE);
+    xk = X_NAN; xa = 0.2f;
+    lper = 10000u; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 50000u, 256u, &c, 1u, 1, OUT, NULL);
+    for (i = 0; i < 6u; i++)
+        bad += !(T.dec.s[i] == T.dec.s[i]) || fabsf(T.dec.s[i]) > 100.0f || !(T.up.s[i] == T.up.s[i]);
+    for (i = 0; i < 50000u; i++)
+        bad += !(OUT[i] == OUT[i]) || fabsf(OUT[i]) > 10.0f;
+    T_CHECK(bad == 0u && T.len == 5000u, "NaN/Inf at the tap: everything finite (%u)", (unsigned)bad);
+}
+
+/* armed over a silent bus after a loud one: the decimator's states end at exact 0, never subnormal (RT-01) */
+static void test_denormal(void)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 0u, 100u);
+    uint32_t i, sub = 0, nz = 0;
+    uattach(&T, LINE);
+    xk = X_SINE; xa = 0.5f; xf = 3000.0f;
+    lper = 40000u; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 20000u, 256u, &c, 1u, 0, NULL, NULL);
+    xk = X_ZERO;
+    for (i = 0; i < 200u; i++) {
+        uint32_t j;
+        urun(&T, 64u, 64u, &c, 1u, 0, NULL, NULL);
+        for (j = 0; j < 6u; j++) {
+            float v = fabsf(T.dec.s[j]);
+            sub += v != 0.0f && v < 1.17549435e-38f;
+        }
+    }
+    for (i = 0; i < 6u; i++)
+        nz += T.dec.s[i] != 0.0f;
+    T_CHECK(sub == 0u && nz == 0u, "silent bus while armed: no subnormal state (%u), all 6 at 0 (%u left)",
+            (unsigned)sub, (unsigned)nz);
+}
+
+/* the stopped TAPE adds nothing after its fade; an empty one is skipped */
+static void test_stopped(void)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 0u, 100u);
+    uint32_t sil = 0;
+    uattach(&T, LINE);
+    xk = X_SINE; xa = 0.3f; xf = 300.0f;
+    lper = 20000u; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 30000u, 256u, &c, 1u, 0, NULL, NULL);
+    urun(&T, 256u, 256u, &c, 0u, 0, NULL, NULL);           /* stop: the fade (64 frames) */
+    urun(&T, 2560u, 256u, &c, 0u, 0, NULL, &sil);
+    T_CHECK(sil == 10u, "stopped: every chunk after the fade skipped (%u of 10)", (unsigned)sil);
+    {
+        npiq_tape_cfg c2 = cfg(60u, 0u, 0u, 100u);
+        urun(&T, 2u * 441u + 256u, 256u, &c2, 0u, 0, NULL, &sil);
+        T_CHECK(sil == 10u + 5u && T.s == T.s_tgt && fabsf(T.s - 0.6f) < 1e-6f, "skipped, the glide moves on: s %g (0.6), %u skipped", (double)T.s,
+                (unsigned)sil);
+    }
+    uattach(&T, LINE);
+    sil = 0;
+    T.rec_req = 0u;
+    urun(&T, 2560u, 256u, &c, 1u, 0, NULL, &sil);
+    T_CHECK(sil == 10u, "empty and playing: skipped (%u of 10)", (unsigned)sil);
+}
+
+/* npiq_mix_skip moves a channel's ramp as npiq_mix_mono over silence does, at any chunk size */
+static void test_mix_skip(void)
+{
+    static const uint32_t ms[] = { 1u, 7u, 31u, 32u, 33u, 100u, 256u };
+    static float z[256], mix[512], se[256], sr[256];
+    npiq_track_signal a = { 0, 0, 0, 0, 0, { 0, 0, 0 } }, b = { -12, 20, 30, 40, 0, { 0, 0, 0 } };
+    uint32_t k, j, bad = 0;
+    for (k = 0; k < sizeof ms / sizeof ms[0]; k++) {
+        npiq_mix_ch c1, c2;
+        memset(&c1, 0, sizeof c1);
+        npiq_mix_set(&c1, &a, 1u);
+        npiq_mix_set(&c1, &b, 0u);
+        c2 = c1;
+        for (j = 0; j < 6u; j++) {
+            npiq_mix_mono(&c1, z, mix, ms[k], 1u, se, sr);
+            npiq_mix_skip(&c2, ms[k]);
+            bad += memcmp(&c1, &c2, sizeof c1) != 0;
+        }
+    }
+    T_CHECK(bad == 0u, "skip = mono over silence, the ramp's state bit for bit (%u differ)", (unsigned)bad);
+}
+
+/* ---- the engine ---- */
+
+static void eng(npiq_engine *e, int16_t *ef, int16_t *er, npiq_tape *t, int16_t *line, uint32_t wear)
+{
+    uint32_t bpm = npiq_pattern_demo_beat(&P);
+    P.trk[NPIQ_TRACK_TAPE].length = 16u;  /* TRACK 4's loop: one bar (the demo's is 7 x 1/32) */
+    P.trk[NPIQ_TRACK_TAPE].div = NPIQ_DIV_16;
+    if (wear) {
+        npiq_master_signal m = P.master;
+        m.wear = (uint8_t)wear;
+        (void)npiq_pattern_master_set(&P, &m);
+    }
+    npiq_init_instrument(e, 31u, bpm, &P);
+    (void)npiq_engine_fx_attach(e, ef, NPIQ_ECHO_LEN, er, NPIQ_REV_LEN);
+    if (t)
+        (void)npiq_engine_tape_attach(e, t, line, NPIQ_TAPE_LEN);
+    npiq_transport(e, 1u);
+}
+
+static void erender(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t block)
+{
+    uint32_t done = 0;
+    while (done < n) {
+        uint32_t m = block ? block : 1u + rnd() % 1000u;
+        if (m > n - done)
+            m = n - done;
+        npiq_render(e, lr + 2u * done, m, NPIQ_MASTER_UNITY);
+        done += m;
+    }
+}
+
+/* an empty TAPE attached: the bus bit for bit what it is without one (every block size) */
+static void test_empty_bitexact(void)
+{
+    static const uint32_t blocks[] = { 1u, 7u, 64u, 256u, 0u };
+    uint32_t b, n = 300000u, diff;
+    eng(&E, fe, fr_, NULL, NULL, 30u);
+    erender(&E, LR, n, 256u);
+    for (b = 0; b < sizeof blocks / sizeof blocks[0]; b++) {
+        eng(&E2, fe2, fr2, &T2, LINE2, 30u);
+        erender(&E2, LR2, n, blocks[b]);
+        diff = (uint32_t)(memcmp(LR, LR2, 2u * n * sizeof(int32_t)) != 0);
+        T_CHECK(diff == 0u && T2.len == 0u, "an empty TAPE attached, block %u: bit for bit", (unsigned)blocks[b]);
+    }
+}
+
+/* the loop clock: TRACK 4's loop starts at its step 0's grid, the same under any split; no event moves */
+static void test_loop_word(void)
+{
+    static uint32_t at[2][64];
+    static const uint32_t blocks[] = { 256u, 1u, 7u, 100u };
+    uint32_t b, n[2] = { 0, 0 }, ev[2] = { 0, 0 }, ok = 1, i;
+    npiq_seq s;
+    npiq_event out[256];
+    npiq_pattern_demo_beat(&P);
+    P.trk[NPIQ_TRACK_TAPE].length = 12u;   /* a loop shorter than the KIT's */
+    for (b = 0; b < 4u; b++) {
+        uint32_t done = 0, k = b ? 1u : 0u;
+        n[k] = 0;
+        ev[k] = 0;
+        npiq_seq_init(&s, &P, 12400u);
+        npiq_seq_restart(&s);
+        while (done < 1000000u) {
+            uint32_t m = blocks[b];
+            ev[k] += npiq_seq_block(&s, m, out, 256u);
+            if (s.tape_loop != NPIQ_SEQ_NO_LOOP && n[k] < 64u)
+                at[k][n[k]++] = done + s.tape_loop;
+            done += m;
+        }
+        if (b) {
+            ok &= n[1] == n[0] && ev[1] == ev[0];
+            for (i = 0; i < n[0] && i < n[1]; i++)
+                ok &= at[1][i] == at[0][i];
+        }
+    }
+    T_CHECK(ok && n[0] > 10u && at[0][0] == 0u, "loop starts the same at every block size (%u)", (unsigned)n[0]);
+    {
+        uint32_t i2, due = 0;
+        npiq_seq_init(&s, &P, 12400u);
+        npiq_seq_restart(&s);
+        for (i2 = 0; i2 < 4000u && !due; i2++) {
+            (void)npiq_seq_block(&s, 64u, out, 256u);
+            due = (s.tape_flags & NPIQ_SEQ_TAPE_DUE) != 0u;
+        }
+        npiq_seq_stop(&s);
+        T_CHECK(due && s.tape_flags == 0u && s.tape_loop == NPIQ_SEQ_NO_LOOP, "a stop drops a due loop start (due %u, "
+                "flags %u, loop %u)", (unsigned)due, (unsigned)s.tape_flags, (unsigned)s.tape_loop);
+    }
+    {
+        /* 12 steps of 1/32 (the demo's TRACK 4) at 124 BPM: 12 x 48 ticks; the k-th at ceil(k x 576 x DEN / inc) */
+        uint64_t inc = 12400u * 17u;
+        uint32_t bad = 0;
+        for (i = 0; i < n[0]; i++) {
+            uint64_t tick = (uint64_t)i * 576u, want = (tick * NPIQ_CLOCK_DEN + inc - 1u) / inc;
+            bad += at[0][i] != (uint32_t)want;
+        }
+        T_CHECK(bad == 0u, "each at its step 0's grid, sample-accurate (%u off)", (unsigned)bad);
+    }
+}
+
+/* in the engine: arm, the first pass from the loop start, a panic keeps the tape; the tempo change */
+static void test_engine(void)
+{
+    static const uint32_t blocks[] = { 1u, 7u, 64u, 256u, 0u };
+    uint32_t n = 400000u, b, len0, diff;
+    eng(&E, fe, fr_, &T, LINE, 30u);
+    npiq_engine_tape_arm(&E, 1u);
+    erender(&E, LR, 150000u, 256u);
+    len0 = T.len;
+    T_CHECK(len0 > 40000u && len0 < 44000u && T.firsts == 1u, "the first pass: one bar of the demo beat (len %u)",
+            (unsigned)len0);
+    npiq_panic(&E);
+    erender(&E, LR, 1000u, 256u);
+    T_CHECK(T.len == len0 && T.rec_req == 0u && !T.armed, "a panic disarms and keeps the tape");
+    /* tempo: slower (the loop longer than len): the write head stops at len, silent until the restart */
+    eng(&E, fe, fr_, &T, LINE, 0u);
+    npiq_engine_tape_arm(&E, 1u);
+    erender(&E, LR, 100000u, 256u);
+    npiq_engine_tape_arm(&E, 0u);
+    len0 = T.len;
+    npiq_set_bpm(&E, 10000u);
+    erender(&E, LR, 105000u, 256u);
+    T_CHECK(T.len == len0 && T.passes >= 1u, "slower: len kept (%u), passes %u", (unsigned)T.len, (unsigned)T.passes);
+    {
+        uint32_t hit = 0, i;
+        for (i = 0; i < 2000u && !hit; i++) {
+            erender(&E, LR, 64u, 64u);
+            hit = T.w == T.len && T.over >= NPIQ_TAPE_XF;
+        }
+        T_CHECK(hit, "slower: the write head stands at len, the playback faded");
+    }
+    npiq_set_bpm(&E, 16000u);
+    {
+        uint32_t early = 0, i, p0 = T.passes;
+        for (i = 0; i < 3000u; i++) {
+            uint32_t w = T.w, p = T.passes;
+            erender(&E, LR, 64u, 64u);
+            early |= T.passes != p && w < T.len - 64u;
+        }
+        T_CHECK(early && T.passes > p0, "faster: the restart comes before len");
+    }
+    /* recording at 141 % and reversed with WEAR 30: the same under any block split */
+    for (b = 0; b < sizeof blocks / sizeof blocks[0]; b++) {
+        eng(&E2, fe2, fr2, &T2, LINE2, 30u);
+        rng_s = 5u;
+        npiq_engine_tape_arm(&E2, 1u);
+        erender(&E2, b ? LR2 : LR, 100000u, blocks[b]);
+        {
+            npiq_pattern *q = npiq_edit_begin(&E2);
+            (void)npiq_pattern_tape_set(q, 141u, 0u, 60u, 100u);
+            (void)npiq_edit_publish(&E2);
+        }
+        erender(&E2, (b ? LR2 : LR) + 200000u, 150000u, blocks[b]);
+        while (npiq_edit_sync(&E2) != 0)
+            ;
+        {
+            npiq_pattern *q = npiq_edit_begin(&E2);
+            (void)npiq_pattern_tape_set(q, 100u, 1u, 60u, 100u);
+            (void)npiq_edit_publish(&E2);
+        }
+        erender(&E2, (b ? LR2 : LR) + 500000u, n - 250000u, blocks[b]);
+        if (b) {
+            diff = (uint32_t)(memcmp(LR, LR2, 2u * n * sizeof(int32_t)) != 0);
+            T_CHECK(diff == 0u, "engine, recording at 141 %% then reversed, block %u: bit for bit",
+                    (unsigned)blocks[b]);
+        }
+    }
+}
+
+/* the record tap is before the limiter; TRACK 4 is ducked by PUMP with its own amount; an empty TAPE's channel
+ * ramps on (npiq_mix_skip) */
+static void test_engine_wiring(void)
+{
+    uint32_t i;
+    int32_t opk = 0;
+    int16_t lpk = 0;
+    /* hot: dub 0, input 100 %, TRACK 4 at +6 dB: each pass records the bus, which holds the last pass played back;
+     * the bus grows pass after pass into the limiter, and the line follows the bus (not its own sum, as dub would) */
+    eng(&E, fe, fr_, &T, LINE, 0u);
+    {
+        npiq_pattern *q = npiq_edit_begin(&E);
+        npiq_track_signal b = q->signal[NPIQ_TRACK_TAPE];
+        b.gain2 = NPIQ_SIGNAL_GAIN2_MAX;   /* +6 dB: with the centre pan's 0.707, a loop gain over 1 */
+        (void)npiq_pattern_signal_set(q, NPIQ_TRACK_TAPE, &b);
+        (void)npiq_pattern_tape_set(q, 100u, 0u, 0u, 100u);
+        (void)npiq_edit_publish(&E);
+    }
+    npiq_engine_tape_arm(&E, 1u);
+    erender(&E, LR, 300000u, 256u);
+    for (i = 0; i < T.len; i++)
+        lpk = (int16_t)(abs(LINE[i]) > lpk ? abs(LINE[i]) : lpk);
+    for (i = 0; i < 2u * 300000u; i++)
+        opk = abs(LR[i]) > opk ? abs(LR[i]) : opk;
+    printf("    hot bus: the line's peak %.3f, the output's %.3f (the limiter's threshold %.3f)\n", lpk / 16384.0,
+           opk / 8388607.0, (double)NPIQ_LIM_THR);
+    T_CHECK(lpk / 16384.0 > 1.05 && opk / 8388607.0 < 1.0, "the tape holds the peaks the limiter takes off (%.3f)",
+            lpk / 16384.0);
+    /* PUMP: the kick ducks TRACK 4 by its own amount (the CLOUD's 0) */
+    {
+        uint32_t run, n = 120000u, diff = 0;
+        for (run = 0; run < 2u; run++) {
+            npiq_engine *e = run ? &E2 : &E;
+            eng(e, run ? fe2 : fe, run ? fr2 : fr_, run ? &T2 : &T, run ? LINE2 : LINE, 0u);
+            npiq_engine_tape_arm(e, 1u);
+            erender(e, run ? LR2 : LR, 100000u, 256u);
+            npiq_engine_tape_arm(e, 0u);
+            {
+                npiq_pattern *q = npiq_edit_begin(e);
+                npiq_pump_signal pu = q->pump;
+                npiq_track_signal b = q->signal[NPIQ_TRACK_TAPE], cl = q->signal[NPIQ_TRACK_CLOUD];
+                pu.key = 0u;
+                pu.depth = 100u;
+                (void)npiq_pattern_pump_set(q, &pu);
+                b.pump = run ? 100u : 0u;
+                cl.pump = 0u;
+                (void)npiq_pattern_signal_set(q, NPIQ_TRACK_TAPE, &b);
+                (void)npiq_pattern_signal_set(q, NPIQ_TRACK_CLOUD, &cl);
+                (void)npiq_edit_publish(e);
+            }
+            erender(e, run ? LR2 : LR, n, 256u);
+        }
+        for (i = 0; i < 2u * n; i++)
+            diff += LR[i] != LR2[i];
+        T_CHECK(diff > 1000u, "TRACK 4's PUMP amount ducks it (%u samples differ)", (unsigned)diff);
+    }
+    /* an empty TAPE: a level change on TRACK 4 still ramps out */
+    eng(&E, fe, fr_, &T, LINE, 0u);
+    erender(&E, LR, 1000u, 256u);
+    {
+        npiq_pattern *q = npiq_edit_begin(&E);
+        npiq_track_signal b = q->signal[NPIQ_TRACK_TAPE];
+        b.gain2 = -20;
+        (void)npiq_pattern_signal_set(q, NPIQ_TRACK_TAPE, &b);
+        (void)npiq_edit_publish(&E);
+    }
+    erender(&E, LR, 3000u, 256u);
+    T_CHECK(E.mixch[NPIQ_TRACK_TAPE].left == 0u && T.len == 0u, "empty: TRACK 4's ramp done (left %u)",
+            (unsigned)E.mixch[NPIQ_TRACK_TAPE].left);
+}
+
+int main(void)
+{
+    T_RUN(test_attach);
+    T_RUN(test_settings);
+    T_RUN(test_pass_limits);
+    T_RUN(test_ramps);
+    T_RUN(test_first_pass);
+    T_RUN(test_overdub);
+    T_RUN(test_clamp);
+    T_RUN(test_punch_out);
+    T_RUN(test_alignment);
+    T_RUN(test_passband);
+    T_RUN(test_wrap_taps);
+    T_RUN(test_glide);
+    T_RUN(test_seam);
+    T_RUN(test_gap);
+    T_RUN(test_reverse);
+    T_RUN(test_split);
+    T_RUN(test_cut_and_erase);
+    T_RUN(test_nan);
+    T_RUN(test_denormal);
+    T_RUN(test_stopped);
+    T_RUN(test_mix_skip);
+    T_RUN(test_empty_bitexact);
+    T_RUN(test_loop_word);
+    T_RUN(test_engine);
+    T_RUN(test_engine_wiring);
+    return T_EXIT();
+}

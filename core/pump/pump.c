@@ -144,7 +144,9 @@ void npiq_pump_hit(npiq_pump *p)
     p->flags = (uint8_t)(p->flags | NPIQ_PUMP_F_HIT);
 }
 
-NPIQ_HOT void npiq_pump_panic(npiq_pump *p)
+/* XIP (plan 06-01): called only at a transport change or a panic, through NPIQ_FAR; the RAM code it freed
+ * holds the TAPE's wiring (bus_chunk, the loop word, the PUMP's fourth amount) */
+void npiq_pump_panic(npiq_pump *p)
 {
     p->flags = (uint8_t)(p->flags & ~NPIQ_PUMP_F_HIT);   /* a manual hit taken with the panic never fires */
     float env = env_of(p);

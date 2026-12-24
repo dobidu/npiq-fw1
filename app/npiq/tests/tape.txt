@@ -1,0 +1,103 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The TAPE in the app (plan 06-01, docs/CONTROLS.md "TAPE"). With focus TAPE a REC tap arms or disarms the TAPE (never
+# the notes); REC's light and the rec pictogram show the TAPE's arm while TAPE has the focus. SOUND page 1 with focus
+# TAPE: KNOB 1-4 speed (25-200 %), rev (fwd / rev), dub, input, taken at the next handover; SEL + EDIT erases. Knob
+# labels are enum ui_str_id values (ui/strings.h): speed 144, rev 145, dub 147, input 148; rev's values fwd 146, rev 145.
+# tape_rec: 0 idle, 1 waiting for TRACK 4's loop start, 2 the first pass, 3 overdub.
+master 4096
+wait 1000
+# focus TAPE
+press SEL
+turn SELECT -1
+release SEL
+wait 50
+expect focus 3
+expect tape_armed 0
+expect tape_len 0
+expect tape_rec 0
+# play, then a REC tap arms the TAPE: the first pass starts at TRACK 4's next loop start
+tap PLAY
+wait 200
+tap REC
+wait 100
+expect tape_armed 1
+expect armed 0
+expect tape_lit_rec 1
+expect tape_pict 1
+wait 1500
+expect tape_firsts 1
+expect tape_len >511
+expect tape_rec 3
+expect tape_passes >0
+# a REC tap disarms: the loop plays on
+tap REC
+wait 100
+expect tape_armed 0
+expect tape_rec 0
+expect tape_lit_rec 0
+expect tape_pict 0
+expect armed 0
+# SOUND page 1 on TAPE: the four settings in the knob row, a zeroed slot = 100 %, fwd, dub 0, input 100
+tap EDIT
+wait 100
+expect screen 3
+expect tape_label0 144
+expect tape_label1 145
+expect tape_label2 147
+expect tape_label3 148
+expect tape_speed 100
+expect tape_rev 0
+expect tape_dub 0
+expect tape_input 100
+shot tape_sound.png
+# speed 50 %: taken at the handover, the speed glides there
+spin K1 -50
+wait 200
+expect tape_pending 0
+expect tape_speed 50
+expect tape_pat_speed 50
+expect tape_s100 50
+# reversed
+spin K2 1
+wait 200
+expect tape_rev 1
+expect tape_pat_rev 1
+expect tape_s100 -50
+# dub and input
+spin K3 30
+spin K4 -20
+wait 100
+expect tape_dub 30
+expect tape_input 80
+# the knob row with SEL held: nothing (no SEL LAYER on the TAPE)
+press SEL
+wait 50
+expect tape_label0 255
+release SEL
+wait 50
+expect tape_label0 144
+# SEL + EDIT erases: once the TAPE has faded out, len 0; the next armed pass is a first pass
+press SEL
+tap EDIT
+release SEL
+wait 200
+expect tape_erases 1
+expect tape_erase_ack 1
+expect tape_len 0
+expect screen 3
+tap REC
+wait 1500
+expect tape_armed 1
+expect tape_firsts 2
+expect tape_len >511
+tap REC
+wait 100
+expect tape_armed 0
+# focus back on the KIT: REC is the notes' again
+press SEL
+turn SELECT 1
+release SEL
+wait 50
+expect focus 0
+expect tape_lit_rec 0
+expect armed 0

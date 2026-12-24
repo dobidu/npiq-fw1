@@ -171,7 +171,7 @@ typedef struct act {
     int kind;                              /* 0 block, 1 targets, 2 manual hit, 3 panic */
     npiq_pump_signal b;
     uint32_t depth;
-    uint8_t amt[3];
+    uint8_t amt[NPIQ_PUMP_TRACKS];   /* the TAPE's (plan 06-01) stays 0: the reference models three */
 } act;
 
 typedef struct scen {
@@ -182,7 +182,7 @@ typedef struct scen {
     act a[ACT_MAX];
     npiq_pump_signal b0;
     uint32_t d0;
-    uint8_t a0[3];
+    uint8_t a0[NPIQ_PUMP_TRACKS];
 } scen;
 
 static scen SC;
@@ -304,6 +304,7 @@ static void scen_act(scen *s, uint32_t at, int kind, npiq_pump_signal b, uint32_
     a->amt[0] = (uint8_t)a0;
     a->amt[1] = (uint8_t)a1;
     a->amt[2] = (uint8_t)a2;
+    a->amt[3] = 0;
 }
 
 /* unit vs reference, bit for bit; the key's own TRACK (the KIT: the kick is the key here) is never ducked */
@@ -737,7 +738,7 @@ static void test_sends_ducked(void)
     memset(&R, 0, sizeof R);
     {
         npiq_pump_signal b = Q.pump;
-        uint8_t a[3] = { 0u, 100u, 0u };
+        uint8_t a[NPIQ_PUMP_TRACKS] = { 0u, 100u, 0u, 0u };
         ref_block(&R, &b);
         ref_targets(&R, 100u, a, 1);
     }

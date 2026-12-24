@@ -121,6 +121,8 @@ def compose(funcs, a):
     fixed.update(fx_take=0)
     # PUMP (plan 05-04): composed on its own against NPIQ_CYC_PUMP (pump_part)
     fixed.update(pump_take=0, npiq_pump_panic=0, npiq_pump_word=0)
+    # the TAPE (plan 06-01): composed on its own against NPIQ_CYC_TAPE (tape_part)
+    fixed.update(npiq_tape_begin=0)
     r, rows, classes = tc.per_block_cost(funcs, "npiq_render", bounds(a.render_trips), trips, fixed, cb)
     frames = sum((k_of[f] - a_of[f]) * n for f, n in kinds.items())
     return dict(S=s, O=o, K=k_of, A=a_of, KIT=kit, R=r, frames=frames, fixed=fixed, voices=voices,
@@ -181,7 +183,11 @@ def mix_part(funcs, k, block):
     c["BUS"] = fmc.path(funcs, "bus_chunk", {"npiq_mix_stereo": 0, "pools_chunk": 0, "npiq_limit": 0,
                                              "npiq_wear_run": 0, "npiq_fx_run": 0, "npiq_pump_begin": 0,
                                              "npiq_pump_duck": 0, "npiq_pump_end": 0, "pump_live0": 0,
-                                             "scope_tap": 0})   # (the scope tap: its own line, plan 05-05)
+                                             "scope_tap": 0,    # (the scope tap: its own line, plan 05-05)
+                                             # the TAPE (plan 06-01): its own line (tape_part); npiq_mix_skip is
+                                             # exclusive with TRACK 4's npiq_mix_mono, counted in MO, and cheaper
+                                             "npiq_tape_play": 0, "npiq_tape_rec": 0, "npiq_mix_skip": 0,
+                                             "npiq_mix_mono": 0})   # (TRACK 4's mono pass: in MO)
     c["MIX"] = c["TAKE"] + c["BUS"] + c["ST"] + (tracks - 1) * c["MO"]
     c["tracks"] = tracks
     # the master limiter at its worst: every frame over the threshold (its one loop: the block's frames; the attack's
@@ -292,9 +298,9 @@ def trigger_cost(funcs, name):
 def pump_part(funcs, k, block):
     """PUMP (plan 05-04, docs/PUMP.md "Cost"), one block, at its worst: a changed PUMP block and changed amounts taken
     at the call's start (npiq_pump_set, npiq_pump_targets, a manual hit), NPIQ_ENGINE_EV_MAX key events in the chunk,
-    the FM and CLOUD live lists scanned (NPIQ_ENGINE_FM_LIVE_MAX + NPIQ_ENGINE_CLOUD_LIVE_MAX entries), two TRACKS
-    ducked (the key's own TRACK never is: the FM or CLOUD key ducks the KIT, stereo, and the other pool; the walk's
-    longest path is the stereo one, counted for both) with the ramps running, walk's loop at
+    the FM and CLOUD live lists scanned (NPIQ_ENGINE_FM_LIVE_MAX + NPIQ_ENGINE_CLOUD_LIVE_MAX entries),
+    NPIQ_MIX_TRACKS - 1 TRACKS ducked (the key's own TRACK never is: the FM or CLOUD key ducks the KIT, stereo, the
+    other pool and, since plan 06-01, the TAPE; the walk's longest path is the stereo one, counted for each) with the ramps running, walk's loop at
     its longest path every sample but its key-event block (trigger_cost) only on the event samples, the UI word and a
     panic's fall counted on top.
     npiq_pump_begin's disassembly has three loops in header order: the mask's 8 words (its back-branch encloses the
@@ -317,12 +323,77 @@ def pump_part(funcs, k, block):
     a0, a1 = fmc.lin(funcs, "walk")
     c["TRIG"] = trigger_cost(funcs, "walk")
     trig = min(ev, block)
-    c["WALK"] = 2 * (a0 + block * (a1 - c["TRIG"]) + trig * c["TRIG"])
-    c["DUCK"] = 2 * fmc.path(funcs, "npiq_pump_duck", {"walk": 0}) + fmc.path(funcs, "npiq_pump_end", {"walk": 0})
+    ducked = k["NPIQ_MIX_TRACKS"] - 1      # every TRACK but the key's own (3 since the TAPE, plan 06-01)
+    c["WALK"] = ducked * (a0 + block * (a1 - c["TRIG"]) + trig * c["TRIG"])
+    c["DUCK"] = ducked * fmc.path(funcs, "npiq_pump_duck", {"walk": 0}) + fmc.path(funcs, "npiq_pump_end", {"walk": 0})
+    c["ducked"] = ducked
     c["WORD"] = fmc.path(funcs, "npiq_pump_word")
     c["PANIC"] = fmc.path(funcs, "npiq_pump_panic")
     c["trig"] = trig
     c["PUMP"] = c["TAKE"] + c["BEGIN"] + c["LIVE0"] + c["WALK"] + c["DUCK"] + c["WORD"] + c["PANIC"]
+    return c
+
+
+def iter_path(funcs, name, head, end, longest=True):
+    """Cycles of the costliest (longest=True) or cheapest path through one iteration of the loop [head, end] of a
+    function: from the header, a backward branch or a jump out of the range ends the path (the next iteration, or
+    the loop's exit). A call costs 0 here: the caller counts its callees on their own."""
+    ins = [(a, t) for a, t in funcs[name] if head <= a <= end]
+    addrs = [a for a, _ in ins]
+    idx = {a: i for i, a in enumerate(addrs)}
+    cond = getattr(funcs, "cond", {}).get(name, set())
+    best = {}
+    for i in range(len(ins) - 1, -1, -1):
+        a, t = ins[i]
+        tt = t.strip()
+        c = tc.insn_cost(t)[1]
+        nxt = [addrs[i + 1]] if i + 1 < len(ins) else []
+        is_cond = a in cond or tt.startswith("if")
+        m = tc.TARGET.search(tt)
+        if re.search(r"\bgoto\b", tt) and not tt.startswith("call"):
+            tg = int(m.group(2), 16) if m and m.group(1) == name else None
+            s = ([tg] if tg is not None and tg > a and tg in idx else []) + (nxt if is_cond else [])
+        elif tc.classify(t)[0] == "return":
+            s = nxt if is_cond else []
+        else:
+            s = nxt
+        pick = max if longest else min
+        best[a] = c + pick((best[b] for b in s), default=0)
+    return best[head]
+
+
+TAPE_EVENTS = (("tape_loop_start", 1), ("tape_first_end", 1), ("tape_erase_now", 2))
+
+
+def tape_part(funcs, k, block):
+    """The TAPE (plan 06-01, docs/TAPE.md "Cost"), one block, at its worst: armed, overdubbing, playing at 200 %, a
+    block of settings and requests taken (npiq_tape_begin's costliest path). Each function's frame loop alternates a
+    half-rate sample (even frame) and an odd frame: per block, block / 2 iterations at the loop's costliest path
+    (the play: two heads read and crossfaded, the zone and the window, both heads moved, the interpolator; the
+    record: the decimator, the ramps, the overdub's read-modify-write and the clamp) and block / 2 at its cheapest
+    (the odd frame's store), plus the code around the loop whole (its bounds 0). The events of a block at most are
+    out of line (NPIQ_NOINLINE) and counted once each (the erase: both its call sites): TAPE_EVENTS. The quiet
+    settle's clearing loop (6 stores) is counted once."""
+    chunk = k["NPIQ_ENGINE_CHUNK"]
+    if block > chunk:
+        raise tc.CostError(f"tape_part models one chunk a block ({block} > NPIQ_ENGINE_CHUNK {chunk})")
+    c = {}
+    c["BEGIN"] = fmc.path(funcs, "npiq_tape_begin")
+    even, odd = (block + 1) // 2, block // 2
+    for key, nm in (("PLAY", "npiq_tape_play"), ("REC", "npiq_tape_rec")):
+        loops = tc.loops_of(nm, funcs[nm])
+        if not loops:
+            raise tc.CostError(f"{nm}: no frame loop")
+        h, e = min(x[0] for x in loops), max(x[1] for x in loops)
+        zero = {f: 0 for f, _ in TAPE_EVENTS}
+        out = fmc.one(funcs, nm, ["0"] * len(loops), zero)
+        hi, lo = iter_path(funcs, nm, h, e), iter_path(funcs, nm, h, e, longest=False)
+        inner = [x for x in loops if x[0] > h and x[1] - x[0] < (e - h) // 4]   # the quiet settle's clearing
+        clr = sum(6 * iter_path(funcs, nm, a, b) for a, b in inner)
+        c[key] = out + even * hi + odd * lo + clr
+        c[key + "_IT"] = (hi, lo)
+    c["EVENTS"] = sum(n * fmc.path(funcs, f) for f, n in TAPE_EVENTS)
+    c["TAPE"] = c["BEGIN"] + c["PLAY"] + c["REC"] + c["EVENTS"]
     return c
 
 
@@ -654,16 +725,34 @@ def main(argv=None):
     lim_p = budget["NPIQ_CYC_PUMP"]
     pump = u["PUMP"] / a.block * factor
     print(f"\nPUMP, one block of {a.block} (worst: a block and amounts taken, a manual hit, "
-          f"{k['NPIQ_ENGINE_EV_MAX']} key events, the live lists scanned, 2 TRACKS ducked (never the key's own), ramps running "
+          f"{k['NPIQ_ENGINE_EV_MAX']} key events, the live lists scanned, {u['ducked']} TRACKS ducked (never the key's own), ramps running "
           f"every sample, the UI word and a panic; docs/PUMP.md \"Cost\"), cycles a block and cycles/frame x{factor}:")
     rows_u = [("TAKE", "pump_take (compare, copy, npiq_pump_set, targets, hit)"),
               ("BEGIN", "npiq_pump_begin (mask, events, TRACKS)"), ("LIVE0", "pump_live0 (the live lists)"),
-              ("WALK", f"walk x 2 (envelope, ramps, gain; {u['trig']} attacks of {u['TRIG']})"), ("DUCK", "npiq_pump_duck x 2 + npiq_pump_end"),
+              ("WALK", f"walk x {u['ducked']} (envelope, ramps, gain; {u['trig']} attacks of {u['TRIG']})"), ("DUCK", f"npiq_pump_duck x {u['ducked']} + npiq_pump_end"),
               ("WORD", "npiq_pump_word (the UI's byte)"), ("PANIC", "npiq_pump_panic")]
     for key, label in rows_u:
         print(f"  {key:6s}{label:52s} {u[key]:8d} {u[key] / a.block * factor:8.1f}")
     print(f"PUMP:            {pump:7.1f} cycles/frame x{factor} = {100.0 * pump / lim_p:.0f} % of NPIQ_CYC_PUMP ({lim_p})"
           f"{': over (shown at the 05-04 checkpoint)' if pump > lim_p else ''}")
+    # the TAPE (plan 06-01): on its own line, printed, not a gate (the 06-01 checkpoint)
+    try:
+        tp = tape_part(funcs, k, a.block)
+    except (tc.CostError, fmc.tc.CostError, KeyError, ValueError) as e:
+        print(f"FAIL TAPE part: {e}")
+        return 1
+    lim_t = budget["NPIQ_CYC_TAPE"]
+    tape = tp["TAPE"] / a.block * factor
+    print(f"\nTAPE, one block of {a.block} (worst: armed, overdubbing at 200 %, crossfading, a block of settings "
+          f"taken; each loop's costliest iteration every half-rate sample: play {tp['PLAY_IT'][0]}, record "
+          f"{tp['REC_IT'][0]} cycles; docs/TAPE.md \"Cost\"), cycles a block and cycles/frame x{factor}:")
+    for key, label in (("BEGIN", "npiq_tape_begin (settings, requests, panic)"),
+                       ("PLAY", "npiq_tape_play (loop clock, heads, zone, window, interpolator)"),
+                       ("REC", "npiq_tape_rec (decimator, ramps, overdub, clamp)"),
+                       ("EVENTS", "loop start, first pass end, erase x 2 (once each)")):
+        print(f"  {key:7s}{label:62s} {tp[key]:8d} {tp[key] / a.block * factor:8.1f}")
+    print(f"TAPE:            {tape:7.1f} cycles/frame x{factor} = {100.0 * tape / lim_t:.0f} % of NPIQ_CYC_TAPE ({lim_t})"
+          f"{': over (shown at the 06-01 checkpoint)' if tape > lim_t else ''}")
     # the scope tap (plan 05-05): printed, not a gate, no line of its own (it runs only while SIGNAL page 1 is shown)
     try:
         sc = scope_part(funcs, k, a.block)
@@ -696,10 +785,10 @@ def main(argv=None):
     # platform. Printed, never failing: the FM and CLOUD parts are over their lines by Carlos's waivers, decided at
     # the M0 calibration; this line keeps their sum in sight.
     kit_seq = render_per * factor
-    whole = kit_seq + pool + glue + cpool + cglue + mix + wear + fx + pump + scope
+    whole = kit_seq + pool + glue + cpool + cglue + mix + wear + fx + pump + scope + tape
     room = budget["NPIQ_CYC_CEILING"] - budget["NPIQ_CYC_PLATFORM"]
     print(f"\nwhole instrument render x{factor}: KIT + SEQ {kit_seq:.1f} + FM {pool + glue:.1f} + CLOUD "
-          f"{cpool + cglue:.1f} + MIX + LIMITER {mix:.1f} + WEAR {wear:.1f} + FX {fx:.1f} + PUMP {pump:.1f} + SCOPE {scope:.1f} = {whole:.1f} cycles/frame against NPIQ_CYC_CEILING - "
+          f"{cpool + cglue:.1f} + MIX + LIMITER {mix:.1f} + WEAR {wear:.1f} + FX {fx:.1f} + PUMP {pump:.1f} + SCOPE {scope:.1f} + TAPE {tape:.1f} = {whole:.1f} cycles/frame against NPIQ_CYC_CEILING - "
           f"NPIQ_CYC_PLATFORM = {room} ({100.0 * whole / room:.0f} %){': over' if whole > room else ''} "
           f"(reported, not a gate: M0 decides)")
     return 0 if ok else 1

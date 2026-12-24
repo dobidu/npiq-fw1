@@ -54,6 +54,9 @@ const unsigned char npiq_pump_size_probe[sizeof(npiq_pump)] = { 0 };
 
 /* plan 05-05: the SIGNAL screen's scope in the engine is one pointer (the npiq_scope is the app's): 4 B of the 124 left
  * after 05-04 (24 452 of 24 576) */
-typedef char scope_fits[(sizeof(npiq_engine) <= 24452u + 4u + 8u) ? 1 : -1];
 /* plan 05-07: + 8 B, the limiter's hold count and the echo clip's ADAA history (24 464 of 24 576: 112 left) */
+/* plan 06-01: the TAPE's pointer (4), its mix channel (52), the PUMP's fourth amount (4) and the sequencer's TRACK 4
+ * loop word (8): 24 532 of 24 576, 44 left. The TAPE's state and line are the app's */
+typedef char tape_fits[(sizeof(npiq_engine) <= 24464u + 4u + 52u + 4u + 8u) ? 1 : -1];
+const unsigned char npiq_tape_size_probe[sizeof(npiq_tape)] = { 0 };
 const unsigned char npiq_scope_size_probe[sizeof(npiq_scope)] = { 0 };

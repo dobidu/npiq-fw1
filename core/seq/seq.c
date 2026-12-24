@@ -169,9 +169,9 @@ int npiq_pattern_pitch_set(npiq_pattern *p, uint32_t track, const npiq_track_pit
 {
     npiq_track_pitch *d;
     int n = 0;
-    if (track >= NPIQ_TRACKS)
+    if (track >= NPIQ_TRACKS || track == NPIQ_TRACK_TAPE)   /* TRACK 4's slot is the TAPE's (plan 06-01) */
         return -1;
-    d = &p->trk[track].pitch;
+    d = &p->trk[track].slot.pitch;
     d->own = (uint8_t)lim_u(b->own, 0u, 1u, &n);
     d->table = (uint8_t)lim_u(b->table, 0u, NPIQ_TUNINGS - 1u, &n);
     d->ref = (uint8_t)lim_u(b->ref, 0u, NPIQ_TUNING_DEGREES - 1u, &n);
@@ -191,6 +191,21 @@ static int32_t lim_i(int32_t v, int32_t lo, int32_t hi, int *n)
     if (v < lo) { (*n)++; return lo; }
     if (v > hi) { (*n)++; return hi; }
     return v;
+}
+
+int npiq_pattern_tape_set(npiq_pattern *p, uint32_t speed, uint32_t rev, uint32_t dub, uint32_t input)
+{
+    npiq_tape_cfg *d = &p->trk[NPIQ_TRACK_TAPE].slot.tape;
+    volatile uint8_t *pad = d->pad;        /* volatile: not a memset call */
+    int n = 0;
+    uint32_t i;
+    d->speed = (int8_t)((int32_t)lim_u(speed, NPIQ_TAPE_SPEED_MIN, NPIQ_TAPE_SPEED_MAX, &n) - 100);
+    d->rev = (uint8_t)lim_u(rev, 0u, 1u, &n);
+    d->dub = (uint8_t)lim_u(dub, 0u, 100u, &n);
+    d->input_off = (uint8_t)(100u - lim_u(input, 0u, 100u, &n));
+    for (i = 0; i < 12u; i++)
+        pad[i] = 0;
+    return n;
 }
 
 int npiq_pattern_signal_set(npiq_pattern *p, uint32_t track, const npiq_track_signal *b)
@@ -340,6 +355,7 @@ void npiq_seq_init(npiq_seq *s, const npiq_pattern *p, uint32_t bpm100)
     s->pat = p;
     npiq_clock_init(&s->clock, bpm100, 0);
     s->bpm_pending = s->clock.inc / NPIQ_CLOCK_K;
+    s->tape_loop = NPIQ_SEQ_NO_LOOP;
 }
 
 NPIQ_HOT void npiq_seq_restart(npiq_seq *s)
@@ -360,14 +376,19 @@ NPIQ_HOT void npiq_seq_restart(npiq_seq *s)
             r->last[i] = 0;
     }
     s->balls_on = 0;
+    s->tape_flags = 0;
 }
 
-NPIQ_HOT void npiq_seq_stop(npiq_seq *s)
+/* XIP (plan 06-01): called only at a transport change or a panic, through NPIQ_FAR; the RAM code it freed
+ * holds the TAPE's wiring (bus_chunk, the loop word, the PUMP's fourth amount) */
+void npiq_seq_stop(npiq_seq *s)
 {
     uint32_t t;
     for (t = 0; t < NPIQ_TRACKS; t++)
         s->run[t].nq = 0;
     s->balls_on = 0;
+    s->tape_flags = 0;
+    s->tape_loop = NPIQ_SEQ_NO_LOOP;
 }
 
 void npiq_seq_set_bpm(npiq_seq *s, uint32_t bpm100)
@@ -522,6 +543,26 @@ NPIQ_HOT uint32_t npiq_seq_gate(const npiq_seq *s, uint32_t t)
     return 2u * (((tps >> 1) * NPIQ_CLOCK_DEN + inc - 1u) / inc);   /* tps is even (npiq_div_ticks) */
 }
 
+/* TRACK 4's loop start (plan 06-01): its step 0's grid (no DRAG, JITTER or lock), as an absolute sample. One waits
+ * (tape_due) until its sample comes; it is scheduled at most half a step and a sub-chunk early, so a second one can
+ * only be marked once the first falls inside the sub-chunk being scheduled: that one is taken first. The block's
+ * first is kept (tape_loop), its offset in the block given at the block's end (npiq_seq.tape_loop) */
+NPIQ_INLINE void tape_take(npiq_seq *s, uint32_t at)
+{
+    if (!(s->tape_flags & NPIQ_SEQ_TAPE_HIT)) {
+        s->tape_loop = at;
+        s->tape_flags = (uint8_t)(s->tape_flags | NPIQ_SEQ_TAPE_HIT);
+    }
+}
+
+NPIQ_INLINE void tape_mark(npiq_seq *s, uint32_t at)
+{
+    if (s->tape_flags & NPIQ_SEQ_TAPE_DUE)
+        tape_take(s, s->tape_due);
+    s->tape_due = at;
+    s->tape_flags = (uint8_t)(s->tape_flags | NPIQ_SEQ_TAPE_DUE);
+}
+
 /* schedule TRACK t's steps whose earliest time falls inside the next m samples */
 NPIQ_HOT static void schedule_track(npiq_seq *s, uint32_t t, uint32_t m)
 {
@@ -551,6 +592,8 @@ NPIQ_HOT static void schedule_track(npiq_seq *s, uint32_t t, uint32_t m)
         pos = r->pos;
         loop = r->loop;
         st = &c->step[pos];
+        if (t == NPIQ_TRACK_TAPE && pos == 0u)       /* TRACK 4's loop start (plan 06-01), whatever its steps hold */
+            tape_mark(s, now + (uint32_t)grid);
 
         if (step_plays(s, c, t, st, pos, loop)) {
             uint32_t mask = t == NPIQ_TRACK_KIT ? st->kit : 1u, i;
@@ -674,9 +717,11 @@ NPIQ_HOT static void ball_emit(npiq_seq *s, uint32_t v, npiq_event *e, uint32_t 
 NPIQ_HOT uint32_t npiq_seq_block(npiq_seq *s, uint32_t n, npiq_event *out, uint32_t max)
 {
     uint32_t done = 0, count = 0, t, now, bpm = s->bpm_pending;   /* read once: the UI may write it */
+    uint32_t start = s->clock.sample;
 
     if (bpm != s->clock.inc / NPIQ_CLOCK_K)
         npiq_clock_set_bpm(&s->clock, bpm);
+    s->tape_flags = (uint8_t)(s->tape_flags & ~NPIQ_SEQ_TAPE_HIT);
 
     while (done < n) {
         uint32_t m = n - done;
@@ -737,9 +782,14 @@ NPIQ_HOT uint32_t npiq_seq_block(npiq_seq *s, uint32_t n, npiq_event *out, uint3
             }
         }
 
+        if ((s->tape_flags & NPIQ_SEQ_TAPE_DUE) && s->tape_due - now < m) {   /* TRACK 4's loop start is here */
+            tape_take(s, s->tape_due);
+            s->tape_flags = (uint8_t)(s->tape_flags & ~NPIQ_SEQ_TAPE_DUE);
+        }
         npiq_clock_advance(&s->clock, m);
         done += m;
     }
+    s->tape_loop = (s->tape_flags & NPIQ_SEQ_TAPE_HIT) ? s->tape_loop - start : NPIQ_SEQ_NO_LOOP;
     return count;
 }
 

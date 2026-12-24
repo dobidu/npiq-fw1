@@ -135,7 +135,9 @@ typedef struct ui_env {
     uint8_t pad;
 } ui_env;
 
-enum ui_sound_kind { UI_SND_FM, UI_SND_CLOUD };
+/* UI_SND_TAPE (plan 06-01): the TAPE has no patch (bands 1-4 empty, as before) but its knob band shows its four
+ * settings on page 1 */
+enum ui_sound_kind { UI_SND_FM, UI_SND_CLOUD, UI_SND_TAPE };
 
 typedef struct ui_sound {
     uint8_t track;                     /* enum ui_track: the colour */

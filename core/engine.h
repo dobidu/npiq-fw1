@@ -136,9 +136,11 @@ typedef struct npiq_route {
 typedef char npiq_pw_fm_fits[NPIQ_ENGINE_FM_VOICES <= NPIQ_PW_VOICES ? 1 : -1];
 typedef char npiq_pw_cloud_fits[NPIQ_ENGINE_CLOUD_VOICES <= NPIQ_PW_VOICES ? 1 : -1];
 
-/* the TRACKS on the mix bus (KIT, FM, CLOUD: the indices are their TRACK numbers; the TAPE has no sound yet) */
-#define NPIQ_MIX_TRACKS 3u
-typedef char npiq_mix_tracks_fit[NPIQ_MIX_TRACKS <= NPIQ_TRACKS && NPIQ_TRACK_CLOUD < NPIQ_MIX_TRACKS ? 1 : -1];
+/* the TRACKS on the mix bus (KIT, FM, CLOUD, TAPE: the indices are their TRACK numbers; the TAPE since plan 06-01) */
+#define NPIQ_MIX_TRACKS 4u
+typedef char npiq_mix_tracks_fit[NPIQ_MIX_TRACKS <= NPIQ_TRACKS && NPIQ_TRACK_TAPE < NPIQ_MIX_TRACKS ? 1 : -1];
+/* the TAPE's chunk is the engine's (core/tape/tape.h keeps its own copy of the number) */
+typedef char npiq_tape_chunk_same[NPIQ_TAPE_CHUNK == NPIQ_ENGINE_CHUNK ? 1 : -1];
 
 /* the playhead word of a TRACK while stopped (or before its first step) */
 #define NPIQ_PLAYHEAD_NONE 0xFFu
@@ -194,6 +196,8 @@ typedef struct npiq_engine {
     const npiq_cloud_patch *cloud_cur;      /* likewise for the CLOUD */
     npiq_scope *scope;                      /* the SIGNAL screen's scope (plan 05-05, docs/CORE.md "Scope"): the
                                              * caller's (npiq_engine_scope_attach), or NULL */
+    npiq_tape *tape;                        /* the TAPE (plan 06-01, docs/TAPE.md): the caller's state and line
+                                             * (npiq_engine_tape_attach), or NULL: TRACK 4 silent */
     /* the user TUNING tables 8-15 (plan 04-09): the render's own copy, which both pools read (12-TET from init; a
      * panic, a stop or a patch change keeps it). Replaced whole at a call's start from bank_in (npiq_tuning_publish),
      * so a call never reads a half-written table; a voice hears a new table from its next note */

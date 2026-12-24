@@ -26,14 +26,15 @@
 #define NPIQ_PUMP_FALL_N  32u      /* a panic takes env to 0 over this many samples (the KIT's panic fade) */
 #define NPIQ_PUMP_CHUNK   256u     /* the most samples a chunk has (NPIQ_ENGINE_CHUNK): the mask's bits */
 #define NPIQ_PUMP_MASK_WORDS (NPIQ_PUMP_CHUNK / 32u)
-#define NPIQ_PUMP_TRACKS  3u       /* the TRACKS it can duck: KIT, FM, CLOUD (the TAPE has no sound yet) */
+#define NPIQ_PUMP_TRACKS  4u       /* the TRACKS it can duck: KIT, FM, CLOUD, TAPE (plan 06-01) */
 
 enum npiq_pump_phase { NPIQ_PUMP_IDLE, NPIQ_PUMP_ATTACK, NPIQ_PUMP_HOLD, NPIQ_PUMP_RELEASE, NPIQ_PUMP_FALL };
 
 /* the ramped values: depth, then each TRACK's amount (index 1 + TRACK) */
 #define NPIQ_PUMP_VALS (1u + NPIQ_PUMP_TRACKS)
 
-/* The state (40 B: the engine has little room left, plan 05-04 AC-4). Each ramped value now is derived, never stored:
+/* The state (44 B: the engine has little room left, plan 05-04 AC-4; the TAPE's amount, plan 06-01, took the pad).
+ * Each ramped value now is derived, never stored:
  * value k = tgt[k] % - step[k] x rleft (exactly the target once rleft is 0), so a walk only stores the counter. */
 typedef struct npiq_pump {
     float rel_r;                 /* release factor a sample (from the block) */
@@ -44,13 +45,12 @@ typedef struct npiq_pump {
     uint16_t att_n;              /* attack, samples (>= 1; from the block) */
     uint16_t hold_n;             /* hold, samples (from the block) */
     uint16_t left;               /* samples left in the attack, hold or fall */
-    uint8_t rleft;               /* samples of ramp left (one counter for all four: a change re-ramps all from where
+    uint8_t rleft;               /* samples of ramp left (one counter for all five: a change re-ramps all from where
                                   * they are, as the mix's gains) */
     uint8_t ph;                  /* enum npiq_pump_phase */
     uint8_t key;                 /* the block's key, 0..9 */
     uint8_t todo;                /* this chunk: TRACKS still to duck (bit = TRACK) */
     uint8_t flags;               /* NPIQ_PUMP_F_* */
-    uint8_t pad;
     uint8_t tgt[NPIQ_PUMP_VALS]; /* each value's target, 0..100 % */
 } npiq_pump;
 
@@ -80,7 +80,7 @@ void npiq_pump_init(npiq_pump *p);
  * under way keeps its own step and count, a release goes on with the new factor */
 void npiq_pump_set(npiq_pump *p, const npiq_pump_signal *b);
 
-/* the targets, at a call's start: depth and each TRACK's amount, 0..100 % (clamped). A change re-ramps all four from
+/* the targets, at a call's start: depth and each TRACK's amount, 0..100 % (clamped). A change re-ramps all five from
  * where they are over NPIQ_MIX_RAMP samples. Returns 1 if anything changed */
 uint32_t npiq_pump_targets(npiq_pump *p, uint32_t depth, const uint8_t amount[NPIQ_PUMP_TRACKS]);
 

@@ -178,7 +178,7 @@ static void find_events(void)
 /* compile-time budget checks (C99: a negative array size fails the build) */
 typedef char budget_cpu_fits[(NPIQ_CYC_ALLOCATED <= NPIQ_CYC_CEILING) ? 1 : -1];
 typedef char budget_ram_fits[(NPIQ_RAM_USED <= NPIQ_RAM_PACKED_TOTAL) ? 1 : -1];
-typedef char budget_engine_fits[(sizeof(npiq_engine) <= NPIQ_RAM_ENGINE_MAX) ? 1 : -1];
+typedef char budget_engine_fits[(sizeof(npiq_engine) <= NPIQ_RAM_ENGINE_MAX + T_ENGINE_HOST_SLACK) ? 1 : -1];
 
 /* ---- tests ---- */
 
@@ -205,7 +205,7 @@ static void test_budget(void)
     T_CHECK(NPIQ_RAM_USED <= NPIQ_RAM_PACKED_TOTAL, "RAM used %u", NPIQ_RAM_USED);
     T_CHECK(NPIQ_RAM_CANVAS <= 24576u, "canvas over 24 KiB");
     T_CHECK(NPIQ_RAM_TAPE <= 262144u, "TAPE over 256 KiB");
-    T_CHECK(sizeof(npiq_engine) <= NPIQ_RAM_ENGINE_MAX, "engine %u B over budget", (unsigned)sizeof(npiq_engine));
+    T_CHECK(sizeof(npiq_engine) <= NPIQ_RAM_ENGINE_MAX + T_ENGINE_HOST_SLACK, "engine %u B over budget", (unsigned)sizeof(npiq_engine));
 }
 
 static void test_rng(void)

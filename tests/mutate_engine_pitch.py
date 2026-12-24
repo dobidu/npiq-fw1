@@ -19,7 +19,7 @@ FM = os.path.join(ROOT, "core/voice/fm.c")
 CL = os.path.join(ROOT, "core/voice/cloud.c")
 VP = os.path.join(ROOT, "core/voice/vpitch.h")
 Q = os.path.join(ROOT, "core/seq/seq.c")
-CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/mix/limiter.c", "core/wear/wear.c", "core/fx/fx.c", "core/fx/echo.c", "core/fx/reverb.c", "core/pump/pump.c", "core/util/fixed.c", "core/clock/clock.c",
+CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/mix/limiter.c", "core/wear/wear.c", "core/fx/fx.c", "core/fx/echo.c", "core/fx/reverb.c", "core/pump/pump.c", "core/tape/tape.c", "core/util/fixed.c", "core/clock/clock.c",
         "core/seq/seq.c", "core/seq/demo.c", "core/voice/kit.c", "core/voice/fm.c", "core/voice/fm_sine.c",
         "core/voice/fm_patches.c", "core/pitch/tuning.c", "core/pitch/pmod.c", "core/voice/cloud.c",
         "core/voice/cloud_saw.c", "core/voice/cloud_patches.c"]
@@ -52,8 +52,8 @@ M = [
     ("CLOUD DRIFT depth from the patch", "    cl->prep.depth = (float)cl_lim(c.drift_depth, NPIQ_PMOD_DRIFT_DEPTH_MAX);",
      "    cl->prep.depth = (float)cl_lim(p->pmod.drift_depth, NPIQ_PMOD_DRIFT_DEPTH_MAX);", CL),
     ("no MIDI 127 clamp", "    return c > NPIQ_VPITCH_HI ? NPIQ_VPITCH_HI : c;", "    return c;", VP),
-    ("own clamp missing", "    d = &p->trk[track].pitch;\n    d->own = (uint8_t)lim_u(b->own, 0u, 1u, &n);",
-     "    d = &p->trk[track].pitch;\n    d->own = b->own;", Q),
+    ("own clamp missing", "    d = &p->trk[track].slot.pitch;\n    d->own = (uint8_t)lim_u(b->own, 0u, 1u, &n);",
+     "    d = &p->trk[track].slot.pitch;\n    d->own = b->own;", Q),
     ("own not copied", "    in->own = tp->own;\n", "\n", E),
 ]
 

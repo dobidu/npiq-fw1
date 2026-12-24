@@ -910,6 +910,35 @@ half-band 1 298.8. docs/ALIASING.md "Phase 5" has the comparison.
 - Stack frames (target objects, before → after): `npiq_echo_run` 28 → 52 B of locals, `scope_tap` +12 B,
   `npiq_limit` +4 B, `bus_chunk` 48 → 56 B. All on the audio path's chain only once.
 
+### The TAPE (06-01, 2026-12-23)
+
+`make cost`, before (a2a478d, the commit before the apply, built in a scratch worktree) and after. Every number is
+the static model's upper bound. **No line moves without Carlos.**
+
+| | before | after | change | line |
+|---|---|---|---|---|
+| TAPE (`tape_part`: begin, play, record, events; docs/TAPE.md "Cost") | — | 851.5 | +851.5 | `NPIQ_CYC_TAPE` 100: 851 %, over (the 06-01 checkpoint) |
+| MIX (TRACK 4's mono pass, `signal_take` × 4) | 206.2 | 276.8 | +70.6 | `NPIQ_CYC_MIX` 60 (over since 05-01) |
+| PUMP (a third TRACK ducked: the walk × 3) | 453.1 | 669.6 | +216.5 | `NPIQ_CYC_PUMP` 30 (over since 05-04) |
+| KIT + SEQ (TRACK 4's loop word, the TAPE's begin call) | 3 061.5 | 3 062.6 | +1.1 | |
+| **the whole instrument render** | **8 207.6** | **9 347.3** | +1 139.7 | 4 496: 208 %, over (reported, not a gate) |
+
+The play loop's costliest iteration is 701 cycles a half-rate sample: two four-point reads (the crossfade's old
+head), four zone tests and two windows, two head moves, the gain's slew and the half-band interpolator. The steady
+path without a crossfade is shorter; the model does not separate it.
+
+**RAM (`make target`, `make app-device`, built and not installed):**
+- `sizeof(npiq_engine)` **24 532 B** of 24 576 on the target (+68: the TAPE's pointer, a fourth mix channel and PUMP
+  amount, TRACK 4's loop word): **44 B** left.
+- `npiq_tape` **1 760 B** on the target (1 768 on the host), and its line **262 144 B** (`NPIQ_RAM_TAPE`: 5.94 s
+  mono at Fs/2), both in the app's `.bss`; `tape_line_fits` asserts the line against the budget.
+- `.app_ram` **45 444 B** of `NPIQ_RAM_RAMCODE` 45 568: **124 B** left. `tape.c` is XIP. To fit the wiring,
+  `npiq_seq_stop`, `npiq_kit_silence` and `npiq_pump_panic` moved to XIP (called through `NPIQ_FAR`, once per stop
+  or panic); `npiq_seq_restart` could not (it calls RAM code, and XIP code cannot reach it: relocation truncated).
+- `.data+.bss` **383 964 B**; image 243 480 B. SRAM 464 400 B of 475 136: **10 736 B free** (8 192 kept spare).
+- **Decision (Carlos, 2026-12-24, the 06-01 checkpoint):** the TAPE's 851.5 accepted as reported until the M0
+  calibration (as FM and CLOUD); the RAM margins and the three XIP moves accepted. No budget line moves.
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

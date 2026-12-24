@@ -143,10 +143,10 @@ static void test_block(void)
     b = blk(10u, 3u, 120u, 0u, 100u, 50u, 0u, 1u);
     T_CHECK(npiq_pattern_fx_set(&P, &b) == 0, "in range");
     T_CHECK(sizeof(npiq_fx) + 8u <= 360u, "FX state %u B + 8 B block <= 360 B (S2)", (unsigned)sizeof(npiq_fx));
-    T_CHECK(sizeof(npiq_engine) <= 24576u, "sizeof(npiq_engine) %u <= 24 576", (unsigned)sizeof(npiq_engine));
+    T_CHECK(sizeof(npiq_engine) <= 24576u + T_ENGINE_HOST_SLACK, "sizeof(npiq_engine) %u <= 24 576 (+ host slack)", (unsigned)sizeof(npiq_engine));
     T_CHECK(NPIQ_ECHO_LEN * 2u <= NPIQ_RAM_ECHO && NPIQ_REV_LEN * 2u <= NPIQ_RAM_REVERB, "lines within the RAM lines");
-    printf("    FX state %u B, engine %u B on the host (%u left of 24 576; the target's: make target)\n", (unsigned)sizeof(npiq_fx),
-           (unsigned)sizeof(npiq_engine), 24576u - (unsigned)sizeof(npiq_engine));
+    printf("    FX state %u B, engine %u B on the host (%u left of 24 576 + the host slack; the target's: make target)\n", (unsigned)sizeof(npiq_fx),
+           (unsigned)sizeof(npiq_engine), 24576u + (unsigned)T_ENGINE_HOST_SLACK - (unsigned)sizeof(npiq_engine));
 }
 
 static void fill_noise(uint32_t n, float amp)
