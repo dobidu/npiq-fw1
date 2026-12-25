@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-23)
 
 Milestone: v0.1 Initial Release
 Phase: 6 of 8 (TAPE e glitch) — In progress, 2 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-03 created, awaiting approval (LAYER de glitch: cabeça de glitch, ARP segurado, brancas 1–8)
+Plan: 06-03 created + audited, awaiting approval (LAYER de glitch: cabeça de glitch, ARP segurado, brancas 1–8)
 Status: PLAN created, ready for APPLY
-Last activity: 2026-12-25 — Created .paul/phases/06-tape-e-glitch/06-03-PLAN.md
+Last activity: 2026-12-25 — Enterprise audit on 06-03-PLAN.md (06-03-AUDIT.md)
 
 Progress:
 - Milestone: [████░░░░░░] 40%
@@ -40,6 +40,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-25: Enterprise audit on 06-03-PLAN.md. Applied 6 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 6 | ganho próprio por cabeça (nível do glitch vs sg do fluxo, G1), início do laço e fatias movem o fluxo em silêncio durante o gesto (G2), janelas/zona na cabeça que soa (G3), parar/apagar/panic encerram o gesto (G4), velocidade por amostra com glide e direção (G5), campos da palavra (G6); trocas do golden em quadros pares, um LAYER por vez, glitch_win conferido, queda sob a cabeça de gravação medida
 - 2026-12-25 (Carlos, rascunho 06-03): "sim" às recomendações: gestos só na reprodução da TAPE (1a); cabeça de glitch, fluxo segue andando e a soltura volta a ele (2a); ARP + brancas 1 freeze, 2–6 repeat 1/4–1/64, 7 reverso, 8 meia velocidade, pretas nada, freeze/repeat último vence, rev/half somam; repeat sem quantizar; freeze janela de 1 024 meias-amostras (46 ms); pressão = intensidade, fixa em 127 (APP_TOUCH no [M0]); TAPE armada segue gravando o gesto (7a) | Phase 6 | 06-03-PLAN.md
 - 2026-12-25: 06-02 UNIFY: fatias da TAPE concluídas (4 ACs pass); 6 desvios (rota da tecla por key_req em npiq_tape_begin, teclas brancas, nota 60 do boot, termo FIRST redundante, harness eng(), slice_late conta esperas); tape_slices 32d9d299; TAPE 1 022,4 ×2, render ×2 9 518,2; .app_ram 45 464 (sobram 104 B) | Phase 6 | 06-02-SUMMARY.md
 - 2026-12-24 (Carlos, checkpoint 06-02): "1) aprovada; 2) aceitável; 3) a; 4) ok; 5) ok": demo tape_slices aprovado; A7 (passo 0 fora da grade = dois saltos) aceito; M6 (a) TRACK 4 do boot sem passos (npiq_pattern_tape_clear); M5 mantido (REC com foco TAPE arma só a TAPE); teclas brancas e rota da tecla confirmadas | Phase 6 | 06-02-EVIDENCE.md
@@ -341,7 +342,7 @@ Feature branches merged: none
 
 Last session: 2026-12-25
 Stopped at: Plan 06-03 created
-Next action: /paul:audit .paul/phases/06-tape-e-glitch/06-03-PLAN.md, depois /paul:apply
+Next action: /paul:apply .paul/phases/06-tape-e-glitch/06-03-PLAN.md
 Resume file: .paul/phases/06-tape-e-glitch/06-03-PLAN.md
 Resume context:
 - 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador, dub/input 0–100 %, varispeed 25–200 %, reverso, cabeça no inteiro 3 (T1), apagar O(1); tape_beat 206757f0
