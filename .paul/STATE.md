@@ -11,15 +11,15 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-23)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 6 (TAPE e glitch), 06-01 motor da TAPE concluído (1/5), 06-02 fatias + sequenciador planejado; fase 5 fechada no host (7/7; [M0] pior caso de CPU e tela aberto); fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 6 (TAPE e glitch), 06-01 motor da TAPE e 06-02 fatias concluídos (2/5), 06-03 LAYER de glitch a planejar; fase 5 fechada no host (7/7; [M0] pior caso de CPU e tela aberto); fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 6 of 8 (TAPE e glitch) — In progress, 1 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-02 created + audited, awaiting approval (fatias: N = 8, pula e segue, velocity = ganho; eventos da TRACK 4 do seq e das teclas)
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-24 — Enterprise audit on 06-02-PLAN.md (06-02-AUDIT.md)
+Phase: 6 of 8 (TAPE e glitch) — In progress, 2 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 06-02 complete (fatias da TAPE)
+Status: Loop complete, ready for next PLAN (06-03)
+Last activity: 2026-12-25 — 06-02 UNIFY (06-02-SUMMARY.md)
 
 Progress:
 - Milestone: [████░░░░░░] 40%
@@ -27,19 +27,21 @@ Progress:
 - Phase 3: [█████████░] 88% (7 de 8)
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
 - Phase 5: [██████████] 7 de 7 planos de host (05-01 a 05-07); [M0] pior caso de CPU e tela no aparelho
-- Phase 6: [██░░░░░░░░] 20% (1 de 5: 06-01)
+- Phase 6: [████░░░░░░] 40% (2 de 5: 06-01, 06-02)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [06-02 planejado; auditoria e APPLY a seguir]
+  ✓        ✓        ✓     [06-02 fechado; pronto para o PLAN da 06-03]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-25: 06-02 UNIFY: fatias da TAPE concluídas (4 ACs pass); 6 desvios (rota da tecla por key_req em npiq_tape_begin, teclas brancas, nota 60 do boot, termo FIRST redundante, harness eng(), slice_late conta esperas); tape_slices 32d9d299; TAPE 1 022,4 ×2, render ×2 9 518,2; .app_ram 45 464 (sobram 104 B) | Phase 6 | 06-02-SUMMARY.md
+- 2026-12-24 (Carlos, checkpoint 06-02): "1) aprovada; 2) aceitável; 3) a; 4) ok; 5) ok": demo tape_slices aprovado; A7 (passo 0 fora da grade = dois saltos) aceito; M6 (a) TRACK 4 do boot sem passos (npiq_pattern_tape_clear); M5 mantido (REC com foco TAPE arma só a TAPE); teclas brancas e rota da tecla confirmadas | Phase 6 | 06-02-EVIDENCE.md
 - 2026-12-24: Enterprise audit on 06-02-PLAN.md. Applied 6 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 6 | evento no 1.º meio-sample ≥ frame (paridade do chunk), salto durante crossfade espera (slice_late), fatia sob a cabeça de gravação vai a w + HEAD (slice_near), skips contados no retorno quieto, gravação em tempo real da TAPE só com notas armadas (pergunta no checkpoint), passos da TRACK 4 do boot picotam o laço do app (decisão no checkpoint)
 - 2026-12-24 (Carlos, rascunho 06-02): "aceito as recomendações": N = 8 fatias iguais fixas; evento pula a cabeça de leitura para a fatia e segue tocando (chopper); velocity = ganho; rise do RICOCHET não usado (06-03 pode) | Phase 6 | 06-02-PLAN.md
 - 2026-12-24: 06-01 UNIFY: motor da TAPE concluído (5 ACs pass); 12 desvios aprovados (zona em duas corridas, peso da costura, primeira passada até o fim da linha, MIN_LEN 512, três chamadas por render, 3 funções em XIP, NOINLINE, folga do motor no host, mutante equivalente, hot bus a +6 dB); T1 aplicado; tape_beat 206757f0 | Phase 6 | 06-01-SUMMARY.md
@@ -193,8 +195,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - id_prefix definitivo antes do primeiro lançamento público
 - Níveis mid/dim das teclas iguais no "leds" do simulador; níveis reais e brilho dos botões (glow 1) conferidos no aparelho — 03-08 [M0]
 - Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-08 [M0]
-- RAM code: CLOUD, o bloco do PUMP (pump_take), scope_tap, a TAPE e npiq_seq_stop/npiq_kit_silence/npiq_pump_panic em XIP até o M0 (45 444 de 45 568 após 06-01, sobram 124 B; motor 24 532, sobram 44 B; SRAM livre 10 736 B com a linha de 256 KiB); falhas de cache do CLOUD em XIP e mover para RAM (NPIQ_CLOUD_RAM 1, linha subindo) decididas no M0
-- Render inteiro ×2 9 347,3 contra 4 496 (208 %, após 06-01: TAPE 851,5, MIX 276,8, PUMP 669,6; 8 207,6 após 05-07: LIMITER 178,4, ECHO 487,4, SCOPE 135,2; 7 939,5 após 05-04; PUMP 453,1 contra 30; antes, 5 391,0 após 05-01; KIT+SEQ 3 062,0 de 3 063; MIX 205,4 e LIMITER 154,4 contra 60 cada, caminho do instrumento 3 421,9 de 3 063): impresso pelo make cost, decidido no M0 com as linhas das TRACKS
+- RAM code: CLOUD, o bloco do PUMP (pump_take), scope_tap, a TAPE e npiq_seq_stop/npiq_kit_silence/npiq_pump_panic em XIP até o M0 (45 464 de 45 568 após 06-02, sobram 104 B; motor 24 532, sobram 44 B; SRAM livre 10 672 B com a linha de 256 KiB); falhas de cache do CLOUD em XIP e mover para RAM (NPIQ_CLOUD_RAM 1, linha subindo) decididas no M0
+- Render inteiro ×2 9 518,2 contra 4 496 (212 %, após 06-02: TAPE 1 022,4 com as fatias; 9 347,3 após 06-01: TAPE 851,5, MIX 276,8, PUMP 669,6; 8 207,6 após 05-07: LIMITER 178,4, ECHO 487,4, SCOPE 135,2; 7 939,5 após 05-04; PUMP 453,1 contra 30; antes, 5 391,0 após 05-01; KIT+SEQ 3 062,0 de 3 063; MIX 205,4 e LIMITER 154,4 contra 60 cada, caminho do instrumento 3 421,9 de 3 063): impresso pelo make cost, decidido no M0 com as linhas das TRACKS
 - CLOUD: pior caso 930,3 a ×2 (renúncia 948,0) contra NPIQ_CYC_CLOUD 170; V = N = 2 provisório (HANDOFF 5.1 pede 4 vozes) — M0
 - RT-03 (04-04): tabelas do CLOUD (53 KB) lidas da flash XIP; falhas de cache fora do modelo de custo — calibração [M0]
 - Edição dos 12 offsets das TUNINGs de usuário no aparelho (MTS já escreve pelo computador, 04-09) — plano futuro; guardar no projeto — fase 7
@@ -206,6 +208,12 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - CLOUD: level, velocity e phase reset não editáveis na SOUND (valor de fábrica) — plano futuro (04-08 audit)
 - Linha do FM (230) sem contagem que caiba: V = 2 provisório (846,8 a ×2 com 12 eventos); calibração ×2 no M0 decide a linha e V; fontes possíveis: reserva 407, CLOUD 170, linhas ainda não feitas — 02-05/03-08 [M0]
 - Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-08 [M0]
+
+### Skill Audit (Phase 6, 06-02)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer, /rt-safety-reviewer | ✓ | Task 1 (fatias em core/tape, palavra da tecla); RT aprovado sem achados |
+| /aliasing-auditor | ✓ | Task 2 (nenhum caminho não linear novo; docs/ALIASING.md) |
 
 ### Skill Audit (Phase 6, 06-01)
 | Expected | Invoked | Notes |
@@ -315,7 +323,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | /dsp-implementer | ○ | não carregado em 03-03 (só em 03-02); verificações equivalentes feitas (independência de bloco, n = 0, silêncio, golden, sem alocação). Carregar antes do APPLY de 03-04 se tocar core/ |
 
 ### Git State
-Last commit: a9df35c (06-01 APPLY: TAPE engine on TRACK 4; checkpoint T1 applied)
+Last commit: 77a9915 (06-02 checkpoint: approved; TRACK 4 boots with no steps (M6 a))
 Branch: phase-1-recon
 Feature branches merged: none
 
@@ -330,15 +338,14 @@ Feature branches merged: none
 
 ## Session Continuity
 
-Last session: 2026-12-24
-Stopped at: Plan 06-02 created
-Next action: /paul:audit .paul/phases/06-tape-e-glitch/06-02-PLAN.md, depois /paul:apply
-Resume file: .paul/phases/06-tape-e-glitch/06-02-PLAN.md
+Last session: 2026-12-25
+Stopped at: 06-02 UNIFY (loop fechado)
+Next action: /paul:plan para a 06-03 (LAYER de glitch: congelar, repetir 1/4–1/64, reverso, meia velocidade; pressão fixa no simulador)
+Resume file: .paul/phases/06-tape-e-glitch/06-02-SUMMARY.md
 Resume context:
-- 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador (com a própria reprodução), dub/input 0–100 %, varispeed 25–200 % com glide de 20 ms, reverso, cabeça para frente no inteiro 3 (T1), zona em duas corridas, peso da costura, apagar O(1); tape_beat 206757f0; docs/TAPE.md
-- Fase 6 em 5 planos: 06-02 fatias + sequenciador, 06-03 LAYER de glitch, 06-04 telas da TAPE, 06-05 fechamento; entrada USB adiada (HANDOFF §12 #4)
-- Margens: render ×2 9 347,3 contra 4 496 (208 %, M0); .app_ram 45 444 de 45 568 (sobram 124 B); motor 24 532 (sobram 44 B); SRAM livre 10 736 B — fatias e telas precisam ficar no app ou em XIP
-- UI da TAPE hoje: REC arma, KNOB 1–4 na SOUND p1 (speed, rev, dub, input), SEL + EDIT apaga; palavras rec/len/passes/clamps para as telas
+- 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador, dub/input 0–100 %, varispeed 25–200 %, reverso, cabeça no inteiro 3 (T1), apagar O(1); tape_beat 206757f0
+- 06-02: 8 fatias (nota & 7), salto com o crossfade da 06-01, ganho vel/127 em XF amostras; regras A1–A4, A7; tecla viva por key_req (npiq_note_push → npiq_tape_begin), teclas brancas w → fatia w & 7; STEPS na TAPE nota 48 + k & 7; boot sem passos na TRACK 4; tape_slices 32d9d299
+- Margens: render ×2 9 518,2 contra 4 496 (212 %, M0); .app_ram 45 464 de 45 568 (sobram 104 B); motor 24 532 (sobram 44 B); SRAM livre 10 672 B; KIT + SEQ 3 062,6 de 3 063 (qualquer código em take_notes/pools_live estoura)
 - Git strategy: branch phase-1-recon
 
 ---

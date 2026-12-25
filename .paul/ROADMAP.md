@@ -46,7 +46,7 @@ Phases: 1 of 8 complete
 | 3 | Relógio, sequenciador e KIT | 8 (est.) | In progress (7/8; 03-08 [M0]) | **M1** | - |
 | 4 | FM, CLOUD e desvio de tom | 9 + [M0] | In progress (9/9 host; [M0]) | — | 2026-12-20 (host) |
 | 5 | Desvio de sinal | 7 + [M0] | In progress (7/7 host; [M0]) | — | 2026-12-23 (host) |
-| 6 | TAPE e glitch | 5 + [M0] | In progress (1/5; 06-02 planned) | — | - |
+| 6 | TAPE e glitch | 5 + [M0] | In progress (2/5: 06-01, 06-02) | — | - |
 | 7 | Persistência, MIDI e acabamento | TBD | Not started | — | - |
 | 8 | Endurecimento e 1.0 | TBD | Not started | 1.0 | - |
 
@@ -192,7 +192,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 
 **Plans** (divisão aprovada por Carlos, 2026-12-23; TAPE grava o master depois do WEAR com dub; entrada USB adiada):
 - [x] 06-01: motor da TAPE: linha int16 a Fs/2 (256 KiB, 5,94 s), gravação do master depois do WEAR com dub 0–100 %, varispeed 25–200 %, reverso, apagar; TRACK 4 no mix e na PUMP; REC/SOUND no app; aliasing medido
-- [ ] 06-02: fatias e sequenciador (passo da TAPE dispara fatia; DRAG, JITTER, chance, RICOCHET)
+- [x] 06-02: fatias e sequenciador (passo da TAPE dispara fatia; DRAG, JITTER, chance, RICOCHET)
 - [ ] 06-03: LAYER de glitch (ARP segurado): congelar, repetir 1/4–1/64, reverso, meia velocidade; pressão (fixa no simulador)
 - [ ] 06-04: telas da TAPE: SOUND com carretéis, régua, onda e fatias (AC-22); LANE no STAGE/TIME; pictograma TAPE gravando (AC-24)
 - [ ] 06-05: fechamento: auditoria de aliasing e RT, pendências, transição
