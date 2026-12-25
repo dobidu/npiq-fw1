@@ -11,15 +11,15 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-23)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 6 (TAPE e glitch), 06-01 motor da TAPE e 06-02 fatias concluídos (2/5), 06-03 LAYER de glitch a planejar; fase 5 fechada no host (7/7; [M0] pior caso de CPU e tela aberto); fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 6 (TAPE e glitch), 06-01 motor da TAPE e 06-02 fatias concluídos (2/5), 06-03 LAYER de glitch planejado; fase 5 fechada no host (7/7; [M0] pior caso de CPU e tela aberto); fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
 Phase: 6 of 8 (TAPE e glitch) — In progress, 2 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-02 complete (fatias da TAPE)
-Status: Loop complete, ready for next PLAN (06-03)
-Last activity: 2026-12-25 — 06-02 UNIFY (06-02-SUMMARY.md)
+Plan: 06-03 created, awaiting approval (LAYER de glitch: cabeça de glitch, ARP segurado, brancas 1–8)
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-25 — Created .paul/phases/06-tape-e-glitch/06-03-PLAN.md
 
 Progress:
 - Milestone: [████░░░░░░] 40%
@@ -34,12 +34,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [06-02 fechado; pronto para o PLAN da 06-03]
+  ✓        ○        ○     [06-03 planejado; auditoria e APPLY a seguir]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-25 (Carlos, rascunho 06-03): "sim" às recomendações: gestos só na reprodução da TAPE (1a); cabeça de glitch, fluxo segue andando e a soltura volta a ele (2a); ARP + brancas 1 freeze, 2–6 repeat 1/4–1/64, 7 reverso, 8 meia velocidade, pretas nada, freeze/repeat último vence, rev/half somam; repeat sem quantizar; freeze janela de 1 024 meias-amostras (46 ms); pressão = intensidade, fixa em 127 (APP_TOUCH no [M0]); TAPE armada segue gravando o gesto (7a) | Phase 6 | 06-03-PLAN.md
 - 2026-12-25: 06-02 UNIFY: fatias da TAPE concluídas (4 ACs pass); 6 desvios (rota da tecla por key_req em npiq_tape_begin, teclas brancas, nota 60 do boot, termo FIRST redundante, harness eng(), slice_late conta esperas); tape_slices 32d9d299; TAPE 1 022,4 ×2, render ×2 9 518,2; .app_ram 45 464 (sobram 104 B) | Phase 6 | 06-02-SUMMARY.md
 - 2026-12-24 (Carlos, checkpoint 06-02): "1) aprovada; 2) aceitável; 3) a; 4) ok; 5) ok": demo tape_slices aprovado; A7 (passo 0 fora da grade = dois saltos) aceito; M6 (a) TRACK 4 do boot sem passos (npiq_pattern_tape_clear); M5 mantido (REC com foco TAPE arma só a TAPE); teclas brancas e rota da tecla confirmadas | Phase 6 | 06-02-EVIDENCE.md
 - 2026-12-24: Enterprise audit on 06-02-PLAN.md. Applied 6 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 6 | evento no 1.º meio-sample ≥ frame (paridade do chunk), salto durante crossfade espera (slice_late), fatia sob a cabeça de gravação vai a w + HEAD (slice_near), skips contados no retorno quieto, gravação em tempo real da TAPE só com notas armadas (pergunta no checkpoint), passos da TRACK 4 do boot picotam o laço do app (decisão no checkpoint)
@@ -339,9 +340,9 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-25
-Stopped at: 06-02 UNIFY (loop fechado)
-Next action: /paul:plan para a 06-03 (LAYER de glitch: congelar, repetir 1/4–1/64, reverso, meia velocidade; pressão fixa no simulador)
-Resume file: .paul/phases/06-tape-e-glitch/06-02-SUMMARY.md
+Stopped at: Plan 06-03 created
+Next action: /paul:audit .paul/phases/06-tape-e-glitch/06-03-PLAN.md, depois /paul:apply
+Resume file: .paul/phases/06-tape-e-glitch/06-03-PLAN.md
 Resume context:
 - 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador, dub/input 0–100 %, varispeed 25–200 %, reverso, cabeça no inteiro 3 (T1), apagar O(1); tape_beat 206757f0
 - 06-02: 8 fatias (nota & 7), salto com o crossfade da 06-01, ganho vel/127 em XF amostras; regras A1–A4, A7; tecla viva por key_req (npiq_note_push → npiq_tape_begin), teclas brancas w → fatia w & 7; STEPS na TAPE nota 48 + k & 7; boot sem passos na TRACK 4; tape_slices 32d9d299
