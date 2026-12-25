@@ -364,7 +364,10 @@ def iter_path(funcs, name, head, end, longest=True):
 
 # plan 06-02: tape_slice at most 5 a chunk (06-02-AUDIT A2: a slice only with no crossfade running, so one every
 # NPIQ_TAPE_XF half-rate samples: 4 in a chunk's 128, plus the loop start's sample)
-TAPE_EVENTS = (("tape_loop_start", 1), ("tape_first_end", 1), ("tape_erase_now", 2), ("tape_slice", 5))
+TAPE_EVENTS = (("tape_loop_start", 1), ("tape_first_end", 1), ("tape_erase_now", 2), ("tape_slice", 5),
+               ("tape_glitch", 1))
+# plan 06-03: the gesture step, out of line, at every half-rate sample while a gesture sounds (the worst case)
+TAPE_STEP = "tape_glitch_step"
 
 
 def tape_scan_loop(funcs, name, a, b, loops):
@@ -388,7 +391,9 @@ def tape_part(funcs, k, block):
     count; tape_due at each half-rate sample and at the chunk's end) share one cursor over the chunk's events, so
     they run at most NPIQ_ENGINE_EV_MAX iterations a chunk in all: SCAN, that many at the costliest scan's
     iteration (each path through one iteration is already in the frame loop's). The loops that only hold a scan
-    (the landing's skip and held paths, joined by the compiler) run once a sample: counted in the frame loop's path."""
+    (the landing's skip and held paths, joined by the compiler) run once a sample: counted in the frame loop's path.
+    Plan 06-03: a gesture word taken once a call (tape_glitch, with the release it may call, in TAPE_EVENTS) and the
+    gesture's step (TAPE_STEP: the flow head moved, the window's wrap) at every half-rate sample: GSTEP."""
     chunk = k["NPIQ_ENGINE_CHUNK"]
     if block > chunk:
         raise tc.CostError(f"tape_part models one chunk a block ({block} > NPIQ_ENGINE_CHUNK {chunk})")
@@ -401,6 +406,7 @@ def tape_part(funcs, k, block):
             raise tc.CostError(f"{nm}: no frame loop")
         h, e = min(x[0] for x in loops), max(x[1] for x in loops)
         zero = {f: 0 for f, _ in TAPE_EVENTS}
+        zero[TAPE_STEP] = 0
         out = fmc.one(funcs, nm, ["0"] * len(loops), zero)
         hi, lo = iter_path(funcs, nm, h, e), iter_path(funcs, nm, h, e, longest=False)
         small = [x for x in loops if x[0] > h and x[1] - x[0] < (e - h) // 4]
@@ -415,7 +421,8 @@ def tape_part(funcs, k, block):
         c[key] = out + even * hi + odd * lo + clr + c[key + "_SCAN"]
         c[key + "_IT"] = (hi, lo)
     c["EVENTS"] = sum(n * fmc.path(funcs, f) for f, n in TAPE_EVENTS)
-    c["TAPE"] = c["BEGIN"] + c["PLAY"] + c["REC"] + c["EVENTS"]
+    c["GSTEP"] = even * fmc.path(funcs, TAPE_STEP)
+    c["TAPE"] = c["BEGIN"] + c["PLAY"] + c["REC"] + c["EVENTS"] + c["GSTEP"]
     return c
 
 
@@ -772,7 +779,8 @@ def main(argv=None):
                        ("PLAY", "npiq_tape_play (loop clock, heads, zone, window, interpolator)"),
                        ("PLAY_SCAN", "  of which TRACK 4's event scans (EV_MAX in all, 06-02)"),
                        ("REC", "npiq_tape_rec (decimator, ramps, overdub, clamp)"),
-                       ("EVENTS", "loop start, first pass end, erase x 2 (once each), slices x 5")):
+                       ("EVENTS", "loop start, first pass end, erase x 2, slices x 5, a gesture word"),
+                       ("GSTEP", "the gesture's step every half-rate sample (flow head, wrap, 06-03)")):
         print(f"  {key:7s}{label:62s} {tp[key]:8d} {tp[key] / a.block * factor:8.1f}")
     print(f"TAPE:            {tape:7.1f} cycles/frame x{factor} = {100.0 * tape / lim_t:.0f} % of NPIQ_CYC_TAPE ({lim_t})"
           f"{': over (shown at the 06-01 checkpoint)' if tape > lim_t else ''}")

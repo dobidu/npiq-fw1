@@ -957,6 +957,25 @@ The model counts the landing block on every half-rate sample at its costliest pa
 the slice gain's slew), although a chunk has at most 63 events and 5 slices. A model counting it per event would be
 tighter; it is not built.
 
+### TAPE glitch (06-03, 2026-12-25)
+
+`make cost`, before (06-02's numbers, db9887a) and after. Every number is the static model's upper bound. **No line
+moves without Carlos.**
+
+| | before | after | change | line |
+|---|---|---|---|---|
+| TAPE (`tape_part`) | 1 022.4 | 1 147.2 | +124.8 | `NPIQ_CYC_TAPE` 100: 1 147 %, over (reported, the 06-03 checkpoint) |
+| of which: the play loop's costliest half-rate sample | 831 | 860 | +29 | the gesture's take test, the sounding head's speed s × gk and the old head's s × ok |
+| of which: `tape_glitch_step` every half-rate sample (GSTEP) | — | 85.0 | +85.0 | the flow head's move, the window check, a wrap's crossfade |
+| of which: events (a gesture word added) | 3.6 + 0.8 | 6.0 | +1.6 | `tape_glitch` once a block |
+| KIT + SEQ | 3 062.6 | 3 062.6 | 0 | 3 063 |
+| **the whole instrument render** | **9 518.2** | **9 643.1** | +124.9 | 4 496: 214 %, over (reported, not a gate) |
+
+The gesture's step is out of line (NOINLINE `tape_glitch_step`). Inline, its branches made a backward jump that
+`tape_part`'s loop classifier counted as a third inner loop, and the model failed. Out of line, the classifier's
+expected counts (3 event scans, 1 clearing) are unchanged, and the step is counted on purpose: GSTEP, on every
+half-rate sample at its costliest path (06-03-AUDIT S2).
+
 The TAPE key first went through `take_notes` as a live event at offset 0, as a KIT key. Any code there (also in
 `pools_live`) moves `npiq_render`'s register allocation, and KIT + SEQ went to 3 064.0–3 064.5 against its line
 3 063. The key now reaches the TAPE as one word written by `npiq_note_push` (UI side) and taken by `npiq_tape_begin`

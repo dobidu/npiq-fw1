@@ -462,6 +462,11 @@ into the TAPE's key word (`key_req`: keys so far, vel, slice; one aligned word, 
 of `take_notes`, the TAPE key adds nothing to KIT + SEQ (docs/BUDGETS.md, 06-02). All three are XIP, through `NPIQ_FAR`.
 Heads, first pass, overdub, varispeed, seam and erase: docs/TAPE.md. `tests/test_tape.c`, `tests/mutate_tape.py`;
 golden `tests/golden/tape_beat.sha256` (`host/render --instrument --tape-demo`).
+The glitch (plan 06-03): `npiq_glitch_push(e, word)` writes the TAPE's `glitch_req`, one aligned word with the UI as
+its only writer (window, intensity, mode, reverse, half, press count: `NPIQ_GLITCH_WORD` in core/tape/tape.h). `npiq_tape_begin`
+takes it once a call, and `npiq_tape_play` applies it at the first half-rate sample with no crossfade running.
+The second read head and its rules: docs/TAPE.md "Glitch". Golden `tests/golden/tape_glitch.sha256`
+(`host/render --instrument --tape-glitch`).
 
 ## Rules for every file in core/
 

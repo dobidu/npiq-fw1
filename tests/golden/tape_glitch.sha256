@@ -1,0 +1,1 @@
+aac30ed1d111922fb028963fc9eefca2b0361d601dfa7411dd0f872b30ade261  tape_glitch npiq_render --instrument --tape-glitch --seconds 14 rate=44118 block=256 seed=0x6B697431

@@ -21,7 +21,7 @@ status = "in_progress"
 plans_completed = 2
 
 [loop]
-position = "PLAN"
+position = "APPLY"
 plan = "06-03"
 plan_path = "phases/06-tape-e-glitch/06-03-PLAN.md"
 

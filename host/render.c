@@ -57,6 +57,13 @@
  *            --tape-demo for the first pass and one overdub; at exactly NPIQ_TAPE_SLICES_ON frames disarmed and TRACK 4's
  *            steps playing slices, at NPIQ_TAPE_SLICES_REV reversed (a call ends at each). The golden
  *            tests/golden/tape_slices.sha256. The slice counters on stdout at the end
+ * --tape-glitch instrument mode: the TAPE's glitch (plan 06-03): as --tape-demo for the first pass and one overdub; at
+ *            NPIQ_TAPE_SLICES_ON frames disarmed (the loop fixed, 100 %), then from GLITCH_T0 a word every half second
+ *            or so (GLITCH_EV): freeze; repeat 1/4, 1/8, 1/16, 1/32, 1/64 (a fresh press each); reverse; half speed;
+ *            repeat 1/16 reversed; the flow between them. Every change on an even frame, a call ending at each (the
+ *            take lands on the same half-rate sample at any block split). The golden tests/golden/tape_glitch.sha256.
+ *            The glitch counters on stdout at the end. --tape-glitch-armed (make demo-tape only, never a golden): the
+ *            same, the TAPE armed during the last gesture (decision 7a: the gesture printed into the loop)
  * --tape-hold instrument mode (make demo-tape): the TAPE demo armed throughout at dub 100 %, input 100 %: the clamp
  *            holds it (the count on stdout)
  * Every instrument mode attaches an empty TAPE (plan 06-01): unarmed, it adds nothing (the older goldens prove it).
@@ -139,9 +146,30 @@ static int usage(void)
     fprintf(stderr, "usage: npiq_render --out F.wav [--seed S] [--seconds T] "
                     "[--block N | --random-blocks] [--master Q] [--instrument [--fm-patch P] [--cloud-patch P] "
                     "[--pitch-demo | --sound-demo | --own-copy | --mix-demo | --mix-tour | --wear-demo | --wear-tour | --fx-demo | --fx-tour | "
-                    "--pump-demo | --pump-tour | --tape-demo | --tape-slices | --tape-hold] [--no-limiter]]\n");
+                    "--pump-demo | --pump-tour | --tape-demo | --tape-slices | --tape-glitch | --tape-glitch-armed | --tape-hold] [--no-limiter]]\n");
     return 2;
 }
+
+/* --tape-glitch's script (plan 06-03): at GLITCH_T0 + k x GLITCH_HALF frames (both even: every change on an even frame,
+ * the take on the same half-rate sample at any block split). mode, d (repeat 1/4 >> d), rev, half, press (+1 the
+ * count: a fresh press), arm (--tape-glitch-armed only: 1 arm, 0 disarm, 2 as it was) */
+typedef struct {
+    uint8_t k, mode, d, rev, half, press, arm;
+} glitch_ev;
+#define GLITCH_T0 200000u
+#define GLITCH_HALF 22058u
+static const glitch_ev glitch_ev_list[] = {
+    { 0, NPIQ_GLITCH_FREEZE, 0, 0, 0, 1, 2 }, { 2, NPIQ_GLITCH_NONE, 0, 0, 0, 0, 2 },
+    { 3, NPIQ_GLITCH_REPEAT, 0, 0, 0, 1, 2 }, { 4, NPIQ_GLITCH_REPEAT, 1, 0, 0, 1, 2 },
+    { 5, NPIQ_GLITCH_REPEAT, 2, 0, 0, 1, 2 }, { 6, NPIQ_GLITCH_REPEAT, 3, 0, 0, 1, 2 },
+    { 7, NPIQ_GLITCH_REPEAT, 4, 0, 0, 1, 2 }, { 8, NPIQ_GLITCH_NONE, 0, 0, 0, 0, 2 },
+    { 9, NPIQ_GLITCH_NONE, 0, 1, 0, 0, 2 }, { 11, NPIQ_GLITCH_NONE, 0, 0, 0, 0, 2 },
+    { 12, NPIQ_GLITCH_NONE, 0, 0, 1, 0, 2 }, { 14, NPIQ_GLITCH_NONE, 0, 0, 0, 0, 2 },
+    { 15, NPIQ_GLITCH_REPEAT, 2, 1, 0, 1, 1 }, { 17, NPIQ_GLITCH_NONE, 0, 0, 0, 0, 0 },
+};
+#define GLITCH_N (sizeof glitch_ev_list / sizeof glitch_ev_list[0])
+#define GLITCH_AT(i) (GLITCH_T0 + glitch_ev_list[i].k * GLITCH_HALF)
+typedef char glitch_even[(GLITCH_T0 | GLITCH_HALF) % 2u == 0u && GLITCH_T0 > NPIQ_TAPE_SLICES_ON ? 1 : -1];
 
 int main(int argc, char **argv)
 {
@@ -150,6 +178,9 @@ int main(int argc, char **argv)
     int random_blocks = 0, instrument = 0, pitch_demo = 0, sound_demo = 0, own_copy = 0, mix_demo = 0, seed_given = 0, i;
     int mix_tour = 0, no_limiter = 0, stage = 0, wear_demo = 0, wear_sw = 0, wear_tour = 0, fx_demo = 0, fx_sw = 0, fx_tour = 0;
     int pump_demo = 0, pump_sw = 0, pump_tour = 0, tape_demo = 0, tape_sw = 0, tape_hold = 0, tape_slices = 0;
+    int tape_glitch = 0, glitch_armed = 0;
+    uint32_t g_i = 0u, g_count = 0u, g_q = 0u;
+    static const uint32_t glitch_at[2] = { NPIQ_TAPE_SLICES_ON, 0xFFFFFFFFu };
     static const uint32_t tape_at0[2] = { NPIQ_TAPE_DEMO_SLOW, NPIQ_TAPE_DEMO_REV };
     static const uint32_t slices_at[2] = { NPIQ_TAPE_SLICES_ON, NPIQ_TAPE_SLICES_REV };
     const uint32_t *tape_at = tape_at0;
@@ -189,6 +220,8 @@ int main(int argc, char **argv)
         if (strcmp(a, "--tape-demo") == 0) { tape_demo = 1; continue; }
         if (strcmp(a, "--tape-hold") == 0) { tape_hold = 1; continue; }
         if (strcmp(a, "--tape-slices") == 0) { tape_slices = 1; continue; }
+        if (strcmp(a, "--tape-glitch") == 0) { tape_glitch = 1; continue; }
+        if (strcmp(a, "--tape-glitch-armed") == 0) { tape_glitch = glitch_armed = 1; continue; }
         if (v == NULL) return usage();
         if (strcmp(a, "--out") == 0) out = v;
         else if (strcmp(a, "--seed") == 0) { if (!parse_u32(v, &seed)) return usage(); seed_given = 1; }
@@ -204,10 +237,14 @@ int main(int argc, char **argv)
         else return usage();
         i++;
     }
-    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy || mix_demo || mix_tour || no_limiter || wear_demo || wear_tour || fx_demo || fx_tour || pump_demo || pump_tour || tape_demo || tape_hold || tape_slices) && !instrument) ||
+    if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy || mix_demo || mix_tour || no_limiter || wear_demo || wear_tour || fx_demo || fx_tour || pump_demo || pump_tour || tape_demo || tape_hold || tape_slices || tape_glitch) && !instrument) ||
         pitch_demo + sound_demo + own_copy + mix_demo + mix_tour + wear_demo + wear_tour + fx_demo + fx_tour + pump_demo +
-        pump_tour + tape_demo + tape_hold + tape_slices > 1)
+        pump_tour + tape_demo + tape_hold + tape_slices + tape_glitch > 1)
         return usage();
+    if (tape_glitch) {                     /* the TAPE demo's run, disarmed, then the gestures (plan 06-03) */
+        tape_demo = 1;
+        tape_at = glitch_at;
+    }
     if (tape_slices) {                     /* the TAPE demo's run, with the slice edits (plan 06-02) */
         tape_demo = 1;
         tape_at = slices_at;
@@ -260,6 +297,8 @@ int main(int argc, char **argv)
         npiq_fm_patch_select(&eng, fm_patch);
         npiq_cloud_patch_select(&eng, cloud_patch);
         npiq_transport(&eng, 1u);
+        g_q = (uint32_t)(((uint64_t)NPIQ_FS_NUM * 6000u + (uint64_t)NPIQ_FS_DEN * bpm100) /
+                         (2ull * NPIQ_FS_DEN * bpm100));   /* 1/4 in half-rate samples, as the app (app.c) */
         eng.lim.off = no_limiter ? 1u : 0u;   /* host demos only (core/mix/limiter.h) */
     } else {
         npiq_init(&eng, seed);
@@ -317,6 +356,25 @@ int main(int argc, char **argv)
         }
         if (tape_demo && tape_sw < 2 && done < tape_at[tape_sw] && n > tape_at[tape_sw] - done)
             n = tape_at[tape_sw] - done;     /* a call ends at each TAPE edit */
+        if (tape_glitch && tape_sw == 0 && done == tape_at[0]) {
+            npiq_engine_tape_arm(&eng, 0u);   /* the loop fixed at 100 %: no edit */
+            printf("tape-glitch %.2f s: disarmed (len %u, passes %u)\n", done / (double)NPIQ_FS_NOMINAL,
+                   (unsigned)tape.len, (unsigned)tape.passes);
+            tape_sw = 2;
+        }
+        if (tape_glitch && g_i < GLITCH_N && done < GLITCH_AT(g_i) && n > GLITCH_AT(g_i) - done)
+            n = GLITCH_AT(g_i) - done;     /* a call ends at each word: an even frame */
+        if (tape_glitch && g_i < GLITCH_N && done == GLITCH_AT(g_i)) {
+            const glitch_ev *g = &glitch_ev_list[g_i];
+            uint32_t w;
+            g_count += g->press;
+            w = NPIQ_GLITCH_WORD(g->mode == NPIQ_GLITCH_REPEAT ? g_q >> g->d : 0u, g->mode || g->rev || g->half ? 127u : 0u,
+                                 g->mode, g->rev, g->half, g_count);
+            npiq_glitch_push(&eng, w);
+            if (glitch_armed && g->arm != 2u)
+                npiq_engine_tape_arm(&eng, g->arm);
+            g_i++;
+        }
         if (tape_demo && tape_sw < 2 && done == tape_at[tape_sw]) {
             npiq_pattern *p;
             (void)npiq_edit_sync(&eng);
@@ -524,6 +582,10 @@ int main(int argc, char **argv)
     if (tape_demo || tape_hold)
         printf("tape: len %u half-rate samples (%.3f s), first passes %u, passes %u, clamps %u\n", (unsigned)tape.len,
                tape.len / (NPIQ_FS_NOMINAL / 2.0), (unsigned)tape.firsts, (unsigned)tape.passes, (unsigned)tape.clamps);
+    if (tape_glitch)
+        printf("glitch: %u takes, %u skipped, %u late, %u window wraps, clamps %u\n", (unsigned)tape.glitches,
+               (unsigned)tape.glitch_skips, (unsigned)tape.glitch_late, (unsigned)tape.glitch_wraps,
+               (unsigned)tape.clamps);
     if (tape_slices)
         printf("slices: %u jumps, %u skipped, %u late, %u moved ahead of the write head\n", (unsigned)tape.slices,
                (unsigned)tape.slice_skips, (unsigned)tape.slice_late, (unsigned)tape.slice_near);

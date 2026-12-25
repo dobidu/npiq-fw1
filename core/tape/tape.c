@@ -40,6 +40,9 @@ uint32_t npiq_tape_attach(npiq_tape *t, int16_t *line, uint32_t n)
     t->inp = t->inp_tgt = 1.0f;
     t->sg = t->sg_tgt = 1.0f;
     t->held = NPIQ_TAPE_NO_EV;
+    t->gpend = t->gcur = NPIQ_TAPE_NO_EV;
+    t->gk = t->ok = 1.0f;
+    t->sg_flow = 1.0f;
     return 1;
 }
 
@@ -89,6 +92,25 @@ static NPIQ_NOINLINE void tape_erase_now(npiq_tape *t)
     t->lpend = 0;
     t->held = NPIQ_TAPE_NO_EV;
     tape_sg_reset(t);
+}
+
+/* the gesture ends (plan 06-03): the output crossfades back to the flow head, which kept time; the gain back to the
+ * flow's slice gain (G1). No crossfade with the playback silent */
+static NPIQ_NOINLINE void tape_glitch_end(npiq_tape *t)
+{
+    if (!t->gon)
+        return;
+    if (t->g > 0.0f && (t->fl.i != t->rd.i || t->fl.f != t->rd.f)) {
+        t->old = t->rd;
+        t->ok = t->gk;
+        t->xf = NPIQ_TAPE_XF;
+    }
+    t->rd = t->fl;
+    t->gon = 0;
+    t->gn = 0;
+    t->gk = 1.0f;
+    t->glitch_mode = 0;
+    tape_sg_to(t, t->sg_flow);
 }
 
 void npiq_tape_begin(npiq_tape *t, uint32_t playing, uint32_t panicked, const npiq_tape_cfg *c)
@@ -148,9 +170,37 @@ void npiq_tape_begin(npiq_tape *t, uint32_t playing, uint32_t panicked, const np
         if ((k >> 16) != t->key_ack) {
             t->key_ack = k >> 16;
             if (!panicked) {
-                if (t->xf != 0u && t->playing && t->len != 0u && !t->erase)   /* held, it can play (tape_noslice) */
+                if (t->xf != 0u && !t->gon && t->playing && t->len != 0u && !t->erase)   /* held: it can play */
                     t->slice_late = t->slice_late + 1u;
                 t->held = k & 0xFFFFu;
+            }
+        }
+    }
+    /* the glitch (plan 06-03): a stop, an erase or a panic ends a gesture, and the press is spent (G4) */
+    if (!t->playing || panicked || t->erase) {
+        if (t->gon) {
+            tape_glitch_end(t);
+            t->gdead = 1;
+        }
+        t->gpend = NPIQ_TAPE_NO_EV;
+    }
+    {   /* the gesture word: taken at this call's first half-rate sample, or when a running crossfade ends */
+        uint32_t w = t->glitch_req, fresh;
+        if (w != t->gack) {
+            fresh = NPIQ_GLITCH_COUNT(w) != NPIQ_GLITCH_COUNT(t->gack);
+            t->gack = w;
+            if (fresh)
+                t->gdead = 0;
+            if (!t->gdead) {
+                uint32_t none = NPIQ_GLITCH_MODE(w) == 0u && !(w & (NPIQ_GLITCH_REV | NPIQ_GLITCH_HALF));
+                if (!none && (!t->playing || panicked || t->len == 0u || t->erase)) {
+                    if (fresh)
+                        t->glitch_skips = t->glitch_skips + 1u;
+                } else if (t->gon || !none) {
+                    if (t->xf != 0u)
+                        t->glitch_late = t->glitch_late + 1u;
+                    t->gpend = w;
+                }
             }
         }
     }
@@ -267,6 +317,61 @@ NPIQ_INLINE void tape_start(const npiq_tape *t, npiq_tape_head *h)
     }
 }
 
+/* a gesture word at a half-rate sample with no crossfade running (plan 06-03). none: the release. A fresh press, or
+ * another mode: the glitch head re-taken at the flow head's position, a window of n positions from there in the
+ * direction it plays, crossfaded. Only reverse, half or the intensity changed: the factor and the level, no jump */
+static NPIQ_NOINLINE void tape_glitch(npiq_tape *t, uint32_t w, uint32_t prev)
+{
+    uint32_t mode = NPIQ_GLITCH_MODE(w), p = NPIQ_GLITCH_P(w), len = t->len;   /* mode 3 (unused): repeat */
+    mode = mode > NPIQ_GLITCH_REPEAT ? NPIQ_GLITCH_REPEAT : mode;
+    float k = 1.0f, okp = t->gon ? t->gk : 1.0f;
+    if (mode == 0u && !(w & (NPIQ_GLITCH_REV | NPIQ_GLITCH_HALF))) {
+        tape_glitch_end(t);
+        return;
+    }
+    if (!t->playing || len == 0u || t->erase)
+        return;
+    if (w & NPIQ_GLITCH_HALF)
+        k = 1.0f - (float)p * (1.0f / 254.0f);
+    if (w & NPIQ_GLITCH_REV)
+        k = -k;
+    if (!t->gon) {
+        t->fl = t->rd;
+        t->sg_flow = t->sg_tgt;
+        t->gon = 1;
+        prev = NPIQ_TAPE_NO_EV;            /* entering: always a take */
+    }
+    t->gk = k;
+    tape_sg_to(t, mode ? (float)p * (1.0f / 127.0f) : 1.0f);
+    t->glitch_mode = (1u + mode) | ((w & NPIQ_GLITCH_REV) ? 4u : 0u) | ((w & NPIQ_GLITCH_HALF) ? 8u : 0u);
+    if (prev != NPIQ_TAPE_NO_EV && NPIQ_GLITCH_COUNT(w) == NPIQ_GLITCH_COUNT(prev) &&
+        mode == (NPIQ_GLITCH_MODE(prev) > NPIQ_GLITCH_REPEAT ? NPIQ_GLITCH_REPEAT : NPIQ_GLITCH_MODE(prev)))
+        return;                            /* the same take: no jump */
+    {
+        npiq_tape_head h;
+        uint32_t n = 0;
+        h.i = t->fl.i;
+        h.f = 0.0f;
+        if (mode) {
+            n = mode == NPIQ_GLITCH_FREEZE ? NPIQ_TAPE_FREEZE : NPIQ_GLITCH_WIN(w);
+            n = n < NPIQ_GLITCH_MIN ? NPIQ_GLITCH_MIN : n;
+            n = n > len ? len : n;         /* the whole loop: it never wraps (tape_dist < len) */
+            if (t->s * k < 0.0f)           /* backward: the window below the start */
+                t->gws = h.i >= n - 1u ? h.i - (n - 1u) : h.i + len - (n - 1u);
+            else
+                t->gws = h.i;
+        }
+        t->gn = n;
+        if (t->g > 0.0f && (h.i != t->rd.i || h.f != t->rd.f)) {
+            t->old = t->rd;
+            t->ok = okp;
+            t->xf = NPIQ_TAPE_XF;
+        }
+        t->rd = h;
+    }
+    t->glitches = t->glitches + 1u;
+}
+
 /* TRACK 4's loop start, at a half-rate sample */
 static NPIQ_NOINLINE void tape_loop_start(npiq_tape *t)
 {
@@ -294,9 +399,15 @@ static NPIQ_NOINLINE void tape_loop_start(npiq_tape *t)
     t->over = 0;
     t->passes = t->passes + 1u;
     tape_start(t, &h);
+    if (t->gon) {                          /* a gesture sounds: the flow head moves, silently (plan 06-03 G2) */
+        t->fl = h;
+        t->sg_flow = 1.0f;
+        return;
+    }
     if (h.i != t->rd.i || h.f != t->rd.f) {
         if (t->g > 0.0f) {                 /* a jump: the old head fades out as the new fades in */
             t->old = t->rd;
+            t->ok = 1.0f;
             t->xf = NPIQ_TAPE_XF;
         }
         t->rd = h;
@@ -334,12 +445,18 @@ static NPIQ_NOINLINE void tape_slice(npiq_tape *t, uint32_t ev)
         }
     }
     h.f = 0.0f;
-    if (t->xf == 0u && t->g > 0.0f && (h.i != t->rd.i || h.f != t->rd.f)) {
-        t->old = t->rd;
-        t->xf = NPIQ_TAPE_XF;
+    if (t->gon) {                          /* a gesture sounds: the flow head moves, silently (plan 06-03 G1, G2) */
+        t->fl = h;
+        t->sg_flow = (float)vel * (1.0f / 127.0f);
+    } else {
+        if (t->xf == 0u && t->g > 0.0f && (h.i != t->rd.i || h.f != t->rd.f)) {
+            t->old = t->rd;
+            t->ok = 1.0f;
+            t->xf = NPIQ_TAPE_XF;
+        }
+        t->rd = h;
+        tape_sg_to(t, (float)vel * (1.0f / 127.0f));
     }
-    t->rd = h;
-    tape_sg_to(t, (float)vel * (1.0f / 127.0f));
     t->slice_last = k;
     t->slices = t->slices + 1u;
 }
@@ -384,6 +501,28 @@ NPIQ_INLINE float tape_window(const npiq_tape *t, uint32_t hb, uint32_t writing)
     return win;
 }
 
+/* a half-rate sample while a gesture sounds (plan 06-03): the flow head moves on at the TAPE's speed (no read), and
+ * the glitch head, past its window's end in the direction it plays, jumps back by the window's length, crossfaded
+ * (deferred while a crossfade runs: it never cuts one). Out of line: make cost counts it at every half-rate sample */
+static NPIQ_NOINLINE void tape_glitch_step(npiq_tape *t)
+{
+    tape_move(&t->fl, t->s, t->len);
+    if (t->gn && tape_dist(t->rd.i, t->gws, t->len) >= t->gn && t->xf == 0u) {
+        npiq_tape_head h = t->rd;
+        if (t->s * t->gk > 0.0f)
+            h.i = h.i >= t->gn ? h.i - t->gn : h.i + t->len - t->gn;
+        else
+            h.i = h.i + t->gn >= t->len ? h.i + t->gn - t->len : h.i + t->gn;
+        if (t->g > 0.0f) {
+            t->old = t->rd;
+            t->ok = t->gk;
+            t->xf = NPIQ_TAPE_XF;
+        }
+        t->rd = h;
+        t->glitch_wraps = t->glitch_wraps + 1u;
+    }
+}
+
 uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop, const npiq_event *ev, uint32_t ne)
 {
     uint32_t fr = t->frame, nh = (m + 1u - (fr & 1u)) >> 1, i, k = 0, e = 0;
@@ -425,6 +564,12 @@ uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop, const npiq_even
             t->out[i] = t->up.s[NPIQ_HB_ODD];
             continue;
         }
+        if (t->gpend != NPIQ_TAPE_NO_EV && t->xf == 0u) {   /* a gesture word (plan 06-03) */
+            uint32_t w = t->gpend;
+            t->gpend = NPIQ_TAPE_NO_EV;
+            tape_glitch(t, w, t->gcur);
+            t->gcur = w;
+        }
         if (t->lpend || (loop < m && i >= loop)) {   /* the loop start, at its first half-rate sample */
             t->lpend = 0;
             loop = m;
@@ -438,12 +583,12 @@ uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop, const npiq_even
                 if (tape_noslice(t)) {
                     t->slice_skips = t->slice_skips + 1u;
                 } else {
-                    if (t->xf != 0u && t->xf != NPIQ_TAPE_XF)
+                    if (t->xf != 0u && t->xf != NPIQ_TAPE_XF && !t->gon)
                         t->slice_late = t->slice_late + 1u;
                     t->held = d;
                 }
             }
-            if (t->held != NPIQ_TAPE_NO_EV && (t->xf == 0u || t->xf == NPIQ_TAPE_XF)) {
+            if (t->held != NPIQ_TAPE_NO_EV && (t->xf == 0u || t->xf == NPIQ_TAPE_XF || t->gon)) {
                 d = t->held;
                 t->held = NPIQ_TAPE_NO_EV;
                 if (tape_noslice(t))
@@ -508,10 +653,12 @@ uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop, const npiq_even
                     vo = 0.0f;
                 v = v * (1.0f - a) + vo * a;
                 t->xf--;
-                tape_move(&t->old, t->s, t->len);
+                tape_move(&t->old, t->s * t->ok, t->len);
             }
             if (t->playing || t->g > 0.0f)
-                tape_move(&t->rd, t->s, t->len);
+                tape_move(&t->rd, t->s * t->gk, t->len);
+            if (t->gon)                    /* the flow head keeps time; the glitch head wraps in its window */
+                tape_glitch_step(t);
         } else {
             v = 0.0f;
             t->xf = 0;
@@ -549,7 +696,7 @@ uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop, const npiq_even
     {                                      /* likewise TRACK 4's events there (plan 06-02 A1) */
         uint32_t d = tape_due(ev, ne, &e, m);
         if (d != NPIQ_TAPE_NO_EV) {
-            if (t->xf != 0u)
+            if (t->xf != 0u && !t->gon)
                 t->slice_late = t->slice_late + 1u;
             t->held = d;
         }

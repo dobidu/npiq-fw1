@@ -163,6 +163,13 @@ static npiq_scope scope;
 #define FX_HOLD_MS KEYS_REC_TAP_MS       /* FX held this long (or with a key) is its LAYER, as REC */
 static const uint8_t fx_white[STEPS_PAGE] = STEPS_WHITE_KEYS;
 #define FX_HIT_KEY (1u << fx_white[0])   /* FX's LAYER: white key 1 fires a PUMP hit (AC-12) */
+/* ARP's LAYER (plan 06-03): white keys 1-8 are the TAPE's glitch: 1 freeze, 2-6 repeat 1/4 .. 1/64, 7 reverse, 8 half */
+#define ARP_KEYS 8u
+#define ARP_MODES 6u                     /* keys 1-6: freeze and the repeats; the last pressed still held wins */
+#define ARP_REV 6u
+#define ARP_HALF 7u
+#define ARP_NONE 0xFFu                   /* no mode key held */
+#define APP_GLITCH_PRESSURE 127u         /* the intensity; at M0 the key's pressure (touch_pressure) replaces it */
 #define SIG_RES_MS 125u                  /* the residual redraws at most 8 times a second */
 #define WEAR_TICK_MS 250u                /* the wear visual's animation step (plan 05-06), at WEAR >= UI_WEAR_HOT */
 #define STROBE_HOLD_MS 1000u             /* the guard holds an animated band at most this long */
@@ -207,6 +214,15 @@ static struct {
     uint32_t lens_since;                 /* when the LENS last changed */
     uint32_t scope_torn, scope_kept;     /* scope copies dropped (the render wrote over the window) and kept */
     uint32_t hits_asked;                 /* PUMP hits asked for from FX's LAYER */
+    /* ARP's LAYER (plan 06-03); one LAYER at a time: a button pressed while another holds its LAYER is ignored until
+     * it is released (its tap does nothing either) */
+    uint8_t arp_down, arp_ign, fx_ign, rec_ign;
+    uint8_t arp_win;                     /* the mode key that wins (0..5), ARP_NONE */
+    uint8_t gcount;                      /* the press count, 4 bits */
+    uint32_t arp_keys, arp_on;           /* the keys last seen; the 8 keys pressed in the LAYER, still held */
+    uint32_t arp_seq[ARP_MODES], arp_clock;   /* the mode keys' press order */
+    uint32_t gword;                      /* the glitch word last pushed */
+    uint32_t glitch_win;                 /* its repeat window (host checks), half-rate samples; 0 none */
     int res_moves;                       /* residual redraws (host checks) */
     /* the wear visual and the strobe guard (plan 05-06, docs/APP.md) */
     uint8_t anim;                        /* dirty bands whose redraw comes only from animation (the guard may hold) */
@@ -1070,6 +1086,15 @@ static void lights(uint32_t btn)
         ui.led_mid = 0;
         ui.led_dim = 0;
     }
+    if (ui.arp_down) {                   /* ARP's LAYER: the 8 keys dim, the held ones strong (plan 06-03 AC-4) */
+        uint32_t i, white = 0;
+        for (i = 0; i < ARP_KEYS; i++)
+            white |= 1u << fx_white[i];
+        ui.led_bright = ui.arp_on;
+        ui.led_mid = 0;
+        ui.led_dim = white & ~ui.arp_on;
+        b |= 1u << B_ARP;
+    }
     ui.lit = b;
     plat_lights(b, ui.led_bright, ~b & ((1u << NB) - 1u), ui.led_dim, 1);
     plat_lights_mid(0, ui.led_mid);
@@ -1082,6 +1107,12 @@ static void fx_button(uint32_t btn, uint32_t keys)
 {
     int down = (int)(btn >> B_FX & 1u);
     uint32_t now = plat_ms();
+    if (!down)
+        ui.fx_ign = 0;
+    else if (!ui.fx_down && (ui.arp_down || ui.fx_ign)) {
+        ui.fx_ign = 1;                   /* ARP holds the LAYER: FX does nothing until released */
+        down = 0;
+    }
     if (down && !ui.fx_down) {
         ui.fx_down = 1;
         ui.fx_used = 0;
@@ -1098,13 +1129,92 @@ static void fx_button(uint32_t btn, uint32_t keys)
         if (now - ui.fx_t0 >= FX_HOLD_MS)
             ui.fx_used = 1;
         ui.fx_keys = keys;
-    } else if (ui.fx_down) {
+    } else if (!down && ui.fx_down) {
         ui.fx_down = 0;
         if (!ui.fx_used && now - ui.fx_t0 < FX_HOLD_MS)
             set_screen(UI_SCREEN_SIGNAL);
     }
-    ks.fx_down = ui.fx_down;
-    st.fx_down = ui.fx_down;
+    ks.fx_down = ui.fx_down || ui.arp_down;
+    st.fx_down = ui.fx_down || ui.arp_down;
+}
+
+/* the repeat window of note value 1/4 >> d at the app's tempo, half-rate samples, rounded: Fs / 2 x 60 / bpm =
+ * NPIQ_FS_NUM x 6000 / (2 x NPIQ_FS_DEN x bpm100) = 2 250 000 000 / (17 x bpm100) exactly, in 32 bits (the target has
+ * no 64-bit division) */
+#define GLITCH_Q_NUM 2250000000u
+typedef char glitch_q_exact[(uint64_t)GLITCH_Q_NUM * 2u * NPIQ_FS_DEN == (uint64_t)NPIQ_FS_NUM * 6000u * 17u ? 1 : -1];
+static uint32_t glitch_window(uint32_t d)
+{
+    uint32_t den = 17u * bpm100, q = GLITCH_Q_NUM / den;
+    q += 2u * (GLITCH_Q_NUM % den) >= den;
+    return q >> d;
+}
+
+/* the glitch word from the keys pressed in ARP's LAYER and still held; pushed only when it changes */
+static void arp_word(uint32_t pressed)
+{
+    uint32_t i, best = 0, bi = ARP_NONE, mode, win = 0, w;
+    for (i = 0; i < ARP_MODES; i++)
+        if ((ui.arp_on >> fx_white[i] & 1u) && ui.arp_seq[i] > best) {
+            best = ui.arp_seq[i];
+            bi = i;
+        }
+    if (bi != ARP_NONE && (bi != ui.arp_win || (pressed >> fx_white[bi] & 1u)))
+        ui.gcount = (uint8_t)((ui.gcount + 1u) & 15u);   /* a fresh press, or another key wins: a fresh take */
+    ui.arp_win = (uint8_t)bi;
+    mode = bi == ARP_NONE ? NPIQ_GLITCH_NONE : bi == 0u ? NPIQ_GLITCH_FREEZE : NPIQ_GLITCH_REPEAT;
+    if (mode == NPIQ_GLITCH_REPEAT)
+        win = glitch_window(bi - 1u);
+    w = NPIQ_GLITCH_WORD(win, APP_GLITCH_PRESSURE, mode, ui.arp_on >> fx_white[ARP_REV] & 1u,
+                         ui.arp_on >> fx_white[ARP_HALF] & 1u, ui.gcount);
+    if (NPIQ_GLITCH_MODE(w) == NPIQ_GLITCH_NONE && !(w & (NPIQ_GLITCH_REV | NPIQ_GLITCH_HALF)))
+        w = NPIQ_GLITCH_WORD(0u, 0u, 0u, 0u, 0u, ui.gcount);   /* none (G6) */
+    if (w != ui.gword) {
+        ui.gword = w;
+        ui.glitch_win = win;
+        npiq_glitch_push(&eng, w);
+    }
+}
+
+/* ARP (plan 06-03): held, with FX's hold rules, it is ARP's LAYER on every screen: white keys 1-8 build the TAPE's
+ * glitch word (decision 3), no key plays, presses a step, picks a focus or a type; black keys do nothing. A tap does
+ * nothing. The release pushes none, keys held or not. Pressed while FX, REC or SEL holds, it is ignored until released */
+static void arp_button(uint32_t btn, uint32_t keys, int sel)
+{
+    int down = (int)(btn >> B_ARP & 1u);
+    uint32_t i, pressed, white = 0;
+    for (i = 0; i < ARP_KEYS; i++)
+        white |= 1u << fx_white[i];
+    if (!down) {
+        ui.arp_ign = 0;
+        if (ui.arp_down) {
+            ui.arp_down = 0;
+            ui.arp_on = 0;
+            ui.arp_win = ARP_NONE;
+            arp_word(0);                 /* none */
+        }
+        return;
+    }
+    if (!ui.arp_down) {
+        if (ui.arp_ign || ui.fx_down || ui.fx_ign || ks.rec_down || sel) {
+            ui.arp_ign = 1;              /* another LAYER holds */
+            return;
+        }
+        ui.arp_down = 1;
+        ui.arp_keys = keys;              /* keys already down are not the LAYER's */
+        ui.arp_on = 0;
+        ui.arp_win = ARP_NONE;
+        for (i = 0; i < ARP_MODES; i++)
+            ui.arp_seq[i] = 0;
+        return;
+    }
+    pressed = keys & ~ui.arp_keys & white;
+    for (i = 0; i < ARP_MODES; i++)
+        if (pressed >> fx_white[i] & 1u)
+            ui.arp_seq[i] = ++ui.arp_clock;
+    ui.arp_on = (ui.arp_on | pressed) & keys;
+    ui.arp_keys = keys;
+    arp_word(pressed);
 }
 
 static void input(void)
@@ -1114,6 +1224,10 @@ static void input(void)
     uint8_t len[UI_TRACKS], nf = (uint8_t)f;
     uint32_t keys;
     int holding;
+
+    arp_button(btn, plat_keys(), sel);   /* ARP: its LAYER first, so SEL, FX and REC see it */
+    if (ui.arp_down)
+        sel = 0;                         /* one LAYER at a time: SEL held meanwhile does nothing */
 
     /* PLAY toggles the transport (one word; the render takes it at its next block start) */
     if (down >> B_PLAY & 1u)
@@ -1160,7 +1274,11 @@ static void input(void)
         steps_changed();
     }
     keys = plat_keys();
-    if (keys_rec(&ks, (int)(btn >> B_REC & 1u), plat_ms(), keys) && f == (int)NPIQ_TRACK_TAPE) {
+    if (!(btn >> B_REC & 1u))
+        ui.rec_ign = 0;
+    else if (ui.arp_down && !ks.rec_down)
+        ui.rec_ign = 1;                  /* ARP holds the LAYER: REC does nothing until released */
+    if (keys_rec(&ks, (int)((btn >> B_REC & 1u) && !ui.rec_ign), plat_ms(), keys) && f == (int)NPIQ_TRACK_TAPE) {
         ks.armed ^= 1u;                  /* focus TAPE (plan 06-01): the tap arms the TAPE, never the notes */
         npiq_engine_tape_arm(&eng, tape.rec_req == 0u);
     }
@@ -1769,6 +1887,14 @@ int app_expect(const char *what, int *got)
         else if (!strcmp(w, "skips")) *got = (int)tape.slice_skips;
         else if (!strcmp(w, "late")) *got = (int)tape.slice_late;
         else if (!strcmp(w, "near")) *got = (int)tape.slice_near;
+        else if (!strcmp(w, "glitches")) *got = (int)tape.glitches;         /* plan 06-03 */
+        else if (!strcmp(w, "glitch_skips")) *got = (int)tape.glitch_skips;
+        else if (!strcmp(w, "glitch_mode")) *got = (int)tape.glitch_mode;
+        else if (!strcmp(w, "glitch_win")) *got = (int)ui.glitch_win;
+        else if (!strcmp(w, "gword_mode")) *got = (int)NPIQ_GLITCH_MODE(ui.gword) | (ui.gword & NPIQ_GLITCH_REV ? 4 : 0) |
+                                                  (ui.gword & NPIQ_GLITCH_HALF ? 8 : 0);
+        else if (!strcmp(w, "arp")) *got = ui.arp_down;
+        else if (!strcmp(w, "lit_arp")) *got = (int)(ui.lit >> B_ARP & 1u);
         else if (!strcmp(w, "rec_note"))   /* the last recorded note's step on TRACK 4, as shown (-1: not TRACK 4) */
             *got = rec_last.track == NPIQ_TRACK_TAPE
                        ? view()->trk[NPIQ_TRACK_TAPE].step[rec_last.pos & (NPIQ_STEPS_MAX - 1u)].note : -1;

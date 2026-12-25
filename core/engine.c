@@ -1040,6 +1040,12 @@ int npiq_note_push(npiq_engine *e, const npiq_note *n)
     return 0;
 }
 
+void npiq_glitch_push(npiq_engine *e, uint32_t word)
+{
+    if (e->tape)                           /* one word, taken at the next call's start (plan 06-03) */
+        e->tape->glitch_req = word;
+}
+
 int npiq_note_taken(npiq_engine *e, npiq_note_stamp *out)
 {
     uint32_t t = e->stamp_tail;

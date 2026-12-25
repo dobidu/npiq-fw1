@@ -44,6 +44,17 @@
  *   heads move together and the slice would be silent to its end;
  * - the TAPE empty, in its first pass, stopped or erasing: skipped and counted (slice_skips), on every path.
  *
+ * Glitch (plan 06-03). A gesture held in the UI (ARP's LAYER: freeze, repeat 1/4..1/64, reverse, half speed) is one
+ * word, glitch_req, taken once a call like key_req. While a gesture sounds, the read head rd is the glitch head and
+ * fl is the flow head: fl moves on at the TAPE's speed without a read, and loop starts and slices move fl only (no
+ * crossfade, no hold: 06-03-AUDIT G2). The glitch head runs at the TAPE's speed x gk (gk: +-1, or +-(1 - p/254) at
+ * half speed), each sample (G5). Freeze and repeat hold it in a window of n positions taken from fl, extending in the
+ * direction it plays: at the window's end it jumps back by n, crossfaded. The playback gain sg is the sounding head's:
+ * the gesture's level p/127 while one sounds; the flow's slice gain waits in sg_flow (G1). Entering, re-taking and
+ * releasing crossfade (the old head moving at its own factor ok); a request while a crossfade runs waits for it
+ * (glitch_late). Release crossfades back to fl, which kept time. A stop, an erase or a panic ends a gesture, and the
+ * same press is not taken again (G4). With no gesture ever, every path is 06-02's.
+ *
  * Erase is O(1): len = 0 (the line keeps its stale samples; nothing reads past len). A playing tape fades out first.
  *
  * No libm, no division per sample, no struct copies. */
@@ -94,6 +105,26 @@ struct npiq_event;                 /* core/seq/seq.h (it includes this header th
 #define NPIQ_TAPE_SLICES  8u
 /* the held event: none */
 #define NPIQ_TAPE_NO_EV   0xFFFFFFFFu
+
+/* glitch_req (plan 06-03), one word written by the UI (npiq_glitch_push), a level:
+ * bits 0..16 the repeat window in half-rate samples (the UI saturates it at 131 071; the core clamps it to
+ * [2 x NPIQ_TAPE_XF, len]); 17..23 the intensity p (pressure, 0..127); 24..25 the mode; 26 reverse; 27 half speed;
+ * 28..31 the press count (+1 a key press: a fresh press re-takes the window). The UI changes the word at most once a
+ * main-loop frame and the render takes it once a call (<= 5.8 ms): 16 presses between two takes cannot happen, so the
+ * 4-bit count never wraps to the value last taken unseen. Mode 0 with neither reverse nor half is "none" (G6) */
+#define NPIQ_GLITCH_WIN(w)   ((w) & 0x1FFFFu)
+#define NPIQ_GLITCH_P(w)     (((w) >> 17) & 0x7Fu)
+#define NPIQ_GLITCH_MODE(w)  (((w) >> 24) & 3u)
+#define NPIQ_GLITCH_REV      (1u << 26)
+#define NPIQ_GLITCH_HALF     (1u << 27)
+#define NPIQ_GLITCH_COUNT(w) ((w) >> 28)
+#define NPIQ_GLITCH_WORD(win, p, mode, rev, half, count)                                                       \
+    (((uint32_t)(win) > 0x1FFFFu ? 0x1FFFFu : (uint32_t)(win)) | ((uint32_t)(p) & 0x7Fu) << 17 |                 \
+     ((uint32_t)(mode) & 3u) << 24 | ((rev) ? NPIQ_GLITCH_REV : 0u) | ((half) ? NPIQ_GLITCH_HALF : 0u) |         \
+     ((uint32_t)(count) & 15u) << 28)
+enum npiq_glitch_mode { NPIQ_GLITCH_NONE, NPIQ_GLITCH_FREEZE, NPIQ_GLITCH_REPEAT };
+#define NPIQ_TAPE_FREEZE  1024u     /* freeze's window, half-rate samples (46 ms) */
+#define NPIQ_GLITCH_MIN   (2u * NPIQ_TAPE_XF)   /* the shortest window */
 
 typedef char npiq_tape_min_len[NPIQ_TAPE_MIN_LEN >= 2u * (NPIQ_TAPE_G + NPIQ_TAPE_GAP_W) &&
                                NPIQ_TAPE_MIN_LEN >= 2u * NPIQ_TAPE_SEAM_W ? 1 : -1];
@@ -154,6 +185,16 @@ typedef struct npiq_tape {
     uint32_t sg_left;            /* slice gain samples left (it lands on sg_tgt exactly) */
     uint32_t held;               /* an event waiting for a sample: slice | vel << 8, or NPIQ_TAPE_NO_EV */
     uint32_t key_ack;            /* live keys taken (key_req >> 16 seen) */
+    /* the glitch (plan 06-03) */
+    npiq_tape_head fl;           /* the flow head while a gesture sounds (rd is then the glitch head) */
+    uint32_t gon;                /* 1: a gesture sounds */
+    uint32_t gpend;              /* a word waiting for its first sample (no crossfade running), or NPIQ_TAPE_NO_EV */
+    uint32_t gack;               /* the last word taken (or skipped) */
+    uint32_t gcur;               /* the word that sounds (or NPIQ_TAPE_NO_EV) */
+    uint32_t gdead;              /* 1: a gesture ended by a stop, an erase or a panic: wait for a new press (G4) */
+    uint32_t gws, gn;            /* the window: its lowest position and length; gn 0: no window */
+    float gk, ok;                /* the glitch head's and the old head's speed factors (1: the TAPE's speed) */
+    float sg_flow;               /* the flow's slice gain target while a gesture sounds (G1) */
     float s, s_tgt, s_step;      /* the signed speed, its target and step */
     uint32_t s_left;
     float dub, dub_tgt, dub_step;      /* the record gains, ramped over NPIQ_TAPE_RAMP */
@@ -168,6 +209,7 @@ typedef struct npiq_tape {
     volatile uint32_t rec_req;   /* 1: armed (a level) */
     volatile uint32_t erase_req; /* erases asked for so far */
     volatile uint32_t key_req;   /* the last live key (plan 06-02): keys so far << 16 | vel << 8 | slice */
+    volatile uint32_t glitch_req;   /* the gesture held (plan 06-03): NPIQ_GLITCH_WORD */
     /* written by the render only */
     volatile uint32_t erase_ack;
     volatile uint32_t clamps;    /* samples clamped to int16 at the record tap since attach */
@@ -178,6 +220,11 @@ typedef struct npiq_tape {
     volatile uint32_t slice_skips;  /* TRACK 4 events skipped: empty, first pass, stopped or erasing */
     volatile uint32_t slice_late;   /* events held while a crossfade ran */
     volatile uint32_t slice_near;   /* slice starts moved ahead of the write head */
+    volatile uint32_t glitches;     /* gestures taken (entered or re-taken) since attach (plan 06-03) */
+    volatile uint32_t glitch_skips; /* presses that could not play: empty, first pass, stopped or erasing */
+    volatile uint32_t glitch_late;  /* words held while a crossfade ran */
+    volatile uint32_t glitch_wraps; /* window wraps */
+    volatile uint32_t glitch_mode;  /* what sounds: 0 the flow, else 1 + mode | 4 reverse | 8 half (06-04's screens) */
 } npiq_tape;
 
 /* Attach a line of n samples (n >= NPIQ_TAPE_LEN; only NPIQ_TAPE_LEN are used): zeroes t and the line (not the audio

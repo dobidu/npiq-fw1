@@ -1007,3 +1007,27 @@ The aliasing-auditor's step 1 (classification), on the slice path that 06-02 add
   T5).
 
 So there is no new grid and no new threshold case. 06-01's verdicts T1–T5 cover the slices as they are.
+
+### Glitch (plan 06-03): no new nonlinear path
+
+The aliasing-auditor's step 1 (classification), on the second read head that 06-03 adds to `npiq_tape_play`:
+
+- **Freeze and repeat** read a window of the loop over and over. A window's wrap is 06-01's crossfade (two linear
+  reads, linear weights over 32 half-rate samples), the same as a slice's jump. The repeated window is a periodic
+  signal: spectral lines at 1 / window (21.5 Hz for freeze, 2.1–33 Hz for the repeats at 124 bpm) around the program.
+  That is the effect, not a fold.
+- **Half speed** multiplies the head's speed by k = 1 − p / 254 (0.5 at the fixed intensity 127). It is the same
+  Hermite read and half-band interpolator. At the TAPE's 100 % it is T2's 50 % case, accepted at 06-01. **Not in
+  06-01's grid:** half speed at a TAPE speed under 50 % reads under 25 % (12.5 % at the slowest). The Hermite's images
+  grow as the speed falls (T2: 10 kHz −4 dB at 50 %), so there they are louder than anything measured. Left open for
+  the 06-03 checkpoint's listening; the remedy is T2's (a), a six-point interpolator, if it sounds metallic.
+- **Reverse** negates the speed: T1–T5 hold with the sign flipped. 06-01 measured them reversed.
+- **The level** is a gain that ramps linearly to p / 127 over 32 samples (G1), like a slice's velocity. That is
+  amplitude modulation, not a static nonlinearity.
+- **The click.** `test_glitch_return` holds the entry, 35 wraps, a re-take and the release under 06-01's restart
+  bound: 2nd difference 0.00458 against 0.01112, the same run without a gesture 0.00495. A wrap never crossfades
+  while another crossfade runs: the take waits, `glitch_late`.
+- **Recording during a gesture (7a)** re-records the glitch through the same decimator and int16 clamp (R1, R3, T5).
+
+So there is no new nonlinear path and no new threshold case. One case falls outside 06-01's grid: half speed under a
+TAPE speed of 50 %.

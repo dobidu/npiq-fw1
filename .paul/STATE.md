@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-23)
 
 Milestone: v0.1 Initial Release
 Phase: 6 of 8 (TAPE e glitch) — In progress, 2 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-03 created + audited, awaiting approval (LAYER de glitch: cabeça de glitch, ARP segurado, brancas 1–8)
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-25 — Enterprise audit on 06-03-PLAN.md (06-03-AUDIT.md)
+Plan: 06-03 APPLY feito, checkpoint pendente (LAYER de glitch: cabeça de glitch, ARP segurado, brancas 1–8)
+Status: APPLY Tasks 1–2 done; Task 3 checkpoint (escuta de tape_glitch.wav) pendente
+Last activity: 2026-12-25 — 06-03 APPLY (06-03-EVIDENCE.md)
 
 Progress:
 - Milestone: [████░░░░░░] 40%
@@ -34,7 +34,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [06-03 planejado; auditoria e APPLY a seguir]
+  ✓        ◐        ○     [06-03 APPLY feito; checkpoint com Carlos pendente]
 ```
 
 ## Accumulated Context
@@ -341,13 +341,14 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-25
-Stopped at: Plan 06-03 created
-Next action: /paul:apply .paul/phases/06-tape-e-glitch/06-03-PLAN.md
-Resume file: .paul/phases/06-tape-e-glitch/06-03-PLAN.md
+Stopped at: 06-03 APPLY, checkpoint (Task 3) pendente
+Next action: checkpoint 06-03 com Carlos (ouvir build/demo-tape/tape_glitch.wav; perguntas em 06-03-EVIDENCE "For the checkpoint"), depois /paul:unify
+Resume file: .paul/phases/06-tape-e-glitch/06-03-EVIDENCE.md
 Resume context:
 - 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador, dub/input 0–100 %, varispeed 25–200 %, reverso, cabeça no inteiro 3 (T1), apagar O(1); tape_beat 206757f0
 - 06-02: 8 fatias (nota & 7), salto com o crossfade da 06-01, ganho vel/127 em XF amostras; regras A1–A4, A7; tecla viva por key_req (npiq_note_push → npiq_tape_begin), teclas brancas w → fatia w & 7; STEPS na TAPE nota 48 + k & 7; boot sem passos na TRACK 4; tape_slices 32d9d299
-- Margens: render ×2 9 518,2 contra 4 496 (212 %, M0); .app_ram 45 464 de 45 568 (sobram 104 B); motor 24 532 (sobram 44 B); SRAM livre 10 672 B; KIT + SEQ 3 062,6 de 3 063 (qualquer código em take_notes/pools_live estoura)
+- 06-03: cabeça de glitch (fl fluxo silencioso, rd soa), palavra glitch_req (npiq_glitch_push), G1–G6; ARP LAYER no app (um LAYER por vez); tape_glitch aac30ed1; mutantes 433/433
+- Margens: render ×2 9 643,1 contra 4 496 (214 %, M0); TAPE 1 147,2; .app_ram 45 464 de 45 568 (sobram 104 B); motor 24 532 (sobram 44 B); SRAM livre 10 544 B; KIT + SEQ 3 062,6 de 3 063 (qualquer código em take_notes/pools_live estoura)
 - Git strategy: branch phase-1-recon
 
 ---

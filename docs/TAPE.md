@@ -120,6 +120,46 @@ The counters are read by the UI and the tests, and written only by the render: `
 `slice_late` and `slice_near`. New state in `npiq_tape` (the app's .bss, not the engine): the slice gain, its target,
 step and samples left, the held event, the key word and the keys taken (+48 B).
 
+## Glitch
+
+Plan 06-03 (decisions by Carlos, 2026-12-25; the rules come from 06-03-AUDIT.md, G1–G6). ARP held is the glitch
+LAYER (docs/CONTROLS.md). A gesture acts on the TAPE's playback only. It never records by itself, never touches the
+loop's clock, and leaves the other TRACKS alone.
+
+- **Two read heads.** The flow head (`fl`) keeps the TAPE's time. During a gesture it moves on silently at the
+  TAPE's speed, and loop starts and slices move it, not the sound (G2: no crossfade, no hold). The sounding head
+  (`rd`) plays the gesture. The release crossfades back to the flow head, so the loop comes back in time, as if
+  it had played all along.
+- **Freeze** (key 1) repeats a window of `NPIQ_TAPE_FREEZE` = 1 024 half-rate samples (46 ms) from where the flow head
+  was.
+- **Repeat** (keys 2–6) repeats a window of 1/4, 1/8, 1/16, 1/32 or 1/64 at the app's tempo, from the press, with no
+  quantize. The window is clamped to [2 × `NPIQ_TAPE_XF`, `len`]. At 124 bpm 1/4 is 10 674 half-rate samples and 1/64
+  is 667. Between freeze and repeat, the last key pressed and still held wins. A fresh press of the same key
+  re-takes the window from the flow head.
+- **Reverse** (key 7) and **half speed** (key 8) stack on the rest or play alone. They change the sounding head's speed:
+  s × k, with k = 1 − p / 254 for half (0.5 at p = 127) and negated for reverse. With freeze or repeat, a backward window
+  ends at the press, so the sounding head plays back into what was just heard. A change of speed alone does not jump.
+- **The wrap.** Once the sounding head has gone a window's length from its start, it jumps back by one window. The jump
+  is 06-01's crossfade, and its old head keeps moving at the gesture's speed (G5).
+- **The level.** The intensity p is fixed at 127 until M0 (`APP_GLITCH_PRESSURE`; the key's pressure replaces it).
+  Freeze and repeat play at p / 127. Reverse and half alone play at 1. The sounding gain has its own slew. A slice
+  during a gesture sets the flow's gain, which the release brings back (G1).
+- **The windows and the zone** follow the sounding head (G3). Recording during a gesture (7a: an armed TAPE keeps
+  recording) prints the gesture into the loop. A frozen head inside the write head's zone fades as the 06-01 window
+  says. `test_glitch_rec` measures that dropout at 8 phases, at 141 % and 50 %: at most 568 half-rate samples in a
+  row (26 ms) under half gain. At 100 % the two heads keep their distance and nothing fades.
+- **The word.** The UI writes one aligned word, `glitch_req` (`npiq_glitch_push`). Bits 0–16 hold the window,
+  17–23 p, 24–25 the mode (3 plays as repeat), 26 reverse, 27 half and 28–31 the press count. `npiq_tape_begin`
+  takes it once a call. It applies at the first half-rate sample with no crossfade running, so any block split gives
+  the same output. A word that arrives while a crossfade runs waits for it (`glitch_late`).
+- **Skips.** A press while the TAPE is empty, stopped or erasing changes nothing and is counted (`glitch_skips`). A
+  stop, an erase or a panic ends a gesture, and the press that was held is not taken again (G4).
+
+The counters are read by the UI and the tests, and written only by the render. They are `glitches` (takes that
+jumped), `glitch_skips`, `glitch_late`, `glitch_wraps` and `glitch_mode`: 0 for the flow, otherwise (1 + mode) |
+4 for reverse | 8 for half. The new state in `npiq_tape` (the app's .bss) is the flow head, the gesture's flags, the
+window, the factors and the word (+72 B; `sizeof(npiq_engine)` unchanged).
+
 ## The settings
 
 TRACK 4 has no pitch, so its 16-byte pitch slot holds the TAPE's settings (`npiq_track_cfg.slot.tape`, a union whose
@@ -173,6 +213,10 @@ interpolator: 701 cycles; the record: 119) and its cheapest on the odd frames; t
 | events | 105 | 0.8 |
 | **TAPE** | | **851.5**: 851 % of `NPIQ_CYC_TAPE` (100) |
 
+06-02's slices took it to 1 022.4. 06-03's glitch takes it to **1 147.2**: the play loop's costliest half-rate sample
+goes from 831 to 860 cycles, the gesture's step (`tape_glitch_step`, out of line: the flow head's move and the wrap) adds
+85.0, and a gesture word joins the events (6.0 in all). docs/BUDGETS.md "TAPE glitch".
+
 Reported, not a gate (plan 06-01; the M0 calibration decides, as for FM and CLOUD). TRACK 4's mono mix pass is in
 MIX, its duck in PUMP (both count 4 TRACKS now). docs/BUDGETS.md "The TAPE".
 
@@ -185,4 +229,6 @@ started at D's fraction, which made the read at 100 % a low-pass (−13 dB at 10
 ## Demo
 
 `make demo-tape` writes `build/demo-tape/`: the tape_beat stages (the first pass, the overdub at 50 %, 50 % speed,
-reversed) and 60 s armed at dub 100 %, input 100 % (the clamp count printed).
+reversed) and 60 s armed at dub 100 %, input 100 % (the clamp count printed); `tape_slices.wav` (06-02);
+`tape_glitch.wav` (06-03): freeze, repeat 1/4 → 1/64, reverse, half speed, and repeat 1/16 reversed with the TAPE
+armed (7a). That last segment is in the WAV only: the golden `tape_glitch` (`--tape-glitch`) keeps the TAPE disarmed.

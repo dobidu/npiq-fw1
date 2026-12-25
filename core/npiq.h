@@ -95,6 +95,11 @@ uint32_t npiq_tuning_pending(const npiq_engine *e);
  * them in time). */
 int npiq_note_push(npiq_engine *e, const npiq_note *n);
 int npiq_note_taken(npiq_engine *e, npiq_note_stamp *out);
+
+/* The glitch gesture held on the TAPE (plan 06-03, docs/TAPE.md "Glitch"): one word, NPIQ_GLITCH_WORD (core/tape/
+ * tape.h: window, intensity, mode, reverse, half, press count), a level taken at the next call's start; none releases.
+ * No effect with the TAPE off. Main loop only */
+void npiq_glitch_push(npiq_engine *e, uint32_t word);
 uint32_t npiq_note_lost(const npiq_engine *e);
 
 /* The FM TRACK's factory patch (enum npiq_fm_factory; one word, taken at the next block start; an unknown index is

@@ -159,3 +159,156 @@ wait 300
 expect tape_slice_last 6
 expect recorded >0
 expect tape_rec_note 54
+# ARP's LAYER (plan 06-03, docs/CONTROLS.md "ARP"): ARP held is the TAPE's glitch on every screen. White keys 1-8:
+# 1 freeze, 2-6 repeat 1/4 .. 1/64 (the last pressed still held of 1-6 wins), 7 reverse, 8 half speed; black keys
+# nothing; no key plays. The release (keys held or not) returns to the flow; a tap does nothing.
+# tape_glitch_mode: 0 the flow, else (1 + mode) | 4 reverse | 8 half (mode 1 freeze, 2 repeat); tape_gword_mode: the
+# word last pushed, the same code without the 1. tape_glitch_win: its repeat window, half-rate samples (at the boot
+# tempo, 124 bpm: 1/4 = 22058.8 x 60 / 124 = 10674, 1/8 = 5337; 06-03-EVIDENCE).
+tap HOME
+wait 100
+expect screen 0
+expect tape_len >511
+expect tape_glitches 0
+expect tape_slice_last 6
+# a tap does nothing
+tap ARP
+wait 100
+expect tape_arp 0
+expect tape_glitches 0
+expect tape_gword_mode 0
+expect screen 0
+# held: ARP lit, the 8 keys dim; key 1 freezes, lit strong; no slice plays
+press ARP
+wait 400
+expect tape_arp 1
+expect tape_lit_arp 1
+expect ledbright 0
+expect leddim 255
+key w0 down
+wait 60
+expect tape_gword_mode 1
+expect tape_glitch_mode 2
+expect tape_glitches 1
+expect ledbright 1
+expect leddim 254
+expect tape_slice_last 6
+# key 3, pressed last, wins: repeat 1/8
+key w2 down
+wait 60
+expect tape_glitch_win 5337
+expect tape_glitch_mode 3
+expect tape_glitches 2
+expect ledbright 5
+# key 3 up: key 1 (still held) wins again, a fresh take
+key w2 up
+wait 60
+expect tape_glitch_win 0
+expect tape_glitch_mode 2
+expect tape_glitches 3
+# 7 and 8 stack on it: reverse and half, a change of speed only (no jump)
+key w6 down
+wait 60
+key w7 down
+wait 60
+expect tape_glitch_mode 14
+expect tape_glitches 3
+expect ledbright 193
+# a black key does nothing
+tapkey b0
+wait 60
+expect tape_glitch_mode 14
+expect tape_slice_last 6
+# key 2: repeat 1/4, reversed, at half speed
+key w1 down
+wait 60
+expect tape_glitch_win 10674
+expect tape_glitch_mode 15
+expect tape_glitches 4
+# ARP released with keys held: the flow; the keys' release plays nothing
+release ARP
+wait 60
+expect tape_arp 0
+expect tape_lit_arp 0
+expect tape_gword_mode 0
+expect tape_glitch_mode 0
+key w0 up
+key w1 up
+key w6 up
+key w7 up
+wait 60
+expect tape_slice_last 6
+expect tape_glitches 4
+# 7 alone: the TAPE reversed, no window; the release: the flow
+press ARP
+key w6 down
+wait 60
+expect tape_glitch_mode 5
+expect tape_glitch_win 0
+key w6 up
+wait 60
+expect tape_glitch_mode 0
+release ARP
+wait 60
+# one LAYER at a time: FX pressed in ARP's LAYER does nothing, not even its tap
+press ARP
+wait 50
+tap FX
+wait 100
+expect sig_fxdown 0
+expect screen 0
+key w0 down
+wait 60
+expect tape_glitch_mode 2
+key w0 up
+release ARP
+wait 100
+expect screen 0
+# ARP pressed while FX holds its LAYER: ignored until released (key 1 is FX's PUMP hit meanwhile)
+press FX
+wait 400
+press ARP
+wait 50
+expect tape_arp 0
+expect sig_fxdown 1
+release FX
+wait 50
+expect tape_arp 0
+release ARP
+wait 50
+expect screen 0
+# ARP pressed while SEL is held: ignored
+press SEL
+press ARP
+wait 50
+expect tape_arp 0
+release SEL
+release ARP
+wait 50
+# REC pressed in ARP's LAYER does nothing: the notes stay armed, the TAPE disarmed
+press ARP
+wait 50
+tap REC
+wait 100
+expect armed 1
+expect tape_armed 0
+release ARP
+wait 50
+# an empty TAPE: the press is skipped and counted, nothing sounds (focus TAPE, SOUND, SEL + EDIT erases)
+tap EDIT
+wait 50
+press SEL
+tap EDIT
+release SEL
+wait 300
+expect tape_len 0
+press ARP
+key w0 down
+wait 60
+expect tape_glitch_skips 1
+expect tape_glitch_mode 0
+expect tape_glitches 6
+key w0 up
+release ARP
+wait 60
+expect tape_glitch_skips 1

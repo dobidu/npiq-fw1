@@ -7,6 +7,18 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 6 — TAPE and glitch (host, before M1)
 
+- **06-03** The glitch LAYER (docs/TAPE.md "Glitch"):
+  - **ARP held + white keys 1–8**: freeze (a 46 ms window), repeat 1/4 → 1/64 at the tempo (no quantize), reverse,
+    half speed; reverse and half stack; the last mode key pressed wins. Intensity fixed at 127 until M0.
+  - **A second read head**: the flow head keeps the loop's time silently; the release crossfades back to it. Wraps
+    use the 06-01 crossfade. Stop, erase or panic ends a gesture; an empty TAPE skips and counts the press. An armed
+    TAPE keeps recording during a gesture (7a).
+  - **Rules** (06-03-AUDIT G1–G6): one gain per head; loop starts and slices move the flow head only; windows and
+    zone on the sounding head; per-sample speed; one aligned word from the UI (`npiq_glitch_push`).
+  - **Controls** (docs/CONTROLS.md): the ARP row; one LAYER at a time (ARP, FX, REC, SEL).
+  - **Golden** `tape_glitch` (`host/render --instrument --tape-glitch`). Every older golden unchanged.
+  - **Cost** (docs/BUDGETS.md "TAPE glitch"): TAPE 1 022.4 → 1 147.2 cycles/frame ×2 (reported); KIT + SEQ
+    unchanged.
 - **06-02** TAPE slices (docs/TAPE.md "Slices"):
   - **TRACK 4's events chop the loop**: note n jumps the head to slice n mod 8 of 8 (forward: its start, reversed: its
     last sample) with the 06-01 crossfade, and the TAPE plays on from there; velocity is the slice's gain (a 32-sample

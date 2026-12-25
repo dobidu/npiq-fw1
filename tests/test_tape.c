@@ -1479,6 +1479,446 @@ static void test_slice_engine(void)
     }
 }
 
+/* ---- the glitch (plan 06-03, 06-03-AUDIT G1-G6) ---- */
+
+static uint32_t tape_dist_t(uint32_t a, uint32_t b)   /* how far a is past b in the loop */
+{
+    return a >= b ? a - b : a + T.len - b;
+}
+
+static uint32_t gcnt;                     /* the harness's press count */
+/* a gesture word; press 1: a fresh press (the count moves on) */
+static uint32_t gword(uint32_t mode, uint32_t win, uint32_t p, uint32_t rev, uint32_t half, uint32_t press)
+{
+    if (press)
+        gcnt++;
+    return NPIQ_GLITCH_WORD(win, p, mode, rev, half, gcnt);
+}
+#define GNONE() NPIQ_GLITCH_WORD(0u, 0u, 0u, 0u, 0u, gcnt)
+
+/* half-rate samples, one call each (2 frames from an even frame): rd.i after each into pos[] */
+static void gsteps(uint32_t n, uint32_t *pos)
+{
+    uint32_t j;
+    for (j = 0; j < n; j++) {
+        urun(&T, 2u, 2u, &sl_cfg, 1u, 0, NULL, NULL);
+        if (pos)
+            pos[j] = T.rd.i;
+    }
+}
+
+static uint32_t GP[20000];
+
+/* freeze: the glitch head cycles a window of NPIQ_TAPE_FREEZE positions from the flow head's, period 1 024 at 100 %,
+ * 2 048 at 50 %; the level 1 at p 127; the output repeats (within the interpolator's memory) */
+static void test_glitch_freeze(void)
+{
+    uint32_t j, bad = 0, w0, s;
+    float worst = 0.0f;
+    for (s = 0; s < 2u; s++) {
+        sl_loop(20000u, 0u, 0u);
+        if (s) {
+            sl_cfg = cfg(50u, 0u, 100u, 0u);
+            urun(&T, 1000u, 256u, &sl_cfg, 1u, 0, NULL, NULL);   /* the glide done */
+        }
+        T.glitch_req = gword(NPIQ_GLITCH_FREEZE, 0u, 127u, 0u, 0u, 1u);
+        gsteps(1u, NULL);
+        T_CHECK(T.gon && T.gn == NPIQ_TAPE_FREEZE && tape_dist_t(T.rd.i, T.gws) <= 1u && T.glitches == 1u &&
+                    T.glitch_mode == 2u,
+                "frozen (window %u at %u, head at %u)", (unsigned)T.gn, (unsigned)T.gws, (unsigned)T.rd.i);
+        w0 = T.glitch_wraps;
+        gsteps(s ? 9000u : 6000u, GP);
+        for (j = 0; j + (s ? 2048u : 1024u) < (s ? 9000u : 6000u); j++)
+            bad += GP[j] != GP[j + (s ? 2048u : 1024u)];
+        T_CHECK(bad == 0u && T.glitch_wraps - w0 >= (s ? 4u : 5u), "%s: the head repeats with period %u (%u wraps)",
+                s ? "50 %" : "100 %", s ? 2048u : 1024u, (unsigned)(T.glitch_wraps - w0));
+        T_CHECK(T.sg == 1.0f && T.gk == 1.0f, "level 1 at p 127 (%g)", (double)T.sg);
+    }
+    /* the output repeats: two periods 2 048 frames apart, after the first */
+    sl_loop(20000u, 0u, 0u);
+    T.glitch_req = gword(NPIQ_GLITCH_FREEZE, 0u, 127u, 0u, 0u, 1u);
+    urun(&T, 20000u, 256u, &sl_cfg, 1u, 0, OUT, NULL);
+    for (j = 8000u; j < 16000u; j++) {
+        float d = fabsf(OUT[j] - OUT[j + 2048u]);
+        worst = d > worst ? d : worst;
+    }
+    T_CHECK(worst < 1e-4f, "the frozen output repeats every 2 048 frames (worst %.2e)", (double)worst);
+}
+
+/* repeat: the window n (clamped to [2 XF, len]); n >= len: no window (no wraps) */
+static void test_glitch_repeat(void)
+{
+    static const uint32_t ns[5] = { 300u, 5000u, 30000u, 10u, 0u };
+    static const uint32_t want[5] = { 300u, 5000u, 20000u, NPIQ_GLITCH_MIN, NPIQ_GLITCH_MIN };
+    uint32_t c, j, bad;
+    for (c = 0; c < 5u; c++) {
+        sl_loop(20000u, 0u, 0u);
+        T.glitch_req = gword(NPIQ_GLITCH_REPEAT, ns[c], 127u, 0u, 0u, 1u);
+        gsteps(1u, NULL);
+        T_CHECK(T.gn == want[c], "window %u -> %u (%u)", (unsigned)ns[c], (unsigned)want[c], (unsigned)T.gn);
+        if (want[c] < 20000u) {
+            uint32_t ws = T.gws, w0 = T.glitch_wraps;
+            gsteps(4000u, GP);
+            for (j = 0, bad = 0; j < 4000u; j++)
+                bad += tape_dist_t(GP[j], ws) >= want[c] + 2u * NPIQ_TAPE_XF;
+            for (j = 400u; j + want[c] < 4000u; j++)
+                bad += GP[j] != GP[j + want[c]];
+            T_CHECK(bad == 0u && T.glitch_wraps - w0 + 1u >= 4000u / want[c],
+                    "the head stays in its window, period %u (%u wraps)", (unsigned)want[c],
+                    (unsigned)(T.glitch_wraps - w0));
+        } else {
+            gsteps(4000u, NULL);
+            T_CHECK(T.glitch_wraps == 0u, "the whole loop: no wraps");
+        }
+    }
+    /* field saturation: 131 071 at most in the word */
+    T_CHECK(NPIQ_GLITCH_WIN(NPIQ_GLITCH_WORD(200000u, 0u, 2u, 0u, 0u, 0u)) == 131071u &&
+                NPIQ_GLITCH_P(NPIQ_GLITCH_WORD(0u, 127u, 0u, 0u, 0u, 0u)) == 127u &&
+                NPIQ_GLITCH_COUNT(NPIQ_GLITCH_WORD(0u, 0u, 0u, 0u, 0u, 17u)) == 1u,
+            "the word's fields (G6)");
+    /* the TAPE reversed: the window below the start, played downward */
+    sl_loop(20000u, 0u, 1u);
+    T.glitch_req = gword(NPIQ_GLITCH_REPEAT, 300u, 127u, 0u, 0u, 1u);
+    gsteps(1u, NULL);
+    {
+        uint32_t ws = T.gws;
+        T_CHECK(tape_dist_t(T.fl.i + 1u, ws) == 299u || tape_dist_t(T.fl.i + 2u, ws) == 299u,
+                "reversed: the window ends at the start (%u, flow %u)", (unsigned)ws, (unsigned)T.fl.i);
+        gsteps(3000u, GP);
+        for (j = 0, bad = 0; j < 3000u; j++)
+            bad += tape_dist_t(GP[j], ws) >= 300u + 2u * NPIQ_TAPE_XF;
+        T_CHECK(bad == 0u && T.glitch_wraps >= 9u, "reversed: in its window (%u wraps)", (unsigned)T.glitch_wraps);
+    }
+}
+
+/* entry, wraps and release on a sine loop: no step beyond 06-01's restart bound; and the release lands on the flow
+ * head, which kept time: the same position as a run with no gesture (slices and loop starts included) */
+static void test_glitch_return(void)
+{
+    uint32_t r, posi[2], rel_i[2] = { 0u, 1u };
+    float posf[2], rel_f[2] = { 0.0f, 0.0f }, steady = 0.3f * powf(6.2831853f * 437.0f / FS, 2.0f), worst;
+    for (r = 0; r < 2u; r++) {
+        uint32_t j, t0;
+        sl_loop(12000u, 0u, 0u);
+        T.seam = 1.0f;                    /* sl_loop writes one sample through the loop start: not a continuous seam */
+        t0 = ufr;
+        for (j = 0; j < 20u; j++)
+            sch_add(t0 + 3000u + j * 4321u, j * 3u, 40u + j * 4u);
+        if (r) {
+            urun(&T, 1000u, 256u, &sl_cfg, 1u, 0, OUT, NULL);
+            T.glitch_req = gword(NPIQ_GLITCH_REPEAT, 700u, 127u, 0u, 0u, 1u);
+            urun(&T, 30000u, 256u, &sl_cfg, 1u, 0, OUT + 1000u, NULL);
+            T.glitch_req = gword(NPIQ_GLITCH_FREEZE, 0u, 127u, 1u, 0u, 1u);   /* another key: a re-take */
+            urun(&T, 30000u, 256u, &sl_cfg, 1u, 0, OUT + 31000u, NULL);
+            T.glitch_req = GNONE();
+            urun(&T, 200u, 256u, &sl_cfg, 1u, 0, OUT + 61000u, NULL);
+            rel_i[1] = T.rd.i;
+            rel_f[1] = T.rd.f;
+            urun(&T, 28800u, 256u, &sl_cfg, 1u, 0, OUT + 61200u, NULL);
+            /* the bound: 06-01's restart bound, or the run's own without the gesture (sl_loop writes one sample
+             * through the loop start, so the flow crosses a step at 0 | 1 in both runs: 06-03-EVIDENCE) */
+            float b = 0.6f / (2.0f * NPIQ_TAPE_XF) + 1.5f * steady, b0 = d2max(OUT2, 200u, 90000u);
+            b = b0 > b ? b0 : b;
+            worst = d2max(OUT, 200u, 90000u);
+            printf("    entry, %u wraps, a re-take, release: 2nd difference %.5f (bound %.5f; no gesture %.5f)\n",
+                   (unsigned)T.glitch_wraps, worst, b, b0);
+            T_CHECK(worst <= b && T.glitch_wraps > 30u && !T.gon &&
+                        T.glitches == 2u,
+                    "no step at entry, wraps, re-take, release (%.5f)", (double)worst);
+        } else {
+            urun(&T, 61200u, 256u, &sl_cfg, 1u, 0, OUT2, NULL);
+            rel_i[0] = T.rd.i;
+            rel_f[0] = T.rd.f;
+            urun(&T, 28800u, 256u, &sl_cfg, 1u, 0, OUT2 + 61200u, NULL);
+        }
+        posi[r] = T.rd.i;
+        posf[r] = T.rd.f;
+        T_CHECK(T.slices == 20u, "the slices taken (%u)", (unsigned)T.slices);
+    }
+    T_CHECK(rel_i[0] == rel_i[1] && rel_f[0] == rel_f[1], "the release lands on the flow head: %u + %g, without %u + %g",
+            (unsigned)rel_i[1], (double)rel_f[1], (unsigned)rel_i[0], (double)rel_f[0]);
+    T_CHECK(posi[0] == posi[1] && posf[0] == posf[1], "the flow kept time: %u + %g with the gesture, %u + %g without",
+            (unsigned)posi[1], (double)posf[1], (unsigned)posi[0], (double)posf[0]);
+}
+
+/* G1: the gesture's level and the flow's slice gain: a slice at vel 40, a gesture at p 127 (level 1 in XF), a slice
+ * during it (the flow's gain only), the release (back to the flow's, in XF); no step */
+static void test_glitch_gain(void)
+{
+    uint32_t h, ok = 1;
+    float steady = 0.3f * powf(6.2831853f * 437.0f / FS, 2.0f), worst;
+    sl_loop(12000u, 0u, 0u);
+    sch_add(ufr + 10u, 2u, 40u);
+    urun(&T, 400u, 2u, &sl_cfg, 1u, 0, OUT, NULL);
+    T_CHECK(T.sg == 40.0f / 127.0f, "the slice's level (%g)", (double)T.sg);
+    T.glitch_req = gword(NPIQ_GLITCH_FREEZE, 0u, 127u, 0u, 0u, 1u);
+    gsteps(1u, NULL);
+    for (h = 1; h < NPIQ_TAPE_XF; h++) {
+        ok &= T.sg != 1.0f;
+        gsteps(1u, NULL);
+    }
+    T_CHECK(ok && T.sg == 1.0f && T.sg_flow == 40.0f / 127.0f, "the gesture's level 1 in XF; the flow's kept (%g)",
+            (double)T.sg_flow);
+    sch_add(ufr + 10u, 5u, 90u);
+    urun(&T, 400u, 2u, &sl_cfg, 1u, 0, NULL, NULL);
+    T_CHECK(T.sg == 1.0f && T.sg_flow == 90.0f / 127.0f && T.slices == 2u, "a slice during it: the flow's gain only");
+    T.glitch_req = GNONE();
+    gsteps(NPIQ_TAPE_XF, NULL);
+    T_CHECK(T.sg == 90.0f / 127.0f && !T.gon, "released: the flow's level (%g)", (double)T.sg);
+    /* the same with the output watched */
+    sl_loop(12000u, 0u, 0u);
+    sch_add(ufr + 10u, 2u, 40u);
+    urun(&T, 400u, 256u, &sl_cfg, 1u, 0, OUT, NULL);
+    T.glitch_req = gword(NPIQ_GLITCH_REPEAT, 900u, 127u, 0u, 0u, 1u);
+    urun(&T, 6000u, 256u, &sl_cfg, 1u, 0, OUT + 400u, NULL);
+    T.glitch_req = GNONE();
+    urun(&T, 3000u, 256u, &sl_cfg, 1u, 0, OUT + 6400u, NULL);
+    worst = d2max(OUT, 200u, 9400u);
+    T_CHECK(worst < 0.6f / (2.0f * NPIQ_TAPE_XF) + 1.5f * steady, "levels 40/127 -> 1 -> 40/127: no step (%.5f)",
+            (double)worst);
+}
+
+/* G2: a loop start and a slice during a gesture move the flow head only: no crossfade, the old head untouched */
+static void test_glitch_flow(void)
+{
+    uint32_t L = 12000u, j, moved = 0;
+    npiq_tape_head o;
+    sl_loop(L, 0u, 0u);
+    T.glitch_req = gword(0u, 0u, 127u, 0u, 1u, 1u);   /* half speed: no window, no wraps */
+    gsteps(2u * NPIQ_TAPE_XF, NULL);
+    sch_add(ufr + 2u, 6u, 100u);
+    o = T.old;
+    for (j = 0; j < 4u; j++) {
+        gsteps(1u, NULL);
+        moved |= T.xf != 0u || T.old.i != o.i || T.old.f != o.f;
+    }
+    T_CHECK(!moved && T.slices == 1u && T.fl.i == ((6u * L) >> 3) + 3u && T.slice_late == 0u,
+            "a slice moves the flow head only (flow %u, no crossfade)", (unsigned)T.fl.i);
+    {
+        uint32_t p0 = T.passes;
+        o = T.old;
+        for (j = 0; j < 30000u && T.passes == p0; j++)
+            gsteps(1u, NULL);
+        T_CHECK(T.passes == p0 + 1u && T.fl.i == NPIQ_TAPE_HEAD + 1u && T.gon && T.xf == 0u &&
+                    T.old.i == o.i && T.old.f == o.f && T.sg_flow == 1.0f,
+                "the loop start: the flow head at HEAD, silently (%u)", (unsigned)T.fl.i);
+    }
+}
+
+/* reverse, half, stacking, the press count */
+static void test_glitch_keys(void)
+{
+    uint32_t g0, x0;
+    sl_loop(20000u, 0u, 0u);
+    T.glitch_req = gword(0u, 0u, 127u, 0u, 1u, 1u);
+    gsteps(1u, NULL);
+    T_CHECK(T.gon && T.gk == 0.5f && T.gn == 0u && T.glitch_mode == 9u, "half at p 127: x 0.5 (%g)", (double)T.gk);
+    T.glitch_req = gword(0u, 0u, 64u, 0u, 1u, 0u);
+    x0 = T.glitches;
+    gsteps(1u, NULL);
+    T_CHECK(T.gk == 1.0f - 64.0f * (1.0f / 254.0f) && T.glitches == x0 && T.xf == 0u,
+            "half at p 64: x %g, no re-take", (double)T.gk);
+    T.glitch_req = gword(0u, 0u, 127u, 1u, 0u, 0u);
+    gsteps(1u, NULL);
+    T_CHECK(T.gk == -1.0f && T.glitch_mode == 5u, "reverse: x -1");
+    T.glitch_req = gword(NPIQ_GLITCH_REPEAT, 400u, 127u, 1u, 1u, 1u);
+    gsteps(1u, NULL);
+    T_CHECK(T.gk == -0.5f && T.gn == 400u && T.glitch_mode == 15u, "repeat + reverse + half");
+    g0 = T.glitches;
+    gsteps(10u, NULL);
+    T_CHECK(T.glitches == g0, "the same word: taken once");
+    T.glitch_req = gword(NPIQ_GLITCH_REPEAT, 400u, 127u, 1u, 1u, 1u);   /* the same key again: a fresh press */
+    gsteps(NPIQ_TAPE_XF + 1u, NULL);      /* (a wrap's crossfade may run: the take waits for it) */
+    T_CHECK(T.glitches == g0 + 1u, "a fresh press re-takes the window");
+    T.glitch_req = gword(NPIQ_GLITCH_FREEZE, 400u, 127u, 1u, 1u, 0u);   /* another mode, same count: a re-take */
+    gsteps(NPIQ_TAPE_XF + 1u, NULL);
+    T_CHECK(T.glitches == g0 + 2u && T.gn == NPIQ_TAPE_FREEZE, "another mode re-takes");
+    T.glitch_req = gword(3u, 500u, 127u, 0u, 0u, 1u);   /* mode 3 (unused): a repeat (RT-01) */
+    gsteps(NPIQ_TAPE_XF + 1u, NULL);
+    T_CHECK(T.gn == 500u && T.glitch_mode == 3u, "mode 3 plays as repeat (%u)", (unsigned)T.glitch_mode);
+    /* the release from a reversed gesture: the old head fades out moving at the gesture's speed (backward) */
+    T.glitch_req = gword(0u, 0u, 127u, 1u, 0u, 1u);
+    gsteps(2u * NPIQ_TAPE_XF, NULL);
+    T.glitch_req = GNONE();
+    gsteps(1u, NULL);
+    {
+        uint32_t o0 = T.old.i, x0 = T.xf;
+        gsteps(1u, NULL);
+        T_CHECK(x0 != 0u && !T.gon && T.old.i == (o0 == 0u ? T.len - 1u : o0 - 1u),
+                "the old head keeps the gesture's direction (%u -> %u)", (unsigned)o0, (unsigned)T.old.i);
+    }
+    /* a word arriving while a crossfade runs: held to its end, counted late */
+    {
+        uint32_t g1, l0 = T.glitch_late, h;
+        gsteps(2u * NPIQ_TAPE_XF, NULL);
+        sch_add(ufr + 2u, 3u, 100u);      /* a slice: its crossfade starts */
+        gsteps(2u, NULL);
+        T_CHECK(T.xf != 0u && !T.gon, "a crossfade runs");
+        g1 = T.glitches;
+        T.glitch_req = gword(NPIQ_GLITCH_REPEAT, 600u, 127u, 0u, 0u, 1u);
+        for (h = 0; h < NPIQ_TAPE_XF + 4u && T.glitches == g1; h++)
+            gsteps(1u, NULL);
+        T_CHECK(T.glitch_late == l0 + 1u && T.glitches == g1 + 1u && h >= NPIQ_TAPE_XF - 2u,
+                "held to the crossfade's end (%u samples), counted late", (unsigned)h);
+    }
+}
+
+/* G4 and the skips: empty, first pass, stopped, erasing (once a press); a stop, an erase or a panic end a gesture,
+ * and the same press is not taken again */
+static void test_glitch_skips(void)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, 0u, 100u);
+    uattach(&T, LINE);
+    lper = 20000u; lph = 0u;
+    xk = X_ZERO;
+    T.glitch_req = gword(NPIQ_GLITCH_FREEZE, 0u, 127u, 0u, 0u, 1u);
+    urun(&T, 4000u, 256u, &c, 1u, 0, NULL, NULL);
+    T.glitch_req = gword(NPIQ_GLITCH_FREEZE, 0u, 127u, 0u, 1u, 0u);   /* a change, not a press */
+    urun(&T, 4000u, 256u, &c, 1u, 0, NULL, NULL);
+    T_CHECK(T.glitch_skips == 1u && !T.gon, "empty: one skip a press (%u)", (unsigned)T.glitch_skips);
+    sl_loop(12000u, 0u, 0u);
+    urun(&T, 200u, 256u, &sl_cfg, 0u, 0, NULL, NULL);   /* stopped */
+    T.glitch_req = gword(NPIQ_GLITCH_REPEAT, 500u, 127u, 0u, 0u, 1u);
+    urun(&T, 200u, 256u, &sl_cfg, 0u, 0, NULL, NULL);
+    T_CHECK(T.glitch_skips == 1u && !T.gon && T.glitches == 0u, "stopped: skipped");
+    /* stop during a gesture: ends, and the held press does not come back at the restart */
+    sl_loop(12000u, 0u, 0u);
+    T.glitch_req = gword(NPIQ_GLITCH_REPEAT, 500u, 127u, 0u, 0u, 1u);
+    urun(&T, 200u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    T_CHECK(T.gon, "on");
+    urun(&T, 200u, 256u, &sl_cfg, 0u, 0, NULL, NULL);
+    T_CHECK(!T.gon && T.glitch_mode == 0u && T.gdead, "a stop ends it");
+    urun(&T, 400u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    T_CHECK(!T.gon && T.glitches == 1u, "restarted: the same press not taken again");
+    T.glitch_req = gword(NPIQ_GLITCH_REPEAT, 500u, 127u, 0u, 0u, 1u);
+    urun(&T, 200u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    T_CHECK(T.gon && T.glitches == 2u, "a new press: taken");
+    /* panic */
+    npiq_tape_begin(&T, 1u, 1u, &sl_cfg);
+    T_CHECK(!T.gon && T.gdead, "a panic ends it");
+    urun(&T, 400u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    T_CHECK(!T.gon && T.glitches == 2u, "the same press not taken again after a panic");
+    /* erase */
+    T.glitch_req = gword(NPIQ_GLITCH_FREEZE, 0u, 127u, 0u, 0u, 1u);
+    urun(&T, 200u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    T.erase_req = T.erase_req + 1u;
+    urun(&T, 2000u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    T_CHECK(!T.gon && T.len == 0u && T.glitches == 3u, "an erase ends it");
+    T.glitch_req = gword(NPIQ_GLITCH_FREEZE, 0u, 127u, 0u, 0u, 1u);
+    urun(&T, 200u, 256u, &sl_cfg, 1u, 0, NULL, NULL);
+    T_CHECK(T.glitch_skips == 1u && !T.gon, "erased: skipped (%u)", (unsigned)T.glitch_skips);
+}
+
+/* G3 and 7a: a freeze while overdubbing (dub 100, input 100, the TAPE's own playback fed back): the write head moves
+ * as with no gesture, the output stays finite; the dropout where the write head crosses the frozen window is
+ * measured (the zone and the head gap fade the glitch head as they fade the flow) */
+static void test_glitch_rec(void)
+{
+    uint32_t i, ph, longest = 0, faded = 0, n = 3u * 12000u, bad = 0;
+    npiq_tape_cfg c;
+    for (ph = 0; ph < 8u; ph++) {         /* the freeze at 8 phases against the write head, at 141 % and 50 %: the
+                                           * glitch head moves against the write head (at 100 % it keeps its distance) */
+        uint32_t run = 0;
+        c = cfg(ph & 1u ? 50u : 141u, 0u, 100u, 100u);
+        sl_loop(12000u, 1u, 0u);
+        xk = X_SINE; xa = 0.2f; xf = 211.0f;
+        urun(&T, 2000u + ph * 1536u, 256u, &c, 1u, 1, NULL, NULL);
+        T.glitch_req = gword(NPIQ_GLITCH_FREEZE, 0u, 127u, 0u, 0u, 1u);
+        for (i = 0; i < n; i++) {         /* a half-rate sample a step: the gain (gate x windows) watched */
+            uint32_t w = T.w;
+            urun(&T, 2u, 2u, &c, 1u, 1, OUT + 2u * i, NULL);
+            bad += !isfinite(OUT[2u * i]) || (T.w != w + 1u && T.w != 1u);
+            if (i > 100u && T.g < 0.5f) {
+                run++;
+                faded++;
+                longest = run > longest ? run : longest;
+            } else {
+                run = 0;
+            }
+        }
+        bad += !T.gon;
+    }
+    printf("    frozen while overdubbing at 141 %% and 50 %%, 8 phases: the gain under 1/2 for at most %u half-rate samples in a row, "
+           "%u of %u; %u clamps\n", (unsigned)longest, (unsigned)faded, (unsigned)(8u * n), (unsigned)T.clamps);
+    T_CHECK(bad == 0u, "finite, the write head one a sample, still frozen");
+    {   /* G3: while recording, the glitch head reads nothing the split could change: blocks 256, 7, random alike */
+        static const uint32_t bl[3] = { 256u, 7u, 0u };
+        uint32_t b, j, diff = 0;
+        for (b = 0; b < 3u; b++) {
+            c = cfg(141u, 0u, 100u, 100u);
+            rng_s = 99u;
+            sl_loop(12000u, 1u, 0u);
+            xk = X_SINE; xa = 0.2f; xf = 211.0f;
+            urun(&T, 3000u, 256u, &c, 1u, 1, NULL, NULL);
+            T.glitch_req = gword(NPIQ_GLITCH_FREEZE, 0u, 127u, 0u, 0u, 1u);
+            urun(&T, 60000u, bl[b], &c, 1u, 1, b ? OUT2 : OUT, NULL);
+            if (b)
+                for (j = 0; j < 60000u; j++)
+                    diff += OUT[j] != OUT2[j];
+        }
+        T_CHECK(diff == 0u, "frozen while overdubbing: every block split alike (%u differ)", (unsigned)diff);
+    }
+    T_CHECK(faded > 0u && longest < NPIQ_TAPE_FREEZE + NPIQ_TAPE_XF,
+            "the dropout under the write head is bounded (%u half-rate samples)", (unsigned)longest);
+}
+
+/* block independence: the word changed at even frames, calls split there; every block size gives the same output,
+ * bit for bit */
+static void grun(uint32_t block, float *out)
+{
+    static const uint32_t at[8] = { 3000u, 9000u, 14000u, 20000u, 26000u, 30000u, 36000u, 46000u };
+    uint32_t j, done = 0, words[8];
+    rng_s = 777u;
+    sl_loop(12000u, 0u, 0u);
+    gcnt = 0;
+    words[0] = gword(NPIQ_GLITCH_FREEZE, 0u, 127u, 0u, 0u, 1u);
+    words[1] = gword(NPIQ_GLITCH_REPEAT, 2756u, 127u, 0u, 0u, 1u);
+    words[2] = gword(NPIQ_GLITCH_REPEAT, 345u, 127u, 0u, 0u, 1u);
+    words[3] = gword(NPIQ_GLITCH_REPEAT, 345u, 127u, 1u, 0u, 0u);
+    words[4] = gword(0u, 0u, 127u, 0u, 1u, 1u);
+    words[5] = GNONE();
+    words[6] = gword(NPIQ_GLITCH_REPEAT, 1378u, 127u, 1u, 1u, 1u);
+    words[7] = GNONE();
+    for (j = 0; j < 20u; j++)
+        sch_add(ufr + 1500u + j * 2777u, j, 60u + j);
+    for (j = 0; j <= 8u; j++) {
+        uint32_t end = j < 8u ? at[j] : 56000u;
+        urun(&T, end - done, block, &sl_cfg, 1u, 0, out + done, NULL);
+        done = end;
+        if (j < 8u)
+            T.glitch_req = words[j];
+    }
+}
+
+static void test_glitch_split(void)
+{
+    static const uint32_t blocks[] = { 1u, 7u, 64u, 1000u, 0u };
+    uint32_t b, i, diff;
+    grun(256u, OUT);
+    for (b = 0; b < 5u; b++) {
+        grun(blocks[b], OUT2);
+        for (i = 0, diff = 0; i < 56000u; i++)
+            diff += OUT[i] != OUT2[i];
+        T_CHECK(diff == 0u, "block %u: bit for bit with 256 (%u differ)", (unsigned)blocks[b], (unsigned)diff);
+    }
+    T_CHECK(T.glitches == 5u && T.glitch_wraps > 10u, "the gestures ran (%u, %u wraps)", (unsigned)T.glitches,
+            (unsigned)T.glitch_wraps);
+}
+
+/* the engine: npiq_glitch_push writes the word; the TAPE off: nothing */
+static void test_glitch_engine(void)
+{
+    eng(&E, fe, fr_, &T, LINE, 0u);
+    npiq_glitch_push(&E, NPIQ_GLITCH_WORD(300u, 127u, 2u, 1u, 0u, 3u));
+    T_CHECK(T.glitch_req == NPIQ_GLITCH_WORD(300u, 127u, 2u, 1u, 0u, 3u), "the word written");
+    npiq_render(&E, LR, 256u, NPIQ_MASTER_UNITY);
+    T_CHECK(T.glitch_skips == 1u && !T.gon, "an empty TAPE: a skip");
+    memset(&E2, 0, sizeof E2);
+    npiq_init_instrument(&E2, 1u, 12000u, NULL);
+    npiq_glitch_push(&E2, 1u);
+    T_CHECK(E2.tape == NULL, "no TAPE: nothing written");
+}
+
 int main(void)
 {
     T_RUN(test_attach);
@@ -1514,5 +1954,15 @@ int main(void)
     T_RUN(test_slice_gain);
     T_RUN(test_slice_loop);
     T_RUN(test_slice_engine);
+    T_RUN(test_glitch_freeze);
+    T_RUN(test_glitch_repeat);
+    T_RUN(test_glitch_return);
+    T_RUN(test_glitch_gain);
+    T_RUN(test_glitch_flow);
+    T_RUN(test_glitch_keys);
+    T_RUN(test_glitch_skips);
+    T_RUN(test_glitch_rec);
+    T_RUN(test_glitch_split);
+    T_RUN(test_glitch_engine);
     return T_EXIT();
 }

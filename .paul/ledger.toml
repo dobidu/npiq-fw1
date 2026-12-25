@@ -561,3 +561,9 @@ action = "audit"
 phase = 6
 plan = "06-03"
 at = "2026-12-25T02:00:00-03:00"
+
+[[entry]]
+action = "apply"
+phase = 6
+plan = "06-03"
+at = "2026-12-25T10:30:00-03:00"
