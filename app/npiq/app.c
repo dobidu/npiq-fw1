@@ -837,6 +837,7 @@ static void settings_load(void)
 void app_init(void)
 {
     bpm100 = npiq_pattern_demo_beat(&boot_pat);
+    npiq_pattern_tape_clear(&boot_pat);  /* TRACK 4 boots with no steps (the 06-02 checkpoint, M6 (a)) */
     steps_init(&st);
     keys_init(&ks);
     npiq_init_instrument(&eng, KIT_SEED, bpm100, &boot_pat);

@@ -17,6 +17,8 @@
 #
 # Not a mutant, with the reason (equivalent): a first pass playing slices. A first pass runs only with len 0 (it starts
 # from WAIT, which only an empty TAPE takes), so "len 0" already skips its events (plan 06-02; the term was removed).
+# Not a mutant, with the reason (equivalent): npiq_pattern_tape_clear keeping the steps' flags. An off step's flags
+# never play, and a step turned on in STEPS gets flags 0 (app/npiq/steps.c); kept for a clean pattern.
 # Not a mutant, with the reason (equivalent): erase keeping the zone's runs. An erase is taken only after the fade;
 # the next write is a first pass at a loop start, and the next read comes after it, >= NPIQ_TAPE_MIN_LEN (512) half-rate
 # samples later, when every run from before the erase has aged past NPIQ_TAPE_G (135): none is live.
@@ -211,8 +213,8 @@ M = [
      "            if (1) {\n                if (t->xf != 0u && t->playing", T),
     ("a key held during a crossfade not counted late", "                    t->slice_late = t->slice_late + 1u;\n                t->held = k & 0xFFFFu;",
      "                    (void)0;\n                t->held = k & 0xFFFFu;", T),
-    ("the TAPE demo keeps TRACK 4's steps", "        p->trk[NPIQ_TRACK_TAPE].step[k].on = 0;\n        p->trk[NPIQ_TRACK_TAPE].step[k].flags = 0;",
-     "        (void)p;", D),
+    ("the TAPE demo keeps TRACK 4's steps", "    npiq_pattern_tape_clear(p);            /* no slices",
+     "    (void)p;            /* no slices", D),
 ]
 
 

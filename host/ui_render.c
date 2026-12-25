@@ -313,6 +313,7 @@ int main(int argc, char **argv)
     if (!strcmp(scene, "demo")) {
         static npiq_pattern p;
         uint32_t bpm100 = npiq_pattern_demo_beat(&p);
+        npiq_pattern_tape_clear(&p);       /* the app's boot pattern (plan 06-02, M6 (a)) */
         live_stage_init(&m, &p, bpm100);
         k = 0;
     } else if (!strcmp(scene, "time-kit") || !strcmp(scene, "time-fm")) {

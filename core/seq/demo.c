@@ -258,16 +258,22 @@ void npiq_pattern_pump_off(npiq_pattern *p)
     pump(p, 1u, 0u, 40u);
 }
 
-uint32_t npiq_pattern_tape_demo(npiq_pattern *p)
+void npiq_pattern_tape_clear(npiq_pattern *p)
 {
-    uint32_t bpm100 = npiq_pattern_demo_beat(p), k;
-    npiq_master_signal m = p->master;
-    p->trk[NPIQ_TRACK_TAPE].length = 16u;  /* TRACK 4's loop: one bar */
-    p->trk[NPIQ_TRACK_TAPE].div = NPIQ_DIV_16;
-    for (k = 0; k < NPIQ_STEPS_MAX; k++) { /* no slices (plan 06-02): the demo beat's TRACK 4 steps would chop it */
+    uint32_t k;
+    for (k = 0; k < NPIQ_STEPS_MAX; k++) {
         p->trk[NPIQ_TRACK_TAPE].step[k].on = 0;
         p->trk[NPIQ_TRACK_TAPE].step[k].flags = 0;
     }
+}
+
+uint32_t npiq_pattern_tape_demo(npiq_pattern *p)
+{
+    uint32_t bpm100 = npiq_pattern_demo_beat(p);
+    npiq_master_signal m = p->master;
+    p->trk[NPIQ_TRACK_TAPE].length = 16u;  /* TRACK 4's loop: one bar */
+    p->trk[NPIQ_TRACK_TAPE].div = NPIQ_DIV_16;
+    npiq_pattern_tape_clear(p);            /* no slices (plan 06-02): the demo beat's TRACK 4 steps would chop it */
     m.wear = 30u;
     (void)npiq_pattern_master_set(p, &m);
     (void)npiq_pattern_tape_set(p, 100u, 0u, 50u, 50u);

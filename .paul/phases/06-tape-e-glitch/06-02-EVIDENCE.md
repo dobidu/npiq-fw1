@@ -15,7 +15,7 @@ only.
 | `make target` | rc=0; `sizeof(npiq_engine)` 24 532 (unchanged) |
 | `make app-device` (built, NOT installed) | rc=0; `.app_ram` 45 464 B of 45 568 (104 B left; was 45 444); image 244 412 B (was 243 480); SRAM free 10 672 B (was 10 736; 8 192 kept spare) |
 | `make cost` | rc=0; KIT + SEQ 3 062.6 of 3 063 (unchanged); TAPE reported (below) |
-| mutation (all 13 scripts) | 410 of 410 caught; `mutate_tape.py` 101 of 101 (30 new slice and key mutants) |
+| mutation (all 13 scripts) | 410 of 410 caught; `mutate_tape.py` 101 of 101 (30 new slice and key mutants); after M6 (a) again 101 of 101 |
 | `make demo-tape` | rc=0; `tape_slices.wav`: len 42 695, 77 jumps, 0 skipped, 0 late, 0 near |
 | `unshare -rn make emu-smoke` | pass (a hint): audio correlation 1.0000 with host_instrument.wav |
 
@@ -114,3 +114,21 @@ linear ramp); no new grid or threshold case; T1–T5 cover the slices.
    on another focus first. Keep this?
 5. Confirm the white-key mapping (deviation 2) and the key route (deviation 1).
 6. Cost: TAPE goes 851.5 → 1 022.4, reported, not a gate. RAM: `.app_ram` has 104 B left.
+
+## Checkpoint (Carlos, 2026-12-24)
+
+"1) aprovada; 2) aceitável; 3) a; 4) ok; 5) ok":
+1. `tape_slices.wav` approved.
+2. A7 (a step 0 off the grid: two jumps) acceptable.
+3. M6 (a): the app boots with TRACK 4's steps off. Applied: `npiq_pattern_tape_clear` (core/seq/demo.c), used by
+   `app_init`, by `npiq_pattern_tape_demo` (same output: `tape_beat` and `tape_slices` bit for bit) and by
+   `ui_render --scene demo` (the app's boot screen reference; not one of the 30 UI golden scenes, none moved).
+   `app/npiq/tests/tape.txt`: after the recording, 0 slices and TRACK 4's steps off; the STEPS part then turns step
+   3 on (note 50) and off. A mutant of the flags' clearing is equivalent (a step turned on in STEPS gets flags 0;
+   noted in `mutate_tape.py`).
+4. M5 kept: REC with focus TAPE arms the TAPE only.
+5. The white-key mapping and the key route (deviations 1, 2) confirmed.
+
+After the change: `make test` rc=0 (every golden bit for bit), `make app-test` rc=0 (the boot screen equals the new
+`ref_demo.png`), `make sanitize` rc=0, `make app-device` rc=0 (`.app_ram` 45 464 B, image 244 448 B, SRAM free
+10 672 B), `unshare -rn make emu-smoke` pass, `make cost` unchanged (KIT + SEQ 3 062.6).

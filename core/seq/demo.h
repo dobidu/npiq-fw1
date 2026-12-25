@@ -83,6 +83,10 @@ void npiq_pattern_pump_off(npiq_pattern *p);
  * one bar long (16 x 1/16), the TAPE at 100 %, forward, dub 50 %, input 50 %. host/render --tape-demo arms the TAPE
  * before the first call: the first bar is the first pass (dub forced 0), the second an overdub at 50 %. Returns its
  * tempo. Not for the audio path. */
+/* TRACK 4's steps off (on and flags 0), its length and rate kept (the TAPE's loop clock). The app boots with it
+ * (Carlos, the 06-02 checkpoint, M6 (a)): the demo beat's TRACK 4 steps would chop the first loop recorded. */
+void npiq_pattern_tape_clear(npiq_pattern *p);
+
 uint32_t npiq_pattern_tape_demo(npiq_pattern *p);
 
 /* The TAPE demo's edits, handed over by host/render --tape-demo at exactly these frames (a call ends there): at

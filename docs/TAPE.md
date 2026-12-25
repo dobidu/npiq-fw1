@@ -104,6 +104,9 @@ Plan 06-02 (decisions by Carlos, 2026-12-24: 8 slices, jump and play on, velocit
   (`slice_skips`), on the quiet early return too.
 - **DEVIATION.** DRAG, JITTER, chance, conditions, locks and RICOCHET act on TRACK 4's steps in the sequencer, as on
   the other TRACKS. A bounce retriggers its slice at its decayed velocity.
+- **The boot pattern.** The app boots with TRACK 4's steps off (`npiq_pattern_tape_clear`; Carlos, the 06-02
+  checkpoint, M6 (a)): the first loop recorded plays whole. TRACK 4's length and rate stay, so the loop clock is the
+  demo beat's (7 steps at 1/32).
 - **A TAPE key** (KEYS with focus TAPE: white key w plays slice w mod 8) is an event at the start of the next render
   call, ahead of that call's sequencer events (one of those on the call's first sample wins over it). It reaches the
   TAPE as one word, `key_req` (keys so far << 16 | vel << 8 | slice), written by `npiq_note_push` and taken by
