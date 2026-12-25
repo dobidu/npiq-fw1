@@ -11,15 +11,15 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-23)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 6 (TAPE e glitch), 06-01 motor da TAPE, 06-02 fatias e 06-03 LAYER de glitch concluídos (3/5), 06-04 telas da TAPE a planejar; fase 5 fechada no host (7/7; [M0] pior caso de CPU e tela aberto); fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 6 (TAPE e glitch), 06-01 motor da TAPE, 06-02 fatias e 06-03 LAYER de glitch concluídos (3/5), 06-04 telas da TAPE planejado; fase 5 fechada no host (7/7; [M0] pior caso de CPU e tela aberto); fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
 Phase: 6 of 8 (TAPE e glitch) — In progress, 3 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-03 complete (LAYER de glitch da TAPE)
-Status: Loop complete, ready for next PLAN (06-04)
-Last activity: 2026-12-25 — 06-03 UNIFY (06-03-SUMMARY.md)
+Plan: 06-04 created, awaiting audit (telas da TAPE: carretéis com régua, onda e fatias, LANE 4 no eixo dos passos, pictograma em 3 estados)
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-25 — Created .paul/phases/06-tape-e-glitch/06-04-PLAN.md
 
 Progress:
 - Milestone: [████░░░░░░] 40%
@@ -34,12 +34,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [06-03 fechado; pronto para o PLAN da 06-04]
+  ✓        ○        ○     [06-04 planejado; auditoria e APPLY a seguir]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-25 (Carlos, rascunho 06-04): "sim" às recomendações: A (a) onda da LANE no eixo dos passos (laço = comprimento da TRACK 4; cabeça onde está, afastada do cursor em varispeed/glitch); B carretéis com raios pela posição da cabeça, fita por pos/len, régua de speed 25–200 % a 1 px por %, seta fwd/rev, barras dub/input 1 px por %; C bandas 3–4 da SOUND: onda do laço, 8 fatias, cabeças, janela do glitch e palavra do modo (freeze, repeat, rev, half); D pictograma cinza/branco armado/vermelho gravando; E onda pontilhada atrás dos pontos; F página 2 da SOUND da TAPE fora | Phase 6 | 06-04-PLAN.md
 - 2026-12-25: 06-03 UNIFY: LAYER de glitch concluído (5 ACs pass); 5 desvios (costura do laço de teste, expectativas de teste, clamp da janela em len, exclusividade de LAYER entre ARP e FX/REC/SEL, laço fixo no --tape-glitch); RT-01 S3 (modo 3 = repeat) corrigido; janela do tempo em 32 bits (sem __udivdi3); tape_glitch aac30ed1; TAPE 1 147,2 ×2, render ×2 9 643,1; .app_ram 45 464 igual; mutantes 433/433 | Phase 6 | 06-03-SUMMARY.md
 - 2026-12-25 (Carlos, checkpoint 06-03): "aprovado, pode seguir": demo tape_glitch aprovado; meia velocidade com TAPE abaixo de 50 % aceita como ouvida (sem T2 a); queda de até 26 ms em freeze + overdub fora de 100 % aceita; custo registrado para o M0; um LAYER por vez como feito confirmado | Phase 6 | 06-03-EVIDENCE.md
 - 2026-12-25: Enterprise audit on 06-03-PLAN.md. Applied 6 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 6 | ganho próprio por cabeça (nível do glitch vs sg do fluxo, G1), início do laço e fatias movem o fluxo em silêncio durante o gesto (G2), janelas/zona na cabeça que soa (G3), parar/apagar/panic encerram o gesto (G4), velocidade por amostra com glide e direção (G5), campos da palavra (G6); trocas do golden em quadros pares, um LAYER por vez, glitch_win conferido, queda sob a cabeça de gravação medida
@@ -352,9 +353,9 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-25
-Stopped at: 06-03 UNIFY (loop fechado)
-Next action: /paul:plan para a 06-04 (telas da TAPE: SOUND com carretéis, régua, onda e fatias (AC-22); LANE no STAGE/TIME; pictograma TAPE gravando (AC-24))
-Resume file: .paul/phases/06-tape-e-glitch/06-03-SUMMARY.md
+Stopped at: Plan 06-04 created
+Next action: /paul:audit .paul/phases/06-tape-e-glitch/06-04-PLAN.md, depois /paul:apply
+Resume file: .paul/phases/06-tape-e-glitch/06-04-PLAN.md
 Resume context:
 - 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador, dub/input 0–100 %, varispeed 25–200 %, reverso, cabeça no inteiro 3 (T1), apagar O(1); tape_beat 206757f0
 - 06-02: 8 fatias (nota & 7), salto com o crossfade da 06-01, ganho vel/127 em XF amostras; regras A1–A4, A7; tecla viva por key_req (npiq_note_push → npiq_tape_begin), teclas brancas w → fatia w & 7; STEPS na TAPE nota 48 + k & 7; boot sem passos na TRACK 4; tape_slices 32d9d299
