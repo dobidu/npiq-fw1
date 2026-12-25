@@ -193,3 +193,13 @@ caught. Full results: the Runs table.
    Acceptable?
 4. Cost: TAPE 1 022.4 → 1 147.2, reported, not a gate. RAM: `.app_ram` unchanged; SRAM free 10 544 B.
 5. Confirm deviation 4 (the LAYER exclusivity as built).
+
+## Checkpoint result (2026-12-25)
+
+Carlos: "aprovado, pode seguir".
+1. `tape_glitch.wav` approved as heard.
+2. Half speed under a TAPE speed of 50 %: accepted as heard; T2 (a) not applied. The case stays noted in
+   docs/ALIASING.md.
+3. The dropout while frozen and overdubbing (up to 26 ms under half gain): accepted.
+4. Cost and RAM: noted for M0; no line moves.
+5. Deviation 4 (one LAYER at a time, as built): confirmed.

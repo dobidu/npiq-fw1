@@ -11,15 +11,15 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-23)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 6 (TAPE e glitch), 06-01 motor da TAPE e 06-02 fatias concluídos (2/5), 06-03 LAYER de glitch planejado; fase 5 fechada no host (7/7; [M0] pior caso de CPU e tela aberto); fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 6 (TAPE e glitch), 06-01 motor da TAPE, 06-02 fatias e 06-03 LAYER de glitch concluídos (3/5), 06-04 telas da TAPE a planejar; fase 5 fechada no host (7/7; [M0] pior caso de CPU e tela aberto); fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 6 of 8 (TAPE e glitch) — In progress, 2 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-03 APPLY feito, checkpoint pendente (LAYER de glitch: cabeça de glitch, ARP segurado, brancas 1–8)
-Status: APPLY Tasks 1–2 done; Task 3 checkpoint (escuta de tape_glitch.wav) pendente
-Last activity: 2026-12-25 — 06-03 APPLY (06-03-EVIDENCE.md)
+Phase: 6 of 8 (TAPE e glitch) — In progress, 3 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 06-03 complete (LAYER de glitch da TAPE)
+Status: Loop complete, ready for next PLAN (06-04)
+Last activity: 2026-12-25 — 06-03 UNIFY (06-03-SUMMARY.md)
 
 Progress:
 - Milestone: [████░░░░░░] 40%
@@ -27,19 +27,21 @@ Progress:
 - Phase 3: [█████████░] 88% (7 de 8)
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
 - Phase 5: [██████████] 7 de 7 planos de host (05-01 a 05-07); [M0] pior caso de CPU e tela no aparelho
-- Phase 6: [████░░░░░░] 40% (2 de 5: 06-01, 06-02)
+- Phase 6: [██████░░░░] 60% (3 de 5: 06-01, 06-02, 06-03)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [06-03 APPLY feito; checkpoint com Carlos pendente]
+  ✓        ✓        ✓     [06-03 fechado; pronto para o PLAN da 06-04]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-25: 06-03 UNIFY: LAYER de glitch concluído (5 ACs pass); 5 desvios (costura do laço de teste, expectativas de teste, clamp da janela em len, exclusividade de LAYER entre ARP e FX/REC/SEL, laço fixo no --tape-glitch); RT-01 S3 (modo 3 = repeat) corrigido; janela do tempo em 32 bits (sem __udivdi3); tape_glitch aac30ed1; TAPE 1 147,2 ×2, render ×2 9 643,1; .app_ram 45 464 igual; mutantes 433/433 | Phase 6 | 06-03-SUMMARY.md
+- 2026-12-25 (Carlos, checkpoint 06-03): "aprovado, pode seguir": demo tape_glitch aprovado; meia velocidade com TAPE abaixo de 50 % aceita como ouvida (sem T2 a); queda de até 26 ms em freeze + overdub fora de 100 % aceita; custo registrado para o M0; um LAYER por vez como feito confirmado | Phase 6 | 06-03-EVIDENCE.md
 - 2026-12-25: Enterprise audit on 06-03-PLAN.md. Applied 6 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 6 | ganho próprio por cabeça (nível do glitch vs sg do fluxo, G1), início do laço e fatias movem o fluxo em silêncio durante o gesto (G2), janelas/zona na cabeça que soa (G3), parar/apagar/panic encerram o gesto (G4), velocidade por amostra com glide e direção (G5), campos da palavra (G6); trocas do golden em quadros pares, um LAYER por vez, glitch_win conferido, queda sob a cabeça de gravação medida
 - 2026-12-25 (Carlos, rascunho 06-03): "sim" às recomendações: gestos só na reprodução da TAPE (1a); cabeça de glitch, fluxo segue andando e a soltura volta a ele (2a); ARP + brancas 1 freeze, 2–6 repeat 1/4–1/64, 7 reverso, 8 meia velocidade, pretas nada, freeze/repeat último vence, rev/half somam; repeat sem quantizar; freeze janela de 1 024 meias-amostras (46 ms); pressão = intensidade, fixa em 127 (APP_TOUCH no [M0]); TAPE armada segue gravando o gesto (7a) | Phase 6 | 06-03-PLAN.md
 - 2026-12-25: 06-02 UNIFY: fatias da TAPE concluídas (4 ACs pass); 6 desvios (rota da tecla por key_req em npiq_tape_begin, teclas brancas, nota 60 do boot, termo FIRST redundante, harness eng(), slice_late conta esperas); tape_slices 32d9d299; TAPE 1 022,4 ×2, render ×2 9 518,2; .app_ram 45 464 (sobram 104 B) | Phase 6 | 06-02-SUMMARY.md
@@ -197,8 +199,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - id_prefix definitivo antes do primeiro lançamento público
 - Níveis mid/dim das teclas iguais no "leds" do simulador; níveis reais e brilho dos botões (glow 1) conferidos no aparelho — 03-08 [M0]
 - Combinações de teclas reservadas pela plataforma vs STEPS/KEYS: conferir antes da instalação — 03-08 [M0]
-- RAM code: CLOUD, o bloco do PUMP (pump_take), scope_tap, a TAPE e npiq_seq_stop/npiq_kit_silence/npiq_pump_panic em XIP até o M0 (45 464 de 45 568 após 06-02, sobram 104 B; motor 24 532, sobram 44 B; SRAM livre 10 672 B com a linha de 256 KiB); falhas de cache do CLOUD em XIP e mover para RAM (NPIQ_CLOUD_RAM 1, linha subindo) decididas no M0
-- Render inteiro ×2 9 518,2 contra 4 496 (212 %, após 06-02: TAPE 1 022,4 com as fatias; 9 347,3 após 06-01: TAPE 851,5, MIX 276,8, PUMP 669,6; 8 207,6 após 05-07: LIMITER 178,4, ECHO 487,4, SCOPE 135,2; 7 939,5 após 05-04; PUMP 453,1 contra 30; antes, 5 391,0 após 05-01; KIT+SEQ 3 062,0 de 3 063; MIX 205,4 e LIMITER 154,4 contra 60 cada, caminho do instrumento 3 421,9 de 3 063): impresso pelo make cost, decidido no M0 com as linhas das TRACKS
+- RAM code: CLOUD, o bloco do PUMP (pump_take), scope_tap, a TAPE e npiq_seq_stop/npiq_kit_silence/npiq_pump_panic em XIP até o M0 (45 464 de 45 568 após 06-03, sobram 104 B; motor 24 532, sobram 44 B; SRAM livre 10 544 B com a linha de 256 KiB); falhas de cache do CLOUD em XIP e mover para RAM (NPIQ_CLOUD_RAM 1, linha subindo) decididas no M0
+- Render inteiro ×2 9 643,1 contra 4 496 (214 %, após 06-03: TAPE 1 147,2 com o glitch; 9 518,2 após 06-02: TAPE 1 022,4 com as fatias; 9 347,3 após 06-01: TAPE 851,5, MIX 276,8, PUMP 669,6; 8 207,6 após 05-07: LIMITER 178,4, ECHO 487,4, SCOPE 135,2; 7 939,5 após 05-04; PUMP 453,1 contra 30; antes, 5 391,0 após 05-01; KIT+SEQ 3 062,0 de 3 063; MIX 205,4 e LIMITER 154,4 contra 60 cada, caminho do instrumento 3 421,9 de 3 063): impresso pelo make cost, decidido no M0 com as linhas das TRACKS
 - CLOUD: pior caso 930,3 a ×2 (renúncia 948,0) contra NPIQ_CYC_CLOUD 170; V = N = 2 provisório (HANDOFF 5.1 pede 4 vozes) — M0
 - RT-03 (04-04): tabelas do CLOUD (53 KB) lidas da flash XIP; falhas de cache fora do modelo de custo — calibração [M0]
 - Edição dos 12 offsets das TUNINGs de usuário no aparelho (MTS já escreve pelo computador, 04-09) — plano futuro; guardar no projeto — fase 7
@@ -210,6 +212,15 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - CLOUD: level, velocity e phase reset não editáveis na SOUND (valor de fábrica) — plano futuro (04-08 audit)
 - Linha do FM (230) sem contagem que caiba: V = 2 provisório (846,8 a ×2 com 12 eventos); calibração ×2 no M0 decide a linha e V; fontes possíveis: reserva 407, CLOUD 170, linhas ainda não feitas — 02-05/03-08 [M0]
 - Velocity e pressão das teclas (APP_KEY_SENSE), calibradas no aparelho; latência KEYS (quadro + bloco) medida — 03-08 [M0]
+- Pressão do toque como intensidade do glitch (APP_GLITCH_PRESSURE fixo em 127 até o APP_TOUCH) — [M0] (06-03 audit)
+- Janela do repeat não segue mudança de tempo com o gesto segurado (novo toque recalcula); início do gesto não quantizado — rever de ouvido (06-03 audit)
+- Meia velocidade com TAPE abaixo de 50 % lê abaixo de 25 %, fora da grade T2 da 06-01; aceito como ouvido (06-03); revisitar na 06-05 se a escuta no aparelho pedir
+
+### Skill Audit (Phase 6, 06-03)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer, /rt-safety-reviewer | ✓ | Task 1 (cabeça de glitch em core/tape, palavra glitch_req); RT aprovado, RT-01 S3 corrigido |
+| /aliasing-auditor | ✓ | Task 2 (nenhum caminho não linear novo; meia velocidade abaixo de 50 % anotada e aceita) |
 
 ### Skill Audit (Phase 6, 06-02)
 | Expected | Invoked | Notes |
@@ -325,7 +336,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | /dsp-implementer | ○ | não carregado em 03-03 (só em 03-02); verificações equivalentes feitas (independência de bloco, n = 0, silêncio, golden, sem alocação). Carregar antes do APPLY de 03-04 se tocar core/ |
 
 ### Git State
-Last commit: 77a9915 (06-02 checkpoint: approved; TRACK 4 boots with no steps (M6 a))
+Last commit: 6f5d553 (06-03 APPLY: glitch LAYER on a second TAPE read head; checkpoint pending)
 Branch: phase-1-recon
 Feature branches merged: none
 
@@ -341,13 +352,13 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-25
-Stopped at: 06-03 APPLY, checkpoint (Task 3) pendente
-Next action: checkpoint 06-03 com Carlos (ouvir build/demo-tape/tape_glitch.wav; perguntas em 06-03-EVIDENCE "For the checkpoint"), depois /paul:unify
-Resume file: .paul/phases/06-tape-e-glitch/06-03-EVIDENCE.md
+Stopped at: 06-03 UNIFY (loop fechado)
+Next action: /paul:plan para a 06-04 (telas da TAPE: SOUND com carretéis, régua, onda e fatias (AC-22); LANE no STAGE/TIME; pictograma TAPE gravando (AC-24))
+Resume file: .paul/phases/06-tape-e-glitch/06-03-SUMMARY.md
 Resume context:
 - 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador, dub/input 0–100 %, varispeed 25–200 %, reverso, cabeça no inteiro 3 (T1), apagar O(1); tape_beat 206757f0
 - 06-02: 8 fatias (nota & 7), salto com o crossfade da 06-01, ganho vel/127 em XF amostras; regras A1–A4, A7; tecla viva por key_req (npiq_note_push → npiq_tape_begin), teclas brancas w → fatia w & 7; STEPS na TAPE nota 48 + k & 7; boot sem passos na TRACK 4; tape_slices 32d9d299
-- 06-03: cabeça de glitch (fl fluxo silencioso, rd soa), palavra glitch_req (npiq_glitch_push), G1–G6; ARP LAYER no app (um LAYER por vez); tape_glitch aac30ed1; mutantes 433/433
+- 06-03: cabeça de glitch (fl fluxo silencioso, rd soa), palavra glitch_req (npiq_glitch_push), G1–G6; ARP + brancas: 1 freeze, 2–6 repeat 1/4–1/64, 7 reverso, 8 meia; um LAYER por vez; contadores glitches/glitch_skips/glitch_late, glitch_mode/glitch_win para as telas; tape_glitch aac30ed1; mutantes 433/433
 - Margens: render ×2 9 643,1 contra 4 496 (214 %, M0); TAPE 1 147,2; .app_ram 45 464 de 45 568 (sobram 104 B); motor 24 532 (sobram 44 B); SRAM livre 10 544 B; KIT + SEQ 3 062,6 de 3 063 (qualquer código em take_notes/pools_live estoura)
 - Git strategy: branch phase-1-recon
 
