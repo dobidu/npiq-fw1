@@ -11,15 +11,15 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-26)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 7 (Persistência, MIDI e acabamento): 07-01 SCENES A/B com morph planejado; fase 6 fechada no host em 2026-12-26 (6/6; [M0] abertos); fases 4 e 5 fechadas no host ([M0] abertos); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 7 (Persistência, MIDI e acabamento): 07-01 SCENES A/B com morph fechado (1/6); próximo 07-02 save/load; fase 6 fechada no host em 2026-12-26 (6/6; [M0] abertos); fases 4 e 5 fechadas no host ([M0] abertos); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 7 of 8 (Persistência, MIDI e acabamento) — Planning (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-01 created + audited, awaiting approval
-Status: PLAN audited, ready for APPLY
-Last activity: 2026-12-26 — 07-01 PLAN criado (SCENES A/B com morph; divisão da fase 7 e 6 decisões aprovadas por Carlos)
+Phase: 7 of 8 (Persistência, MIDI e acabamento) — In Progress, 1 de 6 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 07-01 complete
+Status: Loop closed, ready for next PLAN (07-02)
+Last activity: 2026-12-26 — 07-01 UNIFY (SCENES A/B com morph; checkpoint aprovado por Carlos)
 
 Progress:
 - Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
@@ -28,19 +28,22 @@ Progress:
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
 - Phase 5: [██████████] 7 de 7 planos de host (05-01 a 05-07); [M0] pior caso de CPU e tela no aparelho
 - Phase 6: [██████████] 6 de 6 planos de host (06-01 a 06-06); [M0] pressão das teclas e RAM real no aparelho
-- Phase 7: [░░░░░░░░░░] 0%
+- Phase 7: [██░░░░░░░░] 17% (07-01 de 6)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [07-01 plan audited; APPLY next]
+  ✓        ✓        ✓     [07-01 loop complete; ready for 07-02 PLAN]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-26: 07-01 UNIFY: SCENES A/B com morph (8 ACs pass); mute pela rampa do mix, cents no evento da nota + deslocamento no npiq_pmod_set (tick inalterado; pool FM 848,6 = renúncia); SCENES no app como fonte de verdade, aplicadas por último no handover + clamp de DRAG (M3–M5); STAGE p2 morph, OP5/OP6, REC+OP1–OP4; scene_beat fb34ee15, UI +2 cenas; mutantes 35/35 + 14 scripts 100 %; RT aprovado com S3 | Phase 7 | 07-01-SUMMARY.md
+- 2026-12-26 (Carlos, checkpoint 07-01: "aprovado"): scene_beat, PNGs (stage2-morph, stage-scenes) e o morph com sinal como o JITTER aprovados | Phase 7 | 07-01-EVIDENCE.md
+- 2026-12-26 (Carlos, parada M1 da 07-01: "sim", opção A): NPIQ_RAM_RAMCODE 45 568 → 46 080 (+512); .app_ram 45 784, sobram 296 B; NPIQ_RAM_FREE 5 120 | Phase 7 | core/budget.h, docs/BUDGETS.md
 - 2026-12-26: Enterprise audit on 07-01-PLAN.md: 6 must-have, 4 strongly-recommended applied, 4 deferred. Verdict: conditionally acceptable → ready | Phase 7 | 07-01-AUDIT.md
 - 2026-12-26: Fase 7 dividida em 07-01 SCENES, 07-02 save/load, 07-03 MIDI USB, 07-04 clock externo + entrada USB na TAPE, 07-05 acabamento, 07-06 fechamento; 8 slots; pressão = profundidade da DRIFT em todas (HANDOFF §12 #7); figurinha fora da 1.0 (§12 #9) | Phase 7 | Carlos, "aprovado"
 - 2026-12-26: 07-01: SCENE = DRAG/JITTER por TRACK e instrumento do KIT, PITCH em cents (FM/CLOUD), WEAR, mutes; morph no KNOB 1 do STAGE p2; mute = REC + OP1–OP4 (sequencia e dispara PUMP); mutes trocam a 50 %; B = A no boot | Phase 7 | 07-01-PLAN.md
@@ -200,6 +203,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - 2026-12-12: firmware de fábrica 8c1d13a5 ≠ pacote V15 público (0/143 setores; igual à unidade da issue #15) → volta preferida = full-restore --image <dump próprio> (ensaiado em mock: head inalterado, 152 setores, byte a byte); fallback restore --verify-v15 + repair-settings. Desvio D-01-02-1 (full-restore em mock, proibido pelo plano) | Phase 1 | rota confirmada por Carlos
 
 ### Deferred Issues
+- Nota pode chegar a MIDI 127 + 50 cents (offset da PITCH DEVIATION depois do clamp da subida); declarado, fora das auditorias de aliasing (07-01)
+- Render só-B da SCENE não feito no checkpoint 07-01 (B ouvido nos compassos a 100 % do scene_beat)
 - Aliasing da TAPE aceito (06-01, Carlos): imagens do Hermite a 50/141 % (T2), transição do half-band (T3), dobra do varispeed acima de 100 % (T4; a 200 % sem o passa-baixa desde T1), clamp int16 (T5); remédios orçados em docs/ALIASING.md (6 pontos +30, polifásico +80 e 2 KiB, half-band maior +20, ADAA1 no clamp +25)
 - TAPE em XIP: falhas de cache e o laço de leitura (701 ciclos por amostra a Fs/2 no pior caminho) — calibração [M0]; dividir o caminho estável é o primeiro corte barato
 - Aliasing aceito na fase 5 (05-07, Carlos): limitador 1 kHz (4 de 16; hold de 10 ms ou true-peak se ouvido); laço do eco ainda acima do limiar na medida da grade (wow); saturação do WEAR (c) 4 de 16 — (b) 2× + crossfade de 16 ticks fica documentado (+818 ×2, +100 B) se ouvido
@@ -231,6 +236,13 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - Pressão do toque como intensidade do glitch (APP_GLITCH_PRESSURE fixo em 127 até o APP_TOUCH) — [M0] (06-03 audit)
 - Janela do repeat não segue mudança de tempo com o gesto segurado (novo toque recalcula); início do gesto não quantizado — rever de ouvido (06-03 audit)
 - Meia velocidade com TAPE abaixo de 50 % lê abaixo de 25 %, fora da grade T2 da 06-01; aceito como ouvido (06-03); revisitar na 06-05 se a escuta no aparelho pedir
+
+### Skill Audit (Phase 7, 07-01)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer | ✓ | Antes do código da Task 1 (previsão 5280b00) |
+| /rt-safety-reviewer | ✓ | Depois da Task 1, antes da Task 2: aprovado com S3 (RT-01, RT-02 corrigidos; RT-03 por projeto) |
+| /aliasing-auditor | — | n/a: nenhum caminho não linear novo (ganho a 0 na rampa; offset de altura em osciladores existentes) |
 
 ### Skill Audit (Phase 6, 06-06)
 | Expected | Invoked | Notes |
@@ -358,7 +370,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | /dsp-implementer | ○ | não carregado em 03-03 (só em 03-02); verificações equivalentes feitas (independência de bloco, n = 0, silêncio, golden, sem alocação). Carregar antes do APPLY de 03-04 se tocar core/ |
 
 ### Git State
-Last commit: 37c055e (feat(06-tape-e-glitch): phase 6 closed on the host)
+Last commit: 87c5113 (feat(07-01): SCENES on the STAGE: morph, OP5/OP6, REC+OP mutes); UNIFY commit follows
 Branch: phase-1-recon
 Feature branches merged: none
 
@@ -374,16 +386,18 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-26
-Stopped at: 07-01 PLAN created
-Next action: /paul:apply .paul/phases/07-persistencia-midi-e-acabamento/07-01-PLAN.md
-Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-01-PLAN.md
+Stopped at: 07-01 UNIFY complete
+Next action: /paul:plan para a 07-02 (save/load versionado, 8 slots; guarda as SCENES: npiq_scene 44 B, byte de versão)
+Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-01-SUMMARY.md
 Resume context:
+- 07-01: SCENES A/B (scn[2] + morph no app, fonte de verdade de DRAG/JITTER/cents/WEAR/mutes; handover aplica por último e prende DRAG); mute no bloco SIGNAL (rampa); cents ±50 FM/CLOUD no evento da nota (route_cents) + npiq_pmod_set desloca nota soando; STAGE p2 KNOB 1 morph; OP5/OP6; REC+OP1–OP4 (KEYS e STEPS); scene_beat fb34ee15; ui +stage2-morph, stage-scenes
+- Margens após 07-01: .app_ram 45 784 de 46 080 (296 B); motor 24 564 de 24 576 (12 B); SRAM livre 9 824; pool FM 848,6 = renúncia; KIT + SEQ 3 062,7 de 3 063
 - 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador, dub/input 0–100 %, varispeed 25–200 %, reverso, cabeça no inteiro 3 (T1), apagar O(1); tape_beat 206757f0
 - 06-02: 8 fatias (nota & 7), salto com o crossfade da 06-01, ganho vel/127 em XF amostras; regras A1–A4, A7; tecla viva por key_req (npiq_note_push → npiq_tape_begin), teclas brancas w → fatia w & 7; STEPS na TAPE nota 48 + k & 7; boot sem passos na TRACK 4; tape_slices 32d9d299
 - 06-03: cabeça de glitch (fl fluxo silencioso, rd soa), palavra glitch_req (npiq_glitch_push), G1–G6; ARP + brancas: 1 freeze, 2–6 repeat 1/4–1/64, 7 reverso, 8 meia; um LAYER por vez; contadores glitches/glitch_skips/glitch_late, glitch_mode/glitch_win para as telas; tape_glitch aac30ed1; mutantes 433/433
 - 06-04: telas da TAPE — live_tape_scan (256 baldes de pico, 32 por ciclo de UI) e live_tape_fill (palavras volatile, posições presas); SOUND p1: carretéis (raio marcado ½ volta/s), régua 25–200 %, barras dub/input, onda do laço com 8 fatias, cabeças e janela do glitch; LANE 4 com onda pontilhada no eixo dos passos; carretel de status cinza/branco/vermelho (tape_rec 0/2/1) em caixas fixas; ui 90ef3054 (+4 cenas); SRAM livre 10 224
 - 06-05: auditorias da fase 6 (P2 aceito, J1 pass, RT com S3, RT-01 escritor único para a fase 7); 06-06: fade de punch (pw em 32, cauda de 32 no disarm, rec IDLE), decimador roda tocando; tape_beat c88473b1, tape_slices 81ce2726, tape_glitch 0bad5489; stop/panic armado corta sem fade (aceito)
-- Margens: render ×2 9 695,8 contra 4 496 (216 %, M0); TAPE 1 199,9; .app_ram 45 464 de 45 568 (sobram 104 B); motor 24 532 (sobram 44 B); SRAM livre 10 192 B; KIT + SEQ 3 062,6 de 3 063 (qualquer código em take_notes/pools_live estoura)
+- Margens da fase 6: render ×2 9 695,8 contra 4 496 (216 %, M0); TAPE 1 199,9 (valores de .app_ram/motor/SRAM substituídos pela linha da 07-01 acima)
 - Git strategy: branch phase-1-recon
 
 ---
