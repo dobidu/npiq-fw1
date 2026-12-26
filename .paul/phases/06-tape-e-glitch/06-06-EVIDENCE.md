@@ -117,3 +117,72 @@ inline tape_pw, tape_pw_reset and tape_pw_to, plus the counters.
   snapshot (pw_l0) was taken. It is harmless: after an erase len is 0, so no DUB or tail write follows in that chunk,
   and a first pass's writes (W1) are never weighted. Fix: a comment at the snapshot stating the invariant (done).
 - S1: 0, S2: 0, S3: 1. No black box. **Verdict: approved with S3.**
+
+## Task 2: R4 re-measured, mutants, cost, checks
+
+**alias-phase6** (/aliasing-auditor; `build/gcc/tape_alias6.txt`), rc 0. The punch rows now fail the run when one is
+over the bound (`sys.exit(1)`). P2 stays reported, accepted at 06-05 (1a).
+
+| Row | 06-05 | 06-06 | Bound 0.01112 |
+|---|---|---|---|
+| punchin (13) | worst 0.0576, median 0.0405 | worst 0.00520, median 0.00514 | pass |
+| punchout (1) | 0.0016 | 0.00128 | pass |
+| arm (1, the live bus at the arm, reported) | — | 0.00508 | — |
+| J1 (173 jumps) | 0 over | 0 over | pass |
+
+The sine's own 2nd difference is 0.00507, so the punch-in is now at the sine's own level.
+
+**Stop or panic while armed (reported, not fixed).** test_punch measures a 2nd difference of 0.07965 at the cut: the
+write stops with no fade. A panic is an emergency cut. A stop ends playback, and the step sits in the line at the
+stop's position, heard on later passes. A fix would need a tail that runs while the TAPE is stopped. This is put to
+Carlos at the checkpoint. It is measured in test_punch rather than tape_tone, as a small departure from the plan's
+Task 2 step 6.
+
+**Mutants.**
+- mutate_tape.py: 133 of 133 caught, including 9 new punch mutants. The 9 are:
+  - no fade;
+  - a fade of 8;
+  - no tail;
+  - the decimator not primed;
+  - pw not reset at an erase;
+  - a tail after a stop;
+  - a re-arm from 0;
+  - rec ignoring the chunk's start;
+  - the seam ignoring pw.
+- The seam mutant first survived. test_punch gained a fade through the loop start, whose seam weight must equal
+  1 + pw × (dub − 1) = 0.734375.
+- Three older patterns had moved with the code (the seam line, the erase's reset) and were updated.
+- "ramps frozen while not writing" became "ramps frozen while stopped": the early return is now taken only when the
+  TAPE is stopped. test_ramps gained a stopped check that catches it.
+- All 14 scripts: 458 of 458 (06-05: 449; +9 punch mutants in mutate_tape, 124 → 133).
+
+**Cost** (`make cost`, static upper bound; docs/BUDGETS.md "TAPE punch"):
+- TAPE 1 147.2 → **1 199.9** (+52.7 ×2).
+  - The play loop's costliest half-rate sample goes 860 → 904.
+  - The record loop's goes 119 → 136.
+  - BEGIN goes 1.7 → 3.0.
+- Render ×2: 9 643.1 → 9 695.8 (216 %). KIT + SEQ is unchanged at 3 062.6.
+- The plan's "+1.5" estimate counted only the write's own operations. The model also counts the seam branch and the
+  faded-write branch on every sample, although they run once a loop and over 32 samples of a fade. No budget line
+  moves. The TAPE's cost is decided at M0 (06-05 3a).
+
+**RAM** (app-device, build only):
+- sizeof(npiq_tape) 1 888 → 1 908 B on the host (+20: two floats and three counters).
+- .app_ram 45 464 B, unchanged.
+- Image 249 688 → 250 144 B.
+- SRAM free 10 224 → 10 192 B, with 8 192 still kept spare.
+- No soft-double routines.
+
+**Checks.** All rc 0: make test gcc and clang (all goldens, with tape_* at their new hashes), app-test, sanitize,
+ui-rules, target, app-device, and emu-smoke under `unshare -rn` (screen identical, correlation 1.0000; a hint only).
+
+**Demo** (`make demo-tape`).
+- Before: /tmp/claude-1000/s/437136671739/scratchpad/before/.
+- After: /tmp/claude-1000/s/437136671739/scratchpad/after/.
+
+| WAV | First differing frame | Frames differing |
+|---|---|---|
+| tape_stages | 180008 | 835 |
+| tape_slices | 385041 | 1288 |
+| tape_glitch (with 7a's arm at 12.03 s, a punch-in) | 265392 | 1180 |
+| tape_hold | — | bit for bit |

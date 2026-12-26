@@ -183,6 +183,13 @@ elsewhere than where the head is crossfades the two heads over 32 samples.
 - **Erase** (`npiq_engine_tape_erase`, SEL + EDIT on SOUND with focus TAPE): a counter; the render fades the TAPE out
   and then empties it in O(1) (len 0; the line is not cleared). The next armed pass is a first pass.
 - **Panic**: disarms (cuts a first pass short) and fades out; the tape is kept.
+- **Punch in and out** (plan 06-06): an arm mid-loop while playing fades the write in over NPIQ_TAPE_RAMP (32
+  half-rate samples), s = old + pw × (in × input + old × (dub − 1)), with pw going 0 → 1. A disarm from overdub while
+  playing keeps the write head writing for 32 more samples (the tail) while pw falls to 0; rec is already IDLE, so
+  the screens show idle for those 1.45 ms. A re-arm in the tail rises from where pw is. At pw = 1 the write is the
+  steady one, bit for bit. A first pass is never faded: its ends are the loop's seam. A stop, a panic or an erase
+  cuts the write at once (no tail). Through the loop start, the seam's weight takes what the write keeps of the old,
+  1 + pw × (dub − 1). The record decimator runs whenever the TAPE plays, so an arm finds it primed.
 
 ## Silence
 
@@ -230,6 +237,9 @@ interpolator: 701 cycles; the record: 119) and its cheapest on the odd frames; t
 06-02's slices took it to 1 022.4. 06-03's glitch takes it to **1 147.2**: the play loop's costliest half-rate sample
 goes from 831 to 860 cycles, the gesture's step (`tape_glitch_step`, out of line: the flow head's move and the wrap) adds
 85.0, and a gesture word joins the events (6.0 in all). docs/BUDGETS.md "TAPE glitch".
+06-06's punch fade takes it to **1 199.9**: the play loop's costliest half-rate sample goes from 860 to 904, the
+record's from 119 to 136. These are static upper bounds; the seam and fade branches are counted on every sample.
+docs/BUDGETS.md "TAPE punch".
 
 Reported, not a gate (plan 06-01; the M0 calibration decides, as for FM and CLOUD). TRACK 4's mono mix pass is in
 MIX, its duck in PUMP (both count 4 TRACKS now). docs/BUDGETS.md "The TAPE".
@@ -246,8 +256,8 @@ Phase 6 closes with the same audits as phases 4–5 (plan 06-05):
 - **Aliasing**: docs/ALIASING.md "Phase 6" (06-01's grid: R1–R3, P1) and "Phase 6 close" (06-05: P2, J1). The
   closing table is T1–T5, P2, J1 and R4.
   - **J1**: every jump (slices, windows, gestures, loop starts, slices under DUB) is under 06-01's restart bound.
-  - **R4**: a punch-in mid-loop prints an unfaded step into the line. It is outside the grid; its remedy is costed
-    there.
+  - **R4**: a punch-in mid-loop printed an unfaded step into the line (06-05). Plan 06-06 fixed it with the punch
+    fade and the primed decimator; alias-phase6 gates it.
 - **RT**: 06-05-EVIDENCE.md's report covers every function reachable from `npiq_render` / `bus_chunk`, the UI's
   writers (`npiq_note_push`, `npiq_glitch_push`, arm, erase, panic) and its readers (`live_tape_scan`,
   `live_tape_fill`, `tape_frame`). It states the load and store widths from npiq.dis.

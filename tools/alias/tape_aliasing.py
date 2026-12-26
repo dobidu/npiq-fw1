@@ -173,17 +173,23 @@ def phase6(tool, lines, fails):
             fails.append(f"J1 {k} ({over} of {len(js)})")
     gated = [j for k, j in idx if k in kinds]
     lines.append(f"J1: {len(gated)} jumps, {over_all} over the bound")
-    lines.append("Outside the grid (reported, not gated): the record's punch-in and punch-out mid-loop. Arming or "
-                 "disarming writes the line from that position on with no fade (the decimator resumes from its rested "
-                 "state, and old x dub + in x input replaces old at once): a step printed in the line, heard each "
-                 "pass after")
+    lines.append("R4 (plan 06-06, gated): the record's punch-in and punch-out mid-loop, read back. The write fades "
+                 "over 32 half-rate samples (pw 0 -> 1 at the arm, 1 -> 0 over the disarm's tail) and the decimator "
+                 "runs while the TAPE plays; 06-05 measured 0.0576 in, 0.0016 out with no fade")
+    punch_over = []
     for k in ("arm", "punchin", "punchout"):
         js = [j for kk, j in idx if kk == k]
         if js:
             pk = np.array([dd[max(j - 64, 2):j + 64].max() for j in js])
-            lines.append(f"{k:8s} {len(js):3d} times: 2nd difference worst {pk.max():.5f}, median {np.median(pk):.5f} "
-                         f"(06-01's restart bound {BOUND:.5f})")
+            over = int((pk > BOUND).sum())
+            gate = k != "arm"              # the arm's own frame is the live bus, not a read of the line
+            lines.append(f"{k:8s} {len(js):3d} times: 2nd difference worst {pk.max():.5f}, median {np.median(pk):.5f}"
+                         f", {over} over {BOUND:.5f}  {('pass' if over == 0 else 'FAIL') if gate else '(reported)'}")
+            if gate and over:
+                fails.append(f"R4 {k} ({over} of {len(js)})")
+                punch_over.append(k)
     lines.append(f"the whole run's worst 2nd difference {dd[4096:].max():.5f}")
+    return punch_over
 
 
 def main():
@@ -196,11 +202,15 @@ def main():
         lines = [f"threshold: P2 SAR >= {ac.SAR_MIN} dB, AMAX <= {ac.AMAX_MAX} dB (the output at Fs, 20 Hz..16 kHz); "
                  f"J1 every jump's 2nd difference <= {BOUND:.5f}", ""]
         fails = []
-        phase6(o.tool, lines, fails)
+        punch_over = phase6(o.tool, lines, fails)
         lines.append("")
         lines.append(f"{len(fails)} case(s) over the threshold: {', '.join(fails) if fails else 'none'}")
+        lines.append("gate (plan 06-06): R4 punch-in and punch-out under the restart bound: "
+                     f"{'FAIL ' + ', '.join(punch_over) if punch_over else 'pass'} (P2 stays reported: accepted, 06-05 1a)")
         open(o.out, "w").write("\n".join(lines) + "\n")
         print("\n".join(lines))
+        if punch_over:
+            sys.exit(1)
         return
     lines = [f"threshold: SAR >= {ac.SAR_MIN} dB, AMAX <= {ac.AMAX_MAX} dB; the line at Fs/2 (band 20 Hz..10 kHz), "
              f"the output at Fs (20 Hz..16 kHz)"]

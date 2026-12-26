@@ -981,6 +981,30 @@ The TAPE key first went through `take_notes` as a live event at offset 0, as a K
 3 063. The key now reaches the TAPE as one word written by `npiq_note_push` (UI side) and taken by `npiq_tape_begin`
 (BEGIN 1.4 → 1.7), so KIT + SEQ is unchanged, bit for bit in the model.
 
+### TAPE punch (06-06, 2026-12-26)
+
+`make cost`, before (06-05, the same as 06-03) and after. Every number is the static model's upper bound. **No line
+moves without Carlos.**
+
+| | before | after | change | line |
+|---|---|---|---|---|
+| TAPE (`tape_part`) | 1 147.2 | 1 199.9 | +52.7 | `NPIQ_CYC_TAPE` 100: 1 200 %, over (reported, the 06-06 checkpoint) |
+| of which: the play loop's costliest half-rate sample | 860 | 904 | +44 | the punch counters (pw_left, tail), the tail in the write's plan and in `writing`, the seam's weight 1 + pw × (dub − 1) |
+| of which: the record loop's costliest half-rate sample | 119 | 136 | +17 | the punch weight (snapshot, its count, the pw = 1 test, the faded write) |
+| of which: BEGIN | 1.7 | 3.0 | +1.3 | the punch's start (was, wasp, three branches) |
+| KIT + SEQ | 3 062.6 | 3 062.6 | 0 | 3 063 |
+| **the whole instrument render** | **9 643.1** | **9 695.8** | +52.7 | 4 496: 216 %, over (reported, not a gate) |
+
+The plan estimated about +1.5 cycles/frame ×2, counting only the write's few operations. The model is coarser in two
+ways:
+- It counts the seam's branch on every half-rate sample. That branch, the write at position 0 with its new
+  1 + pw × (dub − 1), runs once a loop.
+- It counts the faded write's branch on every sample of the record loop, although that branch runs only during the
+  32 samples of a fade.
+
+The measured cost waits for M0 (decision 3a of 06-05). B, the decimator running while the TAPE plays disarmed, adds
+nothing to this bound, which already counts the armed path.
+
 ### The TAPE on the screens (06-04, 2026-12-25)
 
 No audio code changed: `make cost` is the same as 06-03, number for number (TAPE 1 147.2; KIT + SEQ 3 062.6;

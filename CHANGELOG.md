@@ -7,6 +7,18 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 6 — TAPE and glitch (host, before M1)
 
+- **06-06** Punch in and out without a step (R4, 06-05 decision 4a; docs/TAPE.md "Arm, erase, panic"):
+  - **Punch fade**: an arm mid-loop fades the write in over 32 half-rate samples, s = old + pw × (in × input +
+    old × (dub − 1)). A disarm keeps writing for a 32-sample tail while pw falls to 0. At pw = 1 the write is
+    unchanged, bit for bit.
+  - **The record decimator runs whenever the TAPE plays**, so an arm finds it primed.
+  - **Measured**: R4 goes from 0.0576 to 0.00520 at the punch-in (a sine of its own: 0.00507) and 0.00128 at the
+    punch-out; `make alias-phase6` now gates both rows.
+  - **Goldens**: tape_beat, tape_slices and tape_glitch move only at the disarm's 32-sample tail; every other golden
+    is bit for bit.
+  - **Cost**: TAPE 1 199.9 (+52.7, static bound).
+  - **Tests and mutants**: test_punch, checked against a model of the write within 1 LSB, plus 9 new mutants.
+  - **Not fixed**: a stop or a panic while armed still cuts the write with no fade (reported).
 - **06-05** Phase 6 close (docs/ALIASING.md "Phase 6 close", 06-05-EVIDENCE.md):
   - **Aliasing**: `make alias-phase6` adds two cases. P2 (half speed under a slow TAPE, 12.5–25 %) is over the
     threshold as classified: T2's Hermite images, at the same level at any speed, moved down by v × k. J1 (173 slice,

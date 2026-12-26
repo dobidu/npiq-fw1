@@ -44,6 +44,20 @@ CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c
         "core/tape/tape.c"]
 # (name, text, mutant, file)
 M = [
+    # the punch (plan 06-06, R4)
+    ("punch: no fade (pw always 1)", "            if (pw == 1.0f)                /* steady", "            if (1)                /* steady", T),
+    ("punch: fade of 8, not 32", "    t->pw_step = (tgt - p0) * NPIQ_TAPE_RAMP_INV;\n    t->pw_left = NPIQ_TAPE_RAMP;",
+     "    t->pw_step = (tgt - p0) * 0.125f;\n    t->pw_left = 8u;", T),
+    ("punch: no tail at the disarm", "        t->tail = NPIQ_TAPE_RAMP;", "        t->tail = 0u;", T),
+    ("punch: decimator not primed (rests disarmed)", "    if (!t->playing) {                     /* no write can come",
+     "    if (!t->playing || (!t->armed && t->rec == NPIQ_TAPE_IDLE && !t->pw_l0)) {   /* no write can come", T),
+    ("punch: pw not reset at an erase", "    tape_pw_reset(t);                      /* a tail's pw 0", "    /* a tail's pw 0", T),
+    ("punch: a tail after a stop", "was == NPIQ_TAPE_DUB && wasp && t->rec", "was == NPIQ_TAPE_DUB && t->rec", T),
+    ("punch: a re-arm in the tail from 0", "tape_pw_to(t, t->tail ? tape_pw(t, t->pw_left) : 0.0f, 1.0f);",
+     "tape_pw_to(t, 0.0f, 1.0f);", T),
+    ("punch: rec ignores the chunk's start", "    pl = t->pw_l0;", "    pl = 0u;", T),
+    ("punch: the seam ignores pw", "keep = pw == 1.0f ? t->dub_tgt : 1.0f + pw * (t->dub_tgt - 1.0f);",
+     "keep = t->dub_tgt; (void)pw;", T),
     # the attach
     ("decimator never flushed (subnormals)", "        if (t->dec.s[i] < TAPE_FLOOR && t->dec.s[i] > -TAPE_FLOOR)",
      "        if (0)", T),
@@ -83,7 +97,7 @@ M = [
      "    return x;", T),
     ("dub jumps (no ramp)", "    t->dub = t->dub_tgt - t->dub_step * (float)t->r_left;", "    t->dub = t->dub_tgt;", T),
     ("input jumps (no ramp)", "    t->inp = t->inp_tgt - t->inp_step * (float)t->r_left;", "    t->inp = t->inp_tgt;", T),
-    ("ramps frozen while not writing", "        tape_ramp(t, nh);\n        return;", "        return;", T),
+    ("ramps frozen while stopped", "        tape_ramp(t, nh);\n        return;", "        return;", T),
     ("write plan off by one", "        wp = k < nplan ? t->wplan[k] : NPIQ_TAPE_NOW;",
      "        wp = k + 1u < nplan ? t->wplan[k + 1u] : NPIQ_TAPE_NOW;", T),
     # the read
@@ -102,8 +116,8 @@ M = [
      "    return 1.0f;", T),
     ("ahead window off", "        if (writing && t->s != 1.0f && wb > 0.0f) {", "        if (0) {", T),
     ("seam window off", "    if (t->seam > 0.0f) {", "    if (0) {", T),
-    ("seam always continuous", "!(wp & NPIQ_TAPE_W1) ? t->seam * t->dub_tgt", "!(wp & NPIQ_TAPE_W1) ? 0.0f", T),
-    ("seam's step not scaled by dub (kept whole)", "!(wp & NPIQ_TAPE_W1) ? t->seam * t->dub_tgt",
+    ("seam always continuous", "!(wp & NPIQ_TAPE_W1) ? t->seam * keep", "!(wp & NPIQ_TAPE_W1) ? 0.0f", T),
+    ("seam's step not scaled by dub (kept whole)", "!(wp & NPIQ_TAPE_W1) ? t->seam * keep",
      "!(wp & NPIQ_TAPE_W1) ? t->seam", T),
     ("gain jumps (no slew)", "        if (t->g < tgt) {\n            t->g += NPIQ_TAPE_XF_INV;",
      "        if (t->g < tgt) {\n            t->g = tgt;", T),
@@ -197,7 +211,7 @@ M = [
     ("the slice gain not in the output", "        u = t->g * t->sg * v;", "        u = t->g * v;", T),
     ("the loop start keeps the velocity", "    tape_sg_to(t, 1.0f);                   /* a slice's velocity",
      "    (void)0;                   /* a slice's velocity", T),
-    ("an erase keeps the slice gain", "    t->held = NPIQ_TAPE_NO_EV;\n    tape_sg_reset(t);\n}", "    t->held = NPIQ_TAPE_NO_EV;\n}", T),
+    ("an erase keeps the slice gain", "    t->held = NPIQ_TAPE_NO_EV;\n    tape_sg_reset(t);\n    tape_pw_reset(t);", "    t->held = NPIQ_TAPE_NO_EV;\n    tape_pw_reset(t);", T),
     ("the engine passes no events", "NPIQ_FAR(npiq_tape_play)(e->tape, m, loop, e->ev, ne)",
      "NPIQ_FAR(npiq_tape_play)(e->tape, m, loop, e->ev, 0u)", E),
     ("a live TAPE key dropped", "    if (n->track == NPIQ_TRACK_TAPE && n->vel != 0u && e->tape) {",

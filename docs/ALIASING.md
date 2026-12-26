@@ -1123,7 +1123,14 @@ The settings were ramped before the arm, so the step is the arm alone. Two cause
 | T5 | The int16 clamp | SAR 39 / 13 dB, 6 dB in | Over; accepted | ADAA1 soft clip, about +25 ×2 | accept (06-01) |
 | P2 | Half speed under a slow TAPE (12.5–25 %) | 5 kHz −26.5 dB; 10 kHz −3.8 dB; 10 kHz at 12.5 % images at 1 508 Hz (A2k −20.3 dBFS) | Over: T2's images, the same level at any speed, moved down by v × k | (a) T2 (a), about +30 cycles ×2; (b) clamp v × k at 25 %, about 2 cycles: it keeps the images above 3 kHz for a 10 kHz tone but does not lower them | **(a) accept**, as heard at 06-03. The clamp buys only the image's frequency. |
 | J1 | Slice, window, gesture and loop jumps (173) | worst 0.01042 against 0.01112 | Pass | none | closed |
-| R4 | Punch-in mid-loop (outside the grid) | 0.0576, 5× the bound | Over | the punch fade above, about +1.5 cycles/frame ×2 | the checkpoint decides (a plan of its own) |
+| R4 | Punch-in and punch-out mid-loop (outside the grid) | 0.0576, 5× the bound; after 06-06: in 0.00520, out 0.00128 | Pass (06-06) | the punch fade and the decimator running while playing, built in 06-06 | closed (gated in alias-phase6) |
+
+R4 closed by plan 06-06. The write fades over NPIQ_TAPE_RAMP: pw 0→1 from a mid-loop arm, and 1→0 over a 32-sample
+tail after a disarm, with rec already IDLE. The write is s = old + pw × (in × input + old × (dub − 1)); at pw = 1 it
+is the old expression, bit for bit. The decimator runs whenever the TAPE plays. `make alias-phase6` now gates the
+punch rows: 13 punch-ins worst 0.00520 (a sine of its own measures 0.00507), the punch-out 0.00128, both under
+0.01112. Still outside the fix: a stop or a panic while armed still cuts the write with no fade (test_punch reports
+0.07965), put to the 06-06 checkpoint. 06-06-EVIDENCE.md.
 
 Sources:
 - Niemitalo, "Polynomial interpolators for high-quality resampling of oversampled audio", 2001: the Hermite's images

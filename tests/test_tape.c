@@ -263,6 +263,8 @@ static void test_ramps(void)
     T_CHECK(T.dub == 1.0f - 1.0f / 32.0f, "not writing: the ramp moves on too (dub %g)", (double)T.dub);
     urun(&T, 256u, 256u, &c0, 1u, 0, NULL, NULL);
     T_CHECK(T.dub == 0.0f && T.inp == 1.0f, "and arrives (dub %g)", (double)T.dub);
+    urun(&T, 2u, 2u, &c1, 0u, 0, NULL, NULL);              /* stopped: the ramp moves on too (plan 06-06) */
+    T_CHECK(T.dub == 1.0f / 32.0f, "stopped: the ramp moves on too (dub %g)", (double)T.dub);
 }
 
 /* arm mid-loop: waits; the first pass: len, dub forced 0, silent, the line = the reference */
@@ -562,6 +564,24 @@ static void test_punch(void)
     pn_run(256u, 50u, 50u, 3, NULL);
     pn_check("a stop while armed: no tail", 0.5f, 0.5f, &d2);
     printf("    a stop while armed mid-loop: 2nd difference %.5f (reported)\n", (double)d2);
+    /* a fade through the loop start: armed at 9984, 16 writes before the end; at position 0 (the 17th write) the
+     * seam's weight takes what the write keeps of the old, 1 + pw x (dub - 1), not dub */
+    {
+        npiq_tape_cfg c = cfg(100u, 0u, 50u, 50u);
+        float pw = 1.0f - NPIQ_TAPE_RAMP_INV * 15.0f, keep = 1.0f + pw * (0.5f - 1.0f);
+        uattach(&T, LINE);
+        xk = X_TWO; xa = 0.2f; xfa = 150.0f; xf = 230.0f; xsw = 20000u;
+        lper = 20000u; lph = 0u;
+        T.rec_req = 1u;
+        urun(&T, 20000u, 256u, &c, 1u, 0, NULL, NULL);
+        T.rec_req = 0u;
+        urun(&T, 59968u - 20000u, 256u, &c, 1u, 0, NULL, NULL);
+        T.rec_req = 1u;
+        urun(&T, 2000u, 256u, &c, 1u, 0, NULL, NULL);
+        T_CHECK(T.seam == keep, "a fade through the loop start: the seam %g (1 + pw x (dub - 1) = %g)", (double)T.seam,
+                (double)keep);
+        T.rec_req = 0u;
+    }
     /* an erase in the tail, then armed again: a new first pass, and its overdub steady (pw 1, the old expression) */
     {
         npiq_tape_cfg c = cfg(100u, 0u, 50u, 50u);
