@@ -103,11 +103,105 @@ def row(lines, name, m, fund_dbfs, gain=False):
     return ok
 
 
+BOUND = 0.6 / (2 * 32) + 1.5 * 0.3 * (2 * np.pi * 437.0 / FS) ** 2   # 06-01's restart bound (test_tape.c)
+J_LEN, J_PER, J_SEED = 42692, 1935, 605
+XF2 = 2 * 32                              # a crossfade, in frames
+
+
+def d2(x):
+    """|second difference|, aligned so d2(x)[i] is the one ending at x[i] (0 at i < 2)."""
+    d = np.zeros(len(x))
+    d[2:] = np.abs(x[2:] - 2 * x[1:-1] + x[:-2])
+    return d
+
+
+def phase6(tool, lines, fails):
+    h = FS / 2
+    t0 = int(0.5 * FS)
+    lines.append("P2 half speed under a slow TAPE (the output, Fs): the line a sine at -12 dBFS; the word "
+                 "(half, intensity 127: k = 0.5) taken by npiq_tape_begin; the frame 0.5 s after it; the harmonic at "
+                 "f |v x k|")
+    for f in (5000.0, 10000.0):
+        for v, rev in ((25, 0), (35, 0), (50, 0), (-35, 1)):
+            x = tone(tool, ["glitch", f, v, rev, 1.0])[t0:t0 + N]
+            vk = abs(v) / 100.0 * 0.5
+            fo = f * vk
+            name = f"half {f / 1000:g} kHz at {v} %{' rev' if rev else ''} ({vk * 100:g} %)"
+            m = ac.measure(x, [fo])
+            if not row(lines, name, m, level_dbfs(x, FS, fo)[0], gain=True):
+                fails.append(f"P2 {f / 1000:g} kHz at {v} %{' rev' if rev else ''}")
+    lines.append("")
+    f0 = J_PER * h / J_LEN
+    lines.append(f"J1 jumps on a {f0:.1f} Hz sine loop at -12 dBFS, 100 % (seed {J_SEED}): the peak 2nd difference "
+                 f"from 64 frames before each jump to 64 after its crossfade, against 06-01's restart bound "
+                 f"{BOUND:.5f} (gated); each jump's 2048-sample frame: the largest non-harmonic component re the "
+                 f"sine (reported, not gated: a jump is not stationary, SAR does not apply)")
+    with tempfile.TemporaryDirectory() as d:
+        out = os.path.join(d, "j.f32")
+        r = subprocess.run([tool, "jump", str(J_SEED), out], check=True, capture_output=True, text=True)
+        x = np.fromfile(out, dtype="<f4").astype(np.float64)
+        idx = [(k, int(v)) for k, v in (ln.split() for ln in open(out + ".idx"))]
+    lines.append(r.stdout.strip())
+    dd = d2(x)
+    near = np.zeros(len(x), bool)
+    for _, j in idx:
+        near[max(j - 2048, 0):j + 2048 + XF2] = True
+    steady = dd[4096:][~near[4096:]].max()
+    calm = next(s for s in range(4096, len(x) - 2048, 512) if not near[s:s + 2048].any())
+    ms = at(FS, ac.measure, x[calm:calm + 2048], [f0])
+    lines.append(f"no jump: 2nd difference {steady:.5f} (the sine's own: {0.25 * (2 * np.pi * f0 / FS) ** 2:.5f}); "
+                 f"a 2048-sample frame's largest non-harmonic {ms['amax']:7.1f} dB at {ms['fa']:6.0f} Hz")
+    kinds = ["slice", "wrap", "enter", "release", "loop", "dub", "near"]
+    over_all = 0
+    for k in kinds:
+        js = [j for kk, j in idx if kk == k]
+        if not js:
+            continue
+        pk = np.array([dd[max(j - 64, 2):j + XF2 + 64].max() for j in js])
+        am = []
+        for j in js:
+            c = j + XF2 // 2
+            fr = x[c - 1024:c + 1024]
+            if len(fr) == 2048:
+                am.append(at(FS, ac.measure, fr, [f0])["amax"])
+        over = int((pk > BOUND).sum())
+        over_all += over
+        lines.append(f"{k:8s} {len(js):3d} jumps: 2nd difference worst {pk.max():.5f}, median {np.median(pk):.5f}, "
+                     f"{over} over {BOUND:.5f}  {'pass' if over == 0 else 'FAIL'};  sidebands worst "
+                     f"{max(am):6.1f} dB, median {np.median(am):6.1f} dB re the sine")
+        if over:
+            fails.append(f"J1 {k} ({over} of {len(js)})")
+    gated = [j for k, j in idx if k in kinds]
+    lines.append(f"J1: {len(gated)} jumps, {over_all} over the bound")
+    lines.append("Outside the grid (reported, not gated): the record's punch-in and punch-out mid-loop. Arming or "
+                 "disarming writes the line from that position on with no fade (the decimator resumes from its rested "
+                 "state, and old x dub + in x input replaces old at once): a step printed in the line, heard each "
+                 "pass after")
+    for k in ("arm", "punchin", "punchout"):
+        js = [j for kk, j in idx if kk == k]
+        if js:
+            pk = np.array([dd[max(j - 64, 2):j + 64].max() for j in js])
+            lines.append(f"{k:8s} {len(js):3d} times: 2nd difference worst {pk.max():.5f}, median {np.median(pk):.5f} "
+                         f"(06-01's restart bound {BOUND:.5f})")
+    lines.append(f"the whole run's worst 2nd difference {dd[4096:].max():.5f}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("tool")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--phase6", action="store_true", help="plan 06-05: P2 and J1 only")
     o = ap.parse_args()
+    if o.phase6:
+        lines = [f"threshold: P2 SAR >= {ac.SAR_MIN} dB, AMAX <= {ac.AMAX_MAX} dB (the output at Fs, 20 Hz..16 kHz); "
+                 f"J1 every jump's 2nd difference <= {BOUND:.5f}", ""]
+        fails = []
+        phase6(o.tool, lines, fails)
+        lines.append("")
+        lines.append(f"{len(fails)} case(s) over the threshold: {', '.join(fails) if fails else 'none'}")
+        open(o.out, "w").write("\n".join(lines) + "\n")
+        print("\n".join(lines))
+        return
     lines = [f"threshold: SAR >= {ac.SAR_MIN} dB, AMAX <= {ac.AMAX_MAX} dB; the line at Fs/2 (band 20 Hz..10 kHz), "
              f"the output at Fs (20 Hz..16 kHz)"]
     fails = []

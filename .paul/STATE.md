@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-23)
 
 Milestone: v0.1 Initial Release
 Phase: 6 of 8 (TAPE e glitch) — In progress, 4 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-05 created + audited, awaiting approval (fechamento da fase 6: aliasing P2/J1, RT da TAPE inteira, mutantes do scan, demo, 3 decisões)
-Status: PLAN created, ready for APPLY
-Last activity: 2026-12-25 — Enterprise audit on 06-05-PLAN.md (06-05-AUDIT.md)
+Plan: 06-05 APPLY Tasks 1–2 done; checkpoint (4 decisões) pendente (fechamento da fase 6: aliasing P2/J1, RT da TAPE inteira, mutantes do scan, demo, 3 decisões)
+Status: APPLY at checkpoint:decision (Task 3)
+Last activity: 2026-12-26 — 06-05 APPLY: alias-phase6 (P2 over as T2, J1 173 jumps pass, R4 punch-in found), RT approved with S3, mutants 449/449, demo-phase6
 
 Progress:
 - Milestone: [████░░░░░░] 40%
@@ -34,7 +34,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [06-05 planejado e auditado; APPLY a seguir]
+  ✓        ◐        ○     [06-05 APPLY: Tasks 1–2 feitas; checkpoint de decisão (1–4) pendente]
 ```
 
 ## Accumulated Context
@@ -357,9 +357,9 @@ Feature branches merged: none
 
 ## Session Continuity
 
-Last session: 2026-12-25
-Stopped at: Plan 06-05 created
-Next action: /paul:apply .paul/phases/06-tape-e-glitch/06-05-PLAN.md
+Last session: 2026-12-26
+Stopped at: 06-05 APPLY checkpoint (decisões 1 P2, 2 USB input, 3 custo, 4 R4 punch-in)
+Next action: Carlos answers the 06-05 checkpoint; then finish APPLY and /paul:unify
 Resume file: .paul/phases/06-tape-e-glitch/06-05-PLAN.md
 Resume context:
 - 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador, dub/input 0–100 %, varispeed 25–200 %, reverso, cabeça no inteiro 3 (T1), apagar O(1); tape_beat 206757f0

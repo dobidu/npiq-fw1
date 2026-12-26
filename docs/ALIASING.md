@@ -1031,3 +1031,115 @@ The aliasing-auditor's step 1 (classification), on the second read head that 06-
 
 So there is no new nonlinear path and no new threshold case. One case falls outside 06-01's grid: half speed under a
 TAPE speed of 50 %.
+
+## Phase 6 close (plan 06-05)
+
+Plan 06-05, Task 1 (`/aliasing-auditor`). Two cases that 06-01's grid does not cover. The grid was copied from
+06-05-PLAN.md AC-1 into `tools/alias/tape_aliasing.py`'s header and committed alone before any run (e07e3c3). That
+commit also records what AC-1 leaves open:
+- the stacked case's signs;
+- the start of P2's frame;
+- J1's amplitude and loop;
+- the jumps' spacing;
+- the spectrum's frames.
+
+`make alias-phase6` runs alias-tape (unchanged: 10 of 25 over, as above), then P2 and J1 into
+`build/gcc/tape_alias6.txt`. It is not part of make test.
+
+### Classification (the skill's step 1)
+
+- **P2, half speed under a slow TAPE.** The same Hermite read and half-band interpolator as P1, at a composed speed
+  v × k of 12.5–25 %. The cause looked for is T2's: the Hermite's image of a line tone at f sits at (Fs/2 − f) in the
+  line. Read at v × k, it comes out at (Fs/2 − f) × v × k. Nothing folds (v × k < 100 %).
+- **J1, a jump.** 06-01's crossfade, two linear reads with linear weights over 32 half-rate samples. It is not a
+  static nonlinearity and not stationary, so SAR does not apply. The gate is the step it leaves: the 2nd difference
+  against 06-01's restart bound, the method of `test_glitch_return`.
+
+### P2: all eight over, as classified
+
+The word is written to `glitch_req` and taken by `npiq_tape_begin`. The frame starts 0.5 s after the take, past the
+glide and the ramp.
+
+| tone | TAPE 25 % (12.5 %) | 35 % (17.5 %) | 50 % (25 %) | −35 %, reverse + half (+17.5 %) |
+|---|---|---|---|---|
+| 5 kHz | 26.5 / −26.5 at 2 133 Hz | 26.5 / −26.1 at 2 984 Hz | 26.5 / −26.6 at 4 265 Hz | 26.5 / −26.1 at 2 984 Hz |
+| 10 kHz | 3.8 / −3.8 at 1 508 Hz, A2k −20.3 dBFS | 3.8 / −3.9 at 2 111 Hz | 3.8 / −3.8 at 3 016 Hz | 3.8 / −3.9 at 2 111 Hz |
+
+(SAR dB / AMAX dB.) Every image is where the classification puts it: (22 059 − f) × v × k. For example,
+12 059 × 0.125 = 1 507 Hz.
+
+The image's level re the tone does not depend on the speed: 26.5 dB at 5 kHz and 3.8 dB at 10 kHz, the same as T2 at
+50 %. It is set by where the tone sits in the line's band, f / (Fs/2). A slow read only moves the image down, and
+under 2 kHz only at the slowest (10 kHz at 12.5 %). 06-03's note expected the images to be louder under 25 %. The
+measurement corrects that: they are no louder, only lower in frequency.
+
+The read's passband at 10 kHz is −4.5 dB, the Hermite at fractional positions, as T2.
+
+### J1: every jump under the bound
+
+A 999.8 Hz sine loop at −12 dBFS (1 935 periods in 42 692 half-rate samples, the seam continuous), the TAPE at 100 %,
+seed 605. Each jump is gated from 64 frames before it to 64 after its crossfade.
+
+| jumps | count | worst 2nd difference | median | sidebands, worst / median (reported) |
+|---|---|---|---|---|
+| slices | 64 | 0.00842 | 0.00584 | −14.8 / −19.9 dB |
+| repeat 1/16 wraps | 64 | 0.00880 | 0.00564 | −14.4 / −31.2 dB |
+| gesture entries | 8 | 0.00510 | 0.00508 | −89.9 / −92.0 dB (no jump: the take is at the flow head) |
+| gesture releases | 8 | 0.00880 | 0.00818 | −14.3 / −14.3 dB |
+| loop starts | 13 | 0.01042 | 0.00875 | −15.3 / −16.8 dB |
+| slices under DUB 50 % | 8 | 0.00705 | 0.00559 | −15.0 / −19.8 dB |
+| slice_near under DUB | 8 | 0.00509 | 0.00507 | −87.0 / −88.5 dB (lands where the head is) |
+
+The bound is 0.01112. All 173 jumps are under it, so J1 passes. The sine's own 2nd difference is 0.00507. The
+sidebands (the largest non-harmonic component in a 2048-sample frame centred on the crossfade) are the jump itself: a
+phase step in a sine, spread by a 1.45 ms fade. They are reported, not gated.
+
+### Outside the grid: the punch-in
+
+J1's overdub run arms the TAPE in the middle of a loop, the way 06-03's glitch demo does (7a). That arm leaves a step
+in the line, heard on every pass after it:
+- 2nd difference 0.0576 at its worst, median 0.0405 over 13 passes: 5× the restart bound.
+- 0.0207 where a later pass re-recorded it, at half its level (dub 50 %).
+
+The settings were ramped before the arm, so the step is the arm alone. Two causes:
+- **The decimator rests while disarmed.** `npiq_tape_rec` does not run it while disarmed. At the arm it resumes from
+  stale state, here zeros, and its transient is written into the line.
+- **Nothing fades the write.** From the arm on, the write is in × input + old × dub; before it, the line held old.
+  With other material on the bus this is a step of (in × input + old × (dub − 1)) at the arm's position. The
+  punch-out does the same in reverse. Here it measured 0.0016, because the bus re-recorded the same sine.
+
+| # | Source | Measured | Proposal and cost (estimates, not built) | Recommendation |
+|---|---|---|---|---|
+| R4 | Punch-in and punch-out mid-loop | 0.0576 at the arm's position, 5× the restart bound | A punch fade: a write weight ramped 0→1 at the arm and 1→0 at the disarm over NPIQ_TAPE_RAMP (32 half-rate samples), s = old + a × (in × input + old × (dub − 1)). Also keep the decimator running while the TAPE plays, so it is primed at the arm. About +3 cycles a half-rate sample on the armed path: about +1.5 cycles/frame ×2 on make cost, which counts the armed path. Priming the decimator while disarmed adds nothing to that bound, which already counts it armed. One float of state. | Put to the 06-05 checkpoint (decision 4). It is a core change, so it is a plan of its own with a golden prediction; tape_glitch's 7a arm would move. |
+
+## Phase 6 verdicts (closing table)
+
+| # | Source | Measured | Verdict | Remedy and cost (not built) | Recommendation |
+|---|---|---|---|---|---|
+| T1 | Read at 100 %, the passband | −0.1 dB at 10 kHz after (a) | Fixed at 06-01 (head at the integer 3) | none | closed |
+| T2 | The Hermite's images, 50 % / 141 % | 5 kHz −27 dB; 10 kHz −4 dB; 5 kHz folds to 2 kHz at 141 % | Over; accepted at 06-01 | (a) six-point read, about +30 cycles/frame ×2; (b) polyphase, about +80 ×2 and 2 KiB | accept (06-01) |
+| T3 | The half-band interpolator's image | −43.7 dB at 12 059 Hz | Over; accepted | a longer half-band, about +20 ×2 | accept (06-01) |
+| T4 | Varispeed folding above 100 % | 10 kHz at 141 / 200 % fold whole | Over; accepted as the varispeed's character | T2 (b) | accept (06-01) |
+| T5 | The int16 clamp | SAR 39 / 13 dB, 6 dB in | Over; accepted | ADAA1 soft clip, about +25 ×2 | accept (06-01) |
+| P2 | Half speed under a slow TAPE (12.5–25 %) | 5 kHz −26.5 dB; 10 kHz −3.8 dB; 10 kHz at 12.5 % images at 1 508 Hz (A2k −20.3 dBFS) | Over: T2's images, the same level at any speed, moved down by v × k | (a) T2 (a), about +30 cycles ×2; (b) clamp v × k at 25 %, about 2 cycles: it keeps the images above 3 kHz for a 10 kHz tone but does not lower them | **(a) accept**, as heard at 06-03. The clamp buys only the image's frequency. |
+| J1 | Slice, window, gesture and loop jumps (173) | worst 0.01042 against 0.01112 | Pass | none | closed |
+| R4 | Punch-in mid-loop (outside the grid) | 0.0576, 5× the bound | Over | the punch fade above, about +1.5 cycles/frame ×2 | the checkpoint decides (a plan of its own) |
+
+Sources:
+- Niemitalo, "Polynomial interpolators for high-quality resampling of oversampled audio", 2001: the Hermite's images
+  and their level against the tone's position in the band.
+- Laakso, Välimäki, Karjalainen and Laine, "Splitting the unit delay", IEEE Signal Processing Magazine 13(1), 1996.
+- Valenzuela and Constantinides, IEE Proc. G 130(6), 1983: the polyphase half-band (the decimator R4 resumes).
+- 06-01's restart bound (tests/test_tape.c test_seam, test_glitch_return).
+
+Departures from the grid, all written in e07e3c3 before the run:
+- J1's window runs from 64 frames before a jump to 64 after its crossfade. That is stricter than ±64 around the take,
+  because it includes the crossfade's end.
+- The spectrum is each jump's frame against the sine, not the output minus an ideal crossfaded loop.
+
+After the first run, two changes:
+- `tape_tone jump` ramps the overdub settings before the arm, so the step is the arm alone.
+- It ends with a disarm and one more loop, so the punch-out is heard.
+
+These moved only the punch rows and the loop starts' row. The extra loop added two loop starts (11 → 13; worst 0.01042
+both times). The other J1 rows are the same as the first run's, to the digit.

@@ -586,6 +586,8 @@ static void test_tape_scan(void)
             T_CHECK(TU.peak[b] == ref_peak(len, b), "len %u: bucket %u %u, reference %d", (unsigned)len, (unsigned)b,
                     TU.peak[b], ref_peak(len, b));
         T_CHECK(TU.peak[255] == 255u, "len %u: the last bucket holds -32768 as 255", (unsigned)len);
+        T_CHECK(s.next == 0u, "len %u: 8 calls of 32 cover the 256 buckets once and end where they began (next %u)",
+                (unsigned)len, (unsigned)s.next);
         T_CHECK(live_tape_scan(&TT, &TU, &s) == 0u, "len %u: a second pass changes nothing", (unsigned)len);
     }
     /* restarts: an erase, a new first pass, a changed len; and an empty TAPE keeps the table zero */
@@ -642,6 +644,11 @@ static void test_tape_fill(void)
     T_CHECK(TU.speed == 25u && TU.rev == 1u && TU.dub == 100u && TU.input == 70u, "settings %u %u %u %u", TU.speed,
             TU.rev, TU.dub, TU.input);
     T_CHECK(live_tape_fill(&TT, &c, 16u, &TU) == 0u, "the same state: nothing changed");
+    TT.w = 10000u;                       /* the write head standing at len (past the loop's end): drawn at 0 */
+    r = live_tape_fill(&TT, &c, 16u, &TU);
+    T_CHECK(r == LIVE_TAPE_MOVED && TU.w == 0u, "w at len: clamped to 0 (w %u)", (unsigned)TU.w);
+    TT.w = 9999u;
+    (void)live_tape_fill(&TT, &c, 16u, &TU);
     TT.gon = 1;
     TT.glitch_mode = 3u | 4u;
     TT.gn = 20000u;                      /* past len: clamped to len */

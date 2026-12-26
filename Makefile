@@ -82,7 +82,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat golden-wear-beat golden-fx-beat golden-pump-beat golden-tape-beat golden-tape-slices golden-tape-glitch demo-tape alias-tape demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix alias-wear demo-wear alias-fx demo-fx demo-pump alias-pump alias-phase5 demo-close emu-smoke
+.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat golden-wear-beat golden-fx-beat golden-pump-beat golden-tape-beat golden-tape-slices golden-tape-glitch demo-tape alias-tape alias-phase6 demo-phase6 demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix alias-wear demo-wear alias-fx demo-fx demo-pump alias-pump alias-phase5 demo-close emu-smoke
 
 all: test
 
@@ -499,6 +499,11 @@ alias-tape:
 	$(MAKE) --no-print-directory build/gcc/tape_tone HCC=gcc
 	$(PYTHON) tools/alias/tape_aliasing.py build/gcc/tape_tone --out build/gcc/tape_alias.txt
 
+# the phase 6 aliasing close (plan 06-05, docs/ALIASING.md "Phase 6"): alias-tape (R1-R3, P1), then P2 (half speed
+# under a slow TAPE) and J1 (slice and window jumps, gated on 06-01's restart bound). numpy; not part of make test
+alias-phase6: alias-tape
+	$(PYTHON) tools/alias/tape_aliasing.py build/gcc/tape_tone --phase6 --out build/gcc/tape_alias6.txt
+
 alias-pump:
 	$(MAKE) --no-print-directory build/gcc/pump_tone HCC=gcc
 	$(PYTHON) tools/alias/pump_aliasing.py build/gcc/pump_tone --out build/gcc/pump_alias.txt
@@ -552,6 +557,26 @@ demo-pump:
 	@mkdir -p build/demo-pump
 	build/gcc/npiq_render --instrument --pump-tour --fm-patch 4 --cloud-patch 1 --seconds 32 --out build/demo-pump/pump_demo.wav
 	@echo "build/demo-pump/pump_demo.wav: 0-8 s off; 8-16 s depth 50 %, release 1/8; 16-24 s depth 90 %, release 1/4; 24-28 s the snare as the key; 28-32 s manual hits on every beat, the kick muted"
+
+# the phase 6 close heard and seen (plan 06-05): demo-tape's four WAVs, the P2 case (half speed under a TAPE at 35 %,
+# --tape-glitch-slow, demo only), the four TAPE screens at x3, and a README. Host only; not part of make test
+TAPE_SCENES6 := sound-tape sound-tape-glitch stage-tape time-tape
+demo-phase6: demo-tape ui-views
+	@mkdir -p build/demo-phase6
+	cp build/demo-tape/tape_stages.wav build/demo-tape/tape_hold.wav build/demo-tape/tape_slices.wav build/demo-tape/tape_glitch.wav build/demo-phase6/
+	build/gcc/npiq_render --instrument --tape-glitch-slow --seconds 10 --out build/demo-phase6/tape_half_slow.wav
+	@for s in $(TAPE_SCENES6); do cp build/ui/$$s-x3.png build/demo-phase6/ || exit 1; done
+	@printf '%s\n' \
+	  "npiq FW-1 phase 6 (the TAPE and its glitch), plan 06-05: what each file shows" "" \
+	  "tape_stages.wav  0-1.94 s the first pass (TRACK 4 silent), then the overdub at dub 50 %; from 4.08 s disarmed at 50 % speed; from 6.80 s reversed at 100 %" \
+	  "tape_hold.wav    60 s armed at dub 100 %, input 100 %: the bus re-recorded on itself until the clamp holds it (T5)" \
+	  "tape_slices.wav  0-3.88 s the first pass and an overdub; from 4.08 s TRACK 4 chops the loop in 8 slices (a re-ordered bar, DRAG +4 ms, JITTER 30, chance 70 % on two steps, a RICOCHET on step 9); from 8.16 s reversed" \
+	  "tape_glitch.wav  from 4.08 s the loop at 100 %; 4.53 s freeze (1 s); 6.03-8.53 s repeat 1/4 .. 1/64; 9.03 s reverse (1 s); 10.53 s half speed (1 s); 12.03 s repeat 1/16 reversed with the TAPE armed (7a, printed into the loop: the arm at 12.03 s is a punch-in, R4)" \
+	  "tape_half_slow.wav  P2, for decision 1: from 4.08 s the loop at 35 %; 5.53-7.53 s half speed held (the read at 17.5 %); then 35 % again. Listen for the images under the slowed loop (docs/ALIASING.md P2)" \
+	  "sound-tape-x3.png, sound-tape-glitch-x3.png  the SOUND TAPE figure: reels on the speed ruler, the dub/input bars, the loop's wave with its slices and heads; and with a gesture's window" \
+	  "stage-tape-x3.png  the STAGE with LANE 4 as the loop's wave on the steps' axis; time-tape-x3.png  the TIME view of TRACK 4" \
+	  > build/demo-phase6/README.txt
+	@echo "build/demo-phase6/: README.txt says what each file shows"
 
 demo-tape:
 	$(MAKE) --no-print-directory build/gcc/npiq_render HCC=gcc

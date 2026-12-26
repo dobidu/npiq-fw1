@@ -7,6 +7,17 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 6 — TAPE and glitch (host, before M1)
 
+- **06-05** Phase 6 close (docs/ALIASING.md "Phase 6 close", 06-05-EVIDENCE.md):
+  - **Aliasing**: `make alias-phase6` adds two cases. P2 (half speed under a slow TAPE, 12.5–25 %) is over the
+    threshold as classified: T2's Hermite images, at the same level at any speed, moved down by v × k. J1 (173 slice,
+    window, gesture and loop jumps, also under DUB and slice_near) is all under 06-01's restart bound. The closing
+    table holds T1–T5, P2 and J1, and R4, found outside the grid: a punch-in mid-loop prints an unfaded step.
+  - **RT review** of the whole TAPE path from `npiq_render` / `bus_chunk` and of the UI's read side (AC-10 for
+    phase 6). The report is in 06-05-EVIDENCE.md.
+  - **Mutants**: `tests/mutate_live_tape.py` (16) on `live_tape_scan` / `live_tape_fill`; test_live gains two checks
+    (a full scan ends where it began; a write head at len is drawn at 0).
+  - **Demo**: `make demo-phase6` (demo-tape's WAVs, `--tape-glitch-slow` for P2, the four TAPE screens ×3, a README).
+    `words.tsv` gains freeze, repeat and half. `host/tape_tone` gains the `glitch` and `jump` modes.
 - **06-04** The TAPE on the screens (docs/UI.md "The TAPE on the screens"):
   - **SOUND page 1, focus TAPE**: two reels on a speed ruler (25–200 % at 1 px a %), dub and input bars, the
     direction arrow; one marked spoke turns half a turn a second at 100 %. Bands 3–4: the whole loop's wave with its

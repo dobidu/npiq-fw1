@@ -63,7 +63,10 @@
  *            repeat 1/16 reversed; the flow between them. Every change on an even frame, a call ending at each (the
  *            take lands on the same half-rate sample at any block split). The golden tests/golden/tape_glitch.sha256.
  *            The glitch counters on stdout at the end. --tape-glitch-armed (make demo-tape only, never a golden): the
- *            same, the TAPE armed during the last gesture (decision 7a: the gesture printed into the loop)
+ *            same, the TAPE armed during the last gesture (decision 7a: the gesture printed into the loop).
+ *            --tape-glitch-slow (make demo-phase6 only, never a golden; plan 06-05 P2): the same run to the disarm,
+ *            which also sets the TAPE to 35 %; then 1 s of the loop at 35 %, half speed held 2 s (the read at
+ *            17.5 %), the loop at 35 % again
  * --tape-hold instrument mode (make demo-tape): the TAPE demo armed throughout at dub 100 %, input 100 %: the clamp
  *            holds it (the count on stdout)
  * Every instrument mode attaches an empty TAPE (plan 06-01): unarmed, it adds nothing (the older goldens prove it).
@@ -146,7 +149,7 @@ static int usage(void)
     fprintf(stderr, "usage: npiq_render --out F.wav [--seed S] [--seconds T] "
                     "[--block N | --random-blocks] [--master Q] [--instrument [--fm-patch P] [--cloud-patch P] "
                     "[--pitch-demo | --sound-demo | --own-copy | --mix-demo | --mix-tour | --wear-demo | --wear-tour | --fx-demo | --fx-tour | "
-                    "--pump-demo | --pump-tour | --tape-demo | --tape-slices | --tape-glitch | --tape-glitch-armed | --tape-hold] [--no-limiter]]\n");
+                    "--pump-demo | --pump-tour | --tape-demo | --tape-slices | --tape-glitch | --tape-glitch-armed | --tape-glitch-slow | --tape-hold] [--no-limiter]]\n");
     return 2;
 }
 
@@ -167,8 +170,13 @@ static const glitch_ev glitch_ev_list[] = {
     { 12, NPIQ_GLITCH_NONE, 0, 0, 1, 0, 2 }, { 14, NPIQ_GLITCH_NONE, 0, 0, 0, 0, 2 },
     { 15, NPIQ_GLITCH_REPEAT, 2, 1, 0, 1, 1 }, { 17, NPIQ_GLITCH_NONE, 0, 0, 0, 0, 0 },
 };
-#define GLITCH_N (sizeof glitch_ev_list / sizeof glitch_ev_list[0])
-#define GLITCH_AT(i) (GLITCH_T0 + glitch_ev_list[i].k * GLITCH_HALF)
+/* --tape-glitch-slow's script (plan 06-05): half speed from 1 s to 3 s after GLITCH_T0 */
+static const glitch_ev glitch_slow_list[] = {
+    { 2, NPIQ_GLITCH_NONE, 0, 0, 1, 0, 2 }, { 6, NPIQ_GLITCH_NONE, 0, 0, 0, 0, 2 },
+};
+#define GLITCH_N (tape_slow ? sizeof glitch_slow_list / sizeof glitch_slow_list[0] \
+                            : sizeof glitch_ev_list / sizeof glitch_ev_list[0])
+#define GLITCH_AT(i) (GLITCH_T0 + (tape_slow ? glitch_slow_list : glitch_ev_list)[i].k * GLITCH_HALF)
 typedef char glitch_even[(GLITCH_T0 | GLITCH_HALF) % 2u == 0u && GLITCH_T0 > NPIQ_TAPE_SLICES_ON ? 1 : -1];
 
 int main(int argc, char **argv)
@@ -178,7 +186,7 @@ int main(int argc, char **argv)
     int random_blocks = 0, instrument = 0, pitch_demo = 0, sound_demo = 0, own_copy = 0, mix_demo = 0, seed_given = 0, i;
     int mix_tour = 0, no_limiter = 0, stage = 0, wear_demo = 0, wear_sw = 0, wear_tour = 0, fx_demo = 0, fx_sw = 0, fx_tour = 0;
     int pump_demo = 0, pump_sw = 0, pump_tour = 0, tape_demo = 0, tape_sw = 0, tape_hold = 0, tape_slices = 0;
-    int tape_glitch = 0, glitch_armed = 0;
+    int tape_glitch = 0, glitch_armed = 0, tape_slow = 0;
     uint32_t g_i = 0u, g_count = 0u, g_q = 0u;
     static const uint32_t glitch_at[2] = { NPIQ_TAPE_SLICES_ON, 0xFFFFFFFFu };
     static const uint32_t tape_at0[2] = { NPIQ_TAPE_DEMO_SLOW, NPIQ_TAPE_DEMO_REV };
@@ -222,6 +230,7 @@ int main(int argc, char **argv)
         if (strcmp(a, "--tape-slices") == 0) { tape_slices = 1; continue; }
         if (strcmp(a, "--tape-glitch") == 0) { tape_glitch = 1; continue; }
         if (strcmp(a, "--tape-glitch-armed") == 0) { tape_glitch = glitch_armed = 1; continue; }
+        if (strcmp(a, "--tape-glitch-slow") == 0) { tape_glitch = tape_slow = 1; continue; }
         if (v == NULL) return usage();
         if (strcmp(a, "--out") == 0) out = v;
         else if (strcmp(a, "--seed") == 0) { if (!parse_u32(v, &seed)) return usage(); seed_given = 1; }
@@ -358,6 +367,24 @@ int main(int argc, char **argv)
             n = tape_at[tape_sw] - done;     /* a call ends at each TAPE edit */
         if (tape_glitch && tape_sw == 0 && done == tape_at[0]) {
             npiq_engine_tape_arm(&eng, 0u);   /* the loop fixed at 100 %: no edit */
+            if (tape_slow) {                 /* --tape-glitch-slow: the TAPE to 35 % (demo only) */
+                npiq_pattern *p;
+                const npiq_tape_cfg *tc;
+                (void)npiq_edit_sync(&eng);
+                p = npiq_edit_begin(&eng);
+                if (p == NULL) {
+                    fprintf(stderr, "npiq_render: the TAPE demo's edit was refused\n");
+                    fclose(f);
+                    return 1;
+                }
+                tc = &p->trk[NPIQ_TRACK_TAPE].slot.tape;
+                (void)npiq_pattern_tape_set(p, 35u, tc->rev, tc->dub, 100u - tc->input_off);
+                if (npiq_edit_publish(&eng) != 0) {
+                    fprintf(stderr, "npiq_render: the TAPE demo's edit was refused\n");
+                    fclose(f);
+                    return 1;
+                }
+            }
             printf("tape-glitch %.2f s: disarmed (len %u, passes %u)\n", done / (double)NPIQ_FS_NOMINAL,
                    (unsigned)tape.len, (unsigned)tape.passes);
             tape_sw = 2;
@@ -365,7 +392,7 @@ int main(int argc, char **argv)
         if (tape_glitch && g_i < GLITCH_N && done < GLITCH_AT(g_i) && n > GLITCH_AT(g_i) - done)
             n = GLITCH_AT(g_i) - done;     /* a call ends at each word: an even frame */
         if (tape_glitch && g_i < GLITCH_N && done == GLITCH_AT(g_i)) {
-            const glitch_ev *g = &glitch_ev_list[g_i];
+            const glitch_ev *g = &(tape_slow ? glitch_slow_list : glitch_ev_list)[g_i];
             uint32_t w;
             g_count += g->press;
             w = NPIQ_GLITCH_WORD(g->mode == NPIQ_GLITCH_REPEAT ? g_q >> g->d : 0u, g->mode || g->rev || g->half ? 127u : 0u,

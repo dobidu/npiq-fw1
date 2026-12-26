@@ -240,6 +240,19 @@ docs/ALIASING.md "Phase 6": the decimator passes; the clamp, the Hermite's image
 the varispeed fold are over the threshold, each with its cause and a costed remedy. The forward head first
 started at D's fraction, which made the read at 100 % a low-pass (−13 dB at 10 kHz); T1 moved it to the integer 3.
 
+## Audits
+
+Phase 6 closes with the same audits as phases 4–5 (plan 06-05):
+- **Aliasing**: docs/ALIASING.md "Phase 6" (06-01's grid: R1–R3, P1) and "Phase 6 close" (06-05: P2, J1). The
+  closing table is T1–T5, P2, J1 and R4.
+  - **J1**: every jump (slices, windows, gestures, loop starts, slices under DUB) is under 06-01's restart bound.
+  - **R4**: a punch-in mid-loop prints an unfaded step into the line. It is outside the grid; its remedy is costed
+    there.
+- **RT**: 06-05-EVIDENCE.md's report covers every function reachable from `npiq_render` / `bus_chunk`, the UI's
+  writers (`npiq_note_push`, `npiq_glitch_push`, arm, erase, panic) and its readers (`live_tape_scan`,
+  `live_tape_fill`, `tape_frame`). It states the load and store widths from npiq.dis.
+- **Mutants**: `tests/mutate_tape.py` (the core) and `tests/mutate_live_tape.py` (the screens' read side).
+
 ## Demo
 
 `make demo-tape` writes `build/demo-tape/`: the tape_beat stages (the first pass, the overdub at 50 %, 50 % speed,
