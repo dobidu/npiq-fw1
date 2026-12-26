@@ -23,6 +23,18 @@ canvas budget `NPIQ_RAM_CANVAS` (23 040 B, docs/BUDGETS.md).
 | 1–4 | 40–199 | LANES: KIT, FM, CLOUD, TAPE, always in this order |
 | 5 | 200–239 | status: BPM, pictograms at fixed x |
 
+## STAGE, page 2, and the SCENES (07-01)
+
+- **Page 2.** HOME on the STAGE turns its page (`ui_stage.page` 2). The LANES and the status band are the same as on
+  page 1; the knob row has `morph` over KNOB 1 and nothing over KNOB 2–4. Under the label is a bar, 52 × 4 px at
+  (`UI_MORPH_X`, `UI_MORPH_Y`), filled 1 px per 2 % of `ui_stage.morph`. While KNOB 1 turns, the value shows in big
+  digits with `%`. The bar is drawn only on the STAGE's page 2, so a zeroed model draws the STAGE as before.
+- **Status band.** The SCENE box shows `a` under 50 % and `b` from 50 % (`scene_b`). The four mute squares are
+  filled for the TRACKS muted (`mute_mask`, the nearest SCENE's mutes). Neither moves a pixel.
+- **A muted TRACK's LANE** draws every point as the dotted ring (the `mute` state below), in its usual place: it
+  keeps sequencing.
+- UI goldens: `stage2-morph` (page 2 at 30 %) and `stage-scenes` (b, FM and TAPE muted).
+
 ## LANE
 
 - **Text:** the label sits at x 4. In the LANE in focus, the LENS scale (`±25ms`) sits under it, in the

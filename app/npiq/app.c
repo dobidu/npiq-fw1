@@ -91,14 +91,11 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 /* what the controls asked for that the handover has not taken yet: applied at the next npiq_edit_begin, so no detent
  * is lost while a publish is pending (AC-4) */
 static struct {
-    int drag10[UI_TRACKS];
-    int jitter[UI_TRACKS];
+    /* DRAG and JITTER (TRACKS and KIT instruments) and WEAR are the SCENES' since plan 07-01 (scn below) */
     int length[UI_TRACKS];
     int div[UI_TRACKS];
     /* TIME (plan 03-06): keyed by the instrument (TRACK) each was turned for, never by "the focus": a focus change while
      * a publish is PENDING keeps every delta on its own instrument */
-    int idrag10[NPIQ_KIT_INSTR];         /* KIT instrument DRAG, tenths of ms */
-    int ijitter[NPIQ_KIT_INSTR];         /* KIT instrument JITTER, % */
     int ichance[NPIQ_KIT_INSTR];         /* KIT instrument chance, % (stored as drop = 100 - chance) */
     int irico[NPIQ_KIT_INSTR];           /* KIT instrument RICOCHET bounce count */
     int tchance[UI_TRACKS];              /* FM / CLOUD / TAPE chance, % */
@@ -157,7 +154,13 @@ static npiq_tape tape;
 typedef char tape_line_fits[sizeof tape_line <= NPIQ_RAM_TAPE ? 1 : -1];
 static uint32_t tape_erases;             /* SEL + EDIT on SOUND with focus TAPE (host checks) */
 
-static int16_t pitch[UI_TRACKS];         /* cents (PRESETS: the PITCH DEVIATION; no sound until phase 4) */
+/* the SCENES (plan 07-01, docs/SEQ.md "SCENES"): A and B and the morph 0..100. They are the source of truth for DRAG
+ * and JITTER (each TRACK's and each KIT instrument's), the PITCH DEVIATION's cents (FM, CLOUD), WEAR and the mutes: a
+ * control writes the nearest SCENE (morph < 50: A), and the handover applies the morph to the pattern
+ * (npiq_scene_apply), then holds each DRAG within half a step of its TRACK's div. Boot: A = B = the pattern, morph 0 */
+static npiq_scene scn[2];
+static uint8_t morph;
+static uint8_t scn_dirty;                /* a SCENE or the morph changed: the handover applies them */
 /* the SIGNAL screen's scope (plan 05-05): attached once at init, on while SIGNAL page 1 is shown */
 static npiq_scope scope;
 #define FX_HOLD_MS KEYS_REC_TAP_MS       /* FX held this long (or with a key) is its LAYER, as REC */
@@ -191,6 +194,8 @@ static struct {
     uint32_t publishes;                  /* host checks */
     uint32_t deferred;                   /* handovers that found STEPS' edits waiting and the publish PENDING */
     uint32_t want_waits;                 /* handovers that found knob deltas waiting and the publish PENDING (03-06) */
+    uint8_t stpage;                      /* the STAGE's page: 1 the knobs, 2 the morph (plan 07-01) */
+    uint32_t scn_applies;                /* handovers that applied the SCENES (host checks) */
     uint8_t tpage;                       /* TIME's page: 1 the LANES, 2 the RICOCHET figure (plan 03-07) */
     int8_t mark;                         /* page 2: the focus voice's last bounce, read once a frame; -1 none */
     uint32_t mark_moves;                 /* the marker's redraws (host checks: expect marksince) */
@@ -253,6 +258,32 @@ static int clampi(int v, int lo, int hi)
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
+/* the SCENE the controls edit: the nearest (plan 07-01, audit M3) */
+static npiq_scene *scn_near(void)
+{
+    return &scn[npiq_scene_near_b(morph) ? 1 : 0];
+}
+
+/* a SCENE value at the morph, as npiq_scene_apply rounds it (half away from zero): what the screen shows before the
+ * handover */
+static int scn_mix(int a, int b)
+{
+    int d = (b - a) * (int)morph;
+    return a + (d >= 0 ? (d + 50) / 100 : -((-d + 50) / 100));
+}
+
+/* the mutes in force: the nearest SCENE's (they switch at 50 %) */
+static uint32_t scn_mutes(void)
+{
+    return scn_near()->mutes & ((1u << UI_TRACKS) - 1u);
+}
+
+static void scn_changed(void)
+{
+    scn_dirty = 1;
+    want.any = 1;
+}
+
 /* the newest pattern the UI wrote (core/'s npiq_edit_view: its own buffer, or the one it published) */
 static const npiq_pattern *view(void)
 {
@@ -298,10 +329,16 @@ static void lane_build(int t)
             live_rico(p, f, st.inst, ui.seen_ph[f], sp, bpm100, ui_lens_tenths(&ui.m), ui.mark, &ui.m);
         else
             live_time(p, f, st.inst, ui.seen_ph[f], sp, bpm100, ui_lens_tenths(&ui.m), &ui.m);
-    } else if (st.mode == STEPS_MODE_STEPS && t == ui.m.focus) {   /* the page being edited */
-        live_lane_page(p, (uint32_t)t, ui.seen_ph[t], st.page, bpm100, ui_lens_tenths(&ui.m), &ui.m.lane[t]);
     } else {
-        live_lane(p, (uint32_t)t, ui.seen_ph[t], bpm100, ui_lens_tenths(&ui.m), &ui.m.lane[t]);
+        ui_lane *l = &ui.m.lane[t];
+        uint32_t k;
+        if (st.mode == STEPS_MODE_STEPS && t == ui.m.focus)   /* the page being edited */
+            live_lane_page(p, (uint32_t)t, ui.seen_ph[t], st.page, bpm100, ui_lens_tenths(&ui.m), l);
+        else
+            live_lane(p, (uint32_t)t, ui.seen_ph[t], bpm100, ui_lens_tenths(&ui.m), l);
+        if (scn_mutes() >> t & 1u)       /* a muted TRACK: its points the dotted ring (plan 07-01, audit S2) */
+            for (k = 0; k < l->n && k < UI_NOTES_MAX; k++)
+                l->note[k].state = UI_DOT_MUTE;
     }
 }
 
@@ -324,12 +361,14 @@ static int drag_reach10(const npiq_pattern *p, int t, int div)
 
 /* the knob values of TRACK t once the pending deltas are in */
 static int cur_div(int t)    { return clampi(view()->trk[t].div + want.div[t], 0, NPIQ_DIVS - 1); }
+/* DRAG and JITTER as the knobs show them: the nearest SCENE's own (plan 07-01, audit M3), DRAG held within half a
+ * step at the TRACK's div */
 static int cur_drag10(int t)
 {
     int r = drag_reach10(view(), t, cur_div(t));
-    return clampi(view()->trk[t].drag10 + want.drag10[t], -r, r);
+    return clampi(scn_near()->drag10[t], -r, r);
 }
-static int cur_jitter(int t) { return clampi(view()->trk[t].jitter + want.jitter[t], 0, JITTER_MAX); }
+static int cur_jitter(int t) { return clampi(scn_near()->jitter[t], 0, JITTER_MAX); }
 static int cur_length(int t) { return clampi(view()->trk[t].length + want.length[t], 1, LENGTH_MAX); }
 
 /* TIME's values once the pending deltas are in (plan 03-06). A KIT instrument's DRAG is held so the KIT TRACK's DRAG +
@@ -346,9 +385,9 @@ static int cur_idrag10(int i)
 {
     int lo, hi;
     idrag_range(view(), cur_drag10(NPIQ_TRACK_KIT), &lo, &hi);
-    return clampi(view()->kit_drag10[i] + want.idrag10[i], lo, hi);
+    return clampi(scn_near()->kit_drag10[i], lo, hi);
 }
-static int cur_ijitter(int i) { return clampi(view()->kit_jitter[i] + want.ijitter[i], 0, JITTER_MAX); }
+static int cur_ijitter(int i) { return clampi(scn_near()->kit_jitter[i], 0, JITTER_MAX); }
 static int cur_ichance(int i) { return clampi(chance_of(view()->kit_drop[i]) + want.ichance[i], 0, 100); }
 static int cur_irico(int i) { return rico_count(view()->kit_rico[i].count + want.irico[i]); }
 static int cur_tchance(int t) { return clampi(chance_of(view()->trk[t].drop) + want.tchance[t], 0, 100); }
@@ -665,7 +704,14 @@ static const npiq_track_signal *cur_sig(int t)
 {
     return want.gset >> t & 1u ? &want.gsig[t] : &view()->signal[t];
 }
-static const npiq_master_signal *cur_master(void) { return want.mset ? &want.mst : &view()->master; }
+/* the master block as the screens show it: WEAR is the SCENES' at the morph (plan 07-01) */
+static const npiq_master_signal *cur_master(void)
+{
+    static npiq_master_signal m;
+    m = want.mset ? want.mst : view()->master;
+    m.wear = (uint8_t)scn_mix(scn[0].wear, scn[1].wear);
+    return &m;
+}
 static const npiq_fx_signal *cur_fx(void) { return want.fxset ? &want.fx : &view()->fx; }
 static const npiq_pump_signal *cur_pump(void) { return want.pumpset ? &want.pump : &view()->pump; }
 
@@ -678,11 +724,9 @@ static uint8_t pct_turn(uint8_t v, int e, int max)
  * the master since plan 05-02, so it is one value whatever the focus */
 static void wear_turn(int e)
 {
-    npiq_master_signal b = *cur_master();
-    b.wear = pct_turn(b.wear, e, (int)NPIQ_WEAR_MAX);
-    want.mst = b;
-    want.mset = 1;
-    want.any = 1;
+    npiq_scene *s = scn_near();          /* the nearest SCENE's (plan 07-01) */
+    s->wear = pct_turn(s->wear, e, (int)NPIQ_WEAR_MAX);
+    scn_changed();
 }
 
 /* one knob turned e detents on SIGNAL for TRACK t (sel: SEL held). Page 1: WEAR, the TRACK's PUMP amount, echo send,
@@ -756,14 +800,19 @@ static void handover(void)
             ui.want_waits++;             /* PENDING: the knob deltas wait in want, none is lost */
         return;
     }
+    /* the SCENES are applied again when they changed, and after anything that writes what they own: a whole PITCH
+     * block (cents, audit M4), SIGNAL block (mute) or master block (WEAR), a div or a length (DRAG's reach, M5) */
+    if (want.pset[0] || want.pset[1] || want.gset || want.mset)
+        scn_dirty = 1;
     for (t = 0; t < UI_TRACKS; t++) {
         npiq_track_cfg *c = &w->trk[t];
         int d = clampi(c->div + want.div[t], 0, NPIQ_DIVS - 1), r = drag_reach10(w, t, d);
         c->div = (uint8_t)d;                         /* first: DRAG's reach depends on it */
-        c->drag10 = (int16_t)clampi(c->drag10 + want.drag10[t], -r, r);
-        c->jitter = (uint8_t)clampi(c->jitter + want.jitter[t], 0, JITTER_MAX);
+        c->drag10 = (int16_t)clampi(c->drag10, -r, r);
         c->length = (uint8_t)clampi(c->length + want.length[t], 1, LENGTH_MAX);
-        want.drag10[t] = want.jitter[t] = want.length[t] = want.div[t] = 0;
+        if (want.div[t] || want.length[t])
+            scn_dirty = 1;
+        want.length[t] = want.div[t] = 0;
         if (want.tchance[t])
             c->drop = (uint8_t)(100 - clampi(chance_of(c->drop) + want.tchance[t], 0, 100));
         if (want.trico[t])
@@ -772,18 +821,11 @@ static void handover(void)
         rico_take(&c->rico, &want.tgrav[t], &want.tbounce[t], &want.tdecay[t]);
     }
     for (t = 0; t < (int)NPIQ_KIT_INSTR; t++) {   /* TIME's KIT instruments, after the KIT TRACK's DRAG */
-        if (want.idrag10[t]) {
-            int lo, hi;
-            idrag_range(w, w->trk[NPIQ_TRACK_KIT].drag10, &lo, &hi);
-            w->kit_drag10[t] = (int16_t)clampi(w->kit_drag10[t] + want.idrag10[t], lo, hi);
-        }
-        if (want.ijitter[t])
-            w->kit_jitter[t] = (uint8_t)clampi(w->kit_jitter[t] + want.ijitter[t], 0, JITTER_MAX);
         if (want.ichance[t])
             w->kit_drop[t] = (uint8_t)(100 - clampi(chance_of(w->kit_drop[t]) + want.ichance[t], 0, 100));
         if (want.irico[t])
             w->kit_rico[t].count = (uint8_t)rico_count(w->kit_rico[t].count + want.irico[t]);
-        want.idrag10[t] = want.ijitter[t] = want.ichance[t] = want.irico[t] = 0;
+        want.ichance[t] = want.irico[t] = 0;
         rico_take(&w->kit_rico[t], &want.igrav[t], &want.ibounce[t], &want.idecay[t]);
     }
     for (t = 0; t < (int)NPIQ_PITCHED; t++)        /* PITCH (plan 04-07): the whole block, clamped by core/ */
@@ -815,6 +857,20 @@ static void handover(void)
     if (want.pumpset)
         (void)npiq_pattern_pump_set(w, &want.pump);
     want.mset = want.fxset = want.pumpset = 0;
+    if (scn_dirty) {                                 /* the SCENES at the morph (plan 07-01), last: they win */
+        npiq_scene_apply(&scn[0], &scn[1], morph, w);
+        for (t = 0; t < UI_TRACKS; t++) {            /* M5: each DRAG within half a step at its TRACK's div */
+            int r = drag_reach10(w, t, w->trk[t].div);
+            w->trk[t].drag10 = (int16_t)clampi(w->trk[t].drag10, -r, r);
+        }
+        for (t = 0; t < (int)NPIQ_KIT_INSTR; t++) {  /* the KIT instruments' within it, after the KIT TRACK's */
+            int lo, hi;
+            idrag_range(w, w->trk[NPIQ_TRACK_KIT].drag10, &lo, &hi);
+            w->kit_drag10[t] = (int16_t)clampi(w->kit_drag10[t], lo, hi);
+        }
+        scn_dirty = 0;
+        ui.scn_applies++;
+    }
 #ifdef PLAT_HOST
     if (fixture_voice >= 0) {
         npiq_rico *rr = fixture_voice < (int)NPIQ_KIT_INSTR ? &w->kit_rico[fixture_voice]
@@ -864,6 +920,10 @@ void app_init(void)
     steps_init(&st);
     keys_init(&ks);
     npiq_init_instrument(&eng, KIT_SEED, bpm100, &boot_pat);
+    npiq_scene_take(&scn[0], &boot_pat);  /* plan 07-01: A = B = the pattern, morph 0 */
+    npiq_scene_take(&scn[1], &boot_pat);
+    morph = 0;
+    scn_dirty = 0;
     (void)npiq_engine_fx_attach(&eng, fx_echo_line, NPIQ_ECHO_LEN, fx_rev_line, NPIQ_REV_LEN);
     (void)npiq_engine_tape_attach(&eng, &tape, tape_line, NPIQ_TAPE_LEN);   /* empty and unarmed (plan 06-01) */
     (void)npiq_engine_scope_attach(&eng, &scope);   /* off until SIGNAL page 1 is shown */
@@ -877,12 +937,15 @@ void app_init(void)
 static void knob(int k, int f, int e)
 {
     const npiq_track_cfg *c = &view()->trk[f];
+    npiq_scene *s = scn_near();          /* DRAG and JITTER: the nearest SCENE's (plan 07-01) */
     if (k == 0) {
         int r = drag_reach10(view(), f, cur_div(f));
-        want.drag10[f] = clampi(c->drag10 + want.drag10[f] + 10 * e, -r, r) - c->drag10;   /* 1 ms a detent */
+        s->drag10[f] = (int16_t)clampi(cur_drag10(f) + 10 * e, -r, r);   /* 1 ms a detent */
+        scn_changed();
         show_edit(0, cur_drag10(f) / 10, UI_S_MS);
     } else if (k == 1) {
-        want.jitter[f] = clampi(c->jitter + want.jitter[f] + e, 0, JITTER_MAX) - c->jitter;
+        s->jitter[f] = (uint8_t)clampi(cur_jitter(f) + e, 0, JITTER_MAX);
+        scn_changed();
         show_edit(1, cur_jitter(f), UI_S_PCT);
     } else if (k == 2) {
         want.length[f] = clampi(c->length + want.length[f] + e, 1, LENGTH_MAX) - c->length;
@@ -943,10 +1006,12 @@ static void time_knob(int k, int f, int i, int e)
         if (k == 0) {
             int lo, hi;
             idrag_range(p, cur_drag10(NPIQ_TRACK_KIT), &lo, &hi);
-            want.idrag10[i] = clampi(cur_idrag10(i) + 10 * e, lo, hi) - p->kit_drag10[i];   /* 1 ms a detent */
+            scn_near()->kit_drag10[i] = (int16_t)clampi(cur_idrag10(i) + 10 * e, lo, hi);   /* 1 ms a detent */
+            scn_changed();
             show_edit(0, ms_of(cur_idrag10(i)), UI_S_MS);
         } else if (k == 1) {
-            want.ijitter[i] = clampi(cur_ijitter(i) + e, 0, JITTER_MAX) - p->kit_jitter[i];
+            scn_near()->kit_jitter[i] = (uint8_t)clampi(cur_ijitter(i) + e, 0, JITTER_MAX);
+            scn_changed();
             show_edit(1, cur_ijitter(i), UI_S_PCT);
         } else if (k == 2) {
             want.ichance[i] = clampi(cur_ichance(i) + e, 0, 100) - chance_of(p->kit_drop[i]);
@@ -989,6 +1054,11 @@ static void set_screen(int screen)
             ui.m.edit = -1;
             ui.dirty |= 0x3Fu;
             npiq_engine_scope_on(&eng, ui.gpage == 1u);
+        } else if (screen == UI_SCREEN_STAGE) {   /* HOME on the STAGE: the other page (plan 07-01) */
+            ui.stpage = (uint8_t)(ui.stpage == 2u ? 1u : 2u);
+            ui.m.page = ui.stpage;
+            ui.m.edit = -1;
+            ui.dirty |= 1u;
         }
         return;
     }
@@ -996,6 +1066,9 @@ static void set_screen(int screen)
     ui.ppage = 1;
     ui.spage = 1;
     ui.gpage = 1;
+    ui.stpage = 1;                       /* HOME from another screen: the STAGE's page 1 (audit S5) */
+    if (screen == UI_SCREEN_STAGE)
+        ui.m.page = 1;                   /* the other screens set their own (live.c) */
     npiq_engine_scope_on(&eng, screen == UI_SCREEN_SIGNAL);   /* the scope runs only while its page is shown */
     ui.mark = -1;
     ui.m.screen = (uint8_t)screen;
@@ -1045,6 +1118,10 @@ static void labels(void)
     want_l[1] = (uint8_t)(held ? UI_S_CHANCE : UI_S_JITTER);
     want_l[2] = (uint8_t)(held ? UI_KNOB_BLANK : time ? UI_S_CHANCE : UI_S_LENGTH);
     want_l[3] = (uint8_t)(held ? UI_KNOB_BLANK : time ? UI_S_RICO : UI_S_DIV);
+    if (ui.m.screen == UI_SCREEN_STAGE && ui.stpage == 2u && !held) {   /* page 2: the morph (plan 07-01) */
+        want_l[0] = UI_S_MORPH;
+        want_l[1] = want_l[2] = want_l[3] = UI_KNOB_BLANK;
+    }
     if (time && ui.tpage == 2u && !held) {   /* page 2: the ball (plan 03-07) */
         want_l[0] = UI_S_GRAV;
         want_l[1] = UI_S_BOUNCE;
@@ -1317,6 +1394,16 @@ static void input(void)
         len[k] = (uint8_t)cur_length(k);
     if (steps_keys(&st, keys, (int)(btn >> B_REC & 1u), &nf, len))
         steps_changed();
+    if (st.scene_req) {                  /* OP5 / OP6 in STEPS: SCENE A / B whole (plan 07-01) */
+        morph = st.scene_req == 2u ? (uint8_t)NPIQ_SCENE_MORPH_MAX : 0u;
+        st.scene_req = 0;
+        scn_changed();
+    }
+    if (st.mute_req | ks.mute_req) {     /* REC + OP1-OP4 (KEYS, STEPS): the nearest SCENE's mutes */
+        scn_near()->mutes ^= (uint8_t)(st.mute_req ^ ks.mute_req);
+        st.mute_req = ks.mute_req = 0;
+        scn_changed();
+    }
     if (nf != f)
         set_focus(f = nf);
     if (st.mode == STEPS_MODE_STEPS && ((down >> B_OCTDN & 1u) || (down >> B_OCTUP & 1u)))
@@ -1341,8 +1428,11 @@ static void input(void)
     if ((e = plat_enc(EN_PRESET)) != 0) {
         if (holding)
             (void)steps_turn(&st, shown(), -1, e);   /* a turn: no toggle at the release */
-        if (!sel)
-            pitch[f] = (int16_t)clampi(pitch[f] + e, -50, 50);
+        if (!sel && (f == (int)NPIQ_TRACK_FM || f == (int)NPIQ_TRACK_CLOUD)) {   /* KIT, TAPE: nothing (07-01) */
+            npiq_scene *s = scn_near();  /* the PITCH DEVIATION, 1 cent a detent, the nearest SCENE's */
+            s->cents[f] = (int8_t)clampi(s->cents[f] + e, -NPIQ_PITCH_CENTS_MAX, NPIQ_PITCH_CENTS_MAX);
+            scn_changed();
+        }
     }
     if ((e = plat_enc(EN_ALGO)) != 0) {
         if (sel && f == NPIQ_TRACK_FM) { /* SEL + ALGORITHM on FM: the printed "sound", a factory patch (plan 04-03) */
@@ -1392,7 +1482,13 @@ static void input(void)
             sound_knob(k, ui.m.focus, sel, e);
         else if (ui.m.screen == UI_SCREEN_SIGNAL)
             signal_knob(k, ui.m.focus, sel, e);
-        else
+        else if (ui.stpage == 2u) {      /* the STAGE's page 2 (plan 07-01): KNOB 1 the morph, 1 % a detent */
+            if (k == 0) {
+                morph = (uint8_t)clampi((int)morph + e, 0, (int)NPIQ_SCENE_MORPH_MAX);
+                scn_changed();
+                show_edit(0, morph, UI_S_PCT);
+            }
+        } else
             knob(k, ui.m.focus, e);
     }
     if (ui.m.edit >= 0 && plat_ms() - ui.edit_at >= EDIT_HOLD_MS) {
@@ -1405,6 +1501,21 @@ static void input(void)
 /* after the handover: a refused lock shows "full"; the labels, the red state and the lights follow */
 static void after_handover(void)
 {
+    {                                    /* the SCENES (plan 07-01): the status band's letter and mutes, the bar */
+        uint8_t b = (uint8_t)npiq_scene_near_b(morph), mm = (uint8_t)scn_mutes();
+        if (mm != ui.m.mute_mask)
+            lanes_all();                 /* a muted LANE's points */
+        if (b != ui.m.scene_b || mm != ui.m.mute_mask) {
+            ui.m.scene_b = b;
+            ui.m.mute_mask = mm;
+            ui.dirty |= 1u << 5;
+        }
+        if (morph != ui.m.morph) {
+            ui.m.morph = morph;
+            if (ui.m.screen == UI_SCREEN_STAGE && ui.stpage == 2u)
+                ui.dirty |= 1u;
+        }
+    }
     if (st.full != full_seen) {
         full_seen = st.full;
         full_until = plat_ms() + EDIT_HOLD_MS;
@@ -2325,8 +2436,47 @@ int app_expect(const char *what, int *got)
         *got = cur_length(f);
     else if (!strcmp(what, "div"))
         *got = div_shown[cur_div(f)];
-    else if (!strcmp(what, "pitch"))
-        *got = pitch[f];
+    else if (!strcmp(what, "pitch"))            /* the PITCH DEVIATION as PRESETS shows it (the nearest SCENE's) */
+        *got = scn_near()->cents[f];
+    /* the SCENES (plan 07-01): the morph, the page, each SCENE's own values for the focus TRACK (DRAG in tenths of
+     * ms; ikdrag / ikjit: the KIT's focus instrument), and the pattern's as published (pat_*) */
+    else if (!strcmp(what, "morph"))
+        *got = morph;
+    else if (!strcmp(what, "stpage"))
+        *got = ui.stpage == 2u ? 2 : 1;
+    else if (!strcmp(what, "scene_b"))
+        *got = ui.m.scene_b;
+    else if (!strcmp(what, "mute_mask"))
+        *got = ui.m.mute_mask;
+    else if (!strcmp(what, "scn_applies"))
+        *got = (int)ui.scn_applies;
+    else if (!strncmp(what, "sc", 2) && (what[2] == 'a' || what[2] == 'b') && what[3] == '_') {
+        const npiq_scene *s = &scn[what[2] == 'b'];
+        const char *w = what + 4;
+        if (!strcmp(w, "drag")) *got = s->drag10[f];
+        else if (!strcmp(w, "jitter")) *got = s->jitter[f];
+        else if (!strcmp(w, "cents")) *got = s->cents[f];
+        else if (!strcmp(w, "wear")) *got = s->wear;
+        else if (!strcmp(w, "mutes")) *got = s->mutes;
+        else if (!strcmp(w, "ikdrag")) *got = s->kit_drag10[st.inst & 7u];
+        else if (!strcmp(w, "ikjit")) *got = s->kit_jitter[st.inst & 7u];
+        else return 0;
+    } else if (!strcmp(what, "pat_drag"))
+        *got = p->trk[f].drag10;
+    else if (!strcmp(what, "pat_jitter"))
+        *got = p->trk[f].jitter;
+    else if (!strcmp(what, "pat_cents"))
+        *got = p->trk[f].slot.pitch.cents;
+    else if (!strcmp(what, "pat_wear"))
+        *got = p->master.wear;
+    else if (!strcmp(what, "pat_ikdrag"))
+        *got = p->kit_drag10[st.inst & 7u];
+    else if (!strcmp(what, "pat_mutes")) {
+        int t;
+        *got = 0;
+        for (t = 0; t < UI_TRACKS; t++)
+            *got |= (p->signal[t].mute != 0u) << t;
+    }
     else if (!strcmp(what, "wear"))
         *got = cur_master()->wear;
     else if (!strcmp(what, "focus"))

@@ -5,6 +5,20 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ## [Unreleased]
 
+### Phase 7 — persistence, MIDI and finish (host, before M0)
+
+- **07-01** SCENES A/B with morph (docs/SEQ.md "SCENES", docs/CONTROLS.md):
+  - **SCENE**: each TRACK's and each KIT instrument's DRAG and JITTER, the PITCH DEVIATION's cents, WEAR and the
+    mutes. **Morph** 0–100 % on the STAGE's page 2 (HOME on the STAGE, KNOB 1): every number the rounded lerp,
+    mutes switching at 50 %. **OP5 / OP6** in STEPS pick A / B whole. Controls edit the nearest SCENE.
+  - **Mute**: REC held + OP1–OP4, in KEYS and STEPS, never arms, never moves the focus or a step. It goes silent
+    over the mix ramp, keeps sequencing and keying the PUMP, and a muted TAPE keeps recording. The status band shows
+    the letter and the mutes; a muted LANE is dotted.
+  - **PRESETS sounds**: ±50 cents on FM and CLOUD, held notes following at the next control tick; on KIT and TAPE it
+    does nothing.
+  - Every golden before 07-01 is byte-identical. New: scene_beat (16 s, the morph A → B → A a bar at a time) and two
+    UI scenes. `NPIQ_RAM_RAMCODE` 45 568 → 46 080 (Carlos, 2026-12-26). `tests/mutate_scene.py` 35/35.
+
 ### Phase 6 — TAPE and glitch (host, before M1)
 
 Phase 6 closed on the host on 2026-12-26 (06-01 to 06-06). The [M0] steps stay open: key pressure and real RAM

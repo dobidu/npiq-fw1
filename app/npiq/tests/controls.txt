@@ -60,11 +60,12 @@ wait 100
 expect div 12
 expect edit 3
 wait 1500
-# PRESETS and ALGORITHM: the PITCH and SIGNAL DEVIATIONS (ALGORITHM: the master WEAR macro since plan 05-05)
+# PRESETS and ALGORITHM: the PITCH and SIGNAL DEVIATIONS (ALGORITHM: the master WEAR macro since plan 05-05). The
+# focus is the KIT: PRESETS does nothing there (plan 07-01; it sounds on FM and CLOUD, tests/scenes.txt)
 spin PRESET 7
 spin ALGO 12
 wait 50
-expect pitch 7
+expect pitch 0
 expect wear 12
 # SEL held: the printed meaning, SELECT chooses the TRACK; FM's DRAG is the demo's +12 ms
 press SEL

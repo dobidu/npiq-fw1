@@ -15,10 +15,20 @@ This is SIGNAL's first part: WEAR, PUMP, the echo and the reverb come in the nex
 | `echo` | 0 … 100 | % send to the echo bus |
 | `reverb` | 0 … 100 | % send to the reverb bus |
 | `pump` | 0 … 100 | this TRACK's PUMP amount: how far the key ducks it (plan 05-04, docs/PUMP.md) |
-| `pad[3]` | 0 | |
+| `mute` | 0, 1 | plan 07-01: 1 mutes the TRACK (below) |
+| `pad[2]` | 0 | |
 
 The default block (all zero) is 0 dB, centre, no sends. That leaves the old goldens unchanged bit for bit.
 `npiq_pattern_signal_set` clamps each field to its range and counts the clamps. It refuses a bad TRACK.
+
+**Mute** (plan 07-01). `npiq_mix_gains` gives a muted TRACK the off level, so L, R and both sends are exactly 0. The
+change goes through the ramp below like any other, so a mute or an unmute takes 5.8 ms and never clicks. Only the gain
+changes:
+- the TRACK keeps sequencing and its voices keep running (an unmute comes back in time, mid-note);
+- a muted KIT or FM still keys the PUMP;
+- a muted TAPE still records the bus.
+
+The mutes come from the SCENES (docs/SEQ.md "SCENES"); REC + OP1–OP4 toggles them (docs/CONTROLS.md).
 
 ## Level and pan law
 

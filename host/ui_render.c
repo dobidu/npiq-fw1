@@ -18,6 +18,8 @@
  * AC-15 on the scene: every WEAR 33/50/66/83/100 x tick 0..15 against the WEAR 0 render (the measure identical, no
  * new red, CLEAN SCREEN = WEAR 0), prints the changed data share at WEAR 100, and with --visible P fails under P %.
  *
+ * The SCENES (plan 07-01): stage2-morph (the STAGE's page 2, morph 30), stage-scenes (SCENE b, FM and TAPE muted).
+ *
  * The TAPE (plan 06-04): sound-tape (SOUND page 1, 141 %, dub 50 %, overdubbing: the red write head), sound-tape-glitch
  * (repeat 1/8 reversed: the window, the flow head, the mode words), stage-tape (LANE 4's wave on the demo beat at 50 %:
  * the head away from the cursor), time-tape (TIME with focus TAPE, TRACK 4 32 steps: pages 3-4 past it), all from a
@@ -32,6 +34,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "../ui/draw.h"
 #include "../ui/stage.h"
 #include "../ui/palette.h"
 #include "../ui/wear.h"
@@ -554,7 +557,25 @@ int main(int argc, char **argv)
                 clean = wear_scenes[k].clean;
         }
     band.px = band_px;
-    if (!strcmp(scene, "demo")) {
+    if (!strcmp(scene, "stage2-morph") || !strcmp(scene, "stage-scenes")) {
+        /* the SCENES (plan 07-01): stage2-morph the STAGE's page 2 at morph 30 (KNOB 1's label and the bar);
+         * stage-scenes basic with SCENE b in force and FM and TAPE muted (their LANES' points the dotted ring) */
+        int t, j;
+        (void)ui_fixture(0, &m);
+        if (!strcmp(scene, "stage2-morph")) {
+            m.page = 2;
+            m.morph = 30;
+            m.knob_label[0] = UI_S_MORPH;
+            m.knob_label[1] = m.knob_label[2] = m.knob_label[3] = UI_KNOB_BLANK;
+        } else {
+            m.scene_b = 1;
+            m.mute_mask = 1u << UI_TRK_FM | 1u << UI_TRK_TAPE;
+            for (t = 0; t < UI_TRACKS; t++)
+                for (j = 0; j < m.lane[t].n && (m.mute_mask >> t & 1u); j++)
+                    m.lane[t].note[j].state = UI_DOT_MUTE;
+        }
+        k = 0;
+    } else if (!strcmp(scene, "demo")) {
         static npiq_pattern p;
         uint32_t bpm100 = npiq_pattern_demo_beat(&p);
         npiq_pattern_tape_clear(&p);       /* the app's boot pattern (plan 06-02, M6 (a)) */

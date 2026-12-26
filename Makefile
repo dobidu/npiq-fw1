@@ -28,7 +28,7 @@ UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c ui/wear.c
 UI_HDR   := $(wildcard ui/*.h)
 UI_HOST  := host/png.c host/ui_fixtures.c
 UI_HOST_HDR := host/png.h host/ui_fixtures.h
-UI_SCENES := basic drag20 states editing rec time-kit time-fm time2-kit time2-fm pitch-fm pitch-cloud pitch2-cloud pitch-kit sound-fm sound2-fm sound-cloud sound2-cloud sound-kit signal-p1 signal-p1-wear signal-p1-sel signal-p2 signal-p2-sel signal-off stage-wear50 stage-wear100 time-wear100 pitch-wear100 signal-p1-wear100 stage-clean sound-tape sound-tape-glitch stage-tape time-tape
+UI_SCENES := basic drag20 states editing rec stage2-morph stage-scenes time-kit time-fm time2-kit time2-fm pitch-fm pitch-cloud pitch2-cloud pitch-kit sound-fm sound2-fm sound-cloud sound2-cloud sound-kit signal-p1 signal-p1-wear signal-p1-sel signal-p2 signal-p2-sel signal-off stage-wear50 stage-wear100 time-wear100 pitch-wear100 signal-p1-wear100 stage-clean sound-tape sound-tape-glitch stage-tape time-tape
 UI_GOLDEN := tests/golden/ui
 FONT_SRC := ui/font/label.txt ui/font/digits.txt
 
@@ -1050,8 +1050,8 @@ app-test:
 	build/gcc/ui_render --scene demo --out build/app/ref_demo.png
 	build/gcc/ui_render --scene pitch-fm --out build/app/ref_pitch_fm.png
 	build/gcc/ui_render --scene sound-keys --out build/app/ref_sound_keys.png
-	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
-	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape"
+	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
+	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes"
 	$(PYTHON) tests/check_app_sim.py png build/app/stage.png build/app/ref_demo.png
 	$(PYTHON) tests/check_app_sim.py audio build/app/audio.wav build/app/core.wav
 	$(PYTHON) tests/check_app_sim.py audio build/app/fm.wav build/app/core_fm.wav

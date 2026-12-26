@@ -80,6 +80,12 @@ static void knob_band(const ui_stage *m, ui_band *b)
             ui_text(b, x + 4, b->y0 + 14, UI_TEXT_LABEL, ui_str((enum ui_str_id)m->knob_label[i]), c, UI_C_BLACK, x1);
         }
     }
+    if (m->screen == UI_SCREEN_STAGE && m->page == 2) {   /* page 2 (plan 07-01): the morph's bar, a toward b */
+        int w = (stage_clamp(m->morph, 0, 100) + 1) / 2;
+        ui_rect(b, UI_MORPH_X, b->y0 + UI_MORPH_Y, UI_MORPH_W, UI_MORPH_H, UI_C_GRID);
+        if (w)
+            ui_fill(b, UI_MORPH_X + 1, b->y0 + UI_MORPH_Y + 1, w, UI_MORPH_H - 2, UI_C_TEXT);
+    }
 }
 
 /* ---- bands 1-4: LANES --------------------------------------------------------------------------------- */

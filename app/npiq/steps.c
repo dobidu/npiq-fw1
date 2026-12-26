@@ -170,7 +170,13 @@ int steps_keys(steps_state *st, uint32_t keys, int rec_held, uint8_t *focus, con
             st->held_step = (uint8_t)s;
             changed = 1;
         } else if ((b = black_index(k)) >= 0) {
-            if (b <= STEPS_B_OP4) {
+            if (b <= STEPS_B_OP4 && rec_held) {   /* REC's LAYER (plan 07-01): the TRACK's mute, nothing else */
+                st->mute_req ^= (uint8_t)(1u << b);
+                changed = 1;
+            } else if (b == STEPS_B_OP5 || b == STEPS_B_OP6) {
+                if (!rec_held)                    /* REC + OP5 / OP6: nothing */
+                    st->scene_req = (uint8_t)(b == STEPS_B_OP5 ? 1u : 2u);
+            } else if (b <= STEPS_B_OP4) {
                 if (*focus != b) {
                     *focus = (uint8_t)b;
                     steps_cancel_hold(st);

@@ -200,6 +200,16 @@ Each pitched TRACK (FM, CLOUD) has a PITCH block in the pattern, `npiq_track_pit
 - **What a sounding note does.** The TUNING (table, reference) and the spread act from each voice's next note. DRIFT,
   glide and vibrato settings act at once (`npiq_pmod_set`), as a patch change's do.
 - **The KIT's and TAPE's blocks** are never read: any value in them changes no sample (test).
+- **The PITCH DEVIATION** (plan 07-01): `cents`, ±50, PRESETS' value, from the SCENES (docs/SEQ.md "SCENES"). It
+  shifts every note of FM and CLOUD by that many cents, whatever `own` is. `npiq_pattern_pitch_set` and
+  `npiq_pattern_cents_set` clamp it (the latter refuses KIT and TAPE).
+  - **A new note** carries it: the engine adds the TRACK's cents to the note-on's event (`route_put`), on top of a
+    RICOCHET rise.
+  - **A sounding note** follows at the next control tick. `npiq_pmod_set` moves the voice's base and glide target by
+    the change (`npiq_pmod.off` keeps the offset it carries), so the tick itself is unchanged and the FM pool stays
+    at its waiver.
+  - The offset is added after the MIDI 0..127 clamp of the rise, so a note can reach MIDI 127 + 50 cents.
+  - 0 (every golden before 07-01) leaves every sample unchanged.
 
 ### RICOCHET rise
 

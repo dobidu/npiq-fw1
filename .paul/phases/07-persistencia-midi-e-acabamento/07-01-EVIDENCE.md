@@ -70,3 +70,23 @@ npiq_fm_voice_init +6, npiq_render +4. SRAM free 9 872 B (was 10 192; 8 192 kept
 - Deviation kept (stated in the prediction): the cents are added after the vpitch clamp, so a note can reach MIDI
   127 + 50 cents.
 - make test (gcc, clang), sanitize, target, cost, app-test, app-device: rc 0.
+
+## Task 2 (app and UI)
+
+- The SCENES live in the app (`scn[2]`, `morph`): the source of truth for DRAG / JITTER (TRACKS, KIT instruments),
+  cents, WEAR and mutes. Controls write the nearest SCENE (M3); the handover applies them last, after any whole
+  PITCH / SIGNAL / master block (M4) and after a div or length change, then holds DRAG within half a step (M5).
+  The dead `pitch[]` is gone: PRESETS writes cents on FM / CLOUD only.
+- steps.c: OP5 / OP6 -> scene_req; REC + OP1-OP4 -> mute_req, no focus / step / hold change (M6); REC + OP5 / OP6
+  nothing. keys.c: REC + OP1-OP4 -> mute_req, no note, never arms. tests: test_steps test_scene_keys, test_keys
+  test_rec additions.
+- STAGE page 2 (HOME on the STAGE; S5: HOME elsewhere opens page 1): KNOB 1 morph, label `morph` (ui/strings.h),
+  bar; status band scene_b / mute_mask; muted LANE points UI_DOT_MUTE (S2).
+- app/npiq/tests/scenes.txt (in make app-test): boot A = B, page 2, the morph, the edits at 30 and 80 landing in A
+  and B with the pattern at the lerp (drag 155 / 90, cents 7 / -14, wear 14 / 12), mutes in STEPS and KEYS, the 50 %
+  switch, OP5 / OP6, M5 (124 bpm: 60.5 ms half step, 40.3 at the triplet, back to 60.5), KIT instrument on TIME, M4
+  (PITCH first turn, SEL + LFO, SEL + EDIT keep -20 cents), S5. controls.txt: PRESETS on the KIT now expects 0.
+- UI golden: two new scenes (stage2-morph, stage-scenes); the other 34 byte-identical.
+- make test (gcc, clang, with the UI golden), sanitize, app-test, ui-rules, target, app-device: rc 0. `.app_ram`
+  45 784 B (unchanged by Task 2: app code is XIP). emu-smoke under `unshare -rn`: pass (screen identical to
+  ref_demo, audio correlation 1.0000), a hint only.

@@ -161,7 +161,8 @@
     X(INPUT,    "input")                   \
     X(FREEZE,   "freeze")                  \
     X(REPEAT,   "repeat")                  \
-    X(HALF,     "half")
+    X(HALF,     "half")                    \
+    X(MORPH,    "morph")
 
 #define UI_STR_ENUM_(id, text) UI_S_##id,
 enum ui_str_id { UI_STRING_TABLE(UI_STR_ENUM_) UI_S_COUNT };

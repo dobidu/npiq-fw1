@@ -1,0 +1,208 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The SCENES (plan 07-01, docs/CONTROLS.md, docs/SEQ.md "SCENES"): A and B, the morph on the STAGE's page 2, the
+# edits landing in the nearest SCENE (audit M3), the mutes (REC + OP1-OP4 in STEPS and KEYS, audit M6), OP5 / OP6,
+# DRAG held within half a step after a div change (M5), HOME's pages (S5). The pattern's values (pat_*) are the morph's
+# lerp of the SCENES' (sca_*, scb_*), rounded half away from zero.
+wait 1500
+expect morph 0
+expect scene_b 0
+expect mute_mask 0
+expect stpage 1
+# boot: A = B = the demo beat (FM DRAG +12 ms, WEAR 0, no cents)
+tapkey b1
+wait 50
+expect focus 1
+expect sca_drag 120
+expect scb_drag 120
+expect pat_drag 120
+# HOME on the STAGE: page 2, KNOB 1 the morph (1 % a detent, big digits), no other screen
+tap HOME
+wait 50
+expect stpage 2
+expect screen 0
+spin K1 30
+wait 50
+expect morph 30
+expect edit 0
+expect scene_b 0
+# morph 30: SELECT, PRESETS, ALGORITHM write A, exactly the detents turned; the pattern holds the lerp
+spin SELECT 5
+spin PRESET 10
+spin ALGO 20
+wait 50
+expect drag 17
+expect sca_drag 170
+expect scb_drag 120
+expect sca_cents 10
+expect scb_cents 0
+expect sca_wear 20
+expect scb_wear 0
+expect pitch 10
+expect pat_drag 155
+expect pat_cents 7
+expect pat_wear 14
+expect wear 14
+# morph 80: the same controls write B
+spin K1 50
+wait 50
+expect morph 80
+expect scene_b 1
+spin SELECT -5
+spin PRESET -20
+spin ALGO 10
+wait 50
+expect drag 7
+expect sca_drag 170
+expect scb_drag 70
+expect sca_cents 10
+expect scb_cents -20
+expect sca_wear 20
+expect scb_wear 10
+expect pat_drag 90
+expect pat_cents -14
+expect pat_wear 12
+# REC held + OP3 in STEPS: B's CLOUD muted; the focus, the page, the steps and the arming untouched
+press REC
+wait 50
+tapkey b2
+wait 50
+release REC
+wait 50
+expect scb_mutes 4
+expect sca_mutes 0
+expect mute_mask 4
+expect pat_mutes 4
+expect focus 1
+expect queued 0
+expect armed 0
+expect screen 0
+expect stpage 2
+# REC + OP5: nothing
+press REC
+wait 50
+tapkey b4
+wait 50
+release REC
+wait 50
+expect morph 80
+expect armed 0
+# the mutes switch at 50 %
+spin K1 -31
+wait 50
+expect morph 49
+expect scene_b 0
+expect mute_mask 0
+expect pat_mutes 0
+spin K1 1
+wait 50
+expect scene_b 1
+expect mute_mask 4
+expect pat_mutes 4
+shot scenes_mute.png
+# OP5 / OP6 in STEPS: A whole, B whole
+tapkey b4
+wait 50
+expect morph 0
+expect scene_b 0
+expect pat_drag 170
+expect pat_cents 10
+expect pat_wear 20
+expect pat_mutes 0
+tapkey b5
+wait 50
+expect morph 100
+expect pat_drag 70
+expect pat_cents -20
+expect pat_wear 10
+expect pat_mutes 4
+# KEYS: REC held + OP1 mutes the KIT in B; no note, never armed
+tap SEQ
+wait 50
+expect mode 0
+press REC
+wait 50
+tapkey b0
+wait 50
+release REC
+wait 50
+expect scb_mutes 5
+expect pat_mutes 5
+expect armed 0
+expect focus 1
+# and back: OP1 and OP3 again unmute
+press REC
+wait 50
+tapkey b0
+tapkey b2
+wait 50
+release REC
+wait 50
+expect scb_mutes 0
+expect pat_mutes 0
+tap SEQ
+wait 50
+expect mode 1
+# M5: DRAG past the reach stops at half a step (124 bpm: a sixteenth's half 60.5 ms, the triplet's 40.3); a shorter
+# div holds the applied DRAG within its own half step, and the div back applies the SCENE's again
+tap HOME
+wait 50
+expect stpage 1
+spin SELECT 200
+wait 50
+expect drag 60
+expect pat_drag 605
+spin K4 -1
+wait 50
+expect div 24
+expect pat_drag 403
+expect scb_drag 605
+spin K4 1
+wait 50
+expect div 16
+expect pat_drag 605
+# the KIT's instruments on TIME: the nearest SCENE's too (B at morph 100)
+tapkey b0
+wait 50
+tap ENV
+wait 50
+expect screen 1
+spin K1 3
+wait 50
+expect scb_ikdrag 30
+expect sca_ikdrag 0
+expect pat_ikdrag 30
+# M4: the PITCH screen's first turn, SEL + LFO and SEL + EDIT keep the cents (B's FM -20)
+tapkey b1
+wait 50
+tap LFO
+wait 50
+spin K2 1
+wait 50
+expect pat_cents -20
+press SEL
+tap LFO
+release SEL
+wait 50
+expect pat_cents -20
+tap EDIT
+wait 50
+press SEL
+tap EDIT
+release SEL
+wait 50
+expect pat_cents -20
+expect pitch -20
+# S5: HOME from another screen opens the STAGE's page 1; only HOME on the STAGE turns its page
+tap HOME
+wait 50
+expect screen 0
+expect stpage 1
+tap HOME
+wait 50
+expect stpage 2
+tap LFO
+wait 50
+tap HOME
+wait 50
+expect screen 0
+expect stpage 1

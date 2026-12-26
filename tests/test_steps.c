@@ -647,6 +647,41 @@ static void test_fx_layer(void)
     T_CHECK(S.count == 2, "FX up: keys again (%u)", S.count);
 }
 
+/* plan 07-01 (audit M6): REC held + OP1-OP4 asks for a mute toggle and nothing else (no focus change, no step, no
+ * hold); OP5 / OP6 pick SCENE A / B; REC + OP5 / OP6 nothing */
+static void test_scene_keys(void)
+{
+    uint8_t page;
+    reset_empty();
+    btap(STEPS_B_OP5);
+    T_CHECK(S.scene_req == 1u && focus == 0, "OP5: A (%u), focus kept", S.scene_req);
+    btap(STEPS_B_OP6);
+    T_CHECK(S.scene_req == 2u, "OP6: B, the last wins (%u)", S.scene_req);
+    S.scene_req = 0;
+    btap(STEPS_B_OP2);                   /* focus FM, page 0 */
+    page = S.page;
+    rec = 1;
+    btap(STEPS_B_OP3);
+    btap(STEPS_B_OP1);
+    T_CHECK(S.mute_req == 0x5u, "REC + OP3, OP1: toggles 0x5 (%#x)", S.mute_req);
+    T_CHECK(focus == 1u && S.page == page && S.count == 0 && S.held == -1, "nothing else: focus %u count %u held %d",
+            focus, S.count, S.held);
+    btap(STEPS_B_OP1);
+    T_CHECK(S.mute_req == 0x4u, "pressed twice: toggled back (%#x)", S.mute_req);
+    btap(STEPS_B_OP5);
+    btap(STEPS_B_OP6);
+    T_CHECK(S.scene_req == 0u, "REC + OP5 / OP6: nothing (%u)", S.scene_req);
+    rec = 0;
+    btap(STEPS_B_OP1);
+    T_CHECK(focus == 0u && S.mute_req == 0x4u, "REC up: OP1 is the focus again (%u)", focus);
+    S.mode = STEPS_MODE_KEYS;
+    S.mute_req = 0;
+    rec = 1;
+    btap(STEPS_B_OP2);
+    btap(STEPS_B_OP5);
+    T_CHECK(S.mute_req == 0u && S.scene_req == 0u, "KEYS: steps.c takes nothing (keys.c does)");
+}
+
 int main(void)
 {
     T_RUN(test_boot);
@@ -662,5 +697,6 @@ int main(void)
     T_RUN(test_preview_property);
     T_RUN(test_audio_proof);
     T_RUN(test_fx_layer);
+    T_RUN(test_scene_keys);
     return T_EXIT();
 }

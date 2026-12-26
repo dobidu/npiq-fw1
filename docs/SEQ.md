@@ -64,6 +64,35 @@ instrument, its JITTER and chance per instrument (03-06), and the KIT's sound se
 3 360 B on the host. `npiq_seq_restart` and `npiq_seq_stop` are the transport; `npiq_seq_planned_dev` gives the
 DEVIATION a step will be played at without JITTER (the scheduler's own code), which the STAGE draws.
 
+## SCENES (plan 07-01, `core/seq/scene.[ch]`)
+
+A **SCENE** is the complete state of the three DEVIATIONS plus the mutes. There are two, A and B, and a **morph**
+from 0 (A) to 100 % (B). `npiq_scene` (44 B):
+
+| Field | What | Range |
+|---|---|---|
+| `drag10[4]` | each TRACK's DRAG, tenths of ms | the app holds it within half a step |
+| `kit_drag10[8]` | each KIT instrument's DRAG | the sum with the KIT's within half a step |
+| `jitter[4]`, `kit_jitter[8]` | JITTER, % | 0–100 |
+| `cents[4]` | the PITCH DEVIATION, cents | ±50, FM and CLOUD only (KIT and TAPE: 0) |
+| `wear` | the master WEAR macro, % | 0–100 |
+| `mutes` | a bit per TRACK | bits 0–3 |
+| `version`, `pad` | 1, 0 (07-02 stores SCENES) | |
+
+RICOCHET, the sound, the sends, the PUMP and the TAPE's settings are not part of a SCENE.
+
+- `npiq_scene_take(s, p)`: the pattern's values, clamped.
+- `npiq_scene_apply(a, b, m, p)`: writes the morph into the pattern. Each number is `a + round((b − a) × m / 100)`,
+  rounded half away from zero, in 32-bit integers: exactly A at 0 and B at 100, monotone between. The mutes are A's
+  under 50 % and B's from 50 % (`npiq_scene_near_b`). It writes those fields and nothing else; applying twice
+  changes nothing.
+
+UI side only (XIP): the app calls it between `npiq_edit_begin` and `npiq_edit_publish`, never the render. A
+control edits the nearest SCENE and the handover applies both. It applies them again after anything that writes a
+field a SCENE owns (a whole PITCH, SIGNAL or master block) and after a div or length change. Then it holds each
+TRACK's DRAG within half a step at its div, and each KIT instrument's within the KIT's. At boot A = B = the
+pattern, morph 0, so nothing changes until a control does.
+
 ## Scheduling (`npiq_seq_block`)
 
 A block is split into chunks of at most 1 024 samples, and the tempo is taken at the block's start. For each

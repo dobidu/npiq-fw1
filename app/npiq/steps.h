@@ -62,6 +62,10 @@ typedef struct steps_state {
     uint8_t held_used;     /* an encoder turned while it was held: no toggle at the release */
     uint8_t held_track, held_step;
     uint8_t fx_down;       /* FX held (plan 05-05): its LAYER, no key presses a step, picks a focus or a type */
+    uint8_t scene_req;     /* SCENES (plan 07-01): OP5 / OP6 pressed: 1 A, 2 B (the last wins); 0 none. The app
+                            * takes and clears it */
+    uint8_t mute_req;      /* REC held + OP1-OP4: a bit per TRACK to toggle (pressed twice: toggled back); the app
+                            * takes and clears it. Neither changes the focus, a step or the arming */
     uint32_t keys;         /* the keys as last seen (edges) */
     steps_op q[STEPS_QUEUE];
     uint8_t head, count;
@@ -76,7 +80,8 @@ typedef struct steps_state {
 void steps_init(steps_state *st);
 
 /* the keys this frame (plat_keys: bit k = key k). Edges are taken releases first, then presses, each in key order.
- * In STEPS: OP1-OP4 set *focus (ending a hold), MONO / the last black key set the entry type, a white key holds its
+ * In STEPS: OP1-OP4 set *focus (ending a hold; REC held: they ask for a mute toggle instead, mute_req), OP5 / OP6
+ * pick SCENE A / B (scene_req; REC held: nothing), MONO / the last black key set the entry type, a white key holds its
  * step (the first one only; REC held: it queues a lock clear instead) and toggles it at its release. len[t] is TRACK
  * t's length as the app shows it. Returns 1 if anything the screen or the lights show changed. */
 int steps_keys(steps_state *st, uint32_t keys, int rec_held, uint8_t *focus, const uint8_t len[NPIQ_TRACKS]);

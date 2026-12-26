@@ -40,6 +40,8 @@ typedef struct keys_state {
     uint8_t note_of[32], trk_of[32];   /* each sounding key's note and TRACK */
     uint32_t pushed, stamps, recorded_ops, not_recorded;   /* counters (app_expect) */
     uint32_t released;       /* key-ups put out */
+    uint8_t mute_req;        /* SCENES (plan 07-01): REC held + OP1-OP4, a bit per TRACK to toggle; the app takes and
+                              * clears it */
 } keys_state;
 
 void keys_init(keys_state *k);
@@ -50,7 +52,7 @@ int keys_rec(keys_state *k, int rec_down, uint32_t now_ms, uint32_t keys);
 /* the keys each frame, in KEYS mode, into out (at most max; returns how many): first a key-up for each sounding key
  * no longer held (always, REC and SEL down included; one that does not fit goes out at the next call), then the new
  * presses, in key order, as notes for the focus TRACK. With sel_held, OP1-OP4 set *focus instead (no note). While REC
- * is down: no new note (the LAYER). Every call updates the edges, so the first frame after a mode change plays nothing
+ * is down: no new note (the LAYER); OP1-OP4 then ask for a mute toggle (mute_req, plan 07-01). Every call updates the edges, so the first frame after a mode change plays nothing
  * still held. */
 uint32_t keys_press(keys_state *k, uint32_t keys, int sel_held, uint8_t *focus, npiq_note *out, uint32_t max);
 

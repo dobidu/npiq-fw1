@@ -305,9 +305,16 @@ typedef struct ui_stage {
     uint8_t wear, wear_tick, clean;
     /* the TAPE (plan 06-04): LANE 4's wave (STAGE, TIME with focus TAPE) and SOUND page 1 with focus TAPE */
     ui_tape tape;
+    /* the SCENES (plan 07-01): the STAGE's page 2 (page = 2) shows the morph 0..100 as a bar under KNOB 1's column */
+    uint8_t morph;
 } ui_stage;
 
 #define UI_KNOB_BLANK 0xFFu       /* a knob with no meaning now: its column is left empty; as edit_unit: no unit */
+/* the STAGE's page 2 (plan 07-01): the morph's bar under KNOB 1's column, 1 px a 2 % (0..50 px) in a 52 x 4 box */
+#define UI_MORPH_X     4
+#define UI_MORPH_Y     35
+#define UI_MORPH_W     52
+#define UI_MORPH_H     4
 
 /* PITCH: the column centre of pitch class c (0..11), and a dot's row offset for a DEVIATION in tenths of a cent at
  * LENS +-50 cents (sharp = up: negative px), clamped to the reach; *over is set to -1 / +1 past the LENS, else 0. */

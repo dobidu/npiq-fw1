@@ -144,6 +144,28 @@ static void test_rec(void)
     T_CHECK(keys_rec(&k, 0, 5001u, 0) == 1 && !k.armed, "a second tap did not disarm");
     keys_rec(&k, 1, 0xFFFFFF00u, 0);                /* the ms counter wraps */
     T_CHECK(keys_rec(&k, 0, 0x20u, 0) == 1 && k.armed, "a 288 ms tap across the ms wrap");
+    /* plan 07-01 (audit M6): REC held + OP1-OP4 toggles mutes, plays nothing, never arms */
+    {
+        uint32_t armed = k.armed, n;
+        k.mute_req = 0;
+        keys_rec(&k, 1, 6000u, 0);
+        keys_press(&k, 0, 0, &focus, out, 8);
+        keys_rec(&k, 1, 6010u, 1u << BK[STEPS_B_OP2]);
+        n = keys_press(&k, 1u << BK[STEPS_B_OP2], 0, &focus, out, 8);
+        keys_rec(&k, 1, 6020u, 1u << BK[STEPS_B_OP2] | 1u << BK[STEPS_B_OP4]);
+        n += keys_press(&k, 1u << BK[STEPS_B_OP2] | 1u << BK[STEPS_B_OP4], 0, &focus, out, 8);
+        keys_rec(&k, 1, 6030u, 0);
+        n += keys_press(&k, 0, 0, &focus, out, 8);
+        T_CHECK(n == 0u && k.mute_req == 0xAu && focus == 0, "REC + OP2, OP4: mutes 0xA (%#x), %u notes, focus %u",
+                k.mute_req, n, focus);
+        T_CHECK(keys_rec(&k, 0, 6040u, 0) == 0 && k.armed == armed, "REC + OP: never arms");
+        keys_rec(&k, 1, 7000u, 0);
+        keys_rec(&k, 1, 7010u, 1u << BK[STEPS_B_OP5]);
+        keys_press(&k, 1u << BK[STEPS_B_OP5], 0, &focus, out, 8);
+        keys_press(&k, 0, 0, &focus, out, 8);
+        keys_rec(&k, 0, 7020u, 0);
+        T_CHECK(k.mute_req == 0xAu, "REC + OP5: no mute (%#x)", k.mute_req);
+    }
 }
 
 /* ---- AC-3: the LEDs in KEYS ---- */
