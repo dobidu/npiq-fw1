@@ -46,7 +46,7 @@ Phases: 1 of 8 complete
 | 3 | Relógio, sequenciador e KIT | 8 (est.) | In progress (7/8; 03-08 [M0]) | **M1** | - |
 | 4 | FM, CLOUD e desvio de tom | 9 + [M0] | In progress (9/9 host; [M0]) | — | 2026-12-20 (host) |
 | 5 | Desvio de sinal | 7 + [M0] | In progress (7/7 host; [M0]) | — | 2026-12-23 (host) |
-| 6 | TAPE e glitch | 5 + [M0] | In progress (4/5; 06-05 planned) | — | - |
+| 6 | TAPE e glitch | 6 + [M0] | In progress (5/6; 06-05 applied, 06-06 punch-in next) | — | - |
 | 7 | Persistência, MIDI e acabamento | TBD | Not started | — | - |
 | 8 | Endurecimento e 1.0 | TBD | Not started | 1.0 | - |
 
@@ -195,7 +195,8 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 06-02: fatias e sequenciador (passo da TAPE dispara fatia; DRAG, JITTER, chance, RICOCHET)
 - [x] 06-03: LAYER de glitch (ARP segurado): congelar, repetir 1/4–1/64, reverso, meia velocidade; pressão (fixa no simulador)
 - [x] 06-04: telas da TAPE: SOUND com carretéis, régua, onda e fatias (AC-22); LANE no STAGE/TIME; pictograma TAPE gravando (AC-24)
-- [ ] 06-05: fechamento: auditoria de aliasing e RT, pendências, transição
+- [x] 06-05: fechamento: auditoria de aliasing (P2, J1) e RT, mutantes do scan, demo; checkpoint 1a 2a 3a 4a (Carlos, 2026-12-26)
+- [ ] 06-06: punch-in/out sem degrau (R4, decisão 4a): fade de 32 amostras na gravação e decimador sempre rodando; previsão de golden (tape_glitch), testes, mutantes; depois a transição da fase
 - **[M0]** pressão das teclas e RAM real no aparelho
 
 ### Phase 7: Persistência, MIDI e acabamento (HANDOFF 06)
@@ -208,6 +209,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - Legendas de LAYER em tudo (AC-17), SCENES A/B com morph, SETUP, abertura
 - Save/load com formato versionado (AC-11; host com driver de flash simulado nas duas variantes)
 - Clock externo, MIDI OUT com microtiming (AC-20), mapa de CC em `docs/MIDI.md`
+- Entrada USB na TAPE (HANDOFF §12 #4; decisão 2a da 06-05): ao lado do USB-MIDI; notas USB-MIDI entram pelo laço principal (06-05 RT-01: key_req/erase_req têm um escritor só)
 - **[M0]** Escrita real em flash, USB-MIDI com o Ableton, clock USB/TRS no aparelho
 
 **Plans:** definidos em `/paul:plan`.

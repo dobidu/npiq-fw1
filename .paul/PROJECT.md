@@ -161,6 +161,10 @@ Milestone pós-1.0 (não planejar agora): FORM — automações lentas de minuto
 | Aliasing restante da fase 5 aceito (limitador 1 kHz, laço do eco na medida da grade, saturação do WEAR ADAA1 4/16); 2× com crossfade documentado | Render ×2 já em 183 %; (b) custaria +818 ciclos ×2 | 2026-12-23 | Active |
 | Eco: ADAA1 no laço, repetições mais escuras aceitas sem mudar o tom | Perda cos(πf/(Fs/2)) prevista; combina com fita | 2026-12-23 | Active |
 | NPIQ_RAM_RAMCODE 45 056 → 45 568 | .app_ram 45 324 após 05-07; SRAM com 274 848 B livres | 2026-12-23 | Active |
+| Meia velocidade sob TAPE lenta (P2) aceita, sem limite a 25 % | Imagens do Hermite (T2) com o mesmo nível em qualquer velocidade; o limite só mudaria a frequência (06-05) | 2026-12-26 | Active |
+| Entrada USB da TAPE na fase 7, junto do USB-MIDI | Mesmo trabalho de driver; HANDOFF §12 #4 (06-05, 2a) | 2026-12-26 | Active |
+| Custo da TAPE (1 147 %; render ×2 214 %) decidido no M0 | Calibração antes de otimizar, como fases 4–5 (06-05, 3a) | 2026-12-26 | Active |
+| Punch-in/out da TAPE corrigido na 06-06 antes de fechar a fase 6 | Armar no meio do loop grava degrau 5× o limite de reinício (R4, 06-05, 4a) | 2026-12-26 | Active |
 
 ## Success Metrics
 

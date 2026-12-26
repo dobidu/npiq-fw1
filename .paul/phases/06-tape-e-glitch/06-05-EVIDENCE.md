@@ -270,3 +270,13 @@ All fourteen scripts, run in sequence (nothing built meanwhile; `git status` cle
      5× the restart bound the other jumps keep.
    - Measured, not in a demo: J1's overdub run (`build/gcc/tape_alias6.txt`, the punchin rows). tape_glitch.wav's
      7a arm at 12.03 s is a punch-in, but its file ends 14 s in, so it barely holds a pass after the arm.
+
+## Checkpoint result (2026-12-26)
+
+Carlos: "todas as recomendadas".
+1. **1a**: P2 accepted, as T2 at 06-01: the images keep T2's level at any speed. No clamp; nothing to build.
+2. **2a**: the TAPE's USB input goes to phase 7, beside USB-MIDI (ROADMAP phase 7 scope). HANDOFF §12 #4 is cited,
+   not edited. RT-01 goes with it: USB-MIDI notes reach the TAPE through the main loop.
+3. **3a**: the TAPE's cost stays reported, not gated. M0's calibration decides, as for phases 4–5.
+4. **4a**: R4 is fixed in plan 06-06 (the punch fade, the primed decimator, a golden prediction, tests, mutants).
+   Phase 6 closes after 06-06, so 06-05's UNIFY makes no phase transition.
