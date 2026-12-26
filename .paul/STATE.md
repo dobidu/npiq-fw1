@@ -18,7 +18,7 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 Milestone: v0.1 Initial Release
 Phase: 7 of 8 (Persistência, MIDI e acabamento) — Planning 07-02, 1 de 6 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
 Plan: 07-02 created + audited, decisions 1–6 = (a) approved by Carlos
-Status: PLAN audited, ready for APPLY
+Status: APPLY Tasks 1–2 done (99dd88f, c0672f1); Task 3 checkpoint human-verify pending (Carlos)
 Last activity: 2026-12-26 — Created .paul/phases/07-persistencia-midi-e-acabamento/07-02-PLAN.md
 
 Progress:
@@ -35,7 +35,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [07-02 plan created, awaiting approval]
+  ✓        ◐        ○     [07-02 APPLY: Tasks 1–2 done, checkpoint pending]
 ```
 
 ## Accumulated Context
@@ -388,9 +388,9 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-26
-Stopped at: 07-02 PLAN created (rascunho; decisões 1–6 com Carlos)
-Next action: /paul:apply .paul/phases/07-persistencia-midi-e-acabamento/07-02-PLAN.md
-Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-02-PLAN.md
+Stopped at: 07-02 APPLY, checkpoint human-verify (Task 3) aguardando "aprovado"
+Next action: Carlos verifica o checkpoint (07-02-EVIDENCE.md, PNGs build/app/save-*.png, docs/PROJECT-FORMAT.md); depois /paul:unify
+Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-02-EVIDENCE.md
 Resume context:
 - 07-01: SCENES A/B (scn[2] + morph no app, fonte de verdade de DRAG/JITTER/cents/WEAR/mutes; handover aplica por último e prende DRAG); mute no bloco SIGNAL (rampa); cents ±50 FM/CLOUD no evento da nota (route_cents) + npiq_pmod_set desloca nota soando; STAGE p2 KNOB 1 morph; OP5/OP6; REC+OP1–OP4 (KEYS e STEPS); scene_beat fb34ee15; ui +stage2-morph, stage-scenes
 - Margens após 07-01: .app_ram 45 784 de 46 080 (296 B); motor 24 564 de 24 576 (12 B); SRAM livre 9 824; pool FM 848,6 = renúncia; KIT + SEQ 3 062,7 de 3 063
