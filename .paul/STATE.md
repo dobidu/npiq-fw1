@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-23)
 
 Milestone: v0.1 Initial Release
 Phase: 6 of 8 (TAPE e glitch) — In progress, 4 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-04 complete (telas da TAPE); próximo 06-05 (fechamento da fase 6)
-Status: Loop closed, ready for next PLAN
-Last activity: 2026-12-25 — UNIFY 06-04 (06-04-SUMMARY.md)
+Plan: 06-05 created, awaiting approval (fechamento da fase 6: aliasing P2/J1, RT da TAPE inteira, mutantes do scan, demo, 3 decisões)
+Status: PLAN created, ready for APPLY
+Last activity: 2026-12-25 — Created .paul/phases/06-tape-e-glitch/06-05-PLAN.md
 
 Progress:
 - Milestone: [████░░░░░░] 40%
@@ -34,12 +34,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [06-04 fechado; pronto para o PLAN da 06-05]
+  ✓        ○        ○     [06-05 planejado; auditoria e APPLY a seguir]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-25 (Carlos, rascunho 06-05): "aprovado": fechamento da fase 6 com aliasing P2 (meia velocidade sob TAPE lenta) e J1 (saltos de fatia e janela), RT da TAPE inteira e do lado da UI, mutantes do scan, words.tsv, demo da fase; checkpoint com 3 decisões (recomendação 1a aceitar P2, 2a entrada USB na fase 7, 3a custo decidido no M0) | Phase 6 | 06-05-PLAN.md
 - 2026-12-25: 06-04 UNIFY: telas da TAPE concluídas (6 ACs pass); checkpoint aprovado (Carlos: "1) sim; 2) ok; 3) tudo certo": layout da SOUND, densidade do pontilhado e cores do carretel como construídos); diferido: mutantes do scan, custo de UI no aparelho [M0], words.tsv | Phase 6 | 06-04-SUMMARY.md
 - 2026-12-25: 06-04 APPLY: 6 ACs satisfeitos no host; 4 cenas novas de UI (ui.sha256 só +4 linhas, 30 antigas e todos os goldens de áudio bit a bit); --status-sweep 9 216 estados, --knob-step 1 px por unidade; SRAM livre 10 224 (−320, alvo ≤ 600); .app_ram 45 464 igual; zero do live_stage_init em flash; custo igual à 06-03; desvios: cenas usam a demo da TAPE, bug de "set" no live_tape_fill achado pelo teste, cast volatile removido (regra do app-device), método do AC-18 | Phase 6 | 06-04-EVIDENCE.md
 - 2026-12-25: Enterprise audit on 06-04-PLAN.md. Applied 5 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 6 | tape_rec 1 continua vermelho (rec.png igual), 2 = armado branco; AC-24 por tabela de caixas fixas; carretel com um raio marcado a ½ volta/s (sem wagon-wheel a 200 %); leituras volatile da linha; test_tape_scan/test_tape_fill em test_live; .bss por símbolo; LANE marca a cabeça que soa; primeira passada = estado vazio + carretel vermelho
@@ -356,9 +357,9 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-25
-Stopped at: 06-04 UNIFY done (loop closed)
-Next action: /paul:plan para a 06-05 (fechamento da fase 6: auditoria de aliasing e RT, pendências, transição)
-Resume file: .paul/phases/06-tape-e-glitch/06-04-SUMMARY.md
+Stopped at: Plan 06-05 created
+Next action: /paul:audit .paul/phases/06-tape-e-glitch/06-05-PLAN.md, depois /paul:apply
+Resume file: .paul/phases/06-tape-e-glitch/06-05-PLAN.md
 Resume context:
 - 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador, dub/input 0–100 %, varispeed 25–200 %, reverso, cabeça no inteiro 3 (T1), apagar O(1); tape_beat 206757f0
 - 06-02: 8 fatias (nota & 7), salto com o crossfade da 06-01, ganho vel/127 em XF amostras; regras A1–A4, A7; tecla viva por key_req (npiq_note_push → npiq_tape_begin), teclas brancas w → fatia w & 7; STEPS na TAPE nota 48 + k & 7; boot sem passos na TRACK 4; tape_slices 32d9d299
