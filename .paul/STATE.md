@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-23)
 
 Milestone: v0.1 Initial Release
 Phase: 6 of 8 (TAPE e glitch) — In progress, 5 de 6 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-06 created, awaiting approval (punch-in/out sem degrau, R4, decisão 4a)
+Plan: 06-06 created + audited, awaiting approval (punch-in/out sem degrau, R4, decisão 4a)
 Status: PLAN created, ready for AUDIT/APPLY
-Last activity: 2026-12-26 — Created .paul/phases/06-tape-e-glitch/06-06-PLAN.md
+Last activity: 2026-12-26 — Audited 06-06-PLAN.md (4 must-have, 5 strongly-recommended applied)
 
 Progress:
 - Milestone: [████░░░░░░] 40%
@@ -40,6 +40,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-26: Enterprise audit on 06-06-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 6 | cauda como contador com rec = IDLE (enum intocado, app/ lê rec); play planeja 32 escritas, rec deriva pw nas mesmas amostras; costura com 1 + pw(dub−1); test_punch com modelo de referência ≤ 1 LSB (o limite sozinho não mata fade 32→8); transições FIRST/WAIT/re-arm/erase/panic/stop; blocos 1–4096; degrau de stop/panic armado medido e levado ao checkpoint; WAVs "antes" e sizeof/.bss no EVIDENCE
 - 2026-12-26 (Carlos, rascunho 06-06): "aprovado": fade de punch pw 0→1/1→0 em NPIQ_TAPE_RAMP (32) no arm do meio do laço e no disarm (cauda = mesma escrita, só o peso cai); decimador roda sempre que a TAPE toca; pw = 1 escreve pela expressão antiga (bit a bit); previsão de golden: só tape_beat, tape_slices, tape_glitch | Phase 6 | 06-06-PLAN.md
 - 2026-12-26: 06-05 UNIFY: fechamento das auditorias da fase 6 (6 ACs pass); P2 acima como T2 (aceito), J1 173 saltos no limite, RT aprovado com S3 (RT-01 para a fase 7), mutantes 449/449, demo-phase6; R4 achado → 06-06 | Phase 6 | 06-05-SUMMARY.md
 - 2026-12-26 (Carlos, checkpoint 06-05: "todas as recomendadas"): 1a P2 aceito (imagens do T2, mesmo nível em qualquer velocidade); 2a entrada USB da TAPE na fase 7, junto do USB-MIDI; 3a custo da TAPE decidido no M0; 4a R4 (punch-in mid-loop grava degrau 0,058) corrigido no plano 06-06 antes de fechar a fase 6 | Phase 6 | 06-05-EVIDENCE.md; a transição da fase 6 passa para depois da 06-06
