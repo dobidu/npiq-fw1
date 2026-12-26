@@ -21,7 +21,9 @@ status = "in_progress"
 plans_completed = 5
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "06-06"
+plan_path = "phases/06-tape-e-glitch/06-06-PLAN.md"
 
 [satellite]
 groom = true

@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-23)
 
 Milestone: v0.1 Initial Release
 Phase: 6 of 8 (TAPE e glitch) — In progress, 5 de 6 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-05 complete (UNIFY); next 06-06 punch-in (R4, decisão 4a) (fechamento da fase 6: aliasing P2/J1, RT da TAPE inteira, mutantes do scan, demo, 3 decisões)
-Status: Ready for next PLAN (06-06)
-Last activity: 2026-12-26 — 06-05 APPLY: alias-phase6 (P2 over as T2, J1 173 jumps pass, R4 punch-in found), RT approved with S3, mutants 449/449, demo-phase6
+Plan: 06-06 created, awaiting approval (punch-in/out sem degrau, R4, decisão 4a)
+Status: PLAN created, ready for AUDIT/APPLY
+Last activity: 2026-12-26 — Created .paul/phases/06-tape-e-glitch/06-06-PLAN.md
 
 Progress:
 - Milestone: [████░░░░░░] 40%
@@ -34,12 +34,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [06-05 loop fechado; próximo: PLAN 06-06]
+  ✓        ○        ○     [06-06 plan created, awaiting approval]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-26 (Carlos, rascunho 06-06): "aprovado": fade de punch pw 0→1/1→0 em NPIQ_TAPE_RAMP (32) no arm do meio do laço e no disarm (cauda = mesma escrita, só o peso cai); decimador roda sempre que a TAPE toca; pw = 1 escreve pela expressão antiga (bit a bit); previsão de golden: só tape_beat, tape_slices, tape_glitch | Phase 6 | 06-06-PLAN.md
 - 2026-12-26: 06-05 UNIFY: fechamento das auditorias da fase 6 (6 ACs pass); P2 acima como T2 (aceito), J1 173 saltos no limite, RT aprovado com S3 (RT-01 para a fase 7), mutantes 449/449, demo-phase6; R4 achado → 06-06 | Phase 6 | 06-05-SUMMARY.md
 - 2026-12-26 (Carlos, checkpoint 06-05: "todas as recomendadas"): 1a P2 aceito (imagens do T2, mesmo nível em qualquer velocidade); 2a entrada USB da TAPE na fase 7, junto do USB-MIDI; 3a custo da TAPE decidido no M0; 4a R4 (punch-in mid-loop grava degrau 0,058) corrigido no plano 06-06 antes de fechar a fase 6 | Phase 6 | 06-05-EVIDENCE.md; a transição da fase 6 passa para depois da 06-06
 - 2026-12-25: Enterprise audit on 06-05-PLAN.md. Applied 4 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 6 | J1 só pelo limite da 2.ª diferença (SAR não se aplica a salto), P2 pela palavra glitch_req e npiq_tape_begin medido depois do glide, 1b com previsão de golden e 3b vira 06-06, RT com o modelo de um núcleo e cada intercalação das leituras da UI; P2 com rev+half, J1 sob overdub, flag de demo com goldens conferidos, decisões em EVIDENCE/STATE/PROJECT/ROADMAP
@@ -360,9 +361,9 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-26
-Stopped at: 06-05 UNIFY (loop closed)
-Next action: /paul:plan para a 06-06 (R4: punch fade de 32 amostras + decimador sempre rodando; previsão de golden do tape_glitch); depois a transição da fase 6
-Resume file: .paul/phases/06-tape-e-glitch/06-05-SUMMARY.md
+Stopped at: Plan 06-06 created
+Next action: /paul:audit (recomendado) ou /paul:apply .paul/phases/06-tape-e-glitch/06-06-PLAN.md; depois a transição da fase 6 no UNIFY
+Resume file: .paul/phases/06-tape-e-glitch/06-06-PLAN.md
 Resume context:
 - 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador, dub/input 0–100 %, varispeed 25–200 %, reverso, cabeça no inteiro 3 (T1), apagar O(1); tape_beat 206757f0
 - 06-02: 8 fatias (nota & 7), salto com o crossfade da 06-01, ganho vel/127 em XF amostras; regras A1–A4, A7; tecla viva por key_req (npiq_note_push → npiq_tape_begin), teclas brancas w → fatia w & 7; STEPS na TAPE nota 48 + k & 7; boot sem passos na TRACK 4; tape_slices 32d9d299
