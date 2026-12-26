@@ -11,15 +11,15 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-26)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 7 (Persistência, MIDI e acabamento): 07-01 SCENES A/B com morph fechado (1/6); próximo 07-02 save/load; fase 6 fechada no host em 2026-12-26 (6/6; [M0] abertos); fases 4 e 5 fechadas no host ([M0] abertos); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 7 (Persistência, MIDI e acabamento): 07-01 SCENES A/B e 07-02 save/load fechados (2/6); próximo 07-03 MIDI USB; fase 6 fechada no host em 2026-12-26 (6/6; [M0] abertos); fases 4 e 5 fechadas no host ([M0] abertos); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 7 of 8 (Persistência, MIDI e acabamento) — Planning 07-02, 1 de 6 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-02 created + audited, decisions 1–6 = (a) approved by Carlos
-Status: APPLY Tasks 1–2 done (99dd88f, c0672f1); Task 3 checkpoint human-verify pending (Carlos)
-Last activity: 2026-12-26 — Created .paul/phases/07-persistencia-midi-e-acabamento/07-02-PLAN.md
+Phase: 7 of 8 (Persistência, MIDI e acabamento) — 07-02 fechado, 2 de 6 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 07-02 complete (UNIFY)
+Status: Loop closed, ready for next PLAN (07-03)
+Last activity: 2026-12-26 — UNIFY 07-02, .paul/phases/07-persistencia-midi-e-acabamento/07-02-SUMMARY.md
 
 Progress:
 - Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
@@ -28,14 +28,14 @@ Progress:
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
 - Phase 5: [██████████] 7 de 7 planos de host (05-01 a 05-07); [M0] pior caso de CPU e tela no aparelho
 - Phase 6: [██████████] 6 de 6 planos de host (06-01 a 06-06); [M0] pressão das teclas e RAM real no aparelho
-- Phase 7: [██░░░░░░░░] 17% (07-01 de 6)
+- Phase 7: [███░░░░░░░] 33% (07-02 de 6)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [07-02 APPLY: Tasks 1–2 done, checkpoint pending]
+  ✓        ✓        ✓     [Loop complete - ready for next PLAN]
 ```
 
 ## Accumulated Context
@@ -43,6 +43,9 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ### Decisions
 - 2026-12-26: Enterprise audit on 07-02-PLAN.md: 7 must-have (formato congelado por versão + impressão do layout + project_v1.bin; bytes determinísticos; índices seguros com render ASan; load limpa edições pendentes; tap/hold 300 ms; nada grava tocando, save pendente único; slots travados) + 3 recomendados aplicados; 4 adiados. Veredito: condicionalmente aceitável → pronto para APPLY | Phase 7 | 07-02-AUDIT.md
 - 2026-12-26 (Carlos, rascunho 07-02: "aceito as recomendações"): todas (a): projeto = padrão + SCENES + morph + andamento, TUNINGs globais em OBJ_TUNING; SAVE + REC + tecla branca copia; undo = snapshot em RAM (~2,9 KB), redo; SAVE tocando espera STOP (LED pisca); load tocando na hora; projetos só leitura no companion | Phase 7 | 07-02-PLAN.md
+- 2026-12-26: 07-02 UNIFY: projetos versionados em 8 slots (padrão, SCENES, morph, tempo; formato v1, palavra de layout 0x1993CD7B, project_v1.bin congelado); sanitize de todo índice/contagem; corte a cada micro-operação nas duas flashes (fm1-base plat_file_* real sobre modelo NOR) = antigo ou novo; SAVE / LAYER SAVE / desfazer; TUNINGs no OBJ_TUNING; nada grava tocando (500 ms quieto, 1 apagamento/frame, slot 2 s depois: RT-01); undo reusa boot_pat (SRAM livre 9 520); mutantes 76/76; goldens de áudio idênticos | Phase 7 | 07-02-SUMMARY.md
+- 2026-12-26 (Carlos, checkpoint 07-02: "aprovado"): EVIDENCE, PNGs save-*.png e docs/PROJECT-FORMAT.md como o formato que a 1.0 congela | Phase 7 | 07-02-EVIDENCE.md
+- 2026-12-26 (Carlos, decisões 07-02: todas (a)): projeto = padrão + SCENES + morph + tempo; LAYER SAVE; um undo em RAM; save espera STOP; carga na hora; companion só leitura | Phase 7 | 07-02-PLAN.md
 - 2026-12-26: 07-01 UNIFY: SCENES A/B com morph (8 ACs pass); mute pela rampa do mix, cents no evento da nota + deslocamento no npiq_pmod_set (tick inalterado; pool FM 848,6 = renúncia); SCENES no app como fonte de verdade, aplicadas por último no handover + clamp de DRAG (M3–M5); STAGE p2 morph, OP5/OP6, REC+OP1–OP4; scene_beat fb34ee15, UI +2 cenas; mutantes 35/35 + 14 scripts 100 %; RT aprovado com S3 | Phase 7 | 07-01-SUMMARY.md
 - 2026-12-26 (Carlos, checkpoint 07-01: "aprovado"): scene_beat, PNGs (stage2-morph, stage-scenes) e o morph com sinal como o JITTER aprovados | Phase 7 | 07-01-EVIDENCE.md
 - 2026-12-26 (Carlos, parada M1 da 07-01: "sim", opção A): NPIQ_RAM_RAMCODE 45 568 → 46 080 (+512); .app_ram 45 784, sobram 296 B; NPIQ_RAM_FREE 5 120 | Phase 7 | core/budget.h, docs/BUDGETS.md
@@ -239,6 +242,13 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - Janela do repeat não segue mudança de tempo com o gesto segurado (novo toque recalcula); início do gesto não quantizado — rever de ouvido (06-03 audit)
 - Meia velocidade com TAPE abaixo de 50 % lê abaixo de 25 %, fora da grade T2 da 06-01; aceito como ouvido (06-03); revisitar na 06-05 se a escuta no aparelho pedir
 
+### Skill Audit (Phase 7, 07-02)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer | ✓ | Antes de core/seq/sanitize.c (previsão 7695e55) |
+| /rt-safety-reviewer | ✓ | Depois das Tasks 1–2: reprovado até RT-01 (S2, apagamento parado com caudas) → corrigido; RT-02 corrigido; RT-03 (key-ups perdidos com fila cheia, anterior) → 07-05 |
+| /aliasing-auditor | — | n/a: nenhum caminho de áudio novo |
+
 ### Skill Audit (Phase 7, 07-01)
 | Expected | Invoked | Notes |
 |----------|---------|-------|
@@ -372,7 +382,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | /dsp-implementer | ○ | não carregado em 03-03 (só em 03-02); verificações equivalentes feitas (independência de bloco, n = 0, silêncio, golden, sem alocação). Carregar antes do APPLY de 03-04 se tocar core/ |
 
 ### Git State
-Last commit: 87c5113 (feat(07-01): SCENES on the STAGE: morph, OP5/OP6, REC+OP mutes); UNIFY commit follows
+Last commit: 7245d8d (07-02 APPLY: Tasks 1-2 done, checkpoint pending); UNIFY commit follows
 Branch: phase-1-recon
 Feature branches merged: none
 
@@ -388,11 +398,13 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-26
-Stopped at: 07-02 APPLY, checkpoint human-verify (Task 3) aguardando "aprovado"
-Next action: Carlos verifica o checkpoint (07-02-EVIDENCE.md, PNGs build/app/save-*.png, docs/PROJECT-FORMAT.md); depois /paul:unify
-Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-02-EVIDENCE.md
+Stopped at: 07-02 UNIFY completo (loop fechado)
+Next action: /paul:plan para a 07-03 (MIDI USB: IN notas/CC/Program Change/clock, OUT por TRACK com microtiming, docs/MIDI.md)
+Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-02-SUMMARY.md
 Resume context:
 - 07-01: SCENES A/B (scn[2] + morph no app, fonte de verdade de DRAG/JITTER/cents/WEAR/mutes; handover aplica por último e prende DRAG); mute no bloco SIGNAL (rampa); cents ±50 FM/CLOUD no evento da nota (route_cents) + npiq_pmod_set desloca nota soando; STAGE p2 KNOB 1 morph; OP5/OP6; REC+OP1–OP4 (KEYS e STEPS); scene_beat fb34ee15; ui +stage2-morph, stage-scenes
+- 07-02: projetos em 8 slots (fm1-base A/B, 0xA0000 + 2·0x3000·k); formato v1 em docs/PROJECT-FORMAT.md (palavra 0x1993CD7B; mudar pattern.h/scene.h depois da 1.0 = major novo); SAVE toque/LAYER (branca k carrega, REC+k copia, soltar sem tecla = undo/redo); grava só parado 500 ms sem nota de KEYS, 1 apagamento/frame, slot 2 s após última troca; load_ask/save_ask servem ao Program Change da 07-03; tempo hoje só por "bpm N" no host (controle na 07-05)
+- Margens após 07-02: .app_ram 45 784 de 46 080 (296 B); motor 24 564 (12 B); SRAM livre 9 520 (reserva 8 192); imagem 262 440 B
 - Margens após 07-01: .app_ram 45 784 de 46 080 (296 B); motor 24 564 de 24 576 (12 B); SRAM livre 9 824; pool FM 848,6 = renúncia; KIT + SEQ 3 062,7 de 3 063
 - 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador, dub/input 0–100 %, varispeed 25–200 %, reverso, cabeça no inteiro 3 (T1), apagar O(1); tape_beat 206757f0
 - 06-02: 8 fatias (nota & 7), salto com o crossfade da 06-01, ganho vel/127 em XF amostras; regras A1–A4, A7; tecla viva por key_req (npiq_note_push → npiq_tape_begin), teclas brancas w → fatia w & 7; STEPS na TAPE nota 48 + k & 7; boot sem passos na TRACK 4; tape_slices 32d9d299
