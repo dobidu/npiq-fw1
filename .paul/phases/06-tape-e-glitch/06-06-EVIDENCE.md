@@ -186,3 +186,9 @@ ui-rules, target, app-device, and emu-smoke under `unshare -rn` (screen identica
 | tape_slices | 385041 | 1288 |
 | tape_glitch (with 7a's arm at 12.03 s, a punch-in) | 265392 | 1180 |
 | tape_hold | — | bit for bit |
+
+## Checkpoint result (Carlos, 2026-12-26: "1) sim; 2) faz como você recomenda.")
+
+1. The three new goldens are approved: tape_beat c88473b1, tape_slices 81ce2726, tape_glitch 0bad5489.
+2. A stop or a panic while armed stays as built: the write is cut with no fade, and the step is reported
+   (test_punch, 0.07965). No plan is opened for a tail while the TAPE is stopped.

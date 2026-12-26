@@ -17,7 +17,7 @@ See: .paul/PROJECT.md (updated 2026-12-23)
 
 Milestone: v0.1 Initial Release
 Phase: 6 of 8 (TAPE e glitch) — In progress, 5 de 6 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-06 APPLY — Tasks 1–2 done, checkpoint (human-verify) pending (punch-in/out sem degrau, R4, decisão 4a)
+Plan: 06-06 APPLY complete (checkpoint approved); UNIFY next, with the phase 6 transition (punch-in/out sem degrau, R4, decisão 4a)
 Status: PLAN created, ready for AUDIT/APPLY
 Last activity: 2026-12-26 — 06-06 APPLY: punch fade + primed decimator; R4 0.0576 → 0.00520; 3 TAPE goldens regenerated (tail only); mutants 458/458; checkpoint pending
 
@@ -34,12 +34,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [06-06 APPLY: checkpoint pending]
+  ✓        ✓        ○     [06-06 APPLY complete; UNIFY next]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-26 (Carlos, checkpoint 06-06: "1) sim; 2) faz como você recomenda."): goldens novos tape_beat c88473b1, tape_slices 81ce2726, tape_glitch 0bad5489 aprovados; stop/panic armado segue cortando sem fade (degrau 0,0797 reportado, sem plano) | Phase 6 | 06-06-EVIDENCE.md
 - 2026-12-26: Enterprise audit on 06-06-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 6 | cauda como contador com rec = IDLE (enum intocado, app/ lê rec); play planeja 32 escritas, rec deriva pw nas mesmas amostras; costura com 1 + pw(dub−1); test_punch com modelo de referência ≤ 1 LSB (o limite sozinho não mata fade 32→8); transições FIRST/WAIT/re-arm/erase/panic/stop; blocos 1–4096; degrau de stop/panic armado medido e levado ao checkpoint; WAVs "antes" e sizeof/.bss no EVIDENCE
 - 2026-12-26 (Carlos, rascunho 06-06): "aprovado": fade de punch pw 0→1/1→0 em NPIQ_TAPE_RAMP (32) no arm do meio do laço e no disarm (cauda = mesma escrita, só o peso cai); decimador roda sempre que a TAPE toca; pw = 1 escreve pela expressão antiga (bit a bit); previsão de golden: só tape_beat, tape_slices, tape_glitch | Phase 6 | 06-06-PLAN.md
 - 2026-12-26: 06-05 UNIFY: fechamento das auditorias da fase 6 (6 ACs pass); P2 acima como T2 (aceito), J1 173 saltos no limite, RT aprovado com S3 (RT-01 para a fase 7), mutantes 449/449, demo-phase6; R4 achado → 06-06 | Phase 6 | 06-05-SUMMARY.md
@@ -362,7 +363,7 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-26
-Stopped at: 06-06 checkpoint (human-verify)
+Stopped at: 06-06 APPLY complete
 Next action: /paul:audit (recomendado) ou /paul:apply .paul/phases/06-tape-e-glitch/06-06-PLAN.md; depois a transição da fase 6 no UNIFY
 Resume file: .paul/phases/06-tape-e-glitch/06-06-PLAN.md
 Resume context:
