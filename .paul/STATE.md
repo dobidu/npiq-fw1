@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 
 Milestone: v0.1 Initial Release
 Phase: 7 of 8 (Persistência, MIDI e acabamento) — Planning 07-03, 2 de 6 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-03 created, decisions 1–7 = (a) approved by Carlos
-Status: PLAN created, awaiting decisions and approval
-Last activity: 2026-12-26 — Created .paul/phases/07-persistencia-midi-e-acabamento/07-03-PLAN.md
+Plan: 07-03 created + audited, decisions 1–7 = (a) approved by Carlos
+Status: PLAN audited, ready for APPLY
+Last activity: 2026-12-26 — Audit of 07-03-PLAN.md
 
 Progress:
 - Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
@@ -43,6 +43,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ### Decisions
 - 2026-12-26: Enterprise audit on 07-02-PLAN.md: 7 must-have (formato congelado por versão + impressão do layout + project_v1.bin; bytes determinísticos; índices seguros com render ASan; load limpa edições pendentes; tap/hold 300 ms; nada grava tocando, save pendente único; slots travados) + 3 recomendados aplicados; 4 adiados. Veredito: condicionalmente aceitável → pronto para APPLY | Phase 7 | 07-02-AUDIT.md
 - 2026-12-26 (Carlos, rascunho 07-02: "aceito as recomendações"): todas (a): projeto = padrão + SCENES + morph + andamento, TUNINGs globais em OBJ_TUNING; SAVE + REC + tecla branca copia; undo = snapshot em RAM (~2,9 KB), redo; SAVE tocando espera STOP (LED pisca); load tocando na hora; projetos só leitura no companion | Phase 7 | 07-02-PLAN.md
+- 2026-12-26: Enterprise audit on 07-03-PLAN.md. Applied 7 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 7 | linha de tempo linear (re-lock > 2 ms), índice publicado depois dos due, offs nunca perdidos (reserva), off antes de on na mesma nota, sem ouvinte/replug, só USB+TRS, off de MIDI-in retentado, clock carimbado pelo render
 - 2026-12-26 (Carlos, decisões 07-03: todas (a)): TRACK 1–4 = canais 1–4, KIT em notas fixas; saída agendada no app_tick_fast por plat_midi_rt com L = 2 blocos; notas sequenciadas + painel saem, MIDI-in não ecoa, CC de edições, clock/Start/Stop; clock de entrada → 07-04; notas de entrada tocam e gravam como teclas; PC 0–7 → slots; mapa de CC fixo (20–23, 102–117, 14, 15, 123) | Phase 7 | 07-03-PLAN.md
 - 2026-12-26: 07-02 UNIFY: projetos versionados em 8 slots (padrão, SCENES, morph, tempo; formato v1, palavra de layout 0x1993CD7B, project_v1.bin congelado); sanitize de todo índice/contagem; corte a cada micro-operação nas duas flashes (fm1-base plat_file_* real sobre modelo NOR) = antigo ou novo; SAVE / LAYER SAVE / desfazer; TUNINGs no OBJ_TUNING; nada grava tocando (500 ms quieto, 1 apagamento/frame, slot 2 s depois: RT-01); undo reusa boot_pat (SRAM livre 9 520); mutantes 76/76; goldens de áudio idênticos | Phase 7 | 07-02-SUMMARY.md
 - 2026-12-26 (Carlos, checkpoint 07-02: "aprovado"): EVIDENCE, PNGs save-*.png e docs/PROJECT-FORMAT.md como o formato que a 1.0 congela | Phase 7 | 07-02-EVIDENCE.md
@@ -400,7 +401,7 @@ Feature branches merged: none
 
 Last session: 2026-12-26
 Stopped at: 07-03 PLAN created (rascunho; decisões 1–7 com Carlos)
-Next action: Carlos decide 1–7 e aprova o plano; depois /paul:audit e /paul:apply .paul/phases/07-persistencia-midi-e-acabamento/07-03-PLAN.md
+Next action: /paul:apply .paul/phases/07-persistencia-midi-e-acabamento/07-03-PLAN.md
 Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-03-PLAN.md
 Resume context:
 - 07-01: SCENES A/B (scn[2] + morph no app, fonte de verdade de DRAG/JITTER/cents/WEAR/mutes; handover aplica por último e prende DRAG); mute no bloco SIGNAL (rampa); cents ±50 FM/CLOUD no evento da nota (route_cents) + npiq_pmod_set desloca nota soando; STAGE p2 KNOB 1 morph; OP5/OP6; REC+OP1–OP4 (KEYS e STEPS); scene_beat fb34ee15; ui +stage2-morph, stage-scenes
