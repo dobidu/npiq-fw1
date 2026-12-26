@@ -17,8 +17,8 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 
 Milestone: v0.1 Initial Release
 Phase: 7 of 8 (Persistência, MIDI e acabamento) — Planning 07-02, 1 de 6 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-02 created, decisions 1–6 = (a) approved by Carlos
-Status: PLAN approved, AUDIT next
+Plan: 07-02 created + audited, decisions 1–6 = (a) approved by Carlos
+Status: PLAN audited, ready for APPLY
 Last activity: 2026-12-26 — Created .paul/phases/07-persistencia-midi-e-acabamento/07-02-PLAN.md
 
 Progress:
@@ -41,6 +41,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-26: Enterprise audit on 07-02-PLAN.md: 7 must-have (formato congelado por versão + impressão do layout + project_v1.bin; bytes determinísticos; índices seguros com render ASan; load limpa edições pendentes; tap/hold 300 ms; nada grava tocando, save pendente único; slots travados) + 3 recomendados aplicados; 4 adiados. Veredito: condicionalmente aceitável → pronto para APPLY | Phase 7 | 07-02-AUDIT.md
 - 2026-12-26 (Carlos, rascunho 07-02: "aceito as recomendações"): todas (a): projeto = padrão + SCENES + morph + andamento, TUNINGs globais em OBJ_TUNING; SAVE + REC + tecla branca copia; undo = snapshot em RAM (~2,9 KB), redo; SAVE tocando espera STOP (LED pisca); load tocando na hora; projetos só leitura no companion | Phase 7 | 07-02-PLAN.md
 - 2026-12-26: 07-01 UNIFY: SCENES A/B com morph (8 ACs pass); mute pela rampa do mix, cents no evento da nota + deslocamento no npiq_pmod_set (tick inalterado; pool FM 848,6 = renúncia); SCENES no app como fonte de verdade, aplicadas por último no handover + clamp de DRAG (M3–M5); STAGE p2 morph, OP5/OP6, REC+OP1–OP4; scene_beat fb34ee15, UI +2 cenas; mutantes 35/35 + 14 scripts 100 %; RT aprovado com S3 | Phase 7 | 07-01-SUMMARY.md
 - 2026-12-26 (Carlos, checkpoint 07-01: "aprovado"): scene_beat, PNGs (stage2-morph, stage-scenes) e o morph com sinal como o JITTER aprovados | Phase 7 | 07-01-EVIDENCE.md
@@ -388,7 +389,7 @@ Feature branches merged: none
 
 Last session: 2026-12-26
 Stopped at: 07-02 PLAN created (rascunho; decisões 1–6 com Carlos)
-Next action: Carlos decide 1–6 e aprova; depois /paul:audit .paul/phases/07-persistencia-midi-e-acabamento/07-02-PLAN.md
+Next action: /paul:apply .paul/phases/07-persistencia-midi-e-acabamento/07-02-PLAN.md
 Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-02-PLAN.md
 Resume context:
 - 07-01: SCENES A/B (scn[2] + morph no app, fonte de verdade de DRAG/JITTER/cents/WEAR/mutes; handover aplica por último e prende DRAG); mute no bloco SIGNAL (rampa); cents ±50 FM/CLOUD no evento da nota (route_cents) + npiq_pmod_set desloca nota soando; STAGE p2 KNOB 1 morph; OP5/OP6; REC+OP1–OP4 (KEYS e STEPS); scene_beat fb34ee15; ui +stage2-morph, stage-scenes
