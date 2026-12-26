@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-23)
 
 Milestone: v0.1 Initial Release
 Phase: 6 of 8 (TAPE e glitch) — In progress, 5 de 6 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-06 created + audited, awaiting approval (punch-in/out sem degrau, R4, decisão 4a)
+Plan: 06-06 APPLY — Tasks 1–2 done, checkpoint (human-verify) pending (punch-in/out sem degrau, R4, decisão 4a)
 Status: PLAN created, ready for AUDIT/APPLY
-Last activity: 2026-12-26 — Audited 06-06-PLAN.md (4 must-have, 5 strongly-recommended applied)
+Last activity: 2026-12-26 — 06-06 APPLY: punch fade + primed decimator; R4 0.0576 → 0.00520; 3 TAPE goldens regenerated (tail only); mutants 458/458; checkpoint pending
 
 Progress:
 - Milestone: [████░░░░░░] 40%
@@ -34,7 +34,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [06-06 plan created, awaiting approval]
+  ✓        ◐        ○     [06-06 APPLY: checkpoint pending]
 ```
 
 ## Accumulated Context
@@ -362,7 +362,7 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-26
-Stopped at: Plan 06-06 created
+Stopped at: 06-06 checkpoint (human-verify)
 Next action: /paul:audit (recomendado) ou /paul:apply .paul/phases/06-tape-e-glitch/06-06-PLAN.md; depois a transição da fase 6 no UNIFY
 Resume file: .paul/phases/06-tape-e-glitch/06-06-PLAN.md
 Resume context:
