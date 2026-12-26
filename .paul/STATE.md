@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 7 of 8 (Persistência, MIDI e acabamento) — 07-02 fechado, 2 de 6 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-02 complete (UNIFY)
-Status: Loop closed, ready for next PLAN (07-03)
-Last activity: 2026-12-26 — UNIFY 07-02, .paul/phases/07-persistencia-midi-e-acabamento/07-02-SUMMARY.md
+Phase: 7 of 8 (Persistência, MIDI e acabamento) — Planning 07-03, 2 de 6 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 07-03 created (rascunho; decisões 1–7 para Carlos)
+Status: PLAN created, awaiting decisions and approval
+Last activity: 2026-12-26 — Created .paul/phases/07-persistencia-midi-e-acabamento/07-03-PLAN.md
 
 Progress:
 - Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
@@ -35,7 +35,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete - ready for next PLAN]
+  ✓        ○        ○     [07-03 plan created, awaiting approval]
 ```
 
 ## Accumulated Context
@@ -398,9 +398,9 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-26
-Stopped at: 07-02 UNIFY completo (loop fechado)
-Next action: /paul:plan para a 07-03 (MIDI USB: IN notas/CC/Program Change/clock, OUT por TRACK com microtiming, docs/MIDI.md)
-Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-02-SUMMARY.md
+Stopped at: 07-03 PLAN created (rascunho; decisões 1–7 com Carlos)
+Next action: Carlos decide 1–7 e aprova o plano; depois /paul:audit e /paul:apply .paul/phases/07-persistencia-midi-e-acabamento/07-03-PLAN.md
+Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-03-PLAN.md
 Resume context:
 - 07-01: SCENES A/B (scn[2] + morph no app, fonte de verdade de DRAG/JITTER/cents/WEAR/mutes; handover aplica por último e prende DRAG); mute no bloco SIGNAL (rampa); cents ±50 FM/CLOUD no evento da nota (route_cents) + npiq_pmod_set desloca nota soando; STAGE p2 KNOB 1 morph; OP5/OP6; REC+OP1–OP4 (KEYS e STEPS); scene_beat fb34ee15; ui +stage2-morph, stage-scenes
 - 07-02: projetos em 8 slots (fm1-base A/B, 0xA0000 + 2·0x3000·k); formato v1 em docs/PROJECT-FORMAT.md (palavra 0x1993CD7B; mudar pattern.h/scene.h depois da 1.0 = major novo); SAVE toque/LAYER (branca k carrega, REC+k copia, soltar sem tecla = undo/redo); grava só parado 500 ms sem nota de KEYS, 1 apagamento/frame, slot 2 s após última troca; load_ask/save_ask servem ao Program Change da 07-03; tempo hoje só por "bpm N" no host (controle na 07-05)
