@@ -40,10 +40,12 @@ static uint32_t rnd(void)
 
 /* ---- the unit harness ---- */
 
-enum { X_ZERO, X_SINE, X_CONST, X_CLICK, X_SAW, X_NAN };
+enum { X_ZERO, X_SINE, X_CONST, X_CLICK, X_SAW, X_NAN, X_TWO };
 static int xk;
 static float xa, xf;                      /* amplitude, frequency (Hz) or the click period (frames) */
 static uint32_t xper;
+static float xfa;                         /* X_TWO: xfa before frame xsw, xf from it (plan 06-06) */
+static uint32_t xsw;
 
 static float ext(uint32_t f)
 {
@@ -53,6 +55,7 @@ static float ext(uint32_t f)
     case X_CLICK: return f % xper == 7u ? xa : 0.0f;
     case X_SAW: return xa * (-1.0f + 2.0f * (float)(f % xper) / (float)xper);
     case X_NAN: return (f % 97u == 3u) ? NAN : (f % 89u == 5u ? INFINITY : xa);
+    case X_TWO: return xa * sinf(6.2831853f * (f < xsw ? xfa : xf) * (float)f / FS);
     default: return 0.0f;
     }
 }
@@ -65,6 +68,7 @@ static npiq_tape_cfg cfg(uint32_t speed, uint32_t rev, uint32_t dub, uint32_t in
 }
 
 static uint32_t ufr;                      /* the harness's frame count (= the TAPE's since attach) */
+static uint32_t upanic;                   /* 1: npiq_tape_begin sees a panic (plan 06-06) */
 /* TRACK 4 events for the unit harness (plan 06-02): at absolute frames, in order; others' events mixed in */
 #define SCH_MAX 4096u
 static uint32_t sch_f[SCH_MAX], sch_n, sch_i;
@@ -115,7 +119,7 @@ static void urun(npiq_tape *t, uint32_t n, uint32_t block, const npiq_tape_cfg *
         uint32_t call = block ? block : 1u + rnd() % 700u;
         if (call > n - done)
             call = n - done;
-        npiq_tape_begin(t, playing, 0u, c);
+        npiq_tape_begin(t, playing, upanic, c);
         while (call > 0u) {
             npiq_event ev[64];
             uint32_t m = call < NPIQ_TAPE_CHUNK ? call : NPIQ_TAPE_CHUNK, i, ne = sch_chunk(ufr, m, ev);
@@ -395,6 +399,208 @@ static void test_punch_out(void)
             bad += LINE[i] != SNAP[i];
     }
     T_CHECK(bad == 0u && moved > 4000u, "punch out: %u changed before, %u after (0)", (unsigned)moved, (unsigned)bad);
+}
+
+/* ---- punch in and out mid-loop (plan 06-06, R4) ----
+ * The loop: lper 20000 frames (len 10000), a first pass of 150 Hz, then playing disarmed over 230 Hz (B: the
+ * decimator runs). An arm at frame 47000 writes from position 3500 (the punch fade, pw 0 -> 1 over 32), a disarm at
+ * 56000 from 8000 (the tail: 32 more writes, pw 1 -> 0). The line is checked against a model of the write: pw per
+ * position, h from the reference decimator over every frame. */
+#define PN_ARM 47000u
+#define PN_OUT 56000u
+#define PN_END 100000u
+static float PW[10000];                   /* the model's weight a position: -1 not written */
+static int16_t PSNAP[NPIQ_TAPE_LEN];
+
+/* the model's weights: a ramp from p0 to tgt over 32 writes from position a (left 31 .. 0), as the core counts */
+static float pn_ramp(uint32_t a, float p0, float tgt, uint32_t n)
+{
+    float step = (tgt - p0) * NPIQ_TAPE_RAMP_INV;
+    uint32_t j;
+    for (j = 0; j < n && j < NPIQ_TAPE_RAMP; j++) {
+        uint32_t left = NPIQ_TAPE_RAMP - 1u - j;
+        PW[a + j] = left ? tgt - step * (float)left : tgt;
+    }
+    return n < NPIQ_TAPE_RAMP ? PW[a + n - 1u] : tgt;
+}
+
+/* the run: script 0 punch in/out; 1 re-arm in the tail (16 samples in), out again at 58000; 2 a panic at the
+ * disarm; 3 a stop at the disarm (2000 frames), restarted disarmed */
+static void pn_run(uint32_t block, uint32_t dub, uint32_t in, int script, float *out)
+{
+    npiq_tape_cfg c = cfg(100u, 0u, dub, in);
+    uattach(&T, LINE);
+    upanic = 0;
+    xk = X_TWO; xa = 0.2f; xfa = 150.0f; xf = 230.0f; xsw = 20000u;
+    lper = 20000u; lph = 0u;
+    T.rec_req = 1u;
+    urun(&T, 20000u, block, &c, 1u, 0, out, NULL);
+    T.rec_req = 0u;                        /* at the first pass's end: cut there, no tail */
+    urun(&T, PN_ARM - 20000u, block, &c, 1u, 0, out ? out + 20000u : NULL, NULL);
+    memcpy(PSNAP, LINE, sizeof PSNAP);
+    T.rec_req = 1u;
+    urun(&T, PN_OUT - PN_ARM, block, &c, 1u, 0, out ? out + PN_ARM : NULL, NULL);
+    T.rec_req = 0u;
+    if (script == 1) {
+        urun(&T, 32u, block, &c, 1u, 0, out ? out + PN_OUT : NULL, NULL);
+        T.rec_req = 1u;
+        urun(&T, 58000u - PN_OUT - 32u, block, &c, 1u, 0, out ? out + PN_OUT + 32u : NULL, NULL);
+        T.rec_req = 0u;
+        urun(&T, PN_END - 58000u, block, &c, 1u, 0, out ? out + 58000u : NULL, NULL);
+    } else if (script == 2) {
+        upanic = 1;
+        urun(&T, 256u, block, &c, 1u, 0, out ? out + PN_OUT : NULL, NULL);
+        upanic = 0;
+        urun(&T, PN_END - PN_OUT - 256u, block, &c, 1u, 0, out ? out + PN_OUT + 256u : NULL, NULL);
+    } else if (script == 3) {
+        T.rec_req = 1u;                    /* still armed: the stop cuts the write */
+        urun(&T, 2000u, block, &c, 0u, 0, out ? out + PN_OUT : NULL, NULL);
+        T.rec_req = 0u;
+        urun(&T, PN_END - PN_OUT - 2000u, block, &c, 1u, 0, out ? out + PN_OUT + 2000u : NULL, NULL);
+    } else {
+        urun(&T, PN_END - PN_OUT, block, &c, 1u, 0, out ? out + PN_OUT : NULL, NULL);
+    }
+}
+
+/* the line against the model (|diff| <= 1 LSB); positions the model leaves unwritten bit for bit as PSNAP */
+static void pn_check(const char *what, float dub, float inp, float *d2)
+{
+    uint32_t f, k, bad = 0, same = 0, n = 0, worst = 0;
+    memset(&RD, 0, sizeof RD);
+    for (f = 0; f < 60000u; f++) {
+        float h = rdec(f, ext(f));
+        if (f < 40000u || (f & 1u))
+            continue;
+        k = (f - 40000u) >> 1;
+        if (PW[k] >= 0.0f) {
+            float o = (float)PSNAP[k], pw = PW[k], s;
+            int32_t q, d;
+            if (pw == 1.0f)
+                s = h * NPIQ_TAPE_SCALE * inp + o * dub;
+            else
+                s = o + pw * (h * NPIQ_TAPE_SCALE * inp + o * (dub - 1.0f));
+            s = s > 32767.0f ? 32767.0f : (s < -32767.0f ? -32767.0f : s);
+            q = (int32_t)s;
+            d = q > LINE[k] ? q - LINE[k] : LINE[k] - q;
+            bad += d > 1;
+            worst = (uint32_t)d > worst ? (uint32_t)d : worst;
+            n++;
+        } else {
+            same += LINE[k] != PSNAP[k];
+        }
+    }
+    {
+        uint32_t i;
+        float m = 0.0f;
+        for (i = 3400u; i + 2u < 10000u; i++) {
+            float v = fabsf((float)LINE[i + 2u] - 2.0f * (float)LINE[i + 1u] + (float)LINE[i]) * NPIQ_TAPE_INV;
+            m = v > m ? v : m;
+        }
+        *d2 = m;
+    }
+    T_CHECK(bad == 0u && same == 0u && n > 0u, "%s: %u written as the model (worst %u LSB), %u off; the rest bit for "
+            "bit (%u moved)", what, (unsigned)n, (unsigned)worst, (unsigned)bad, (unsigned)same);
+}
+
+static void test_punch(void)
+{
+    float d2;
+    uint32_t i;
+    /* in, out: the fade in at 3500, steady, the tail at 8000 */
+    for (i = 0; i < 10000u; i++)
+        PW[i] = -1.0f;
+    (void)pn_ramp(3500u, 0.0f, 1.0f, NPIQ_TAPE_RAMP);
+    for (i = 3500u + NPIQ_TAPE_RAMP; i < 8000u; i++)
+        PW[i] = 1.0f;
+    (void)pn_ramp(8000u, 1.0f, 0.0f, NPIQ_TAPE_RAMP);
+    pn_run(256u, 50u, 50u, 0, OUT);
+    pn_check("punch in and out, dub 50 / input 50", 0.5f, 0.5f, &d2);
+    T_CHECK(d2 <= 0.01112f, "2nd difference over the punches %.5f <= 0.01112 (the restart bound)", (double)d2);
+    printf("    punch in/out: 2nd difference %.5f (06-05 R4: 0.0576 in, 0.0016 out)\n", (double)d2);
+    {   /* block-size independence (AC-03): the line and the output at any split */
+        static const uint32_t bl[4] = { 1u, 7u, 64u, 4096u };
+        uint32_t b;
+        memcpy(LINE2, LINE, sizeof LINE2);
+        for (b = 0; b < 4u; b++) {
+            uint32_t dl = 0, dout = 0;
+            pn_run(bl[b], 50u, 50u, 0, OUT2);
+            for (i = 0; i < NPIQ_TAPE_LEN; i++)
+                dl += LINE[i] != LINE2[i];
+            for (i = 0; i < PN_END; i++)
+                dout += OUT[i] != OUT2[i];
+            T_CHECK(dl == 0u && dout == 0u, "block %u: line and output as at 256 (%u, %u differ)", (unsigned)bl[b],
+                    (unsigned)dl, (unsigned)dout);
+        }
+    }
+    /* dub 100, input 0: the line never moves */
+    pn_run(256u, 100u, 0u, 0, NULL);
+    {
+        uint32_t moved = 0;
+        for (i = 0; i < NPIQ_TAPE_LEN; i++)
+            moved += LINE[i] != PSNAP[i];
+        T_CHECK(moved == 0u, "dub 100 / input 0 through both punches: the line bit for bit (%u moved)", (unsigned)moved);
+    }
+    /* a re-arm 16 samples into the tail: up again from where pw fell (16/32), out again at 9000 */
+    for (i = 8000u; i < 10000u; i++)
+        PW[i] = -1.0f;
+    {
+        float p = pn_ramp(8000u, 1.0f, 0.0f, 16u);
+        (void)pn_ramp(8016u, p, 1.0f, NPIQ_TAPE_RAMP);
+        for (i = 8016u + NPIQ_TAPE_RAMP; i < 9000u; i++)
+            PW[i] = 1.0f;
+        (void)pn_ramp(9000u, 1.0f, 0.0f, NPIQ_TAPE_RAMP);
+    }
+    pn_run(256u, 50u, 50u, 1, NULL);
+    pn_check("re-armed in the tail", 0.5f, 0.5f, &d2);
+    T_CHECK(d2 <= 0.01112f, "re-armed in the tail: 2nd difference %.5f <= 0.01112", (double)d2);
+    /* a panic and a stop at the disarm: no tail (the write cut, reported: plan 06-06 Task 2) */
+    for (i = 8000u; i < 10000u; i++)
+        PW[i] = -1.0f;
+    pn_run(256u, 50u, 50u, 2, NULL);
+    pn_check("a panic at the disarm: no tail", 0.5f, 0.5f, &d2);
+    printf("    a panic mid-loop: 2nd difference %.5f (reported)\n", (double)d2);
+    pn_run(256u, 50u, 50u, 3, NULL);
+    pn_check("a stop while armed: no tail", 0.5f, 0.5f, &d2);
+    printf("    a stop while armed mid-loop: 2nd difference %.5f (reported)\n", (double)d2);
+    /* an erase in the tail, then armed again: a new first pass, and its overdub steady (pw 1, the old expression) */
+    {
+        npiq_tape_cfg c = cfg(100u, 0u, 50u, 50u);
+        uint32_t f, k, bad = 0;
+        pn_run(256u, 50u, 50u, 0, NULL);   /* to PN_END: the tail done long ago; once more with an erase in it */
+        uattach(&T, LINE);
+        xk = X_TWO; xa = 0.2f; xfa = 150.0f; xf = 230.0f; xsw = 20000u;
+        lper = 20000u; lph = 0u;
+        T.rec_req = 1u;
+        urun(&T, 20000u, 256u, &c, 1u, 0, NULL, NULL);
+        T.rec_req = 0u;
+        urun(&T, PN_ARM - 20000u, 256u, &c, 1u, 0, NULL, NULL);
+        T.rec_req = 1u;
+        urun(&T, PN_OUT - PN_ARM, 256u, &c, 1u, 0, NULL, NULL);
+        T.rec_req = 0u;
+        urun(&T, 32u, 256u, &c, 1u, 0, NULL, NULL);
+        T.erase_req = T.erase_req + 1u;
+        urun(&T, 2000u, 256u, &c, 1u, 0, NULL, NULL);
+        T_CHECK(T.len == 0u, "erased in the tail (len %u)", (unsigned)T.len);
+        T.rec_req = 1u;                    /* WAIT, the first pass from 60000, the overdub from 80000 */
+        urun(&T, 80000u - 58032u, 256u, &c, 1u, 0, NULL, NULL);
+        memcpy(PSNAP, LINE, sizeof PSNAP);
+        urun(&T, 20000u, 256u, &c, 1u, 0, NULL, NULL);
+        memset(&RD, 0, sizeof RD);
+        for (f = 0; f < 100000u; f++) {
+            float h = rdec(f, ext(f));
+            if (f < 80000u || (f & 1u))
+                continue;
+            k = (f - 80000u) >> 1;
+            {
+                float s = h * NPIQ_TAPE_SCALE * 0.5f + (float)PSNAP[k] * 0.5f;
+                int16_t q = (int16_t)(int32_t)(s > 32767.0f ? 32767.0f : (s < -32767.0f ? -32767.0f : s));
+                bad += LINE[k] != q;
+            }
+        }
+        T_CHECK(T.len == 10000u && bad == 0u, "after the erase: the overdub at pw 1, exact (%u differ, len %u)",
+                (unsigned)bad, (unsigned)T.len);
+    }
+    T.rec_req = 0u;
 }
 
 /* where a 300 Hz sine sits in the line (half-rate samples, positive = later), from its phase over 12000 positions */
@@ -1929,6 +2135,7 @@ int main(void)
     T_RUN(test_overdub);
     T_RUN(test_clamp);
     T_RUN(test_punch_out);
+    T_RUN(test_punch);
     T_RUN(test_alignment);
     T_RUN(test_passband);
     T_RUN(test_wrap_taps);

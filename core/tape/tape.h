@@ -200,6 +200,13 @@ typedef struct npiq_tape {
     float dub, dub_tgt, dub_step;      /* the record gains, ramped over NPIQ_TAPE_RAMP */
     float inp, inp_tgt, inp_step;
     uint32_t r_left;             /* dub and input ramp samples left */
+    /* the punch (plan 06-06, R4): the write's weight pw = pw_tgt - pw_step x pw_left (pw_left 0: pw_tgt). 0 -> 1 over
+     * NPIQ_TAPE_RAMP at an arm mid-loop; 1 -> 0 at a disarm, the write head writing NPIQ_TAPE_RAMP more samples (the
+     * tail, rec already IDLE). npiq_tape_begin starts them; npiq_tape_play counts them down a half-rate sample at a
+     * time while playing; npiq_tape_rec takes pw from pw_l0, pw_left at the chunk's start, over the same samples */
+    float pw_tgt, pw_step;
+    uint32_t pw_left, pw_l0;
+    uint32_t tail;               /* the tail's samples left (play plans their writes) */
     npiq_hb_dec dec;
     npiq_hb_int up;
     uint32_t nh;                 /* this chunk's half-rate count (play -> rec) */

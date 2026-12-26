@@ -43,12 +43,35 @@ uint32_t npiq_tape_attach(npiq_tape *t, int16_t *line, uint32_t n)
     t->gpend = t->gcur = NPIQ_TAPE_NO_EV;
     t->gk = t->ok = 1.0f;
     t->sg_flow = 1.0f;
+    t->pw_tgt = 1.0f;
     return 1;
 }
 
 /* ---- the settings and the requests, at a call's start ---- */
 
 NPIQ_INLINE uint32_t tape_min(uint32_t a, uint32_t b) { return a < b ? a : b; }
+
+/* the punch weight with `left` samples to go (plan 06-06): exactly pw_tgt at 0 */
+NPIQ_INLINE float tape_pw(const npiq_tape *t, uint32_t left)
+{
+    return left ? t->pw_tgt - t->pw_step * (float)left : t->pw_tgt;
+}
+
+/* the punch weight steady at 1, no tail: the write as before 06-06 */
+NPIQ_INLINE void tape_pw_reset(npiq_tape *t)
+{
+    t->pw_tgt = 1.0f;
+    t->pw_left = 0;
+    t->tail = 0;
+}
+
+/* the punch weight from where it is to tgt over NPIQ_TAPE_RAMP half-rate samples (p0: where it starts) */
+NPIQ_INLINE void tape_pw_to(npiq_tape *t, float p0, float tgt)
+{
+    t->pw_tgt = tgt;
+    t->pw_step = (tgt - p0) * NPIQ_TAPE_RAMP_INV;
+    t->pw_left = NPIQ_TAPE_RAMP;
+}
 
 /* tape_first_end, tape_erase_now and tape_loop_start: out of line (NPIQ_NOINLINE), events of a block at most; the
  * play loop's per-sample path stays short and make cost counts them once a block (docs/TAPE.md "Cost") */
@@ -92,6 +115,7 @@ static NPIQ_NOINLINE void tape_erase_now(npiq_tape *t)
     t->lpend = 0;
     t->held = NPIQ_TAPE_NO_EV;
     tape_sg_reset(t);
+    tape_pw_reset(t);                      /* a tail's pw 0 never reaches the next first pass's overdub */
 }
 
 /* the gesture ends (plan 06-03): the output crossfades back to the flow head, which kept time; the gain back to the
@@ -115,10 +139,12 @@ static NPIQ_NOINLINE void tape_glitch_end(npiq_tape *t)
 
 void npiq_tape_begin(npiq_tape *t, uint32_t playing, uint32_t panicked, const npiq_tape_cfg *c)
 {
-    uint32_t armed, v, d, in;
+    uint32_t armed, v, d, in, was, wasp;
     float tgt;
     if (!t->line)
         return;
+    was = t->rec;                          /* the write as the last call left it (plan 06-06) */
+    wasp = t->playing;
     /* speed: 25..200 %, signed by the direction; a change glides from where the speed is */
     v = (uint32_t)(100 + (int32_t)c->speed);
     v = v < NPIQ_TAPE_SPEED_MIN ? NPIQ_TAPE_SPEED_MIN : (v > NPIQ_TAPE_SPEED_MAX ? NPIQ_TAPE_SPEED_MAX : v);
@@ -159,6 +185,17 @@ void npiq_tape_begin(npiq_tape *t, uint32_t playing, uint32_t panicked, const np
         t->rec = NPIQ_TAPE_IDLE;
     else if (t->rec == NPIQ_TAPE_IDLE)
         t->rec = t->len ? NPIQ_TAPE_DUB : NPIQ_TAPE_WAIT;
+    /* the punch (plan 06-06, R4): a write that starts or stops mid-loop fades over NPIQ_TAPE_RAMP. A stop or a panic
+     * cuts it (no tail); a first pass is never faded (its ends are the loop's seam) */
+    if (!playing || panicked) {
+        tape_pw_reset(t);
+    } else if (was == NPIQ_TAPE_DUB && wasp && t->rec == NPIQ_TAPE_IDLE && t->len) {   /* punch out: the tail */
+        tape_pw_to(t, tape_pw(t, t->pw_left), 0.0f);
+        t->tail = NPIQ_TAPE_RAMP;
+    } else if (was == NPIQ_TAPE_IDLE && t->rec == NPIQ_TAPE_DUB) {          /* punch in: from 0, or the tail's pw */
+        tape_pw_to(t, t->tail ? tape_pw(t, t->pw_left) : 0.0f, 1.0f);
+        t->tail = 0;
+    }
     if (t->erase_req != t->erase_ack) {    /* erases since the last call: one */
         t->erase_ack = t->erase_req;
         t->erase = 1;
@@ -434,7 +471,7 @@ static NPIQ_NOINLINE void tape_slice(npiq_tape *t, uint32_t ev)
         h.i = (((k + 1u) * len) >> 3) - 1u;
     } else {
         h.i = (k * len) >> 3;
-        if (t->playing && t->rec == NPIQ_TAPE_DUB && t->w < len) {
+        if (t->playing && (t->rec == NPIQ_TAPE_DUB || t->tail) && t->w < len) {
             uint32_t b = tape_dist(t->w, h.i, len);    /* how far the start is behind the write head */
             if (b < NPIQ_TAPE_UNDER || b + NPIQ_TAPE_HEAD > len) {
                 h.i = t->w + NPIQ_TAPE_HEAD;
@@ -532,6 +569,7 @@ uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop, const npiq_even
     }
     if (t->erase && t->g == 0.0f && t->xf == 0u)
         tape_erase_now(t);
+    t->pw_l0 = t->pw_left;                 /* npiq_tape_rec's start for this chunk's punch weight */
     /* nothing moves and nothing sounds this chunk: skipped, its counters moved on as the samples would */
     if (t->quiet && t->g == 0.0f && t->xf == 0u && !t->lpend &&
         (!t->playing || (t->len == 0u && (t->rec == NPIQ_TAPE_IDLE || (t->rec == NPIQ_TAPE_WAIT && loop >= m))))) {
@@ -543,6 +581,10 @@ uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop, const npiq_even
             if (t->len && t->wprev == t->len - 1u)
                 t->seam = 1.0f;
             t->wprev = NPIQ_TAPE_NOW;
+        }
+        if (t->playing) {                  /* the punch counters move on as the samples would */
+            t->pw_left = t->pw_left > nh ? t->pw_left - nh : 0u;
+            t->tail = t->tail > nh ? t->tail - nh : 0u;
         }
         t->z[0].age = t->z[0].age + nh < NPIQ_TAPE_G ? t->z[0].age + nh : NPIQ_TAPE_G;
         t->z[1].age = t->z[1].age + nh < NPIQ_TAPE_G ? t->z[1].age + nh : NPIQ_TAPE_G;
@@ -558,7 +600,7 @@ uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop, const npiq_even
         return 0;
     }
     for (i = 0; i < m; i++) {
-        uint32_t wp = NPIQ_TAPE_NOW, writing, hb;
+        uint32_t wp = NPIQ_TAPE_NOW, writing, hb, tl = 0;
         float u = 0.0f, tgt = 0.0f, v;
         if ((fr + i) & 1u) {
             t->out[i] = t->up.s[NPIQ_HB_ODD];
@@ -603,6 +645,12 @@ uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop, const npiq_even
         }
         /* the write head's plan for this sample */
         if (t->playing) {
+            if (t->pw_left)                /* the punch weight's ramp (plan 06-06) */
+                t->pw_left--;
+            if (t->tail) {                 /* a disarm's tail: still written, pw falling */
+                t->tail--;
+                tl = 1;
+            }
             if (t->rec == NPIQ_TAPE_FIRST) {
                 if (t->w < NPIQ_TAPE_LEN) {
                     wp = t->w | NPIQ_TAPE_W1;
@@ -615,7 +663,7 @@ uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop, const npiq_even
                 }
             } else if (t->len) {
                 if (t->w < t->len) {
-                    if (t->rec == NPIQ_TAPE_DUB)
+                    if (t->rec == NPIQ_TAPE_DUB || tl)
                         wp = t->w;
                     t->w++;
                 } else if (t->over < NPIQ_TAPE_XF) {
@@ -627,9 +675,10 @@ uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop, const npiq_even
         if (wp != NPIQ_TAPE_NOW) {
             uint32_t pos = wp & ~NPIQ_TAPE_W1;
             tape_runs(t, pos);
-            if (pos == 0u)                 /* through the loop start: the old step under dub; else a new step */
-                t->seam = t->len != 0u && t->wprev == t->len - 1u && !(wp & NPIQ_TAPE_W1) ? t->seam * t->dub_tgt
-                                                                                        : 1.0f;
+            if (pos == 0u) {               /* through the loop start: the old step under dub; else a new step */
+                float pw = tape_pw(t, t->pw_left), keep = pw == 1.0f ? t->dub_tgt : 1.0f + pw * (t->dub_tgt - 1.0f);
+                t->seam = t->len != 0u && t->wprev == t->len - 1u && !(wp & NPIQ_TAPE_W1) ? t->seam * keep : 1.0f;
+            }
             t->wprev = pos;
         } else {
             tape_runs(t, NPIQ_TAPE_NOW);
@@ -639,7 +688,7 @@ uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop, const npiq_even
         }
         t->wplan[k++] = wp;
         /* the read */
-        writing = t->playing && t->rec == NPIQ_TAPE_DUB;
+        writing = t->playing && (t->rec == NPIQ_TAPE_DUB || tl);
         if (t->len) {
             uint32_t gate = t->playing && t->over < NPIQ_TAPE_XF && !t->erase;
             v = tape_read(t, &t->rd, &hb);
@@ -726,16 +775,19 @@ NPIQ_INLINE void tape_ramp(npiq_tape *t, uint32_t n)
 
 void npiq_tape_rec(npiq_tape *t, const float *mix, uint32_t m)
 {
-    uint32_t fr = t->frame, nh = (m + 1u - (fr & 1u)) >> 1, i, k = 0, nplan = t->nh;
+    uint32_t fr = t->frame, nh = (m + 1u - (fr & 1u)) >> 1, i, k = 0, nplan = t->nh, pl;
     int16_t *L = t->line;
     if (!L)
         return;
     t->frame = fr + m;
     t->nh = 0;
-    if (!(t->armed && t->playing)) {       /* no write can come: the ramps move on, the decimator rests */
+    if (!t->playing) {                     /* no write can come: the ramps move on, the decimator rests */
         tape_ramp(t, nh);
         return;
     }
+    /* playing, armed or not: the decimator runs, so an arm mid-loop starts from a primed state (plan 06-06, R4) */
+    pl = t->pw_l0;   /* an erase mid-chunk resets the counters after this snapshot: harmless, len 0 then and no DUB or
+                      * tail write follows in the chunk (a first pass's writes, W1, are never weighted) */
     for (i = 0; i < m; i++) {
         float x = tape_san((mix[2u * i] + mix[2u * i + 1u]) * 0.5f), h;
         uint32_t wp;
@@ -745,12 +797,18 @@ void npiq_tape_rec(npiq_tape *t, const float *mix, uint32_t m)
         }
         h = npiq_hb_down(&t->dec, x);
         tape_ramp(t, 1u);
+        if (pl)                            /* the punch weight, counted as npiq_tape_play counted it */
+            pl--;
         wp = k < nplan ? t->wplan[k] : NPIQ_TAPE_NOW;
         k++;
         if (wp != NPIQ_TAPE_NOW) {
             uint32_t pos = wp & ~NPIQ_TAPE_W1;
             float dub = (wp & NPIQ_TAPE_W1) ? 0.0f : t->dub;
-            float s = h * NPIQ_TAPE_SCALE * t->inp + (float)L[pos] * dub;
+            float pw = (wp & NPIQ_TAPE_W1) ? 1.0f : tape_pw(t, pl), o = (float)L[pos], s;
+            if (pw == 1.0f)                /* steady: the write exactly as before 06-06 */
+                s = h * NPIQ_TAPE_SCALE * t->inp + o * dub;
+            else                           /* the punch: old + pw x (the steady write - old) */
+                s = o + pw * (h * NPIQ_TAPE_SCALE * t->inp + o * (dub - 1.0f));
             if (s > 32767.0f) {
                 s = 32767.0f;
                 t->clamps = t->clamps + 1u;
