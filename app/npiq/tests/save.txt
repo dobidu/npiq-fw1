@@ -1,0 +1,276 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Projects (plan 07-02, docs/APP.md "Projects", docs/CONTROLS.md SAVE): 8 slots, fm1-base A/B files. SAVE tapped saves
+# into the current slot; held it is a LAYER (white key k loads slot k, REC + white key k copies into k); let go late
+# with no key it undoes (again: redo). Nothing is written while playing: a save waits for STOP (its slot kept), a load
+# or a copy meanwhile is refused. A slot of a newer major is locked. The TUNINGs go with SAVE; "power" brings it all
+# back (the app's counters start again at each power-on: they are RAM). proj_snapK keeps the project's hash (pattern, SCENES, morph, tempo); proj_sameK compares with it.
+master 4096
+wait 1500
+# ---- an empty flash: slot 1, the demo beat, nothing written
+expect slot 1
+expect locked 0
+expect file_writes 0
+expect store_writes 0
+expect undo_have 0
+expect save_state 0
+expect proj_snap0 0
+# ---- AC-4: an edit (a STEPS toggle, DRAG, SCENE B's cents, morph 40, the tempo), SAVE, power
+tapkey b1
+wait 50
+expect focus 1
+spin K1 3
+tapkey w3
+tap HOME
+spin K1 60
+wait 50
+expect morph 60
+spin PRESET 7
+spin K1 -20
+bpm 13300
+wait 1100
+expect morph 40
+expect scb_cents 7
+expect bpm 13300
+expect proj_snap1 0
+tap SAVE
+wait 100
+expect saves 1
+expect save_rc 0
+expect file_writes 1
+shot save-saved.png
+expect slot 1
+expect store_writes 0
+expect undo_have 1
+power
+wait 1500
+expect slot 1
+expect proj_same1 1
+expect morph 40
+expect bpm 13300
+tapkey b1
+wait 50
+expect scb_cents 7
+expect undo_have 0
+# ---- a copy: SAVE + REC + white key 3 (slot 3 becomes current, the settings remember it)
+press SAVE
+press REC
+tapkey w2
+release REC
+release SAVE
+wait 100
+expect saves 1
+expect slot 3
+expect store_writes 0
+wait 2100
+expect set_slot 3
+expect store_writes 1
+expect undos 0
+expect proj_same1 1
+# ---- AC-5: one gesture (edits within 1 s), undone and redone; held SAVE with a key does not undo
+tap HOME
+spin K1 -1
+wait 200
+spin K1 -1
+wait 200
+spin K1 -1
+wait 1100
+expect morph 37
+press SAVE
+wait 400
+release SAVE
+wait 100
+expect undos 1
+expect morph 40
+expect proj_same1 1
+press SAVE
+wait 400
+release SAVE
+wait 100
+expect undos 2
+expect morph 37
+press SAVE
+wait 400
+release SAVE
+wait 100
+expect morph 40
+# two gestures (1.1 s apart): one undo takes back the second only
+spin K1 1
+wait 1100
+spin K1 1
+wait 100
+expect morph 42
+press SAVE
+wait 400
+release SAVE
+wait 100
+expect morph 41
+spin K1 -1
+wait 1100
+expect morph 40
+expect proj_same1 1
+# ---- white keys 9-16 under the LAYER: nothing (no step, no load); its release neither saves nor undoes
+expect proj_snap2 0
+press SAVE
+wait 100
+shot save-layer.png
+tapkey w10
+wait 400
+release SAVE
+wait 100
+expect proj_same2 1
+expect loads 0
+expect saves 1
+expect undos 4
+# ---- an empty slot loads the boot pattern (the demo beat); the load is undone back to slot 3's project
+press SAVE
+tapkey w4
+release SAVE
+wait 100
+expect loads 1
+expect slot 5
+expect proj_same0 1
+expect bpm 12400
+press SAVE
+wait 400
+release SAVE
+wait 100
+expect slot 3
+expect proj_same1 1
+wait 2100
+expect store_writes 2
+# ---- load slot 1 (white key 1): its project
+press SAVE
+tapkey w0
+release SAVE
+wait 100
+expect slot 1
+expect proj_same1 1
+expect loads 2
+wait 2100
+expect set_slot 1
+# ---- AC-4b: playing, nothing is written: a save waits (one, bound to its slot); a load and a copy are refused
+tap PLAY
+wait 300
+expect play 1
+expect store_writes 3
+expect file_writes 1
+spin K1 2
+wait 1100
+expect proj_snap3 0
+tap SAVE
+wait 100
+expect save_state 1
+expect pending_slot 1
+shot save-wait.png
+expect file_writes 1
+press SAVE
+tapkey w1
+release SAVE
+wait 100
+expect slot_refused 1
+expect loads 2
+expect slot 1
+press SAVE
+press REC
+tapkey w5
+release REC
+release SAVE
+wait 100
+expect slot_refused 2
+expect pending_slot 1
+# an MTS change while playing: kept for the save, not written
+sysex F0 7F 7F 08 08 03 7F 7F 40 4C 44 50 32 3E 36 42 4E 30 52 34 F7
+wait 100
+expect tun8_4 -1400
+expect tun_unsaved 1
+expect store_writes 3
+expect file_writes 1
+# STOP writes the save (the state as it is then) 500 ms on, then the TUNINGs at the next frame
+tap PLAY
+wait 300
+expect play 0
+expect quiet_ms <500
+expect save_state 1
+wait 500
+expect play 0
+expect save_state 0
+expect saves 2
+expect save_rc 0
+expect file_writes 2
+expect store_writes 4
+expect tun_unsaved 0
+power
+wait 1500
+expect slot 1
+expect proj_same3 1
+expect tun8_4 -1400
+expect tun8_9 -1600
+# ---- a load while playing happens at once; its slot is written at STOP
+tap PLAY
+wait 300
+press SAVE
+tapkey w2
+release SAVE
+wait 100
+expect slot 3
+expect proj_same1 1
+expect store_writes 4
+expect set_slot 1
+tap PLAY
+wait 300
+expect store_writes 4
+wait 2100
+expect store_writes 5
+expect set_slot 3
+# ---- AC-4b / M7: a slot of a newer major is locked: not loaded, not saved over
+slot_newer 7
+expect locked 64
+press SAVE
+tapkey w6
+release SAVE
+wait 100
+expect slot 3
+expect slot_refused 1
+press SAVE
+press REC
+tapkey w6
+release REC
+release SAVE
+wait 100
+expect slot_refused 2
+expect file_writes 0
+power
+wait 1500
+expect locked 64
+expect slot 3
+# ---- a write that fails (save_fail: the project; flash_fail: the TUNINGs): reported, the slot and the state kept
+save_fail 1
+tap HOME
+spin K1 5
+wait 1100
+tap SAVE
+wait 100
+expect save_rc -2
+expect saves 0
+expect slot 3
+expect morph 45
+save_fail 0
+power
+wait 1500
+expect proj_same1 1
+sysex F0 7F 7F 08 08 03 7F 7F 40 4C 44 50 32 3E 36 42 4E 30 52 34 F7
+wait 100
+flash_fail 1
+tap SAVE
+wait 100
+expect save_rc -4
+expect tun_unsaved 1
+flash_fail 0
+# ---- AC-7: an OBJ_TUNING of another version is ignored (12-TET, as a first boot)
+tun_bad
+power
+wait 1500
+expect tun8_4 0
+expect tun8_9 0
+expect slot 3
+shot save.png

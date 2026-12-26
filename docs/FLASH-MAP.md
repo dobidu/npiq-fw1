@@ -59,7 +59,7 @@ with it (`device/unity.c` includes `companion.c` under `FM1B_COMPANION`). The te
 RAM is already in the template's measured figures (docs/BUDGETS.md). It also lets a computer read and
 write projects over USB, which suits studio use.
 
-User TUNINGs (8 × 12 offsets in cents as int16, plus a reference note: 8 × 26 = 208 B) are a store object.
+User TUNINGs (8 × 12 offsets in hundredths of a cent as int16: 192 B, plus an 8-byte head; plan 07-02) are a store object.
 
 ## The map
 
@@ -98,6 +98,29 @@ The template (`platform/fm1-base/template/app.h`) uses `{0xFC000, 0xDC000, 0xDE0
 Felucca's pair 0xFC000 (`PLAT_XDATA2`), the panel calibration at 0xDC000 and Bluetooth at 0xDE000. npiq
 keeps out of 0xFC000–0xFEFFF and puts everything in the data area. On this unit both choices land on
 erased flash. Npiq's choice also stays clear of Felucca's globals on units that came from Felucca.
+
+## What the app writes, and when (plan 07-02)
+
+| What | Where | Bytes | Written |
+|---|---|---|---|
+| The current slot (`settings_t`: magic, slot, version) | `OBJ_SETTINGS` | 8 | 2 s after a load or a copy last changed the current slot, once stopped |
+| The user TUNINGs (magic, version, size, 8 × 12 int16) | `OBJ_TUNING` | 200 | with a SAVE, if MTS changed them since the last |
+| A project (docs/PROJECT-FORMAT.md) | `PROJ0`–`PROJ7`, the copy not current | 2 936 + fm1-base's 32-byte head | SAVE (the current slot) or SAVE + REC + white key (a copy), once stopped |
+
+- **Nothing is written while the transport plays**, settings and TUNINGs included. SAVE while playing waits
+  (the SAVE light blinks), and the write happens 500 ms after STOP, once no KEYS note sounds. There is at most
+  one erase a frame. The slot is written 2 s after its last change.
+- **A project save is one sector erase** of the copy not current. That stops the sound for 8–17 ms
+  (`plat_data_erase`), so it happens only when stopped. Then fm1-base writes the data, reads it back, checks
+  its CRC-32, and writes the copy's head last. A power cut at any point leaves the other copy current.
+  `tests/test_project_flash.c` cuts after every erase window and every 16 bytes written, on both flash
+  parts.
+- **Undo never writes.** A load and a SCENE pick each count as one gesture.
+- **The companion lists the 8 projects** as `proj1.npq`–`proj8.npq`, read only. A computer's write to a
+  project is refused until a later plan.
+- **The old 8-byte settings record** (02-04's: magic, then 4 zero bytes) reads as slot 0, version 0.
+
+Nothing above has been written to any FM-1: the first write is M0's.
 
 ## What the first install at M0 writes
 

@@ -7,6 +7,21 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 7 — persistence, MIDI and finish (host, before M0)
 
+- **07-02** Projects in 8 slots, SAVE, undo (docs/PROJECT-FORMAT.md, docs/APP.md "Projects", docs/CONTROLS.md):
+  - **Project format v1.0**: the pattern, SCENES A/B, the morph and the tempo, in tagged sections. A loaded
+    pattern is made safe by `npiq_pattern_sanitize` before use. The layout is pinned (334 sizes and offsets, the
+    target build checks them), and a frozen v1 file (`tests/golden/project_v1.bin`) must still load. Any later
+    layout change is a new major version.
+  - **Slots**: fm1-base A/B files PROJ0–PROJ7. The current slot boots, and the user TUNINGs are kept in
+    `OBJ_TUNING`.
+    - SAVE tapped saves into the current slot.
+    - SAVE + white key k loads slot k; SAVE + REC + white key k copies the project into slot k.
+    - SAVE held and let go with no key undoes the last gesture; again redoes it.
+    - Nothing is written while playing: a save waits for STOP. A slot from a newer firmware is locked.
+  - **Power cuts**: with a cut after every erase window and every 16 bytes written, on both flash parts (Puya
+    P25Q80, UC25HQ80), the slot always reads back as the old project or the new one, never a mix. Checked by
+    `tests/test_project_flash.c` on fm1-base's own file code.
+  - Nothing is written to any FM-1 (M0). Every audio golden is byte-identical. `tests/mutate_project.py`.
 - **07-01** SCENES A/B with morph (docs/SEQ.md "SCENES", docs/CONTROLS.md):
   - **SCENE**: each TRACK's and each KIT instrument's DRAG and JITTER, the PITCH DEVIATION's cents, WEAR and the
     mutes. **Morph** 0–100 % on the STAGE's page 2 (HOME on the STAGE, KNOB 1): every number the rounded lerp,

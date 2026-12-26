@@ -162,7 +162,14 @@
     X(FREEZE,   "freeze")                  \
     X(REPEAT,   "repeat")                  \
     X(HALF,     "half")                    \
-    X(MORPH,    "morph")
+    X(MORPH,    "morph")                   \
+    X(SLOT,     "slot")                    \
+    X(SAVED,    "saved")                   \
+    X(FAIL,     "fail")                    \
+    X(WAIT,     "wait")                    \
+    X(BUSY,     "busy")                    \
+    X(LOCKED,   "locked")                  \
+    X(UNDO,     "undo")
 
 #define UI_STR_ENUM_(id, text) UI_S_##id,
 enum ui_str_id { UI_STRING_TABLE(UI_STR_ENUM_) UI_S_COUNT };

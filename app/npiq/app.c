@@ -26,6 +26,7 @@
 #include "steps.h"
 #include "keys.h"
 #include "strobe.h"
+#include "project.h"
 
 #define KIT_SEED 0x6B697431u             /* the KIT golden's seed (tests/golden/kit_beat.sha256): the simulator plays it */
 #define EDIT_HOLD_MS 800u                /* a knob column shows its value this long after the last turn (HANDOFF 5.5.3) */
@@ -38,7 +39,9 @@ static const int16_t div_shown[NPIQ_DIVS] = { 32, 24, 16, 12, 8, 4 };
 
 /* ------------------------------------------------------------------ audio --- */
 static npiq_engine eng;
-static npiq_pattern boot_pat;            /* the demo beat the app starts with */
+/* the pattern the app boots with (npiq_init_instrument copies it); after that the undo's snapshot (plan 07-02:
+ * one buffer, so the undo costs no pattern of RAM of its own) */
+static npiq_pattern boot_pat;
 static uint32_t bpm100;
 
 #ifdef PLAT_HOST
@@ -250,7 +253,12 @@ static struct {
 /* the user TUNING tables (plan 04-09): the app's bank is the source of truth. MTS writes it in the main loop
  * (app_sysex); the handover publishes it whole when it changed and no publish is pending, so a burst of frames
  * becomes one publish and none is lost. The render keeps its own copy (core/'s npiq_tuning_publish) */
-static npiq_tuning_bank tbank;
+static struct {                          /* plan 07-02: as OBJ_TUNING keeps it (the record is the bank, no second copy) */
+    uint32_t magic;
+    uint16_t version, bytes;
+    npiq_tuning_bank bank;
+} tobj;
+#define tbank tobj.bank
 static int tbank_dirty;
 
 static int clampi(int v, int lo, int hi)
@@ -784,6 +792,449 @@ static void signal_knob(int k, int t, int sel, int e)
 static int fixture_voice = -1;
 #endif
 
+/* ------------------------------------------------------------ projects --- */
+/* Plan 07-02 (docs/APP.md "Projects", docs/CONTROLS.md SAVE, docs/PROJECT-FORMAT.md): 8 slots, each an fm1-base A/B
+ * file holding a project (the pattern, SCENES A/B, the morph, the tempo). SAVE tapped saves into the current slot;
+ * held it is a LAYER: white key k loads slot k, REC + white key k copies the project into k; let go with no key after
+ * SAVE_TAP_MS it undoes. Nothing is written while the transport plays: a save waits (PENDING, the SAVE light blinks)
+ * and STOP writes it, then the settings (the current slot) and the user TUNINGs. A slot whose file is there but
+ * refused (a newer major, a broken file) is locked: never loaded, never saved over */
+#define SET_MAGIC 0x4E505131u            /* "NPQ1" */
+#define SET_VERSION 1u                   /* 0: the 8-byte record before 07-02 (rsv 0: slot 0) */
+typedef struct {
+    uint32_t magic;
+    uint8_t slot;                        /* the current slot, 0..7 */
+    uint8_t version;
+    uint8_t rsv[2];
+} settings_t;
+typedef char settings_size_kept[sizeof(settings_t) == 8u ? 1 : -1];
+static settings_t set;
+#define TUN_MAGIC 0x5451504Eu            /* "NPQT": OBJ_TUNING, the user TUNINGs (8 tables) */
+#define TUN_VERSION 1u
+#define SAVE_TAP_MS 300u                 /* SAVE let go sooner, no key: save; later: undo (audit M5) */
+#define GESTURE_MS 1000u                 /* edits closer than this are one gesture (one undo) */
+#define SETTLE_MS 500u                   /* RT-01: stopped this long, no KEYS note sounding, before an erase */
+#define SLOT_HOLD_MS 2000u               /* RT-01: the current slot is written this long after it last changed */
+enum { SV_IDLE, SV_PENDING };
+static struct {
+    uint8_t slot;                        /* the current slot */
+    uint8_t state, pend_slot;            /* SV_PENDING: a save into pend_slot waits for STOP */
+    uint8_t locked;                      /* a bit per slot: its file refused (audit M7) */
+    uint8_t down, used, ign;             /* SAVE held (its LAYER); a key or REC used it; pressed under another LAYER */
+    uint8_t load_req;                    /* 1 + the slot to load at the next handover; 0 none */
+    uint8_t undo_req;                    /* undo at the next handover */
+    uint8_t set_dirty, tun_unsaved;      /* the current slot / the TUNINGs changed since written */
+    uint8_t own_gesture, next_new;       /* the next handover's change is a gesture of its own; the one after it too */
+    uint8_t tun_due;                     /* a save done: OBJ_TUNING goes at a later frame (one erase a frame, RT-01) */
+    uint8_t after_load;                  /* a load or undo published: its tempo and factory patches follow (RT-02) */
+    uint32_t t0, keys, edit_at;          /* SAVE went down; the keys as the LAYER last saw them; the last edit */
+    uint8_t quiet;                       /* stopped and quiet since quiet_at */
+    uint32_t quiet_at, slot_at;          /* when the app was first seen stopped and quiet; the slot last changed */
+    int save_rc;                         /* the last save's result: 0 saved, < 0 failed (host checks) */
+    uint32_t saves, loads, undos, file_writes, refused;
+#ifdef PLAT_HOST
+    int cut;                             /* save_cut N: the next save stops after N bytes (-1 none) */
+    uint8_t fail;                        /* save_fail 1: every project write fails */
+#endif
+} sv;
+/* the undo (decision 3 (a)): the state before the last gesture; undo swaps it with the state (undo again = redo) */
+#define undo_pat boot_pat                /* the undo's pattern: boot_pat, free once the engine has its copy */
+static struct {
+    npiq_scene sc[2];
+    uint8_t morph, slot, have;
+    uint32_t bpm100;
+} undo;
+static npiq_scene scn_pub[2];            /* the SCENES and the morph as last published: a gesture's "before" */
+static uint8_t morph_pub;
+
+static const plat_file_t *slot_file(uint32_t k)
+{
+    static const plat_file_t F[APP_PROJECTS] = {
+        {APP_PROJ_A(0), APP_PROJ_A(0) + APP_PROJ_N, APP_PROJ_N}, {APP_PROJ_A(1), APP_PROJ_A(1) + APP_PROJ_N, APP_PROJ_N},
+        {APP_PROJ_A(2), APP_PROJ_A(2) + APP_PROJ_N, APP_PROJ_N}, {APP_PROJ_A(3), APP_PROJ_A(3) + APP_PROJ_N, APP_PROJ_N},
+        {APP_PROJ_A(4), APP_PROJ_A(4) + APP_PROJ_N, APP_PROJ_N}, {APP_PROJ_A(5), APP_PROJ_A(5) + APP_PROJ_N, APP_PROJ_N},
+        {APP_PROJ_A(6), APP_PROJ_A(6) + APP_PROJ_N, APP_PROJ_N}, {APP_PROJ_A(7), APP_PROJ_A(7) + APP_PROJ_N, APP_PROJ_N}};
+    return &F[k & (APP_PROJECTS - 1u)];
+}
+
+/* slot k's file: 1 there and taken, 0 empty, -1 there and refused (locked) */
+static int slot_state(uint32_t k)
+{
+    int n = plat_file_size(slot_file(k));
+    const uint8_t *d = plat_file_data(slot_file(k));
+    if (n < 0 || !d)
+        return 0;
+    return npiq_project_check(d, (uint32_t)n) == NPIQ_PE_OK ? 1 : -1;
+}
+
+static void slots_scan(void)
+{
+    uint32_t k;
+    sv.locked = 0;
+    for (k = 0; k < APP_PROJECTS; k++)
+        if (slot_state(k) < 0)
+            sv.locked |= (uint8_t)(1u << k);
+}
+
+static void settings_load(void)
+{
+    if (plat_store_load(OBJ_SETTINGS, &set, sizeof set) != (int)sizeof set || set.magic != SET_MAGIC) {
+        set.magic = SET_MAGIC;
+        set.slot = 0;
+    }
+    if (set.slot >= APP_PROJECTS)
+        set.slot = 0;
+    set.version = SET_VERSION;
+    set.rsv[0] = set.rsv[1] = 0;
+}
+
+/* OBJ_TUNING: taken whole if its size and version are this build's, each offset held in range; else 12-TET */
+static void tuning_load(void)
+{
+    uint32_t t, d;
+    if (plat_store_load(OBJ_TUNING, &tobj, sizeof tobj) != (int)sizeof tobj || tobj.magic != TUN_MAGIC ||
+        tobj.version != TUN_VERSION || tobj.bytes != (uint16_t)sizeof tobj.bank) {
+        npiq_tuning_bank_init(&tobj.bank);
+        tbank_dirty = 0;                 /* 12-TET, as the engine's: nothing to publish */
+    } else {
+        for (t = 0; t < NPIQ_TUNING_USER; t++)
+            for (d = 0; d < NPIQ_TUNING_DEGREES; d++)
+                tobj.bank.user[t].off[d] = (int16_t)clampi(tobj.bank.user[t].off[d], -NPIQ_TUNING_OFF_MAX,
+                                                           NPIQ_TUNING_OFF_MAX);
+        tbank_dirty = 1;                 /* handed to the render at the first handover */
+    }
+    tobj.magic = TUN_MAGIC;
+    tobj.version = TUN_VERSION;
+    tobj.bytes = (uint16_t)sizeof tobj.bank;
+}
+
+/* the boot project into p, the SCENES, the morph and the tempo: the demo beat (TRACK 4 with no steps), A = B = it */
+static void project_boot(npiq_pattern *p)
+{
+    bpm100 = npiq_pattern_demo_beat(p);
+    npiq_pattern_tape_clear(p);          /* TRACK 4 boots with no steps (the 06-02 checkpoint, M6 (a)) */
+    npiq_scene_take(&scn[0], p);         /* plan 07-01: A = B = the pattern, morph 0 */
+    npiq_scene_take(&scn[1], p);
+    morph = 0;
+}
+
+/* slot k into p, the SCENES, the morph and the tempo (its state checked: 1 only). 0 = read */
+static int project_read(uint32_t k, npiq_pattern *p)
+{
+    npiq_project o;
+    int n = plat_file_size(slot_file(k));
+    const uint8_t *d = plat_file_data(slot_file(k));
+    if (n < 0 || !d)
+        return -1;
+    o.pat = p, o.a = &scn[0], o.b = &scn[1], o.morph = morph, o.bpm100 = bpm100;
+    if (npiq_project_decode(d, (uint32_t)n, &o) < 0)
+        return -1;
+    morph = (uint8_t)o.morph;
+    bpm100 = o.bpm100;
+    return 0;
+}
+
+/* the factory patches the engine plays for own-0 sound blocks: the pattern's (a loaded project's) */
+static void factories_of(const npiq_pattern *p)
+{
+    npiq_fm_patch_select(&eng, p->fm_sound.factory);
+    npiq_cloud_patch_select(&eng, p->cloud_sound.factory);
+}
+
+/* every edit waiting for the handover dropped, and every held key and step let go: nothing of the old project lands on
+ * the new one (audit M4). The live notes held get their key-ups */
+static void edits_drop(void)
+{
+    npiq_note ups[STEPS_PAGE];
+    uint32_t i, n;
+    uint8_t *b = (uint8_t *)&want;
+    for (i = 0; i < (uint32_t)sizeof want; i++)
+        b[i] = 0;
+    st.count = 0;
+    st.head = 0;
+    steps_cancel_hold(&st);
+    n = keys_release(&ks, ups, STEPS_PAGE);
+    for (i = 0; i < n; i++)
+        if (npiq_note_push(&eng, &ups[i]) != 0)
+            notes_full++;
+    keys_sync(&ks, plat_keys());
+    scn_dirty = 0;
+    shown_ok = 0;
+}
+
+static void scn_published(void)
+{
+    scn_pub[0] = scn[0];
+    scn_pub[1] = scn[1];
+    morph_pub = morph;
+}
+
+/* the undo's snapshot: w (the edit copy, before the gesture's changes) and the SCENES as last published */
+static void undo_take(const npiq_pattern *w)
+{
+    const uint8_t *s = (const uint8_t *)w;
+    uint8_t *d = (uint8_t *)&undo_pat;
+    uint32_t i;
+    for (i = 0; i < (uint32_t)sizeof undo_pat; i++)
+        d[i] = s[i];
+    undo.sc[0] = scn_pub[0];
+    undo.sc[1] = scn_pub[1];
+    undo.morph = morph_pub;
+    undo.bpm100 = bpm100;
+    undo.slot = sv.slot;
+    undo.have = 1;
+}
+
+/* the snapshot and the state swapped (w the edit copy); the gesture after it starts afresh */
+static void undo_swap(npiq_pattern *w)
+{
+    uint8_t *a = (uint8_t *)w, *b = (uint8_t *)&undo_pat, x;
+    uint32_t i, t32;
+    npiq_scene s;
+    for (i = 0; i < (uint32_t)sizeof undo_pat; i++)
+        x = a[i], a[i] = b[i], b[i] = x;
+    for (i = 0; i < 2u; i++)
+        s = scn[i], scn[i] = undo.sc[i], undo.sc[i] = s;
+    x = morph, morph = undo.morph, undo.morph = x;
+    t32 = bpm100, bpm100 = undo.bpm100, undo.bpm100 = t32;
+    x = sv.slot, sv.slot = undo.slot, undo.slot = x;
+}
+
+/* SAVE's results and refusals in KNOB 1's column: the slot's number over the word */
+static void slot_say(uint32_t k, int word)
+{
+    show_edit(0, (int)k + 1, word);
+}
+
+static int playing_now(void)
+{
+    return eng.playing || eng.play_req;
+}
+
+/* a save asked for (a tap: the current slot; a copy: slot k). Waits for STOP while playing (decision 4 (a)) */
+static void save_ask(uint32_t k)
+{
+    if (sv.locked >> k & 1u) {
+        sv.refused++;
+        slot_say(k, UI_S_LOCKED);
+        return;
+    }
+    if (sv.state == SV_PENDING) {        /* one at most, bound to its slot (audit M6) */
+        if (sv.pend_slot != k)
+            sv.refused++;
+        slot_say(sv.pend_slot, sv.pend_slot == k ? UI_S_WAIT : UI_S_BUSY);
+        return;
+    }
+    sv.state = SV_PENDING;
+    sv.pend_slot = (uint8_t)k;
+    if (playing_now())
+        slot_say(k, UI_S_WAIT);
+}
+
+static void load_ask(uint32_t k)
+{
+    if (sv.state == SV_PENDING) {        /* the pending save's edits are never dropped by a load (audit M6) */
+        sv.refused++;
+        slot_say(sv.pend_slot, UI_S_BUSY);
+        return;
+    }
+    if (sv.locked >> k & 1u) {
+        sv.refused++;
+        slot_say(k, UI_S_LOCKED);
+        return;
+    }
+    sv.load_req = (uint8_t)(k + 1u);
+}
+
+/* SAVE: a tap saves, held it is the LAYER (white keys 1-8 load, REC + white key copies, let go late undoes). Pressed
+ * while FX, ARP, REC or SEL holds, it is ignored until released; while it holds, they are (ARP's rule) */
+static void save_button(uint32_t btn, uint32_t keys, int sel)
+{
+    int down = (int)(btn >> B_SAVE & 1u), rec = (int)(btn >> B_REC & 1u);
+    uint32_t now = plat_ms(), pressed, i;
+    if (!down) {
+        sv.ign = 0;
+        if (sv.down) {
+            sv.down = 0;
+            if (!sv.used) {
+                if (now - sv.t0 < SAVE_TAP_MS)
+                    save_ask(sv.slot);
+                else
+                    sv.undo_req = 1;
+            }
+        }
+        return;
+    }
+    if (!sv.down) {
+        if (sv.ign || ui.fx_down || ui.fx_ign || ui.arp_down || ui.arp_ign || ks.rec_down || sel) {
+            sv.ign = 1;
+            return;
+        }
+        sv.down = 1;
+        sv.used = 0;
+        sv.t0 = now;
+        sv.keys = keys;                  /* keys already down are not the LAYER's */
+        return;
+    }
+    pressed = keys & ~sv.keys;
+    if (pressed || rec)
+        sv.used = 1;                     /* any key, or REC: neither a save nor an undo at the release */
+    for (i = 0; i < APP_PROJECTS; i++)
+        if (pressed >> fx_white[i] & 1u) {
+            if (rec)
+                save_ask(i);             /* a copy into slot i */
+            else
+                load_ask(i);
+            break;
+        }
+    sv.keys = keys;
+}
+
+/* a project put into the slot's file being written (host: save_cut, save_fail) */
+static int save_put(void *ctx, uint32_t off, const void *src, uint32_t n)
+{
+    const plat_file_t *f = (const plat_file_t *)ctx;
+#ifdef PLAT_HOST
+    if (sv.fail)
+        return -1;
+    if (sv.cut >= 0 && off + n > (uint32_t)sv.cut) {   /* the power goes here: what came before is written */
+        if ((uint32_t)sv.cut > off)
+            (void)plat_file_write(f, off, src, (uint32_t)sv.cut - off);
+        sv.cut = -1;
+        return -1;
+    }
+#endif
+    return plat_file_write(f, off, src, n);
+}
+
+/* the save itself (stopped, nothing waiting for the handover): the project into slot k, then the settings and the
+ * TUNINGs if they changed. The erase holds the sound 8-17 ms: the transport is stopped */
+static void save_write(uint32_t k)
+{
+    const plat_file_t *f = slot_file(k);
+    npiq_project in;
+    uint32_t crc = 0;
+    int n, rc = 0;
+    in.pat = (npiq_pattern *)view(), in.a = &scn[0], in.b = &scn[1], in.morph = morph, in.bpm100 = bpm100;
+    sv.file_writes++;
+    if (plat_file_begin(f, NPIQ_PROJECT_BYTES) != 0)
+        rc = -1;
+    else if ((n = npiq_project_encode(&in, save_put, (void *)f, &crc)) < 0)
+        rc = -2;
+    else if (plat_file_commit(f, (uint32_t)n, crc) != 0)
+        rc = -3;
+    if (rc == 0) {
+        sv.locked &= (uint8_t)~(1u << k);
+        if (sv.slot != k) {
+            sv.set_dirty = 1;
+            sv.slot_at = plat_ms();
+        }
+        sv.slot = (uint8_t)k;            /* a copy: k becomes current */
+        sv.tun_due = sv.tun_unsaved;     /* the TUNINGs at a later frame: one erase a frame (RT-01) */
+        sv.saves++;
+    }
+    sv.save_rc = rc;
+    sv.state = SV_IDLE;
+    slot_say(k, rc ? UI_S_FAIL : UI_S_SAVED);
+}
+
+/* once a frame, after the handover: a pending save once stopped and settled; the current slot once stopped */
+static void slots_frame(void)
+{
+    uint32_t now = plat_ms();
+    if (sv.after_load) {                 /* RT-02: after the load's publish, not before */
+        sv.after_load = 0;
+        factories_of(view());
+        npiq_set_bpm(&eng, bpm100);
+    }
+    if (playing_now() || ks.sounding) {
+        sv.quiet = 0;                    /* nothing is written while playing (audit M6), nor while a KEYS note sounds */
+        return;
+    }
+    if (!sv.quiet) {
+        sv.quiet = 1;
+        sv.quiet_at = now;
+    }
+    if (now - sv.quiet_at < SETTLE_MS)
+        return;                          /* RT-01: the tails after STOP first (an erase holds the sound 8-17 ms) */
+    /* one erase a frame (RT-01): the project, then the TUNINGs, then the slot */
+    if (sv.state == SV_PENDING) {
+        if (!want.any && !st.count && !scn_dirty && !sv.load_req && !sv.undo_req)
+            save_write(sv.pend_slot);
+        return;
+    }
+    if (sv.tun_due) {
+        sv.tun_due = 0;
+        if (plat_store_save(OBJ_TUNING, &tobj, sizeof tobj) != 0) {
+            sv.save_rc = -4;
+            slot_say(sv.slot, UI_S_FAIL);
+        } else
+            sv.tun_unsaved = 0;
+        return;
+    }
+    if (sv.set_dirty && now - sv.slot_at >= SLOT_HOLD_MS) {   /* browsing the slots writes once, at the end */
+        set.slot = sv.slot;
+        if (plat_store_save(OBJ_SETTINGS, &set, sizeof set) != 0)
+            sv.save_rc = -5;             /* (not retried every frame: the next save or load writes it) */
+        sv.set_dirty = 0;
+    }
+}
+
+/* in the handover, with the edit copy w: a load or an undo asked for. 1 = done (w changed, publish it) */
+static int slots_handover(npiq_pattern *w)
+{
+    if (sv.load_req) {
+        uint32_t k = sv.load_req - 1u;
+        int s = slot_state(k);
+        sv.load_req = 0;
+        if (s < 0) {                     /* refused since it was asked for: locked */
+            sv.locked |= (uint8_t)(1u << k);
+            slot_say(k, UI_S_LOCKED);
+            return 0;
+        }
+        edits_drop();
+        undo_take(w);                    /* a load is a gesture of its own */
+        if (s == 0 || project_read(k, w) != 0)
+            project_boot(w);             /* an empty slot: the boot pattern */
+        sv.after_load = 1;               /* its tempo and factory patches: after the publish (RT-02) */
+        if (sv.slot != k) {
+            sv.set_dirty = 1;
+            sv.slot_at = plat_ms();
+        }
+        sv.slot = (uint8_t)k;
+        sv.loads++;
+        sv.next_new = 1;
+        slot_say(k, UI_S_SLOT);
+        return 1;
+    }
+    if (sv.undo_req) {
+        sv.undo_req = 0;
+        if (!undo.have) {
+            slot_say(sv.slot, UI_S_NONE);
+            return 0;
+        }
+        edits_drop();
+        undo_swap(w);                    /* never writes the flash (audit S1) */
+        sv.after_load = 1;
+        sv.undos++;
+        sv.next_new = 1;
+        slot_say(sv.slot, UI_S_UNDO);
+        return 1;
+    }
+    return 0;
+}
+
+/* a gesture's first change: the state before it, kept for the undo */
+static void slots_gesture(const npiq_pattern *w)
+{
+    uint32_t now = plat_ms();
+    if (sv.own_gesture || sv.next_new || now - sv.edit_at >= GESTURE_MS)
+        undo_take(w);
+    sv.next_new = sv.own_gesture;        /* a SCENE pick: the next edit is a gesture of its own too */
+    sv.own_gesture = 0;
+    sv.edit_at = now;
+}
+
 /* the handover, once a frame: bring a taken pattern up to date, then publish what the controls asked for */
 static void handover(void)
 {
@@ -791,15 +1242,27 @@ static void handover(void)
     int t;
     if (npiq_edit_state(&eng) == NPIQ_EDIT_STALE)
         (void)npiq_edit_sync(&eng);
-    if (!want.any && !st.count)
+    if (!want.any && !st.count && !sv.load_req && !sv.undo_req)
         return;
     if ((w = npiq_edit_begin(&eng)) == 0) {
         if (st.count)
             ui.deferred++;               /* PENDING: STEPS' edits wait in their queue, none is lost */
         if (want.any)
             ui.want_waits++;             /* PENDING: the knob deltas wait in want, none is lost */
+        return;                          /* (a load or an undo waits too: never dropped, audit M4) */
+    }
+    if (sv.load_req || sv.undo_req) {    /* plan 07-02: a load or an undo, alone in its publish */
+        if (slots_handover(w)) {
+            if (npiq_edit_publish(&eng) == 0)
+                ui.publishes++;
+            scn_published();
+            steps_fit(&st, (uint32_t)clampi(w->trk[ui.m.focus].length, 1, LENGTH_MAX));   /* its page in the length */
+            ui.dirty |= 0x3Fu;           /* every band: another project */
+            ui.m.step_ms10 = live_step_ms10(w, ui.m.focus, bpm100);
+        }
         return;
     }
+    slots_gesture(w);                    /* plan 07-02: the state before a gesture, for the undo */
     /* the SCENES are applied again when they changed, and after anything that writes what they own: a whole PITCH
      * block (cents, audit M4), SIGNAL block (mute) or master block (WEAR), a div or a length (DRAG's reach, M5) */
     if (want.pset[0] || want.pset[1] || want.gset || want.mset)
@@ -886,6 +1349,7 @@ static void handover(void)
     shown_ok = 0;
     if (npiq_edit_publish(&eng) == 0)
         ui.publishes++;
+    scn_published();
     lanes_all();
     ui.m.step_ms10 = live_step_ms10(w, ui.m.focus, bpm100);
 }
@@ -897,39 +1361,32 @@ void app_panic(void)
     npiq_panic(&eng);
 }
 
-/* --------------------------------------------------------------- settings --- */
-#define SET_MAGIC 0x4E505131u            /* "NPQ1" */
-typedef struct {
-    uint32_t magic;
-    uint32_t rsv;
-} settings_t;
-static settings_t set;
-
-static void settings_load(void)
-{
-    if (plat_store_load(OBJ_SETTINGS, &set, sizeof set) != (int)sizeof set || set.magic != SET_MAGIC) {
-        set.magic = SET_MAGIC;
-        set.rsv = 0;
-    }
-}
-
 void app_init(void)
 {
-    bpm100 = npiq_pattern_demo_beat(&boot_pat);
-    npiq_pattern_tape_clear(&boot_pat);  /* TRACK 4 boots with no steps (the 06-02 checkpoint, M6 (a)) */
+    int loaded;
+    /* plan 07-02: the settings (the current slot), the user TUNINGs, then the current slot's project; an empty or
+     * refused slot boots the demo beat as before */
+    settings_load();
+    tuning_load();
+    slots_scan();
+    sv.slot = set.slot;
+    sv.state = SV_IDLE;
+    sv.next_new = 1;
+#ifdef PLAT_HOST
+    sv.cut = -1;
+#endif
+    project_boot(&boot_pat);
+    loaded = slot_state(sv.slot) > 0 && project_read(sv.slot, &boot_pat) == 0;
     steps_init(&st);
     keys_init(&ks);
     npiq_init_instrument(&eng, KIT_SEED, bpm100, &boot_pat);
-    npiq_scene_take(&scn[0], &boot_pat);  /* plan 07-01: A = B = the pattern, morph 0 */
-    npiq_scene_take(&scn[1], &boot_pat);
-    morph = 0;
+    if (loaded)
+        factories_of(&boot_pat);
     scn_dirty = 0;
+    scn_published();
     (void)npiq_engine_fx_attach(&eng, fx_echo_line, NPIQ_ECHO_LEN, fx_rev_line, NPIQ_REV_LEN);
     (void)npiq_engine_tape_attach(&eng, &tape, tape_line, NPIQ_TAPE_LEN);   /* empty and unarmed (plan 06-01) */
     (void)npiq_engine_scope_attach(&eng, &scope);   /* off until SIGNAL page 1 is shown */
-    npiq_tuning_bank_init(&tbank);       /* 12-TET, as the engine's: nothing to publish */
-    tbank_dirty = 0;
-    settings_load();
 }
 
 /* ------------------------------------------------------------------ input --- */
@@ -1170,6 +1627,17 @@ static void lights(uint32_t btn)
         ui.led_mid = 0;
         ui.led_dim = 0;
     }
+    if (sv.down) {                       /* SAVE's LAYER (plan 07-02): the 8 slots dim, the current one strong */
+        uint32_t i, white = 0;
+        for (i = 0; i < APP_PROJECTS; i++)
+            white |= 1u << fx_white[i];
+        ui.led_bright = 1u << fx_white[sv.slot];
+        ui.led_mid = 0;
+        ui.led_dim = white & ~ui.led_bright;
+        b |= 1u << B_SAVE;
+    }
+    if (sv.state == SV_PENDING && (plat_ms() / 250u & 1u))
+        b |= 1u << B_SAVE;               /* a save waits for STOP: SAVE blinks */
     if (ui.arp_down) {                   /* ARP's LAYER: the 8 keys dim, the held ones strong (plan 06-03 AC-4) */
         uint32_t i, white = 0;
         for (i = 0; i < ARP_KEYS; i++)
@@ -1193,8 +1661,8 @@ static void fx_button(uint32_t btn, uint32_t keys)
     uint32_t now = plat_ms();
     if (!down)
         ui.fx_ign = 0;
-    else if (!ui.fx_down && (ui.arp_down || ui.fx_ign)) {
-        ui.fx_ign = 1;                   /* ARP holds the LAYER: FX does nothing until released */
+    else if (!ui.fx_down && (ui.arp_down || sv.down || ui.fx_ign)) {
+        ui.fx_ign = 1;                   /* ARP or SAVE holds its LAYER: FX does nothing until released */
         down = 0;
     }
     if (down && !ui.fx_down) {
@@ -1218,8 +1686,8 @@ static void fx_button(uint32_t btn, uint32_t keys)
         if (!ui.fx_used && now - ui.fx_t0 < FX_HOLD_MS)
             set_screen(UI_SCREEN_SIGNAL);
     }
-    ks.fx_down = ui.fx_down || ui.arp_down;
-    st.fx_down = ui.fx_down || ui.arp_down;
+    ks.fx_down = ui.fx_down || ui.arp_down || sv.down;
+    st.fx_down = ui.fx_down || ui.arp_down || sv.down;
 }
 
 /* the repeat window of note value 1/4 >> d at the app's tempo, half-rate samples, rounded: Fs / 2 x 60 / bpm =
@@ -1280,7 +1748,7 @@ static void arp_button(uint32_t btn, uint32_t keys, int sel)
         return;
     }
     if (!ui.arp_down) {
-        if (ui.arp_ign || ui.fx_down || ui.fx_ign || ks.rec_down || sel) {
+        if (ui.arp_ign || ui.fx_down || ui.fx_ign || ks.rec_down || sel || sv.down) {
             ui.arp_ign = 1;              /* another LAYER holds */
             return;
         }
@@ -1312,6 +1780,9 @@ static void input(void)
     arp_button(btn, plat_keys(), sel);   /* ARP: its LAYER first, so SEL, FX and REC see it */
     if (ui.arp_down)
         sel = 0;                         /* one LAYER at a time: SEL held meanwhile does nothing */
+    save_button(btn, plat_keys(), sel);  /* SAVE: a tap, or its LAYER (plan 07-02) */
+    if (sv.down)
+        sel = 0;
 
     /* PLAY toggles the transport (one word; the render takes it at its next block start) */
     if (down >> B_PLAY & 1u)
@@ -1360,8 +1831,9 @@ static void input(void)
     keys = plat_keys();
     if (!(btn >> B_REC & 1u))
         ui.rec_ign = 0;
-    else if (ui.arp_down && !ks.rec_down)
-        ui.rec_ign = 1;                  /* ARP holds the LAYER: REC does nothing until released */
+    else if ((ui.arp_down || sv.down) && !ks.rec_down)
+        ui.rec_ign = 1;                  /* ARP or SAVE holds the LAYER: REC does nothing until released (under SAVE
+                                          * it is the copy's modifier, read by save_button) */
     if (keys_rec(&ks, (int)((btn >> B_REC & 1u) && !ui.rec_ign), plat_ms(), keys) && f == (int)NPIQ_TRACK_TAPE) {
         ks.armed ^= 1u;                  /* focus TAPE (plan 06-01): the tap arms the TAPE, never the notes */
         npiq_engine_tape_arm(&eng, tape.rec_req == 0u);
@@ -1395,6 +1867,7 @@ static void input(void)
     if (steps_keys(&st, keys, (int)(btn >> B_REC & 1u), &nf, len))
         steps_changed();
     if (st.scene_req) {                  /* OP5 / OP6 in STEPS: SCENE A / B whole (plan 07-01) */
+        sv.own_gesture = 1;              /* plan 07-02: a SCENE pick is a gesture of its own (one undo) */
         morph = st.scene_req == 2u ? (uint8_t)NPIQ_SCENE_MORPH_MAX : 0u;
         st.scene_req = 0;
         scn_changed();
@@ -1586,6 +2059,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
     ui.mts_mismatch += r.octave_mismatch;
     if (r.changes) {
         tbank_dirty = 1;
+        sv.tun_unsaved = 1;              /* written with the next SAVE (plan 07-02 decision 1) */
         if (ui.m.screen == UI_SCREEN_PITCH && ui.ppage == 1u && pslot(ui.m.focus) >= 0) {
             npiq_track_pitch b;
             cur_pitch(ui.m.focus, &b);
@@ -1601,6 +2075,7 @@ void app_input_only(void)
     input();
     stamps();
     handover();
+    slots_frame();
     tuning_handover();
     after_handover();
     observe();
@@ -1871,6 +2346,7 @@ void app_frame(void)
     input();
     stamps();
     handover();
+    slots_frame();                       /* plan 07-02: a pending save once stopped (after the handover's publish) */
     tuning_handover();
     after_handover();
     edits = (uint8_t)(ui.dirty & ~before);   /* from the controls and the handover: edits */
@@ -1914,12 +2390,44 @@ void app_frame(void)
 }
 
 /* -------------------------------------------------------------- companion --- */
-int app_file_busy(void) { return 0; }
+/* 1 while a save waits or the transport plays: the computer writes nothing then (the settings) */
+int app_file_busy(void) { return sv.state != SV_IDLE || playing_now(); }
 void app_file_changed(uint32_t obj)
 {
-    if (obj == OBJ_SETTINGS)
-        settings_load();
+    if (obj == OBJ_SETTINGS) {
+        settings_load();                 /* the slot it names is the one the next power-on loads */
+        sv.set_dirty = 0;
+    }
 }
+
+/* the 8 projects as files (decision 6 (a)): read only; a write from the computer is refused (a later plan) */
+static const char *const proj_name[APP_PROJECTS] = {"proj1.npq", "proj2.npq", "proj3.npq", "proj4.npq",
+                                                    "proj5.npq", "proj6.npq", "proj7.npq", "proj8.npq"};
+int app_file(uint32_t i, plat_file_info_t *f)
+{
+    int n;
+    if (i >= APP_PROJECTS)
+        return -1;
+    n = plat_file_size(slot_file(i));
+    f->name = proj_name[i];
+    f->kind = PLAT_FK_PROJECT;
+    f->flags = PLAT_FF_READ;
+    f->size = n > 0 ? (uint32_t)n : 0u;
+    f->room = APP_PROJ_N - PLAT_FILE_HEAD;
+    return 0;
+}
+int app_file_read(uint32_t i, uint32_t off, uint8_t *dst, uint32_t n)
+{
+    int size;
+    if (i >= APP_PROJECTS || (size = plat_file_size(slot_file(i))) < 0 || off > (uint32_t)size ||
+        n > (uint32_t)size - off)
+        return -1;
+    return plat_file_read(slot_file(i), off, dst, n);
+}
+int app_file_begin(uint32_t i, uint32_t size) { (void)i, (void)size; return -1; }
+int app_file_write(uint32_t i, uint32_t off, const uint8_t *src, uint32_t n) { (void)i, (void)off, (void)src, (void)n; return -1; }
+int app_file_commit(uint32_t i, uint32_t size, uint32_t crc) { (void)i, (void)size, (void)crc; return -1; }
+int app_file_delete(uint32_t i) { (void)i; return -1; }
 
 #ifdef PLAT_HOST
 /* expect WHAT VALUE (docs/APP.md):
@@ -1977,6 +2485,31 @@ static uint32_t fig_gaps(uint32_t g[NPIQ_RICO_COUNT_MAX], int32_t *gap1)
     *gap1 = n ? (int32_t)((g[0] + 64u) >> 7) : -1;
     return n;
 }
+/* the published pattern's bytes (full: and both SCENES, the morph, the tempo), FNV-1a 32 (host checks) */
+static uint32_t proj_snapv[4];           /* (a script's kept hashes: never cleared by "power") */
+static uint32_t proj_hash(int full)
+{
+    uint32_t h = 2166136261u, i;
+    const uint8_t *b = (const uint8_t *)view();
+    for (i = 0; i < (uint32_t)sizeof(npiq_pattern); i++)
+        h = (h ^ b[i]) * 16777619u;
+    if (full) {
+        b = (const uint8_t *)scn;
+        for (i = 0; i < (uint32_t)sizeof scn; i++)
+            h = (h ^ b[i]) * 16777619u;
+        h = (h ^ morph) * 16777619u;
+        for (i = 0; i < 4u; i++)
+            h = (h ^ (bpm100 >> (8u * i) & 0xFFu)) * 16777619u;
+    }
+    return h;
+}
+
+static int host_put(void *ctx, uint32_t off, const void *src, uint32_t n)
+{
+    memcpy((uint8_t *)ctx + off, src, n);
+    return 0;
+}
+
 /* the app's own simulator commands (plan 05-06): "clean 0|1" sets CLEAN SCREEN (the SETUP item is phase 7's) */
 int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, const char *d)
 {
@@ -1987,7 +2520,69 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         ui.clean = (uint8_t)(a[0] - '0');
         return 1;
     }
+    /* plan 07-02: "save_cut N": the next save's power goes after N bytes of its project (no commit; "power" after);
+     * "save_fail 0|1": every project write fails (fm1-base's flash_fail fails the store objects only); "slot_newer K":
+     * slot K (1-8) holds a project of major 2, as a newer firmware would leave it (a locked slot) */
+    if (!strcmp(cmd, "save_cut") && a[0]) {
+        sv.cut = atoi(a);
+        return 1;
+    }
+    if (!strcmp(cmd, "bpm") && a[0]) {   /* "bpm N": the tempo, hundredths (no control sets it before 07-05) */
+        bpm100 = (uint32_t)clampi(atoi(a), (int)NPIQ_BPM100_MIN, (int)NPIQ_BPM100_MAX);
+        npiq_set_bpm(&eng, bpm100);
+        return 1;
+    }
+    if (!strcmp(cmd, "tun_bad")) {       /* "tun_bad": OBJ_TUNING of another version, as a later firmware's */
+        tobj.version = TUN_VERSION + 1u;
+        if (plat_store_save(OBJ_TUNING, &tobj, sizeof tobj) != 0)
+            printf("FAIL tun_bad\n");
+        tobj.version = TUN_VERSION;
+        return 1;
+    }
+    if (!strcmp(cmd, "save_fail") && (a[0] == '0' || a[0] == '1') && !a[1]) {
+        sv.fail = (uint8_t)(a[0] - '0');
+        return 1;
+    }
+    if (!strcmp(cmd, "slot_newer") && a[0] >= '1' && a[0] <= '8' && !a[1]) {
+        static uint8_t f[NPIQ_PROJECT_BYTES];
+        const plat_file_t *pf = slot_file((uint32_t)(a[0] - '1'));
+        npiq_project in;
+        int n;
+        in.pat = (npiq_pattern *)view(), in.a = &scn[0], in.b = &scn[1], in.morph = morph, in.bpm100 = bpm100;
+        n = npiq_project_encode(&in, host_put, f, 0);
+        f[4] = 2;                        /* major 2 */
+        if (n < 0 || plat_file_begin(pf, (uint32_t)n) || plat_file_write(pf, 0, f, (uint32_t)n) ||
+            plat_file_commit(pf, (uint32_t)n, npiq_project_crc(0, f, (uint32_t)n)))
+            printf("FAIL slot_newer %s\n", a);
+        slots_scan();
+        return 1;
+    }
     return 0;
+}
+
+/* "reboot" / "power": the app's RAM as a power-on finds it (the device's .bss is zero), then app_init runs again */
+void app_host_reboot(void)
+{
+    uint8_t *z[] = {(uint8_t *)&ui, (uint8_t *)&want, (uint8_t *)&sv, (uint8_t *)&undo, (uint8_t *)&eng,
+                    (uint8_t *)&tape, (uint8_t *)&scope, (uint8_t *)&tobj, (uint8_t *)&set, (uint8_t *)scn,
+                    (uint8_t *)scn_pub};
+    size_t n[] = {sizeof ui, sizeof want, sizeof sv, sizeof undo, sizeof eng, sizeof tape, sizeof scope, sizeof tobj,
+                  sizeof set, sizeof scn, sizeof scn_pub};
+    size_t i;
+    for (i = 0; i < sizeof n / sizeof n[0]; i++)
+        memset(z[i], 0, n[i]);
+    memset(fx_echo_line, 0, sizeof fx_echo_line);
+    memset(fx_rev_line, 0, sizeof fx_rev_line);
+    memset(tape_line, 0, sizeof tape_line);
+    morph = morph_pub = 0;
+    scn_dirty = 0;
+    tbank_dirty = 0;
+    shown_ok = 0;
+    full_seen = full_until = 0;
+    notes_full = 0;
+    tape_erases = 0;
+    render_hold = 0;
+    fixture_voice = -1;
 }
 
 static uint32_t mark_snap;
@@ -2442,6 +3037,53 @@ int app_expect(const char *what, int *got)
      * ms; ikdrag / ikjit: the KIT's focus instrument), and the pattern's as published (pat_*) */
     else if (!strcmp(what, "morph"))
         *got = morph;
+    /* projects (plan 07-02): slot (the current, 1-8), saves, loads, undos, save_rc (the last save: 0 saved, < 0 not),
+     * save_state (0 idle, 1 a save waits for STOP), pending_slot (1-8, 0 none), locked (a bit per slot), file_writes
+     * (project writes begun), slot_refused (asks refused: locked, busy), undo_have, bpm (hundredths), pat_hash (FNV-1a of
+     * the published pattern's bytes, 31 bits), proj_hash (of the pattern, both SCENES, the morph and the tempo),
+     * tun_unsaved, slot_down (SAVE's LAYER held), set_slot (the settings' slot as written) */
+    else if (!strcmp(what, "slot"))
+        *got = sv.slot + 1;
+    else if (!strcmp(what, "saves"))
+        *got = (int)sv.saves;
+    else if (!strcmp(what, "loads"))
+        *got = (int)sv.loads;
+    else if (!strcmp(what, "undos"))
+        *got = (int)sv.undos;
+    else if (!strcmp(what, "save_rc"))
+        *got = sv.save_rc;
+    else if (!strcmp(what, "save_state"))
+        *got = sv.state;
+    else if (!strcmp(what, "pending_slot"))
+        *got = sv.state == SV_PENDING ? sv.pend_slot + 1 : 0;
+    else if (!strcmp(what, "locked"))
+        *got = sv.locked;
+    else if (!strcmp(what, "file_writes"))
+        *got = (int)sv.file_writes;
+    else if (!strcmp(what, "slot_refused"))
+        *got = (int)sv.refused;
+    else if (!strcmp(what, "undo_have"))
+        *got = undo.have;
+    else if (!strcmp(what, "bpm"))
+        *got = (int)bpm100;
+    else if (!strcmp(what, "tun_unsaved"))
+        *got = sv.tun_unsaved;
+    else if (!strcmp(what, "slot_down"))
+        *got = sv.down;
+    else if (!strcmp(what, "quiet_ms"))   /* stopped and quiet this long (0: not) */
+        *got = sv.quiet ? (int)(plat_ms() - sv.quiet_at) : 0;
+    else if (!strcmp(what, "set_slot")) {
+        settings_t r;
+        *got = plat_store_load(OBJ_SETTINGS, &r, sizeof r) == (int)sizeof r ? r.slot + 1 : 0;
+    } else if (!strcmp(what, "pat_hash"))
+        *got = (int)(proj_hash(0) & 0x7FFFFFFFu);
+    else if (!strcmp(what, "proj_hash"))
+        *got = (int)(proj_hash(1) & 0x7FFFFFFFu);
+    else if (!strncmp(what, "proj_snap", 9) && what[9] >= '0' && what[9] <= '3' && !what[10]) {
+        proj_snapv[what[9] - '0'] = proj_hash(1);   /* "expect proj_snapK 0": keep the project's hash (kept by power) */
+        *got = 0;
+    } else if (!strncmp(what, "proj_same", 9) && what[9] >= '0' && what[9] <= '3' && !what[10])
+        *got = proj_hash(1) == proj_snapv[what[9] - '0'];   /* 1: the project now is the one kept as K */
     else if (!strcmp(what, "stpage"))
         *got = ui.stpage == 2u ? 2 : 1;
     else if (!strcmp(what, "scene_b"))

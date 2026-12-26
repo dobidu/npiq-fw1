@@ -316,6 +316,101 @@ Scripts: `tests/signal.txt` (in `make app-test`, checked by `check_app_sim.py si
 **RAM added:** `ui` + about 600 B (the meter, 15 regions × 8 change times). `ui_stage` + 3 B. `ui_band` 16 → 180 B,
 which lives on `draw_band`'s stack. `.data+.bss` 118 844 → 119 452 B. `.app_ram` is unchanged at 44 928 B.
 
+## Projects (plan 07-02)
+
+The project format is in docs/PROJECT-FORMAT.md, and where it lives in flash is in docs/FLASH-MAP.md. The keys
+are in docs/CONTROLS.md (SAVE, SAVE held).
+
+**Slots.** There are 8 slots, fm1-base A/B files PROJ0–PROJ7. The current slot is kept in `OBJ_SETTINGS`.
+
+At boot the app:
+1. reads the settings;
+2. reads `OBJ_TUNING`;
+3. scans the 8 slots: a file that is there but refused is **locked**;
+4. decodes the current slot into the boot pattern, the SCENES, the morph and the tempo. An empty or refused slot
+   boots the demo beat, as before 07-02.
+
+A loaded project's factory patches are selected on the engine (`npiq_fm_patch_select` / `cloud`), so an own-0
+sound plays the factory patch it was saved with.
+
+**The save state machine.** It has two states, IDLE and PENDING(slot).
+
+- A SAVE tap asks for the current slot. SAVE + REC + white key asks for a copy into that slot.
+- A locked slot is refused (`locked`).
+- While a save is PENDING:
+  - another ask for the same slot shows `wait`;
+  - an ask for another slot, or a load, is refused (`busy`).
+- The write happens in `slots_frame`, after the handover. It waits until all of these hold:
+  - the transport has been stopped (`playing` and `play_req` both 0) for 500 ms (`SETTLE_MS`), with no KEYS
+    note sounding. An erase holds the sound for 8–17 ms, so the tails go first (RT-01 of the 07-02 RT review);
+  - nothing is waiting for the handover (`want`, the STEPS queue, the SCENES);
+  - no load or undo is pending.
+- The write itself:
+  1. `plat_file_begin`;
+  2. `npiq_project_encode`, streamed into `plat_file_write` from the live pattern and SCENES (no buffer);
+  3. `plat_file_commit` with the encoder's CRC-32. fm1-base reads the data back and checks it.
+- If it worked, the slot is unlocked and becomes current.
+- There is at most one erase a frame. After the project, a later frame writes `OBJ_TUNING` if MTS changed it.
+- KNOB 1's column then shows the slot over `saved` or `fail`.
+- A load or a copy that changes the current slot marks the settings. They are written once the slot has not
+  changed for 2 s (`SLOT_HOLD_MS`), with the same quiet rule, so browsing the slots writes once. Nothing is
+  written while playing.
+
+**Load.** A load waits for the edit copy. If a publish is PENDING it waits a frame, and is never dropped. Then:
+1. Every waiting edit is dropped: `want`, the STEPS queue, a held step, and the KEYS notes (they get their
+   key-ups).
+2. The state before the load is kept for the undo.
+3. The file is decoded into the edit copy.
+4. The pattern is published. In the same frame, after the publish, the tempo (`npiq_set_bpm`) and the factory
+   patches follow (RT-02).
+
+The load happens at once, playing or not. An empty slot loads the boot pattern.
+
+**Undo.** There is one snapshot: a pattern, two SCENES, the morph, the tempo and the slot. It holds the state
+before the last gesture. The pattern lives in `boot_pat`, which is free once `npiq_init_instrument` has copied it.
+The rest is 96 B of `.bss`. The 8 KiB SRAM spare holds: free 9 520 B, was 9 824.
+
+- A gesture's first change takes the snapshot from the edit copy, before the changes, and from the SCENES and
+  morph as last published.
+- A gesture starts when more than 1 s has passed since the last edit (`GESTURE_MS`).
+- A load, an undo and a SCENE pick (OP5 / OP6) are each a gesture of their own.
+- Undo swaps the snapshot and the state, so a second undo is a redo. It drops the waiting edits as a load does.
+- Undo never writes the flash.
+- Undoing a load also gives back the previous slot. The settings keep the loaded slot until the next save or load.
+
+**The companion.** It lists `proj1.npq`–`proj8.npq`, read only (`app_file*`). `app_file_busy` is 1 while a
+save waits or the transport plays.
+
+**Probes and commands.**
+
+| Probe | What it returns |
+|---|---|
+| `slot` | the current slot, 1–8 |
+| `set_slot` | the slot as `OBJ_SETTINGS` holds it (0: none) |
+| `saves`, `loads`, `undos` | counts |
+| `save_rc` | the last save: 0 saved; −1 begin, −2 a write, −3 commit, −4 `OBJ_TUNING`, −5 the settings |
+| `save_state`, `pending_slot` | 0 IDLE / 1 PENDING; its slot 1–8 (0 none) |
+| `locked` | a bit per slot |
+| `file_writes`, `slot_refused` | project writes begun; asks refused (locked, busy) |
+| `undo_have`, `tun_unsaved`, `slot_down` | a snapshot kept; MTS changes not yet saved; SAVE's LAYER held |
+| `bpm` | the tempo, hundredths of a BPM |
+| `pat_hash`, `proj_hash` | FNV-1a of the published pattern, and of the pattern, SCENES, morph and tempo |
+| `proj_snapK`, `proj_sameK` | (K 0–3) keep `proj_hash`, which survives `power`; then 1 if the project is that one |
+
+| Command | What it does |
+|---|---|
+| `save_cut N` | the next save's power goes after N bytes of its project (no commit) |
+| `save_fail 0\|1` | every project write fails. fm1-base's `flash_fail` fails the store objects only |
+| `slot_newer K` | slot K holds a major-2 project, as a newer firmware would leave it |
+| `bpm N` | the tempo; no control sets it before 07-05 |
+| `tun_bad` | `OBJ_TUNING` written with another version |
+
+`APP_HOST_REBOOT` zeroes the app's RAM on `reboot` and `power`, as a device's `.bss` is at power-on.
+
+**Scripts.** `tests/save.txt` covers save, power, copy, undo and redo, gestures, the LAYER's keys, an empty slot,
+playing, MTS, a locked slot, a failed write and a bad `OBJ_TUNING`. `tests/save_cut.txt` covers a cut after
+0, 16, 1 000, 2 900 and 2 935 bytes, then a clean save. Both are in `make app-test`.
+
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and

@@ -15,10 +15,22 @@
 enum { OBJ_SETTINGS, OBJ_PANEL, OBJ_TUNING, OBJ_NOBJ };
 #define APP_STORE_MAP {0x97000u, 0x99000u, 0x9B000u}
 
-/* the objects a computer may keep as files (companion): the settings only, for now */
+/* the objects a computer may keep as files (companion): the settings */
 #define APP_FILE_OBJS {{OBJ_SETTINGS, PLAT_FK_SETTINGS, PLAT_FF_READ | PLAT_FF_WRITE, "settings"}}
 int app_file_busy(void);
 void app_file_changed(uint32_t obj);
+/* the 8 projects (plan 07-02, docs/FLASH-MAP.md PROJ0..PROJ7, docs/PROJECT-FORMAT.md): fm1-base A/B files, copy A at
+ * APP_PROJ_A(k), copy B APP_PROJ_N after it. The companion lists them after the settings, read only (decision 6) */
+#define APP_PROJECTS 8u
+#define APP_PROJ_N 0x3000u
+#define APP_PROJ_A(k) (0xA0000u + 2u * APP_PROJ_N * (uint32_t)(k))
+#define APP_FILES
+int app_file(uint32_t i, plat_file_info_t *f);
+int app_file_read(uint32_t i, uint32_t off, uint8_t *dst, uint32_t n);
+int app_file_begin(uint32_t i, uint32_t size);
+int app_file_write(uint32_t i, uint32_t off, const uint8_t *src, uint32_t n);
+int app_file_commit(uint32_t i, uint32_t size, uint32_t crc);
+int app_file_delete(uint32_t i);
 
 /* the contract: the platform calls these */
 void app_init(void);
@@ -39,3 +51,6 @@ int app_expect(const char *what, int *got);
 /* the app's own simulator commands (docs/APP.md): "clean 0|1" (CLEAN SCREEN, plan 05-06) */
 #define APP_HOST_CMD
 int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, const char *d);
+/* "reboot" / "power" in the simulator: the app's RAM as a power-on finds it (zero), the flash kept */
+#define APP_HOST_REBOOT
+void app_host_reboot(void);

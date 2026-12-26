@@ -21,7 +21,7 @@ SAN_FLAGS   := -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined,float
 
 CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/mix/mix.c core/mix/limiter.c core/wear/wear.c core/fx/fx.c core/fx/echo.c core/fx/reverb.c core/pump/pump.c core/util/fixed.c core/clock/clock.c core/seq/seq.c core/seq/demo.c core/voice/kit.c core/voice/fm.c core/voice/fm_sine.c core/voice/fm_patches.c \
             core/pitch/tuning.c core/pitch/pmod.c core/pitch/mts.c core/voice/cloud.c core/voice/cloud_saw.c core/voice/cloud_patches.c \
-            core/tape/tape.c core/seq/scene.c
+            core/tape/tape.c core/seq/scene.c core/seq/sanitize.c
 CORE_HDR := $(wildcard core/*.h core/*/*.h)
 HOST_SRC := host/wav.c
 UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c ui/wear.c
@@ -175,6 +175,17 @@ $(B)/test_mix: tests/test_mix.c tests/t.h $(CORE_OBJ)
 $(B)/test_scene: tests/test_scene.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_scene.c $(CORE_OBJ) -lm -o $@
 
+$(B)/test_sanitize: tests/test_sanitize.c tests/t.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_sanitize.c $(CORE_OBJ) -lm -o $@
+
+# fm1-base's A/B file code (device/companion.c, unchanged) on the NOR model of both flash parts (plan 07-02 AC-3)
+$(B)/test_project_flash: tests/test_project_flash.c tests/flash_nor.c tests/flash_nor.h tests/t.h app/npiq/project.c $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) -Wno-unused-function -Iapp/npiq -Iplatform/fm1-base/include -Iplatform/fm1-base/device -Itests \
+	    tests/test_project_flash.c tests/flash_nor.c app/npiq/project.c $(CORE_OBJ) -lm -o $@
+
+$(B)/test_project: tests/test_project.c tests/t.h app/npiq/project.c app/npiq/project.h app/npiq/project_layout.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_project.c app/npiq/project.c $(CORE_OBJ) -lm -o $@
+
 $(B)/test_wear: tests/test_wear.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_wear.c $(CORE_OBJ) -lm -o $@
 
@@ -199,7 +210,7 @@ $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_scene $(B)/test_wear $(B)/test_echo $(B)/test_reverb $(B)/test_pump $(B)/test_tape $(B)/test_scope $(B)/test_live $(B)/test_steps $(B)/test_keys
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_scene $(B)/test_sanitize $(B)/test_project $(B)/test_project_flash $(B)/test_wear $(B)/test_echo $(B)/test_reverb $(B)/test_pump $(B)/test_tape $(B)/test_scope $(B)/test_live $(B)/test_steps $(B)/test_keys
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
@@ -231,6 +242,9 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/t
 	$(B)/test_mts
 	$(B)/test_mix
 	$(B)/test_scene
+	$(B)/test_sanitize
+	$(B)/test_project
+	$(B)/test_project_flash
 	$(B)/test_wear
 	$(B)/test_echo
 	$(B)/test_reverb
@@ -417,7 +431,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/t
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B)/ui_render $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_scene $(B)/test_wear $(B)/test_pump $(B)/test_tape $(B)/test_scope $(B)/test_live $(B)/test_steps $(B)/test_keys
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B)/ui_render $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_scene $(B)/test_sanitize $(B)/test_project $(B)/test_project_flash $(B)/test_wear $(B)/test_pump $(B)/test_tape $(B)/test_scope $(B)/test_live $(B)/test_steps $(B)/test_keys
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_wear_ui
@@ -436,6 +450,9 @@ sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B
 	$(B)/test_mts
 	$(B)/test_mix
 	$(B)/test_scene
+	NPIQ_SAN_RENDERS=1000 $(B)/test_sanitize
+	$(B)/test_project
+	$(B)/test_project_flash
 	$(B)/test_wear
 	$(B)/test_pump
 	$(B)/test_tape
@@ -662,7 +679,7 @@ build/target/core/%.o: core/%.c $(CORE_HDR)
 	@mkdir -p $(dir $@)
 	$(TARGET_CC) $(CFLAGS_TARGET) -c $< -o $@
 
-build/target/sizeof_engine.o: tests/sizeof_engine.c $(CORE_HDR)
+build/target/sizeof_engine.o: tests/sizeof_engine.c app/npiq/project_layout.h $(CORE_HDR)
 	@mkdir -p $(dir $@)
 	$(TARGET_CC) $(CFLAGS_TARGET) -c $< -o $@
 
@@ -1050,8 +1067,8 @@ app-test:
 	build/gcc/ui_render --scene demo --out build/app/ref_demo.png
 	build/gcc/ui_render --scene pitch-fm --out build/app/ref_pitch_fm.png
 	build/gcc/ui_render --scene sound-keys --out build/app/ref_sound_keys.png
-	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
-	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes"
+	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
+	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut"
 	$(PYTHON) tests/check_app_sim.py png build/app/stage.png build/app/ref_demo.png
 	$(PYTHON) tests/check_app_sim.py audio build/app/audio.wav build/app/core.wav
 	$(PYTHON) tests/check_app_sim.py audio build/app/fm.wav build/app/core_fm.wav

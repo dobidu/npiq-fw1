@@ -13,3 +13,4 @@
 #include "../steps.c"
 #include "../keys.c"
 #include "../strobe.c"
+#include "../project.c"           /* the project format (plan 07-02, docs/PROJECT-FORMAT.md): XIP */

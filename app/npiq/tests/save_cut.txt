@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# A power cut in the middle of a save (plan 07-02 AC-6): slot 1 holds P1, the app holds P2; the save of P2 is cut
+# after its begin and N bytes of its project ("save_cut N", no commit), then "power": the app boots with P1, whole.
+# fm1-base writes the other copy and its head last, so the old one stays current. A save with no cut then works.
+master 4096
+wait 1500
+tap HOME
+spin K1 40
+wait 1100
+expect morph 40
+tap SAVE
+wait 100
+expect saves 1
+expect proj_snap0 0
+# N = 0: the erase done, nothing of the project written
+spin K1 20
+wait 1100
+expect morph 60
+save_cut 0
+tap SAVE
+wait 100
+expect save_rc -2
+power
+wait 1500
+expect proj_same0 1
+expect morph 40
+# N = 16: the head
+tap HOME
+spin K1 20
+wait 1100
+save_cut 16
+tap SAVE
+wait 100
+expect save_rc -2
+power
+wait 1500
+expect proj_same0 1
+# N = 1000: inside the pattern
+tap HOME
+spin K1 20
+wait 1100
+save_cut 1000
+tap SAVE
+wait 100
+expect save_rc -2
+power
+wait 1500
+expect proj_same0 1
+# N = 2900: inside SCENE B
+tap HOME
+spin K1 20
+wait 1100
+save_cut 2900
+tap SAVE
+wait 100
+expect save_rc -2
+power
+wait 1500
+expect proj_same0 1
+# N = 2935: all but the last byte
+tap HOME
+spin K1 20
+wait 1100
+save_cut 2935
+tap SAVE
+wait 100
+expect save_rc -2
+power
+wait 1500
+expect proj_same0 1
+expect morph 40
+# no cut: P2 saved, and after the power it is P2
+tap HOME
+spin K1 20
+wait 1100
+expect proj_snap1 0
+tap SAVE
+wait 100
+expect save_rc 0
+expect saves 1
+power
+wait 1500
+expect proj_same1 1
+expect morph 60
