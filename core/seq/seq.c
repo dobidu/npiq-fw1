@@ -441,6 +441,9 @@ void npiq_pattern_lock_clear(npiq_pattern *p, uint32_t track, uint32_t step, uin
         if (c->lock[i].step == step && c->lock[i].param == param) {
             c->lock[i] = c->lock[c->nlocks - 1u];
             c->nlocks--;
+            c->lock[c->nlocks].step = c->lock[c->nlocks].param = 0;   /* the freed slot zeroed: equal locks, equal bytes
+                                                                      * (a saved project, plan 07-02) */
+            c->lock[c->nlocks].value = 0;
             return;
         }
 }

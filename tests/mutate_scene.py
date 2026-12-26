@@ -27,7 +27,7 @@ CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c
         "core/voice/fm_sine.c", "core/voice/fm_patches.c", "core/pitch/tuning.c", "core/pitch/pmod.c",
         "core/pitch/mts.c", "core/voice/cloud.c", "core/voice/cloud_saw.c", "core/voice/cloud_patches.c",
         "core/mix/limiter.c", "core/wear/wear.c", "core/fx/fx.c", "core/fx/echo.c", "core/fx/reverb.c",
-        "core/pump/pump.c", "core/tape/tape.c", "core/seq/scene.c"]
+        "core/pump/pump.c", "core/tape/tape.c", "core/seq/scene.c", "core/seq/sanitize.c"]
 TESTS = ["tests/test_scene.c", "tests/test_mix.c", "tests/test_pitch_track.c", "tests/test_pitch.c"]
 # (name, text, mutant, file)
 M = [

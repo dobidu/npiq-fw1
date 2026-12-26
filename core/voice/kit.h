@@ -85,6 +85,10 @@ void npiq_kit_init(npiq_kit *k, uint32_t seed);
  * blocks (RT-01). */
 int npiq_kit_set_inst(npiq_kit *k, uint32_t inst, const npiq_kit_set *s);
 
+/* An instrument's settings clamped in place to the ranges npiq_kit_set_inst keeps (the pad zeroed). Returns how many
+ * fields changed, or -1 for a bad instrument. Not for the audio path (plan 07-02: a loaded pattern's KIT). */
+int npiq_kit_set_clamp(uint32_t inst, npiq_kit_set *s);
+
 /* Every sound fades out over 32 samples, as a choked hat (the engine's panic, docs/CORE.md). Audio path. */
 void npiq_kit_silence(npiq_kit *k);
 

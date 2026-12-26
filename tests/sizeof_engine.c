@@ -62,3 +62,14 @@ const unsigned char npiq_pump_size_probe[sizeof(npiq_pump)] = { 0 };
 typedef char tape_fits[(sizeof(npiq_engine) <= 24464u + 4u + 52u + 4u + 8u + 32u) ? 1 : -1];
 const unsigned char npiq_tape_size_probe[sizeof(npiq_tape)] = { 0 };
 const unsigned char npiq_scope_size_probe[sizeof(npiq_scope)] = { 0 };
+
+/* plan 07-02 (audit M1): the project file's layout, as the major version froze it (app/npiq/project_layout.h), held by
+ * the target compiler too: every size and offset the same as on the hosts, or the target does not build */
+#include "../app/npiq/project_layout.h"
+void npiq_project_layout_check(void);
+void npiq_project_layout_check(void)
+{
+#define X(e, v) { typedef char layout_ok[(e) == (v) ? 1 : -1]; (void)sizeof(layout_ok); }
+    NPIQ_PROJECT_LAYOUT_LIST(X)
+#undef X
+}

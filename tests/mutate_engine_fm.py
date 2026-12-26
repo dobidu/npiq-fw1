@@ -16,7 +16,7 @@ E = os.path.join(ROOT, "core/engine.c")
 H = os.path.join(ROOT, "core/engine.h")
 Q = os.path.join(ROOT, "core/seq/seq.c")
 CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/mix/limiter.c", "core/wear/wear.c", "core/fx/fx.c", "core/fx/echo.c", "core/fx/reverb.c", "core/pump/pump.c", "core/tape/tape.c", "core/util/fixed.c", "core/clock/clock.c",
-        "core/seq/seq.c", "core/seq/demo.c", "core/seq/scene.c", "core/voice/kit.c", "core/voice/fm.c", "core/voice/fm_sine.c",
+        "core/seq/seq.c", "core/seq/demo.c", "core/seq/scene.c", "core/seq/sanitize.c", "core/voice/kit.c", "core/voice/fm.c", "core/voice/fm_sine.c",
         "core/voice/fm_patches.c", "core/pitch/tuning.c", "core/pitch/pmod.c", "core/voice/cloud.c",
         "core/voice/cloud_saw.c", "core/voice/cloud_patches.c"]
 # (name, text, mutant[, file]): the file defaults to core/engine.c. Plan 04-06 moved the FM's routing into code shared

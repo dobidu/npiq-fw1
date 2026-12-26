@@ -92,6 +92,23 @@ int npiq_kit_set_inst(npiq_kit *k, uint32_t inst, const npiq_kit_set *s)
     return 0;
 }
 
+int npiq_kit_set_clamp(uint32_t inst, npiq_kit_set *s)
+{
+    npiq_kit_set c;
+    int n;
+    if (inst >= NPIQ_KIT_N)
+        return -1;
+    c = set_clamped(inst, *s);
+    n = (c.tune != s->tune) + (c.decay != s->decay) + (c.level != s->level) + (c.pan != s->pan) + (c.color != s->color);
+    s->tune = c.tune;               /* field by field: no struct copy (clang 4.0.1 makes some a memcpy call) */
+    s->decay = c.decay;
+    s->level = c.level;
+    s->pan = c.pan;
+    s->color = c.color;
+    s->pad = 0;
+    return n;
+}
+
 /* TPT state-variable filter (A. Simper, "Linear trapezoidal integrated state variable filter", Cytomic, 2013; the
  * same filter as Zavalishin, "The Art of VA Filter Design" 2.1.0, ch. 4). g = tan(pi fc / Fs) from the fast sine:
  * sin(pi w) / cos(pi w), cos(pi w) = sin(pi (1/2 - w)); about 0.1 % off, set once per hit. k = 1/Q. */
