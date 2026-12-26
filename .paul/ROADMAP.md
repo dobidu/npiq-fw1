@@ -47,7 +47,7 @@ Phases: 1 of 8 complete
 | 4 | FM, CLOUD e desvio de tom | 9 + [M0] | In progress (9/9 host; [M0]) | — | 2026-12-20 (host) |
 | 5 | Desvio de sinal | 7 + [M0] | In progress (7/7 host; [M0]) | — | 2026-12-23 (host) |
 | 6 | TAPE e glitch | 6 + [M0] | In progress (6/6 host; [M0]) | — | 2026-12-26 (host) |
-| 7 | Persistência, MIDI e acabamento | TBD | Not started | — | - |
+| 7 | Persistência, MIDI e acabamento | 6 + [M0] | Planning (07-01) | — | - |
 | 8 | Endurecimento e 1.0 | TBD | Not started | 1.0 | - |
 
 ## Gates
@@ -214,7 +214,14 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - Entrada USB na TAPE (HANDOFF §12 #4; decisão 2a da 06-05): ao lado do USB-MIDI; notas USB-MIDI entram pelo laço principal (06-05 RT-01: key_req/erase_req têm um escritor só)
 - **[M0]** Escrita real em flash, USB-MIDI com o Ableton, clock USB/TRS no aparelho
 
-**Plans:** definidos em `/paul:plan`.
+**Plans** (divisão aprovada por Carlos, 2026-12-26; 8 slots de projeto; pressão das teclas = profundidade da DRIFT em todas as TRACKS; figurinha fora da 1.0):
+- [ ] 07-01: SCENES A/B com morph (DRAG/JITTER, PITCH em cents no FM/CLOUD, WEAR, mutes; KNOB 1 do STAGE p2; OP5/OP6; REC + OP1–OP4)
+- [ ] 07-02: save/load versionado (AC-11 host): padrão, SCENES, TUNINGS de usuário; versão e CRC; driver simulado nas duas variantes, corte no meio da escrita; SAVE segurado = desfazer
+- [ ] 07-03: MIDI USB: IN (notas, CC, Program Change, clock), OUT por TRACK com microtiming (AC-20 host), mapa em docs/MIDI.md
+- [ ] 07-04: clock externo (interno/USB/TRS) na banda de status; entrada USB na TAPE se a base oferecer UAC
+- [ ] 07-05: acabamento: legenda de LAYER (AC-17), ajuda no HOME, LEDs em três estados com respiração, SETUP, abertura
+- [ ] 07-06: fechamento: RT dos caminhos novos, mutantes, demo, transição
+- **[M0]** escrita real em flash, USB-MIDI com o Ableton, clock USB/TRS no aparelho
 
 ### Phase 8: Endurecimento e 1.0 (HANDOFF 07)
 

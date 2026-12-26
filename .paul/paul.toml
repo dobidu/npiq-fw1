@@ -17,11 +17,13 @@ phases = 8
 [phase]
 number = 7
 name = "Persistência, MIDI e acabamento"
-status = "not_started"
+status = "in_progress"
 plans_completed = 0
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "07-01"
+plan_path = "phases/07-persistencia-midi-e-acabamento/07-01-PLAN.md"
 
 [satellite]
 groom = true
