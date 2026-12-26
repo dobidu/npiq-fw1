@@ -17,8 +17,8 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 
 Milestone: v0.1 Initial Release
 Phase: 7 of 8 (Persistência, MIDI e acabamento) — Planning (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-01 created, awaiting audit
-Status: PLAN created, ready for AUDIT/APPLY
+Plan: 07-01 created + audited, awaiting approval
+Status: PLAN audited, ready for APPLY
 Last activity: 2026-12-26 — 07-01 PLAN criado (SCENES A/B com morph; divisão da fase 7 e 6 decisões aprovadas por Carlos)
 
 Progress:
@@ -35,12 +35,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [07-01 plan created; audit next]
+  ✓        ○        ○     [07-01 plan audited; APPLY next]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-26: Enterprise audit on 07-01-PLAN.md: 6 must-have, 4 strongly-recommended applied, 4 deferred. Verdict: conditionally acceptable → ready | Phase 7 | 07-01-AUDIT.md
 - 2026-12-26: Fase 7 dividida em 07-01 SCENES, 07-02 save/load, 07-03 MIDI USB, 07-04 clock externo + entrada USB na TAPE, 07-05 acabamento, 07-06 fechamento; 8 slots; pressão = profundidade da DRIFT em todas (HANDOFF §12 #7); figurinha fora da 1.0 (§12 #9) | Phase 7 | Carlos, "aprovado"
 - 2026-12-26: 07-01: SCENE = DRAG/JITTER por TRACK e instrumento do KIT, PITCH em cents (FM/CLOUD), WEAR, mutes; morph no KNOB 1 do STAGE p2; mute = REC + OP1–OP4 (sequencia e dispara PUMP); mutes trocam a 50 %; B = A no boot | Phase 7 | 07-01-PLAN.md
 - 2026-12-26: 06-06 UNIFY: punch-in/out sem degrau (8 ACs pass); fade de 32 com cauda, decimador primado; R4 0,0576 → 0,00520 (saída 0,00128), gate; 3 goldens só pela cauda (4615–4643); custo TAPE 1 199,9 estático (+52,7, render ×2 216 %, M0 decide); SRAM livre 10 192; mutantes 458/458; desvios: faixa da previsão em 2 de 3 goldens, cauda no restart (wasp), mutante da costura | Phase 6 | 06-06-SUMMARY.md; fase 6 fechada no host
@@ -374,7 +375,7 @@ Feature branches merged: none
 
 Last session: 2026-12-26
 Stopped at: 07-01 PLAN created
-Next action: /paul:audit .paul/phases/07-persistencia-midi-e-acabamento/07-01-PLAN.md (recomendado), depois /paul:apply
+Next action: /paul:apply .paul/phases/07-persistencia-midi-e-acabamento/07-01-PLAN.md
 Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-01-PLAN.md
 Resume context:
 - 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador, dub/input 0–100 %, varispeed 25–200 %, reverso, cabeça no inteiro 3 (T1), apagar O(1); tape_beat 206757f0
