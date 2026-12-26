@@ -8,38 +8,40 @@ about: "npiq FW-1"
 
 ## Project Reference
 
-See: .paul/PROJECT.md (updated 2026-12-23)
+See: .paul/PROJECT.md (updated 2026-12-26)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 6 (TAPE e glitch), 06-01 motor da TAPE, 06-02 fatias e 06-03 LAYER de glitch concluídos (3/5), 06-04 telas da TAPE planejado; fase 5 fechada no host (7/7; [M0] pior caso de CPU e tela aberto); fase 4 fechada no host (9/9; [M0] aberto); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 7 (Persistência, MIDI e acabamento), a planejar; fase 6 fechada no host em 2026-12-26 (6/6; [M0] pressão das teclas e RAM real abertos); fases 4 e 5 fechadas no host ([M0] abertos); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 6 of 8 (TAPE e glitch) — In progress, 5 de 6 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-06 APPLY complete (checkpoint approved); UNIFY next, with the phase 6 transition (punch-in/out sem degrau, R4, decisão 4a)
-Status: PLAN created, ready for AUDIT/APPLY
-Last activity: 2026-12-26 — 06-06 APPLY: punch fade + primed decimator; R4 0.0576 → 0.00520; 3 TAPE goldens regenerated (tail only); mutants 458/458; checkpoint pending
+Phase: 7 of 8 (Persistência, MIDI e acabamento) — Not started (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: Not started
+Status: Ready to plan (fase 7)
+Last activity: 2026-12-26 — 06-06 UNIFY: punch-in/out sem degrau (R4 0,0576 → 0,00520, gate no alias-phase6); fase 6 fechada no host, transição para a fase 7
 
 Progress:
-- Milestone: [████░░░░░░] 40%
+- Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
 - Phase 2: [████████░░] 80% (02-05 [M0])
 - Phase 3: [█████████░] 88% (7 de 8)
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
 - Phase 5: [██████████] 7 de 7 planos de host (05-01 a 05-07); [M0] pior caso de CPU e tela no aparelho
-- Phase 6: [████████░░] 83% (5 de 6: 06-01 a 06-05; 06-06 punch-in)
+- Phase 6: [██████████] 6 de 6 planos de host (06-01 a 06-06); [M0] pressão das teclas e RAM real no aparelho
+- Phase 7: [░░░░░░░░░░] 0%
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [06-06 APPLY complete; UNIFY next]
+  ✓        ✓        ✓     [06-06 loop fechado; fase 6 fechada no host; próximo: PLAN da fase 7]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-26: 06-06 UNIFY: punch-in/out sem degrau (8 ACs pass); fade de 32 com cauda, decimador primado; R4 0,0576 → 0,00520 (saída 0,00128), gate; 3 goldens só pela cauda (4615–4643); custo TAPE 1 199,9 estático (+52,7, render ×2 216 %, M0 decide); SRAM livre 10 192; mutantes 458/458; desvios: faixa da previsão em 2 de 3 goldens, cauda no restart (wasp), mutante da costura | Phase 6 | 06-06-SUMMARY.md; fase 6 fechada no host
 - 2026-12-26 (Carlos, checkpoint 06-06: "1) sim; 2) faz como você recomenda."): goldens novos tape_beat c88473b1, tape_slices 81ce2726, tape_glitch 0bad5489 aprovados; stop/panic armado segue cortando sem fade (degrau 0,0797 reportado, sem plano) | Phase 6 | 06-06-EVIDENCE.md
 - 2026-12-26: Enterprise audit on 06-06-PLAN.md. Applied 4 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 6 | cauda como contador com rec = IDLE (enum intocado, app/ lê rec); play planeja 32 escritas, rec deriva pw nas mesmas amostras; costura com 1 + pw(dub−1); test_punch com modelo de referência ≤ 1 LSB (o limite sozinho não mata fade 32→8); transições FIRST/WAIT/re-arm/erase/panic/stop; blocos 1–4096; degrau de stop/panic armado medido e levado ao checkpoint; WAVs "antes" e sizeof/.bss no EVIDENCE
 - 2026-12-26 (Carlos, rascunho 06-06): "aprovado": fade de punch pw 0→1/1→0 em NPIQ_TAPE_RAMP (32) no arm do meio do laço e no disarm (cauda = mesma escrita, só o peso cai); decimador roda sempre que a TAPE toca; pw = 1 escreve pela expressão antiga (bit a bit); previsão de golden: só tape_beat, tape_slices, tape_glitch | Phase 6 | 06-06-PLAN.md
@@ -227,6 +229,12 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - Janela do repeat não segue mudança de tempo com o gesto segurado (novo toque recalcula); início do gesto não quantizado — rever de ouvido (06-03 audit)
 - Meia velocidade com TAPE abaixo de 50 % lê abaixo de 25 %, fora da grade T2 da 06-01; aceito como ouvido (06-03); revisitar na 06-05 se a escuta no aparelho pedir
 
+### Skill Audit (Phase 6, 06-06)
+| Expected | Invoked | Notes |
+|----------|---------|-------|
+| /dsp-implementer, /rt-safety-reviewer | ✓ | Task 1 (fade de punch e decimador primado em core/tape); RT aprovado com S3 (invariante do snapshot comentado) |
+| /aliasing-auditor | ○ | Não reinvocado: R4 remedido com o alias-phase6 da 06-05 (feito sob o método da skill); só o gate das linhas de punch mudou |
+
 ### Skill Audit (Phase 6, 06-03)
 | Expected | Invoked | Notes |
 |----------|---------|-------|
@@ -347,7 +355,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | /dsp-implementer | ○ | não carregado em 03-03 (só em 03-02); verificações equivalentes feitas (independência de bloco, n = 0, silêncio, golden, sem alocação). Carregar antes do APPLY de 03-04 se tocar core/ |
 
 ### Git State
-Last commit: 6f5d553 (06-03 APPLY: glitch LAYER on a second TAPE read head; checkpoint pending)
+Last commit: (06-06 UNIFY + phase 6 transition, this commit)
 Branch: phase-1-recon
 Feature branches merged: none
 
@@ -363,15 +371,16 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-26
-Stopped at: 06-06 APPLY complete
-Next action: /paul:audit (recomendado) ou /paul:apply .paul/phases/06-tape-e-glitch/06-06-PLAN.md; depois a transição da fase 6 no UNIFY
-Resume file: .paul/phases/06-tape-e-glitch/06-06-PLAN.md
+Stopped at: Fase 6 fechada no host (06-06 UNIFY + transição)
+Next action: /paul:plan para a fase 7 (Persistência, MIDI e acabamento: legendas de LAYER, SCENES A/B, save/load versionado, clock externo, MIDI OUT com microtiming, entrada USB na TAPE)
+Resume file: .paul/ROADMAP.md
 Resume context:
 - 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador, dub/input 0–100 %, varispeed 25–200 %, reverso, cabeça no inteiro 3 (T1), apagar O(1); tape_beat 206757f0
 - 06-02: 8 fatias (nota & 7), salto com o crossfade da 06-01, ganho vel/127 em XF amostras; regras A1–A4, A7; tecla viva por key_req (npiq_note_push → npiq_tape_begin), teclas brancas w → fatia w & 7; STEPS na TAPE nota 48 + k & 7; boot sem passos na TRACK 4; tape_slices 32d9d299
 - 06-03: cabeça de glitch (fl fluxo silencioso, rd soa), palavra glitch_req (npiq_glitch_push), G1–G6; ARP + brancas: 1 freeze, 2–6 repeat 1/4–1/64, 7 reverso, 8 meia; um LAYER por vez; contadores glitches/glitch_skips/glitch_late, glitch_mode/glitch_win para as telas; tape_glitch aac30ed1; mutantes 433/433
 - 06-04: telas da TAPE — live_tape_scan (256 baldes de pico, 32 por ciclo de UI) e live_tape_fill (palavras volatile, posições presas); SOUND p1: carretéis (raio marcado ½ volta/s), régua 25–200 %, barras dub/input, onda do laço com 8 fatias, cabeças e janela do glitch; LANE 4 com onda pontilhada no eixo dos passos; carretel de status cinza/branco/vermelho (tape_rec 0/2/1) em caixas fixas; ui 90ef3054 (+4 cenas); SRAM livre 10 224
-- Margens: render ×2 9 643,1 contra 4 496 (214 %, M0); TAPE 1 147,2; .app_ram 45 464 de 45 568 (sobram 104 B); motor 24 532 (sobram 44 B); SRAM livre 10 544 B; KIT + SEQ 3 062,6 de 3 063 (qualquer código em take_notes/pools_live estoura)
+- 06-05: auditorias da fase 6 (P2 aceito, J1 pass, RT com S3, RT-01 escritor único para a fase 7); 06-06: fade de punch (pw em 32, cauda de 32 no disarm, rec IDLE), decimador roda tocando; tape_beat c88473b1, tape_slices 81ce2726, tape_glitch 0bad5489; stop/panic armado corta sem fade (aceito)
+- Margens: render ×2 9 695,8 contra 4 496 (216 %, M0); TAPE 1 199,9; .app_ram 45 464 de 45 568 (sobram 104 B); motor 24 532 (sobram 44 B); SRAM livre 10 192 B; KIT + SEQ 3 062,6 de 3 063 (qualquer código em take_notes/pools_live estoura)
 - Git strategy: branch phase-1-recon
 
 ---

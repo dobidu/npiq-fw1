@@ -62,8 +62,8 @@ Termos em inglês, porque são os que aparecem na tela e no código. Usar com es
 |-----------|-------|
 | Type | Application (firmware embarcado + harness de host) |
 | Version | 0.0.0 |
-| Status | Phase 6 — TAPE e glitch, a planejar (fases 2–5 fechadas no host com [M0] abertos; M0 held) |
-| Last Updated | 2026-12-23 |
+| Status | Phase 7 — Persistência, MIDI e acabamento, a planejar (fases 2–6 fechadas no host com [M0] abertos; M0 held) |
+| Last Updated | 2026-12-26 |
 
 ## Requirements
 
@@ -82,11 +82,12 @@ Termos em inglês, porque são os que aparecem na tela e no código. Usar com es
 - ✓ (host) Esqueleto: core/ C99 determinístico com goldens, orçamentos (core/budget.h), ui/ por banda, app npiq no simulador — Phase 2
 - ✓ (host) Desvio de TIME: sequenciador, KIT de 8 instrumentos, DRAG, JITTER, RICOCHET, STEPS/KEYS, telas TIME — Phase 3
 - ✓ (host) Desvio de SIGNAL: barramento de mix com sends, limitador com peak hold de 5 ms, WEAR (6 estágios, macro), eco de fita com auto-oscilação (ADAA1 no laço), reverb FDN em send, PUMP; tela SIGNAL (resíduo com pico por grupo), desgaste visual + CLEAN SCREEN, guarda de estrobo; aliasing auditado e aceito — Phase 5
+- ✓ (host) TAPE e glitch: linha int16 de 256 KiB a Fs/2 regravando o master depois do WEAR com dub, varispeed 25–200 %, reverso, 8 fatias no sequenciador, LAYER de glitch (freeze, repeat 1/4–1/64, reverso, meia velocidade), telas da TAPE, punch-in/out com fade; aliasing e RT auditados — Phase 6
 - ✓ (host) Desvio de PITCH: TUNING (16 tabelas, MTS via SysEx nas 8 de usuário), DRIFT, glide, vibrato; FM próprio de 4 operadores e CLOUD; telas PITCH e SOUND; aliasing auditado e aceito — Phase 4
 
 ### Active (In Progress)
-- [ ] TAPE e glitch: regravação, fatias, varispeed, reverso (≤ 256 KiB), LAYER de glitch com pressão — Phase 6
-- [ ] [M0] no aparelho: 02-05, 03-08 (M1), custo e escuta das fases 4 e 5
+- [ ] Persistência, MIDI e acabamento (legendas de LAYER, SCENES A/B, save/load, clock externo, MIDI OUT, entrada USB na TAPE) — Phase 7
+- [ ] [M0] no aparelho: 02-05, 03-08 (M1), custo e escuta das fases 4 e 5, pressão das teclas e RAM real da fase 6
 
 ### Planned (Next)
 Fases em `.paul/ROADMAP.md` (numeração PAUL 1–8 = HANDOFF 00–07). Passos que tocam o aparelho marcados **[M0]**.
@@ -164,7 +165,9 @@ Milestone pós-1.0 (não planejar agora): FORM — automações lentas de minuto
 | Meia velocidade sob TAPE lenta (P2) aceita, sem limite a 25 % | Imagens do Hermite (T2) com o mesmo nível em qualquer velocidade; o limite só mudaria a frequência (06-05) | 2026-12-26 | Active |
 | Entrada USB da TAPE na fase 7, junto do USB-MIDI | Mesmo trabalho de driver; HANDOFF §12 #4 (06-05, 2a) | 2026-12-26 | Active |
 | Custo da TAPE (1 147 %; render ×2 214 %) decidido no M0 | Calibração antes de otimizar, como fases 4–5 (06-05, 3a) | 2026-12-26 | Active |
-| Punch-in/out da TAPE corrigido na 06-06 antes de fechar a fase 6 | Armar no meio do loop grava degrau 5× o limite de reinício (R4, 06-05, 4a) | 2026-12-26 | Active |
+| Punch-in/out da TAPE corrigido na 06-06 antes de fechar a fase 6 | Armar no meio do loop grava degrau 5× o limite de reinício (R4, 06-05, 4a) | 2026-12-26 | Done (06-06: 0,00520) |
+| Fade de punch de 32 com cauda no disarm (rec IDLE); decimador roda sempre que a TAPE toca | R4 sem degrau; enum de rec intocado para o app | 2026-12-26 | Active |
+| Stop/panic com a TAPE armada segue cortando a escrita sem fade | Cauda exigiria rodar parada; panic é emergência (06-06, Carlos) | 2026-12-26 | Active |
 
 ## Success Metrics
 
@@ -212,4 +215,4 @@ Quick Reference:
 
 ---
 *Created: 2026-12-12*
-*Last updated: 2026-12-23 after Phase 5 (host)*
+*Last updated: 2026-12-26 after Phase 6 (host)*

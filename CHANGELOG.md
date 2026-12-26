@@ -7,6 +7,9 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 6 — TAPE and glitch (host, before M1)
 
+Phase 6 closed on the host on 2026-12-26 (06-01 to 06-06). The [M0] steps stay open: key pressure and real RAM
+on the device.
+
 - **06-06** Punch in and out without a step (R4, 06-05 decision 4a; docs/TAPE.md "Arm, erase, panic"):
   - **Punch fade**: an arm mid-loop fades the write in over 32 half-rate samples, s = old + pw × (in × input +
     old × (dub − 1)). A disarm keeps writing for a 32-sample tail while pw falls to 0. At pw = 1 the write is

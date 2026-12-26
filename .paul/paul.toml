@@ -15,20 +15,18 @@ status = "in_progress"
 phases = 8
 
 [phase]
-number = 6
-name = "TAPE e glitch"
-status = "in_progress"
-plans_completed = 5
+number = 7
+name = "Persistência, MIDI e acabamento"
+status = "not_started"
+plans_completed = 0
 
 [loop]
-position = "APPLY"
-plan = "06-06"
-plan_path = "phases/06-tape-e-glitch/06-06-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 31
+total_plans = 32
 total_phases = 8
 last_activity = "2026-12-26T02:30:00-03:00"

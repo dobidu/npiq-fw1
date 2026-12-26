@@ -46,7 +46,7 @@ Phases: 1 of 8 complete
 | 3 | Relógio, sequenciador e KIT | 8 (est.) | In progress (7/8; 03-08 [M0]) | **M1** | - |
 | 4 | FM, CLOUD e desvio de tom | 9 + [M0] | In progress (9/9 host; [M0]) | — | 2026-12-20 (host) |
 | 5 | Desvio de sinal | 7 + [M0] | In progress (7/7 host; [M0]) | — | 2026-12-23 (host) |
-| 6 | TAPE e glitch | 6 + [M0] | In progress (5/6; 06-06 planning) | — | - |
+| 6 | TAPE e glitch | 6 + [M0] | In progress (6/6 host; [M0]) | — | 2026-12-26 (host) |
 | 7 | Persistência, MIDI e acabamento | TBD | Not started | — | - |
 | 8 | Endurecimento e 1.0 | TBD | Not started | 1.0 | - |
 
@@ -196,8 +196,10 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 06-03: LAYER de glitch (ARP segurado): congelar, repetir 1/4–1/64, reverso, meia velocidade; pressão (fixa no simulador)
 - [x] 06-04: telas da TAPE: SOUND com carretéis, régua, onda e fatias (AC-22); LANE no STAGE/TIME; pictograma TAPE gravando (AC-24)
 - [x] 06-05: fechamento: auditoria de aliasing (P2, J1) e RT, mutantes do scan, demo; checkpoint 1a 2a 3a 4a (Carlos, 2026-12-26)
-- [ ] 06-06: punch-in/out sem degrau (R4, decisão 4a): fade de 32 amostras na gravação e decimador sempre rodando; previsão de golden (tape_glitch), testes, mutantes; depois a transição da fase
+- [x] 06-06: punch-in/out sem degrau (R4, decisão 4a): fade de 32 amostras com cauda no disarm, decimador rodando tocando; R4 0,0576 → 0,00520, gate no alias-phase6; goldens tape_* só pela cauda — concluído 2026-12-26
 - **[M0]** pressão das teclas e RAM real no aparelho
+
+**Fase fechada no host em 2026-12-26** (como as fases 2–5: o passo [M0] fica aberto e marcado; a fase 7 começa no host). Decisões do fechamento (Carlos): P2 aceito, entrada USB na fase 7, custo da TAPE no M0, punch-in corrigido (06-06); stop/panic armado segue cortando sem fade.
 
 ### Phase 7: Persistência, MIDI e acabamento (HANDOFF 06)
 
@@ -233,4 +235,4 @@ FORM — automações lentas de minutos, SCENES encadeadas, modo generativo.
 
 ---
 *Roadmap created: 2026-12-12*
-*Last updated: 2026-12-20 (fase 4 fechada no host: 04-09 concluído)*
+*Last updated: 2026-12-26 (fase 6 fechada no host: 06-06 concluído)*
