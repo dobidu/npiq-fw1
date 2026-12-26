@@ -355,7 +355,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 | /dsp-implementer | ○ | não carregado em 03-03 (só em 03-02); verificações equivalentes feitas (independência de bloco, n = 0, silêncio, golden, sem alocação). Carregar antes do APPLY de 03-04 se tocar core/ |
 
 ### Git State
-Last commit: (06-06 UNIFY + phase 6 transition, this commit)
+Last commit: 37c055e (feat(06-tape-e-glitch): phase 6 closed on the host)
 Branch: phase-1-recon
 Feature branches merged: none
 
