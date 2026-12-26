@@ -132,3 +132,9 @@ Questions:
   that?
 - Is the dither density on the LANE right, the wave visible without hiding the dots?
 - Is the status reel's three-colour scheme (grey, white, red) clear?
+
+## Checkpoint result (2026-12-25)
+
+Carlos: "1) sim; 2) ok; 3) tudo certo". The SOUND figure's layout is readable as built (numbers above the ruler,
+marker under it, bars below). The LANE's dither density is kept. The status reel's grey / white / red is clear.
+Approved; no change.

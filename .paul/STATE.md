@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-23)
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 6 of 8 (TAPE e glitch) — In progress, 3 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-04 APPLY feito, checkpoint pendente (telas da TAPE: carretéis com régua, onda e fatias, LANE 4 no eixo dos passos, pictograma em 3 estados)
-Status: APPLY tasks 1–2 done; Task 3 (checkpoint human-verify) aguarda Carlos
-Last activity: 2026-12-25 — APPLY 06-04 (06-04-EVIDENCE.md)
+Phase: 6 of 8 (TAPE e glitch) — In progress, 4 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 06-04 complete (telas da TAPE); próximo 06-05 (fechamento da fase 6)
+Status: Loop closed, ready for next PLAN
+Last activity: 2026-12-25 — UNIFY 06-04 (06-04-SUMMARY.md)
 
 Progress:
 - Milestone: [████░░░░░░] 40%
@@ -27,19 +27,20 @@ Progress:
 - Phase 3: [█████████░] 88% (7 de 8)
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
 - Phase 5: [██████████] 7 de 7 planos de host (05-01 a 05-07); [M0] pior caso de CPU e tela no aparelho
-- Phase 6: [██████░░░░] 60% (3 de 5: 06-01, 06-02, 06-03)
+- Phase 6: [████████░░] 80% (4 de 5: 06-01 a 06-04)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [06-04 APPLY feito; checkpoint com Carlos, depois UNIFY]
+  ✓        ✓        ✓     [06-04 fechado; pronto para o PLAN da 06-05]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-25: 06-04 UNIFY: telas da TAPE concluídas (6 ACs pass); checkpoint aprovado (Carlos: "1) sim; 2) ok; 3) tudo certo": layout da SOUND, densidade do pontilhado e cores do carretel como construídos); diferido: mutantes do scan, custo de UI no aparelho [M0], words.tsv | Phase 6 | 06-04-SUMMARY.md
 - 2026-12-25: 06-04 APPLY: 6 ACs satisfeitos no host; 4 cenas novas de UI (ui.sha256 só +4 linhas, 30 antigas e todos os goldens de áudio bit a bit); --status-sweep 9 216 estados, --knob-step 1 px por unidade; SRAM livre 10 224 (−320, alvo ≤ 600); .app_ram 45 464 igual; zero do live_stage_init em flash; custo igual à 06-03; desvios: cenas usam a demo da TAPE, bug de "set" no live_tape_fill achado pelo teste, cast volatile removido (regra do app-device), método do AC-18 | Phase 6 | 06-04-EVIDENCE.md
 - 2026-12-25: Enterprise audit on 06-04-PLAN.md. Applied 5 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 6 | tape_rec 1 continua vermelho (rec.png igual), 2 = armado branco; AC-24 por tabela de caixas fixas; carretel com um raio marcado a ½ volta/s (sem wagon-wheel a 200 %); leituras volatile da linha; test_tape_scan/test_tape_fill em test_live; .bss por símbolo; LANE marca a cabeça que soa; primeira passada = estado vazio + carretel vermelho
 - 2026-12-25 (Carlos, rascunho 06-04): "sim" às recomendações: A (a) onda da LANE no eixo dos passos (laço = comprimento da TRACK 4; cabeça onde está, afastada do cursor em varispeed/glitch); B carretéis com raios pela posição da cabeça, fita por pos/len, régua de speed 25–200 % a 1 px por %, seta fwd/rev, barras dub/input 1 px por %; C bandas 3–4 da SOUND: onda do laço, 8 fatias, cabeças, janela do glitch e palavra do modo (freeze, repeat, rev, half); D pictograma cinza/branco armado/vermelho gravando; E onda pontilhada atrás dos pontos; F página 2 da SOUND da TAPE fora | Phase 6 | 06-04-PLAN.md
@@ -355,13 +356,14 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-25
-Stopped at: 06-04 APPLY done, checkpoint (Task 3) pending
-Next action: Carlos olha as 4 PNG (build/ui/*tape*-x3.png) e aprova; depois /paul:unify .paul/phases/06-tape-e-glitch/06-04-PLAN.md
-Resume file: .paul/phases/06-tape-e-glitch/06-04-PLAN.md
+Stopped at: 06-04 UNIFY done (loop closed)
+Next action: /paul:plan para a 06-05 (fechamento da fase 6: auditoria de aliasing e RT, pendências, transição)
+Resume file: .paul/phases/06-tape-e-glitch/06-04-SUMMARY.md
 Resume context:
 - 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador, dub/input 0–100 %, varispeed 25–200 %, reverso, cabeça no inteiro 3 (T1), apagar O(1); tape_beat 206757f0
 - 06-02: 8 fatias (nota & 7), salto com o crossfade da 06-01, ganho vel/127 em XF amostras; regras A1–A4, A7; tecla viva por key_req (npiq_note_push → npiq_tape_begin), teclas brancas w → fatia w & 7; STEPS na TAPE nota 48 + k & 7; boot sem passos na TRACK 4; tape_slices 32d9d299
 - 06-03: cabeça de glitch (fl fluxo silencioso, rd soa), palavra glitch_req (npiq_glitch_push), G1–G6; ARP + brancas: 1 freeze, 2–6 repeat 1/4–1/64, 7 reverso, 8 meia; um LAYER por vez; contadores glitches/glitch_skips/glitch_late, glitch_mode/glitch_win para as telas; tape_glitch aac30ed1; mutantes 433/433
+- 06-04: telas da TAPE — live_tape_scan (256 baldes de pico, 32 por ciclo de UI) e live_tape_fill (palavras volatile, posições presas); SOUND p1: carretéis (raio marcado ½ volta/s), régua 25–200 %, barras dub/input, onda do laço com 8 fatias, cabeças e janela do glitch; LANE 4 com onda pontilhada no eixo dos passos; carretel de status cinza/branco/vermelho (tape_rec 0/2/1) em caixas fixas; ui 90ef3054 (+4 cenas); SRAM livre 10 224
 - Margens: render ×2 9 643,1 contra 4 496 (214 %, M0); TAPE 1 147,2; .app_ram 45 464 de 45 568 (sobram 104 B); motor 24 532 (sobram 44 B); SRAM livre 10 544 B; KIT + SEQ 3 062,6 de 3 063 (qualquer código em take_notes/pools_live estoura)
 - Git strategy: branch phase-1-recon
 
