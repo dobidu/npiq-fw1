@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-23)
 
 Milestone: v0.1 Initial Release
 Phase: 6 of 8 (TAPE e glitch) — In progress, 3 de 5 (fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 06-04 created, awaiting audit (telas da TAPE: carretéis com régua, onda e fatias, LANE 4 no eixo dos passos, pictograma em 3 estados)
+Plan: 06-04 created + audited, awaiting approval (telas da TAPE: carretéis com régua, onda e fatias, LANE 4 no eixo dos passos, pictograma em 3 estados)
 Status: PLAN created, ready for APPLY
-Last activity: 2026-12-25 — Created .paul/phases/06-tape-e-glitch/06-04-PLAN.md
+Last activity: 2026-12-25 — Enterprise audit on 06-04-PLAN.md (06-04-AUDIT.md)
 
 Progress:
 - Milestone: [████░░░░░░] 40%
@@ -40,6 +40,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-25: Enterprise audit on 06-04-PLAN.md. Applied 5 must-have, 6 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 6 | tape_rec 1 continua vermelho (rec.png igual), 2 = armado branco; AC-24 por tabela de caixas fixas; carretel com um raio marcado a ½ volta/s (sem wagon-wheel a 200 %); leituras volatile da linha; test_tape_scan/test_tape_fill em test_live; .bss por símbolo; LANE marca a cabeça que soa; primeira passada = estado vazio + carretel vermelho
 - 2026-12-25 (Carlos, rascunho 06-04): "sim" às recomendações: A (a) onda da LANE no eixo dos passos (laço = comprimento da TRACK 4; cabeça onde está, afastada do cursor em varispeed/glitch); B carretéis com raios pela posição da cabeça, fita por pos/len, régua de speed 25–200 % a 1 px por %, seta fwd/rev, barras dub/input 1 px por %; C bandas 3–4 da SOUND: onda do laço, 8 fatias, cabeças, janela do glitch e palavra do modo (freeze, repeat, rev, half); D pictograma cinza/branco armado/vermelho gravando; E onda pontilhada atrás dos pontos; F página 2 da SOUND da TAPE fora | Phase 6 | 06-04-PLAN.md
 - 2026-12-25: 06-03 UNIFY: LAYER de glitch concluído (5 ACs pass); 5 desvios (costura do laço de teste, expectativas de teste, clamp da janela em len, exclusividade de LAYER entre ARP e FX/REC/SEL, laço fixo no --tape-glitch); RT-01 S3 (modo 3 = repeat) corrigido; janela do tempo em 32 bits (sem __udivdi3); tape_glitch aac30ed1; TAPE 1 147,2 ×2, render ×2 9 643,1; .app_ram 45 464 igual; mutantes 433/433 | Phase 6 | 06-03-SUMMARY.md
 - 2026-12-25 (Carlos, checkpoint 06-03): "aprovado, pode seguir": demo tape_glitch aprovado; meia velocidade com TAPE abaixo de 50 % aceita como ouvida (sem T2 a); queda de até 26 ms em freeze + overdub fora de 100 % aceita; custo registrado para o M0; um LAYER por vez como feito confirmado | Phase 6 | 06-03-EVIDENCE.md
@@ -354,7 +355,7 @@ Feature branches merged: none
 
 Last session: 2026-12-25
 Stopped at: Plan 06-04 created
-Next action: /paul:audit .paul/phases/06-tape-e-glitch/06-04-PLAN.md, depois /paul:apply
+Next action: /paul:apply .paul/phases/06-tape-e-glitch/06-04-PLAN.md
 Resume file: .paul/phases/06-tape-e-glitch/06-04-PLAN.md
 Resume context:
 - 06-01: TAPE na TRACK 4 — linha int16 de 256 KiB a Fs/2 (5,94 s), grava o master depois do WEAR e antes do limitador, dub/input 0–100 %, varispeed 25–200 %, reverso, cabeça no inteiro 3 (T1), apagar O(1); tape_beat 206757f0
