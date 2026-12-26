@@ -11,7 +11,41 @@
 #      output at Fs (band 20 Hz - 16 kHz), the harmonic at f |v|
 # The steps are alias_common's (8192-point Blackman-Harris, +-6 bins a harmonic).
 #
-#   tape_aliasing.py TAPE_TONE --out REPORT.txt
+# Plan 06-05 (make alias-phase6, --phase6): the grid, copied word for word from 06-05-PLAN.md AC-1 (committed with the
+# 06-05 audit, d9812f5) and committed here before any run:
+#   P2: a 5 kHz and a 10 kHz sine at -12 dBFS in the line; TAPE speed 25 / 35 / 50 %; half speed on (k = 0.5).
+#       The read therefore runs at 12.5 / 17.5 / 25 %. Measured at Fs: SAR and the largest alias under 2 kHz,
+#       as P1.
+#       Also run at -35 %, reverse and half stacked, since 06-03 allows the stack.
+#       The measurement starts >= 8 192 samples after the word is taken, past the 20 ms glide and the 32-sample
+#       level ramp, and a frame away from the seam.
+#   J1: a 1 kHz sine loop. 64 slice jumps and 64 repeat-1/16 window wraps at random phases (fixed seed).
+#       Measured: the peak of the 2nd difference around each jump against 06-01's restart bound (0.01112), and
+#       the jump's spectrum (the crossfade's sidebands) against the threshold.
+#       J1 is gated on the 2nd-difference bound only: every jump <= 0.01112, the same bound and method as
+#       test_glitch_return.
+#       The sideband spectrum is reported, not gated. A jump is not stationary, so SAR does not apply to it; the
+#       AC-2 table says so.
+#       Also run 16 slice jumps while the TAPE overdubs (DUB 50 %), including slice_near landings under the write
+#       head; same gate.
+#   And the threshold for P2 is alias_common's (SAR >= 60 dB, the largest alias <= -70 dBFS; above note 96 reported).
+#   And no case is tuned to pass: a case over the threshold is reported with its cause and a costed remedy.
+# What AC-1 leaves open, fixed here before the run (06-05-EVIDENCE lists them as deviations):
+#   - P2 "-35 %, reverse and half stacked": the TAPE at -35 % (reversed) and the word with reverse and half: the
+#     glitch head reads at (-0.35) x (-0.5) = +17.5 %.
+#   - P2's start: 0.5 s after the word (22 059 samples), as P1; the 8192-sample frame from there.
+#   - J1's line: a sine at -12 dBFS (0.25, as P1 and P2), 1 935 periods in a loop of 16 steps at 124 BPM (42 692
+#     half-rate samples: 999.8 Hz, so the seam is continuous and its weight is set to 0); the TAPE at 100 %, forward.
+#   - J1's jumps: slices at velocity 127 (no gain ramp), 2 000..6 000 frames apart; the repeat window is 1/16 at
+#     124 BPM (2 668 half-rate samples, the UI's own), held over 8 presses at random times until 64 wraps; the
+#     entries, releases and loop starts are jumps too and are gated with them. A wrap's phase step against the sine
+#     is fixed by the window (2 668 mod the period); the presses' times are what is random.
+#   - J1 under DUB: armed, dub 50 %, input 50 %, the bus being the TAPE's own playback; 8 of the 16 slices land
+#     with their start behind the write head inside NPIQ_TAPE_UNDER (slice_near), 8 at random.
+#   - J1's spectrum: each jump's 2048-sample frame (centred) through measure() against the 1 kHz line; the largest
+#     non-harmonic component re the sine, beside a frame with no jump.
+#
+#   tape_aliasing.py TAPE_TONE --out REPORT.txt [--phase6]
 import argparse
 import os
 import subprocess
