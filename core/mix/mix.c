@@ -15,6 +15,8 @@ NPIQ_HOT void npiq_mix_gains(const npiq_track_signal *b, float g[NPIQ_MIX_GAINS]
     float lev;
     /* the indices clamped here too: the UI clamps (npiq_pattern_signal_set), the render never reads past a table */
     g2 = g2 < NPIQ_SIGNAL_GAIN2_OFF ? NPIQ_SIGNAL_GAIN2_OFF : (g2 > NPIQ_SIGNAL_GAIN2_MAX ? NPIQ_SIGNAL_GAIN2_MAX : g2);
+    if (b->mute)                         /* plan 07-01: a muted TRACK takes the off level (dry and sends exactly 0) */
+        g2 = NPIQ_SIGNAL_GAIN2_OFF;
     p = p < NPIQ_SIGNAL_PAN_MIN ? NPIQ_SIGNAL_PAN_MIN : (p > NPIQ_SIGNAL_PAN_MAX ? NPIQ_SIGNAL_PAN_MAX : p);
     e = e > NPIQ_SIGNAL_SEND_MAX ? NPIQ_SIGNAL_SEND_MAX : e;
     r = r > NPIQ_SIGNAL_SEND_MAX ? NPIQ_SIGNAL_SEND_MAX : r;

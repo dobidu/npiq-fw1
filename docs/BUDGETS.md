@@ -93,7 +93,7 @@ The FM-1 has 512 KiB of SRAM and no external RAM. fm1-base offers two layouts (`
 | `NPIQ_RAM_PLATFORM_DATA` | 27648 | .data/.bss | fm1-base README: template `--no-ble`, 27 KB RAM (October 2026), with `companion = true` as npiq will have it |
 | `NPIQ_RAM_PLATFORM_POOL` | 512 | pool | the template's 68 KB pool, less its 240 × 144 canvas (67.5 KiB, `device/gfx.c` `cv_px` in `.pool`) |
 | `NPIQ_RAM_UAC_DEEP` | 4096 | .bss | `FELUCCA_UAC_DEEP`'s 1 024-frame ring (`bsp/chip/usb.c`); counted in full on top of the template, whose own (shallower) ring is already in its 27 KB: errs high |
-| `NPIQ_RAM_RAMCODE` | 45568 | RAM code | the audio path as `PLAT_RAM_CODE`, out of the XIP cache's way (plat.h). The build reports it. 24 576 until 04-03; + 8 192 for the FM TRACK (Carlos, 2026-12-18); + 4 096 for the mix bus and the limiter (Carlos, 2026-12-20); + 4 096 for WEAR (Carlos, 2026-12-20); + 4 096 for the FX (Carlos, 2026-12-21); + 512 for the phase 5 close (Carlos, 2026-12-23) |
+| `NPIQ_RAM_RAMCODE` | 46080 | RAM code | the audio path as `PLAT_RAM_CODE`, out of the XIP cache's way (plat.h). The build reports it. 24 576 until 04-03; + 8 192 for the FM TRACK (Carlos, 2026-12-18); + 4 096 for the mix bus and the limiter (Carlos, 2026-12-20); + 4 096 for WEAR (Carlos, 2026-12-20); + 4 096 for the FX (Carlos, 2026-12-21); + 512 for the phase 5 close (Carlos, 2026-12-23); + 512 for the SCENES' mute and cents (Carlos, 2026-12-26, plan 07-01) |
 | `NPIQ_RAM_ENGINE_MAX` | 24576 | .bss | `npiq_engine`: voices, sequencer, effects' state (not their delay lines). 03-03: 12 392 B on the target (two patterns, sequencer, KIT, events, mix); a test fails above this |
 | `NPIQ_RAM_PROJECT` | 12288 | .bss | the working project (format estimate in docs/FLASH-MAP.md) |
 | `NPIQ_RAM_CANVAS` | 23040 | pool | `APP_CANVAS_PX` = 240 × 48 RGB565 (≤ 24 KiB, HANDOFF §4.8; a band is drawn in strips) |
@@ -101,9 +101,9 @@ The FM-1 has 512 KiB of SRAM and no external RAM. fm1-base offers two layouts (`
 | `NPIQ_RAM_ECHO` | 45056 | pool | 44 KiB: mono, 16-bit, Fs/2 = 1.02 s of echo |
 | `NPIQ_RAM_REVERB` | 16384 | pool | small FDN lines, 16-bit, Fs/2 |
 | `NPIQ_RAM_PACKED_SPARE` | 8192 | | kept by the build |
-| `NPIQ_RAM_USED` | 469504 | | sum |
+| `NPIQ_RAM_USED` | 470016 | | sum |
 | `NPIQ_RAM_PACKED_TOTAL` | 475136 | | 464 KiB |
-| `NPIQ_RAM_FREE` | 5632 | | 5.5 KiB left (26 KiB before the RAM code line grew in 04-03, 18 KiB before 05-01, 14 KiB before 05-02, 10 KiB before 05-03, 6 KiB before 05-07) |
+| `NPIQ_RAM_FREE` | 5120 | | 5 KiB left (26 KiB before the RAM code line grew in 04-03, 18 KiB before 05-01, 14 KiB before 05-02, 10 KiB before 05-03, 6 KiB before 05-07, 5.5 KiB before 07-01) |
 
 Stacks, outside the 464 KiB (fm1-base defaults; `stack_check` checks them at build time):
 
@@ -1037,3 +1037,16 @@ After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 
 before and after `app_render`, over many blocks, with the probe. The ratio measured ÷ estimated becomes
 the calibration factor, and `NPIQ_COST_UNCERTAINTY` is replaced by it plus a margin. Nothing here is run
 before M0.
+
+## Plan 07-01 (SCENES A/B with morph)
+
+- `.app_ram` **45 756 B** against `NPIQ_RAM_RAMCODE` 45 568: over by 188 B (was 45 464: +292; npiq_pmod_set +64,
+  route_seq_note +48, pitch_apply +42, pitch_take +30, route_live +26, route_chunk +26, npiq_pmod_cfg_clamp +20, the
+  rest under 12 each). The mute select (npiq_mix_gains), the cents on the note's event (engine routing) and the
+  offset shift in npiq_pmod_set are on the audio path; scene.c is XIP.
+- **Decision (Carlos, 2026-12-26):** `NPIQ_RAM_RAMCODE` 45 568 → **46 080** (+512): 324 B left. NPIQ_RAM_FREE 5 632 → 5 120.
+- `sizeof(npiq_engine)` on the target 24 564 of 24 576 (+32: the pmod's offset, 8 voices).
+- Cost: FM pool 848.6 (waiver 848.6), engine FM code 123.1 of 143.5, CLOUD pool 931.6 of 948.0, engine CLOUD code
+  69.2 of 89.5, KIT + SEQ 3 062.7 of 3 063. A first version added the offset at each pmod tick (pool 849.1, over the
+  waiver); the cents now ride the note's event.
+

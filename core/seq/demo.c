@@ -55,8 +55,8 @@ uint32_t npiq_pattern_pitch_demo(npiq_pattern *p)
 {
     static const uint8_t fm_notes[5] = { 60, 64, 67, 70, 72 };
     npiq_rico r = { 30u, 60u, 6u, 15u, 100, NPIQ_RICO_NORMAL, 0 };
-    npiq_track_pitch fm = { 1u, 1u, 0u, 25u, 0u, 0u, { 0u, 0u }, 50u, 0u, 500u, 0u };   /* JUST on C, DRIFT 25 */
-    npiq_track_pitch cl = { 1u, 0u, 0u, 15u, 0u, 30u, { 0u, 0u }, 30u, 0u, 500u, 0u };  /* 12-TET, spread 30 */
+    npiq_track_pitch fm = { 1u, 1u, 0u, 25u, 0u, 0u, 0, 0u, 50u, 0u, 500u, 0u };   /* JUST on C, DRIFT 25 */
+    npiq_track_pitch cl = { 1u, 0u, 0u, 15u, 0u, 30u, 0, 0u, 30u, 0u, 500u, 0u };  /* 12-TET, spread 30 */
     uint32_t k, bpm100 = npiq_pattern_demo_beat(p);
     for (k = 0; k < 5; k++)
         p->trk[1].step[k].note = fm_notes[k];
@@ -131,7 +131,8 @@ static void signal(npiq_pattern *p, uint32_t t, int32_t gain2, int32_t pan, uint
     b.echo = (uint8_t)echo;
     b.reverb = (uint8_t)reverb;
     b.pump = 0;
-    b.pad[0] = b.pad[1] = b.pad[2] = 0;
+    b.mute = 0;
+    b.pad[0] = b.pad[1] = 0;
     (void)npiq_pattern_signal_set(p, t, &b);
 }
 
@@ -142,6 +143,36 @@ uint32_t npiq_pattern_mix_demo(npiq_pattern *p)
     signal(p, 1u, -12, 40, 30u, 20u);      /* FM -6 dB, right */
     signal(p, 2u, -18, -40, 0u, 50u);      /* CLOUD -9 dB, left */
     return bpm100;
+}
+
+uint32_t npiq_pattern_scene_demo(npiq_pattern *p, npiq_scene *a, npiq_scene *b)
+{
+    uint32_t bpm100 = npiq_pattern_mix_demo(p);
+    npiq_scene_take(a, p);
+    npiq_scene_take(b, p);                 /* not *b = *a: a struct copy is a memcpy call on the target */
+    b->drag10[1] = 200;                    /* FM +20 ms */
+    b->drag10[2] = -150;                   /* CLOUD -15 ms */
+    b->kit_drag10[1] = 250;                /* snare +25 ms */
+    b->kit_drag10[2] = -120;               /* closed hat -12 ms */
+    b->jitter[1] = 30u;
+    b->jitter[2] = 20u;
+    b->kit_jitter[2] = 40u;
+    b->cents[1] = 30;
+    b->cents[2] = -40;
+    b->wear = 45u;
+    b->mutes = 1u << 1;                    /* the FM */
+    return bpm100;
+}
+
+uint32_t npiq_scene_demo_m(uint32_t k)
+{
+    static const uint8_t m[NPIQ_SCENE_DEMO_STEPS] = { 0u, 25u, 50u, 75u, 100u, 100u, 50u, 0u };
+    return m[k < NPIQ_SCENE_DEMO_STEPS ? k : NPIQ_SCENE_DEMO_STEPS - 1u];
+}
+
+uint32_t npiq_scene_demo_bar(uint32_t bpm100)
+{
+    return 4u * 60u * 100u * 44118u / bpm100;   /* NPIQ_FS_NOMINAL (core/npiq.h); 1 058 832 000 fits 32 bits */
 }
 
 void npiq_pattern_mix_edit(npiq_pattern *p)
@@ -234,7 +265,8 @@ static void pump_amount(npiq_pattern *p, uint32_t t, uint32_t amount)
     b.echo = p->signal[t].echo;
     b.reverb = p->signal[t].reverb;
     b.pump = (uint8_t)amount;
-    b.pad[0] = b.pad[1] = b.pad[2] = 0;
+    b.mute = p->signal[t].mute;
+    b.pad[0] = b.pad[1] = 0;
     (void)npiq_pattern_signal_set(p, t, &b);
 }
 

@@ -150,7 +150,7 @@ static void test_own1_edited_and_counter(void)
 static void test_sound_and_pitch_in_one_call(void)
 {
     npiq_fm_sound fm = fm_copy(NPIQ_FM_P_KEYS);
-    npiq_track_pitch tp = { 1u, NPIQ_TUNING_JUST, 2u, 0u, 0u, 0u, { 0u, 0u }, 5u, 0u, 10u, 0u };
+    npiq_track_pitch tp = { 1u, NPIQ_TUNING_JUST, 2u, 0u, 0u, 0u, 0, 0u, 5u, 0u, 10u, 0u };
     npiq_pattern *p;
     uint32_t pa;
     fm.patch.table = 0u;

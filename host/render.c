@@ -69,6 +69,10 @@
  *            17.5 %), the loop at 35 % again
  * --tape-hold instrument mode (make demo-tape): the TAPE demo armed throughout at dub 100 %, input 100 %: the clamp
  *            holds it (the count on stdout)
+ * --scene-beat instrument mode: the SCENE demo (plan 07-01, core/seq/demo.h npiq_pattern_scene_demo): the MIX demo
+ *            morphed from SCENE a (tight) to b (loose, the FM muted) and back, one morph step a bar, each applied with
+ *            npiq_scene_apply at the bar's first frame (a call ends there); with --fm-patch 4 --cloud-patch 1 the
+ *            golden tests/golden/scene_beat.sha256
  * Every instrument mode attaches an empty TAPE (plan 06-01): unarmed, it adds nothing (the older goldens prove it).
  * --no-limiter  host demos only: the master limiter bypassed (the bus goes to MASTER and the output stage's clamp),
  *            for make demo-mix's comparison file */
@@ -149,7 +153,7 @@ static int usage(void)
     fprintf(stderr, "usage: npiq_render --out F.wav [--seed S] [--seconds T] "
                     "[--block N | --random-blocks] [--master Q] [--instrument [--fm-patch P] [--cloud-patch P] "
                     "[--pitch-demo | --sound-demo | --own-copy | --mix-demo | --mix-tour | --wear-demo | --wear-tour | --fx-demo | --fx-tour | "
-                    "--pump-demo | --pump-tour | --tape-demo | --tape-slices | --tape-glitch | --tape-glitch-armed | --tape-glitch-slow | --tape-hold] [--no-limiter]]\n");
+                    "--pump-demo | --pump-tour | --scene-beat | --tape-demo | --tape-slices | --tape-glitch | --tape-glitch-armed | --tape-glitch-slow | --tape-hold] [--no-limiter]]\n");
     return 2;
 }
 
@@ -186,6 +190,9 @@ int main(int argc, char **argv)
     int random_blocks = 0, instrument = 0, pitch_demo = 0, sound_demo = 0, own_copy = 0, mix_demo = 0, seed_given = 0, i;
     int mix_tour = 0, no_limiter = 0, stage = 0, wear_demo = 0, wear_sw = 0, wear_tour = 0, fx_demo = 0, fx_sw = 0, fx_tour = 0;
     int pump_demo = 0, pump_sw = 0, pump_tour = 0, tape_demo = 0, tape_sw = 0, tape_hold = 0, tape_slices = 0;
+    int scene_beat = 0;
+    uint32_t scene_k = 0, scene_len = 1u;
+    npiq_scene scene_a, scene_b;
     int tape_glitch = 0, glitch_armed = 0, tape_slow = 0;
     uint32_t g_i = 0u, g_count = 0u, g_q = 0u;
     static const uint32_t glitch_at[2] = { NPIQ_TAPE_SLICES_ON, 0xFFFFFFFFu };
@@ -226,6 +233,7 @@ int main(int argc, char **argv)
         if (strcmp(a, "--pump-demo") == 0) { pump_demo = 1; continue; }
         if (strcmp(a, "--pump-tour") == 0) { pump_tour = 1; continue; }
         if (strcmp(a, "--tape-demo") == 0) { tape_demo = 1; continue; }
+        if (strcmp(a, "--scene-beat") == 0) { scene_beat = 1; continue; }
         if (strcmp(a, "--tape-hold") == 0) { tape_hold = 1; continue; }
         if (strcmp(a, "--tape-slices") == 0) { tape_slices = 1; continue; }
         if (strcmp(a, "--tape-glitch") == 0) { tape_glitch = 1; continue; }
@@ -248,7 +256,7 @@ int main(int argc, char **argv)
     }
     if (out == NULL || block == 0u || block > MAX_BLOCK || seconds == 0u || seconds > 3600u || ((pitch_demo || sound_demo || own_copy || mix_demo || mix_tour || no_limiter || wear_demo || wear_tour || fx_demo || fx_tour || pump_demo || pump_tour || tape_demo || tape_hold || tape_slices || tape_glitch) && !instrument) ||
         pitch_demo + sound_demo + own_copy + mix_demo + mix_tour + wear_demo + wear_tour + fx_demo + fx_tour + pump_demo +
-        pump_tour + tape_demo + tape_hold + tape_slices + tape_glitch > 1)
+        pump_tour + tape_demo + tape_hold + tape_slices + tape_glitch + scene_beat > 1)
         return usage();
     if (tape_glitch) {                     /* the TAPE demo's run, disarmed, then the gestures (plan 06-03) */
         tape_demo = 1;
@@ -280,7 +288,9 @@ int main(int argc, char **argv)
                         : fx_demo || fx_tour ? npiq_pattern_fx_demo(&demo)
                         : pump_demo || pump_tour ? npiq_pattern_pump_demo(&demo)
                         : tape_demo || tape_hold ? npiq_pattern_tape_demo(&demo)
+                        : scene_beat ? npiq_pattern_scene_demo(&demo, &scene_a, &scene_b)
                         : wear_tour ? npiq_pattern_mix_demo(&demo) : npiq_pattern_demo_beat(&demo);
+        scene_len = npiq_scene_demo_bar(bpm100);
         if (own_copy) {
             npiq_fm_sound fs;
             npiq_cloud_sound cs;
@@ -317,6 +327,26 @@ int main(int argc, char **argv)
         uint32_t n = random_blocks ? 1u + npiq_rng_next(&blocks) % 512u : block;
         if (n > frames - done)
             n = frames - done;
+        if (scene_beat && scene_k < NPIQ_SCENE_DEMO_STEPS && done < scene_k * scene_len &&
+            n > scene_k * scene_len - done)
+            n = scene_k * scene_len - done;  /* a call ends at each bar's edit */
+        if (scene_beat && scene_k < NPIQ_SCENE_DEMO_STEPS && done == scene_k * scene_len) {
+            npiq_pattern *p;
+            (void)npiq_edit_sync(&eng);
+            p = npiq_edit_begin(&eng);
+            if (p == NULL) {
+                fprintf(stderr, "npiq_render: the SCENE demo's edit was refused\n");
+                fclose(f);
+                return 1;
+            }
+            npiq_scene_apply(&scene_a, &scene_b, npiq_scene_demo_m(scene_k), p);
+            if (npiq_edit_publish(&eng) != 0) {
+                fprintf(stderr, "npiq_render: the SCENE demo's edit was refused\n");
+                fclose(f);
+                return 1;
+            }
+            scene_k++;
+        }
         if (mix_demo && !switched && done < NPIQ_MIX_DEMO_SWITCH && n > NPIQ_MIX_DEMO_SWITCH - done)
             n = NPIQ_MIX_DEMO_SWITCH - done;   /* a call ends at the switch: the edit is taken at that very sample */
         if (wear_demo && wear_sw < 2 && done < wear_at[wear_sw] && n > wear_at[wear_sw] - done)

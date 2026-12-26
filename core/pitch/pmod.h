@@ -26,6 +26,7 @@
 #define NPIQ_PMOD_VIB_RATE_MAX    1200u     /* 12 Hz */
 #define NPIQ_PMOD_VIB_DELAY_MAX   5000u     /* ms */
 #define NPIQ_PMOD_VIB_FADE_MS      200u     /* the vibrato fades in over this after its delay */
+#define NPIQ_PMOD_OFF_MAX           50      /* cents (plan 07-01) */
 
 typedef struct npiq_pmod_cfg {
     uint16_t drift_rate;     /* hundredths of a Hz, the walk's corner */
@@ -34,7 +35,9 @@ typedef struct npiq_pmod_cfg {
     uint16_t vib_delay_ms;   /* from the note to the start of the vibrato */
     uint8_t drift_depth;     /* cents: |DRIFT| never exceeds it */
     uint8_t vib_depth;       /* cents, peak */
-    uint8_t pad[2];
+    int8_t off;              /* cents added to the pitch at every tick (plan 07-01: the TRACK's PITCH DEVIATION),
+                              * -NPIQ_PMOD_OFF_MAX..NPIQ_PMOD_OFF_MAX */
+    uint8_t pad;
     uint32_t seed;           /* the DRIFT walk's seed, read by npiq_pmod_init */
 } npiq_pmod_cfg;
 
@@ -45,6 +48,8 @@ typedef struct npiq_pmod {
     float v_fade_inv;            /* 1 / fade length (samples) */
     float g_samples;             /* glide time, samples */
     uint32_t v_delay;            /* vibrato delay, samples */
+    float off;                   /* the offset the sounding pitch carries (plan 07-01): npiq_pmod_set moves base and target
+                                  * by a change; a new note's target has it already (the engine's event cents) */
     /* state */
     npiq_rng rng;
     float y1, y2;                /* the DRIFT walk's two lowpasses */

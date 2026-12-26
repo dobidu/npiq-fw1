@@ -6,6 +6,7 @@
 
 #include <stdint.h>
 #include "pattern.h"
+#include "scene.h"
 
 #define NPIQ_DEMO_BEAT_BPM100 12400u
 
@@ -105,5 +106,15 @@ void npiq_pattern_tape_rev(npiq_pattern *p);
 void npiq_pattern_tape_slices(npiq_pattern *p);
 #define NPIQ_TAPE_SLICES_ON 180007u
 #define NPIQ_TAPE_SLICES_REV 360007u
+
+/* The SCENE demo (plan 07-01; the golden tests/golden/scene_beat.sha256): p = the MIX demo; a = its SCENE (tight: DRAG,
+ * JITTER, cents and WEAR 0, nothing muted); b = loose: DRAG FM +20 ms, CLOUD -15 ms, snare +25 ms, hats -12 ms; JITTER
+ * FM 30 %, CLOUD 20 %, hats 40 %; cents FM +30, CLOUD -40; WEAR 45 %; the FM muted. host/render --scene-beat morphs
+ * a -> b and back, one step a bar (npiq_scene_demo_m), each edit at the bar's first frame (npiq_scene_demo_bar; a call
+ * ends there). Returns the tempo. Not for the audio path. */
+#define NPIQ_SCENE_DEMO_STEPS 8u
+uint32_t npiq_pattern_scene_demo(npiq_pattern *p, npiq_scene *a, npiq_scene *b);
+uint32_t npiq_scene_demo_m(uint32_t k);            /* the morph of bar k (0..NPIQ_SCENE_DEMO_STEPS - 1), held after */
+uint32_t npiq_scene_demo_bar(uint32_t bpm100);     /* frames a bar at 44 118 Hz, floored */
 
 #endif

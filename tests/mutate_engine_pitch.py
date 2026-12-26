@@ -20,7 +20,7 @@ CL = os.path.join(ROOT, "core/voice/cloud.c")
 VP = os.path.join(ROOT, "core/voice/vpitch.h")
 Q = os.path.join(ROOT, "core/seq/seq.c")
 CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/mix/limiter.c", "core/wear/wear.c", "core/fx/fx.c", "core/fx/echo.c", "core/fx/reverb.c", "core/pump/pump.c", "core/tape/tape.c", "core/util/fixed.c", "core/clock/clock.c",
-        "core/seq/seq.c", "core/seq/demo.c", "core/voice/kit.c", "core/voice/fm.c", "core/voice/fm_sine.c",
+        "core/seq/seq.c", "core/seq/demo.c", "core/seq/scene.c", "core/voice/kit.c", "core/voice/fm.c", "core/voice/fm_sine.c",
         "core/voice/fm_patches.c", "core/pitch/tuning.c", "core/pitch/pmod.c", "core/voice/cloud.c",
         "core/voice/cloud_saw.c", "core/voice/cloud_patches.c"]
 # (name, text, mutant, file)
@@ -32,7 +32,7 @@ M = [
      "            nf = route_put(r, nf, 0, NPIQ_VEV_ON, n, l->vel, 100);", E),
     ("FM block from the CLOUD TRACK", "    pc = pitch_take(e, NPIQ_TRACK_FM, &e->pitch_in[0]);",
      "    pc = pitch_take(e, NPIQ_TRACK_CLOUD, &e->pitch_in[0]);", E),
-    ("own ignored (pmod)", "    if (tp && tp->own) {\n        c.drift_rate", "    if (tp) {\n        c.drift_rate", VP),
+    ("own ignored (pmod)", "    uint32_t own = tp && tp->own;", "    uint32_t own = tp != 0;", VP),
     ("own ignored (FM TUNING)", "    if (tp && tp->own) {\n        fm->table", "    if (tp) {\n        fm->table", FM),
     ("applied every call", "    if (npiq_track_pitch_same(tp, in))\n        return 0;",
      "    if (0)\n        return 0;", E),

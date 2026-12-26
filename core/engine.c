@@ -337,6 +337,7 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t pitch_take(npiq_engine *e, uint32_t track
     in->drift_depth = tp->drift_depth;
     in->vib_depth = tp->vib_depth;
     in->spread = tp->spread;
+    in->cents = tp->cents;
     in->drift_rate = tp->drift_rate;
     in->glide_ms = tp->glide_ms;
     in->vib_rate = tp->vib_rate;
@@ -490,6 +491,15 @@ NPIQ_INLINE uint32_t take_panic(npiq_engine *e)
     return 1;
 }
 
+/* the TRACK's PITCH DEVIATION (plan 07-01), cents: from the live pattern the sequencer reads (the same one pitch_take
+ * compared at the call's start, so a note's pitch and its pool's npiq_pmod offset agree) */
+NPIQ_INLINE int32_t route_cents(const npiq_route *r)
+{
+    int32_t c = r->seq->pat->trk[r->track].slot.pitch.cents;
+    /* clamped as the npiq_pmod's copy is (npiq_pmod_cfg_clamp), whatever wrote the pattern */
+    return c < -NPIQ_PITCH_CENTS_MAX ? -NPIQ_PITCH_CENTS_MAX : (c > NPIQ_PITCH_CENTS_MAX ? NPIQ_PITCH_CENTS_MAX : c);
+}
+
 /* a note from the keys on the FM or CLOUD TRACK: a note-on, or with velocity 0 a key-up, at offset 0 of the first
  * chunk (plans 04-03, 04-06); 0 if NPIQ_ENGINE_FM_LIVE_MAX are taken already (it waits for the next call) */
 static NPIQ_HOT NPIQ_NOINLINE uint32_t route_live(npiq_route *r, const npiq_note *q)
@@ -503,7 +513,7 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t route_live(npiq_route *r, const npiq_note
     f->note = (uint8_t)(q->note & 127u);
     f->vel = (uint8_t)(q->vel > 127u ? 127u : q->vel);
     f->pad = 0;
-    f->cents = 0;                          /* a live note has no rise */
+    f->cents = 0;                          /* a live note has no rise (the TRACK's cents: route_put, plan 07-01) */
     r->nlive++;
     return 1;
 }
@@ -594,7 +604,8 @@ NPIQ_INLINE void take_notes(npiq_engine *e)
 }
 
 /* put one event into the chunk's list (at most NPIQ_ENGINE_ROUTE_EV_MAX: the bound holds by construction,
- * NPIQ_ENGINE_FM_LIVE_MAX; past it only after a tempo jump, counted) */
+ * NPIQ_ENGINE_FM_LIVE_MAX; past it only after a tempo jump, counted). A note-on carries the TRACK's cents (plan
+ * 07-01) on top of its rise */
 NPIQ_INLINE uint32_t route_put(npiq_route *r, uint32_t nf, uint32_t off, uint32_t type, uint32_t note, uint32_t vel,
                                int32_t cents)
 {
@@ -610,8 +621,10 @@ NPIQ_INLINE uint32_t route_put(npiq_route *r, uint32_t nf, uint32_t off, uint32_
     f->vel = (uint8_t)vel;
     f->pad = 0;
     f->cents = (int16_t)cents;
-    if (type == NPIQ_VEV_ON)
+    if (type == NPIQ_VEV_ON) {
+        f->cents = (int16_t)(cents + route_cents(r));
         r->notes = r->notes + 1u;
+    }
     return nf + 1u;
 }
 

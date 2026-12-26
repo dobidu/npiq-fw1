@@ -71,7 +71,9 @@ typedef struct npiq_track_pitch {
     uint8_t drift_depth;   /* cents, 0..100 */
     uint8_t vib_depth;     /* cents, 0..100 */
     uint8_t spread;        /* CLOUD unison spread, cents 0..100 (ignored on the FM) */
-    uint8_t pad[2];
+    int8_t cents;          /* the PITCH DEVIATION (plan 07-01, PRESETS): -50..50 cents on every note of the TRACK,
+                            * sounding ones from the next control tick; acts whatever own is (0: the old sound) */
+    uint8_t pad;
     uint16_t drift_rate;   /* hundredths of a Hz, 5..1000 */
     uint16_t glide_ms;     /* 0..10 000 */
     uint16_t vib_rate;     /* hundredths of a Hz, 10..1200 */
@@ -139,7 +141,9 @@ typedef struct npiq_track_signal {
     uint8_t echo;          /* echo send, 0..100 % */
     uint8_t reverb;        /* reverb send, 0..100 % */
     uint8_t pump;          /* PUMP amount, 0..100 % (plan 05-04, docs/PUMP.md); the key's own TRACK ignores it */
-    uint8_t pad[3];
+    uint8_t mute;          /* 1: the TRACK's dry and sends go to 0 over the mix ramp (plan 07-01); it keeps sequencing,
+                            * keying the PUMP and (the TAPE) recording. 0: the old sound */
+    uint8_t pad[2];
 } npiq_track_signal;       /* 8 bytes: two words, compared a word at a time by the render */
 
 typedef char npiq_track_signal_size[sizeof(npiq_track_signal) == 8u ? 1 : -1];
@@ -237,6 +241,11 @@ void npiq_pattern_lock_clear(npiq_pattern *p, uint32_t track, uint32_t step, uin
 /* RICOCHET settings for a voice (TRACK, and the instrument on the KIT), clamped to their ranges. Returns 0, or -1
  * for a bad TRACK or instrument. */
 int npiq_pattern_rico_set(npiq_pattern *p, uint32_t track, uint32_t inst, const npiq_rico *r);
+
+/* The PITCH DEVIATION of a pitched TRACK (plan 07-01): cents clamped to -50..50. Returns 1 if clamped, 0, or -1 for the
+ * KIT and the TAPE (their PRESETS does nothing). Not for the audio path. */
+#define NPIQ_PITCH_CENTS_MAX 50
+int npiq_pattern_cents_set(npiq_pattern *p, uint32_t track, int32_t cents);
 
 /* PITCH block of a TRACK, clamped to its ranges (own to 0/1). Returns how many fields were clamped, or -1 for a bad
  * TRACK and for TRACK 4 (its slot holds the TAPE's settings, plan 06-01). Not for the audio path. */

@@ -158,6 +158,13 @@ int npiq_pattern_rico_set(npiq_pattern *p, uint32_t track, uint32_t inst, const 
     return 0;
 }
 
+static int32_t lim_i(int32_t v, int32_t lo, int32_t hi, int *n)
+{
+    if (v < lo) { (*n)++; return lo; }
+    if (v > hi) { (*n)++; return hi; }
+    return v;
+}
+
 static uint32_t lim_u(uint32_t v, uint32_t lo, uint32_t hi, int *n)
 {
     if (v < lo) { (*n)++; return lo; }
@@ -178,19 +185,13 @@ int npiq_pattern_pitch_set(npiq_pattern *p, uint32_t track, const npiq_track_pit
     d->drift_depth = (uint8_t)lim_u(b->drift_depth, 0u, NPIQ_PMOD_DRIFT_DEPTH_MAX, &n);
     d->vib_depth = (uint8_t)lim_u(b->vib_depth, 0u, NPIQ_PMOD_VIB_DEPTH_MAX, &n);
     d->spread = (uint8_t)lim_u(b->spread, 0u, NPIQ_PITCH_SPREAD_MAX, &n);
-    d->pad[0] = d->pad[1] = 0;
+    d->cents = (int8_t)lim_i(b->cents, -NPIQ_PITCH_CENTS_MAX, NPIQ_PITCH_CENTS_MAX, &n);
+    d->pad = 0;
     d->drift_rate = (uint16_t)lim_u(b->drift_rate, NPIQ_PMOD_DRIFT_RATE_MIN, NPIQ_PMOD_DRIFT_RATE_MAX, &n);
     d->glide_ms = (uint16_t)lim_u(b->glide_ms, 0u, NPIQ_PMOD_GLIDE_MAX, &n);
     d->vib_rate = (uint16_t)lim_u(b->vib_rate, NPIQ_PMOD_VIB_RATE_MIN, NPIQ_PMOD_VIB_RATE_MAX, &n);
     d->vib_delay_ms = (uint16_t)lim_u(b->vib_delay_ms, 0u, NPIQ_PMOD_VIB_DELAY_MAX, &n);
     return n;
-}
-
-static int32_t lim_i(int32_t v, int32_t lo, int32_t hi, int *n)
-{
-    if (v < lo) { (*n)++; return lo; }
-    if (v > hi) { (*n)++; return hi; }
-    return v;
 }
 
 int npiq_pattern_tape_set(npiq_pattern *p, uint32_t speed, uint32_t rev, uint32_t dub, uint32_t input)
@@ -222,7 +223,17 @@ int npiq_pattern_signal_set(npiq_pattern *p, uint32_t track, const npiq_track_si
     d->echo = (uint8_t)lim_u(b->echo, 0u, NPIQ_SIGNAL_SEND_MAX, &n);
     d->reverb = (uint8_t)lim_u(b->reverb, 0u, NPIQ_SIGNAL_SEND_MAX, &n);
     d->pump = (uint8_t)lim_u(b->pump, 0u, NPIQ_SIGNAL_PUMP_MAX, &n);
-    d->pad[0] = d->pad[1] = d->pad[2] = 0;
+    d->mute = (uint8_t)lim_u(b->mute, 0u, 1u, &n);
+    d->pad[0] = d->pad[1] = 0;
+    return n;
+}
+
+int npiq_pattern_cents_set(npiq_pattern *p, uint32_t track, int32_t cents)
+{
+    int n = 0;
+    if (track != 1u && track != 2u)   /* FM, CLOUD only; KIT and TAPE: PRESETS does nothing (plan 07-01) */
+        return -1;
+    p->trk[track].slot.pitch.cents = (int8_t)lim_i(cents, -NPIQ_PITCH_CENTS_MAX, NPIQ_PITCH_CENTS_MAX, &n);
     return n;
 }
 
@@ -286,7 +297,7 @@ int npiq_pattern_fm_sound_set(npiq_pattern *p, const npiq_fm_sound *b)
     d->factory = (uint8_t)lim_u(b->factory, 0u, NPIQ_FM_FACTORY - 1u, &n);
     d->pad[0] = d->pad[1] = 0;
     d->patch.pad = 0;
-    d->patch.pmod.pad[0] = d->patch.pmod.pad[1] = 0;
+    d->patch.pmod.pad = 0;
     return n + npiq_fm_patch_clamp(&d->patch);
 }
 
@@ -300,7 +311,7 @@ int npiq_pattern_cloud_sound_set(npiq_pattern *p, const npiq_cloud_sound *b)
     d->pad[0] = d->pad[1] = 0;
     d->patch.pad = 0;
     d->patch.amp.pad = d->patch.flt.pad = 0;
-    d->patch.pmod.pad[0] = d->patch.pmod.pad[1] = 0;
+    d->patch.pmod.pad = 0;
     return n + npiq_cloud_patch_clamp(&d->patch);
 }
 
@@ -308,7 +319,8 @@ NPIQ_HOT int npiq_track_pitch_same(const npiq_track_pitch *a, const npiq_track_p
 {
     return a->own == b->own && a->table == b->table && a->ref == b->ref && a->drift_depth == b->drift_depth &&
            a->vib_depth == b->vib_depth && a->spread == b->spread && a->drift_rate == b->drift_rate &&
-           a->glide_ms == b->glide_ms && a->vib_rate == b->vib_rate && a->vib_delay_ms == b->vib_delay_ms;
+           a->glide_ms == b->glide_ms && a->vib_rate == b->vib_rate && a->vib_delay_ms == b->vib_delay_ms &&
+           a->cents == b->cents;
 }
 
 void npiq_pattern_init(npiq_pattern *p)

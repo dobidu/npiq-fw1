@@ -11,6 +11,7 @@
 #include "t.h"
 #include "../core/npiq.h"
 #include "../core/seq/demo.h"
+#include "../core/voice/vpitch.h"
 
 #define SEED 0x6B697431u
 #define FS ((double)NPIQ_FS_NUM / (double)NPIQ_FS_DEN)
@@ -54,7 +55,7 @@ static void edit_pitch(npiq_engine *e, uint32_t track, const npiq_track_pitch *b
     T_CHECK(npiq_edit_publish(e) == 0, "publish");
 }
 
-static const npiq_track_pitch NONE = { 0u, 0u, 0u, 0u, 0u, 0u, { 0u, 0u }, 0u, 0u, 0u, 0u };
+static const npiq_track_pitch NONE = { 0u, 0u, 0u, 0u, 0u, 0u, 0, 0u, 0u, 0u, 0u, 0u };
 
 /* the cents of a pitch increment (turns a sample) from A4 */
 static double inc_cents(double inc)
@@ -65,8 +66,8 @@ static double inc_cents(double inc)
 /* AC-1: own 0 is the patch's pitch, whatever else the block holds; the KIT's and TAPE's blocks are inert */
 static void test_own0_and_inert_blocks(void)
 {
-    npiq_track_pitch junk = { 0u, 3u, 7u, 80u, 60u, 90u, { 0u, 0u }, 700u, 900u, 1100u, 3000u };
-    npiq_track_pitch any = { 1u, 1u, 5u, 100u, 100u, 100u, { 0u, 0u }, 1000u, 10000u, 1200u, 5000u };
+    npiq_track_pitch junk = { 0u, 3u, 7u, 80u, 60u, 90u, 0, 0u, 700u, 900u, 1100u, 3000u };
+    npiq_track_pitch any = { 1u, 1u, 5u, 100u, 100u, 100u, 0, 0u, 1000u, 10000u, 1200u, 5000u };
     uint32_t c, same = 1;
     (void)npiq_pattern_demo_beat(&P);
     start(&E, &P, 4u, 1u);
@@ -108,8 +109,8 @@ static uint32_t until_notes(npiq_engine *e, uint32_t fm_note, uint32_t cl_note, 
 /* AC-1: own 1: FM in a just table on D, the CLOUD in 12-TET; a note's pitch = npiq_pitch_cents to 0.01 cent */
 static void test_own1_pitch(void)
 {
-    npiq_track_pitch fm = { 1u, NPIQ_TUNING_JUST, 2u, 0u, 0u, 0u, { 0u, 0u }, 5u, 0u, 10u, 0u };
-    npiq_track_pitch cl = { 1u, NPIQ_TUNING_12TET, 0u, 0u, 0u, 0u, { 0u, 0u }, 5u, 0u, 10u, 0u };
+    npiq_track_pitch fm = { 1u, NPIQ_TUNING_JUST, 2u, 0u, 0u, 0u, 0, 0u, 5u, 0u, 10u, 0u };
+    npiq_track_pitch cl = { 1u, NPIQ_TUNING_12TET, 0u, 0u, 0u, 0u, 0, 0u, 5u, 0u, 10u, 0u };
     npiq_fm_voice *fv;
     npiq_cloud_voice *cv;
     float want_fm = npiq_pitch_cents(npiq_tuning_get(NULL, NPIQ_TUNING_JUST), 2u, 66u, 0.0f);
@@ -135,10 +136,110 @@ static void test_own1_pitch(void)
             fv->pm.d_depth);
 }
 
+/* write a TRACK's PITCH DEVIATION (plan 07-01) through the UI's path */
+static void edit_cents(npiq_engine *e, uint32_t track, int32_t c, int32_t c2)
+{
+    npiq_pattern *p;
+    (void)npiq_edit_sync(e);
+    p = npiq_edit_begin(e);
+    T_CHECK(p != NULL, "editable");
+    if (!p)
+        return;
+    T_CHECK(npiq_pattern_cents_set(p, track, c) >= 0, "cents set");
+    if (track == 1u)                     /* one edit for both pitched TRACKS: the CLOUD's too */
+        T_CHECK(npiq_pattern_cents_set(p, 2u, c2) >= 0, "cents set");
+    T_CHECK(npiq_edit_publish(e) == 0, "publish");
+}
+
+/* plan 07-01 AC-3: the PITCH DEVIATION in cents on FM and CLOUD, own 1 and own 0; a sounding note follows at the next
+ * control tick; the setter clamps; KIT and TAPE refuse it */
+static void test_cents(void)
+{
+    npiq_track_pitch fm = { 1u, NPIQ_TUNING_12TET, 0u, 0u, 0u, 0u, 0, 0u, 5u, 0u, 10u, 0u };   /* no DRIFT, no vibrato */
+    npiq_track_pitch cl = { 1u, NPIQ_TUNING_12TET, 0u, 0u, 0u, 0u, 0, 0u, 5u, 0u, 10u, 0u };
+    npiq_fm_voice *fv;
+    npiq_cloud_voice *cv;
+    static const int32_t cs[] = { -50, -17, 1, 33, 50 };
+    uint32_t i;
+    solo(&P, 69u, 69u);
+    (void)npiq_pattern_pitch_set(&P, 1, &fm);
+    (void)npiq_pattern_pitch_set(&P, 2, &cl);
+    T_CHECK(npiq_pattern_cents_set(&P, 0u, 10) == -1 && npiq_pattern_cents_set(&P, 3u, 10) == -1, "KIT, TAPE refused");
+    T_CHECK(npiq_pattern_cents_set(&P, 1u, 99) == 1 && P.trk[1].slot.pitch.cents == 50, "clamped to +50");
+    T_CHECK(npiq_pattern_cents_set(&P, 2u, -99) == 1 && P.trk[2].slot.pitch.cents == -50, "clamped to -50");
+    (void)npiq_pattern_cents_set(&P, 1u, 0);
+    (void)npiq_pattern_cents_set(&P, 2u, 0);
+    start(&E, &P, 4u, 1u);
+    until_notes(&E, 69u, 69u, &fv, &cv);
+    T_CHECK(fv && cv, "both notes sound");
+    if (!fv || !cv)
+        return;
+    T_CHECK(fabsf(npiq_vpitch_now(&fv->pm)) < 1e-4f && fabsf(npiq_vpitch_now(&cv->pm)) < 1e-4f, "A4 at 0 cents (%.4f, %.4f)", npiq_vpitch_now(&fv->pm), npiq_vpitch_now(&cv->pm));
+    for (i = 0; i < sizeof cs / sizeof cs[0]; i++) {
+        double rf, rc, want = pow(2.0, cs[i] / 1200.0);
+        edit_cents(&E, 1u, cs[i], cs[i]);
+        npiq_render(&E, buf, 2u * NPIQ_PMOD_TICK, NPIQ_MASTER_UNITY);   /* the held notes: within one tick */
+        T_CHECK(fv->pm.off == (float)cs[i] && cv->pm.off == (float)cs[i], "off %d", (int)cs[i]);
+        T_CHECK(fabsf(npiq_vpitch_now(&fv->pm) - (float)cs[i]) < 1e-4f, "FM held note at %d: %.5f", (int)cs[i],
+                npiq_vpitch_now(&fv->pm));
+        T_CHECK(fabsf(npiq_vpitch_now(&cv->pm) - (float)cs[i]) < 1e-4f, "CLOUD held note at %d: %.5f", (int)cs[i],
+                npiq_vpitch_now(&cv->pm));
+        rf = (double)npiq_pitch_inc(npiq_vpitch_now(&fv->pm)) / (double)npiq_pitch_inc(0.0f);
+        rc = (double)npiq_pitch_inc(npiq_vpitch_now(&cv->pm)) / (double)npiq_pitch_inc(0.0f);
+        T_CHECK(fabs(rf / want - 1.0) < 1e-4 && fabs(rc / want - 1.0) < 1e-4, "ratio 2^(c/1200) at %d: %.6f %.6f",
+                (int)cs[i], rf, rc);
+    }
+    /* own 0: the patch's pitch plus the cents (the block's other fields ignored) */
+    {
+        npiq_track_pitch z = NONE;
+        z.cents = 20;
+        edit_pitch(&E, 1, &z);
+        npiq_render(&E, buf, 2u * NPIQ_PMOD_TICK, NPIQ_MASTER_UNITY);
+        T_CHECK(fv->pm.off == 20.0f, "own 0 keeps the cents (%.1f)", fv->pm.off);
+        T_CHECK(E.fm.table == npiq_fm_factory[4].table, "own 0: the patch's tuning");
+    }
+    /* a live note carries the TRACK's cents on its event (its rise is 0) */
+    {
+        npiq_note n = { 1u, 0u, 72u, 100u, 7u };
+        uint32_t k, seen = 0;
+        T_CHECK(npiq_note_push(&E, &n) == 0, "push");
+        npiq_render(&E, buf, 64u, NPIQ_MASTER_UNITY);
+        for (k = 0; k < E.fm_r.nev; k++)
+            if (E.fm_r.ev[k].type == NPIQ_VEV_ON && E.fm_r.ev[k].note == 72u) {
+                seen = 1;
+                T_CHECK(E.fm_r.ev[k].cents == 20, "live note's cents %d", E.fm_r.ev[k].cents);
+            }
+        T_CHECK(seen, "the live note");
+    }
+    /* a pattern written without the setter (a load, a bug): the note's cents clamped as the pmod's copy is */
+    {
+        npiq_note n = { 1u, 0u, 74u, 100u, 7u };
+        npiq_pattern *p;
+        uint32_t k, seen = 0;
+        (void)npiq_edit_sync(&E);
+        p = npiq_edit_begin(&E);
+        T_CHECK(p != NULL, "editable");
+        if (!p)
+            return;
+        p->trk[1].slot.pitch.cents = 99;
+        T_CHECK(npiq_edit_publish(&E) == 0, "publish");
+        npiq_render(&E, buf, 64u, NPIQ_MASTER_UNITY);
+        T_CHECK(npiq_note_push(&E, &n) == 0, "push");
+        npiq_render(&E, buf, 64u, NPIQ_MASTER_UNITY);
+        for (k = 0; k < E.fm_r.nev; k++)
+            if (E.fm_r.ev[k].type == NPIQ_VEV_ON && E.fm_r.ev[k].note == 74u) {
+                seen = 1;
+                T_CHECK(E.fm_r.ev[k].cents == 50, "raw 99: the note's cents %d", E.fm_r.ev[k].cents);
+            }
+        T_CHECK(seen, "the live note");
+        T_CHECK(fv->pm.off == 50.0f, "raw 99: the pmod's offset %.1f", fv->pm.off);
+    }
+}
+
 /* AC-1: applied only on a change, at most once a call; a patch change and a block change in one call apply once */
 static void test_apply_counter(void)
 {
-    npiq_track_pitch fm = { 1u, NPIQ_TUNING_JUST, 0u, 20u, 0u, 0u, { 0u, 0u }, 50u, 0u, 500u, 0u };
+    npiq_track_pitch fm = { 1u, NPIQ_TUNING_JUST, 0u, 20u, 0u, 0u, 0, 0u, 50u, 0u, 500u, 0u };
     uint32_t c, a0;
     (void)npiq_pattern_demo_beat(&P);
     start(&E, &P, 4u, 1u);
@@ -167,7 +268,7 @@ static void test_apply_counter(void)
     T_CHECK(E.pitch_applies == a0 + 1u, "a patch change is not a block apply (%u)", E.pitch_applies);
     /* the CLOUD's block does not touch the FM */
     {
-        npiq_track_pitch cl = { 1u, NPIQ_TUNING_MEANTONE, 0u, 70u, 0u, 50u, { 0u, 0u }, 50u, 0u, 500u, 0u };
+        npiq_track_pitch cl = { 1u, NPIQ_TUNING_MEANTONE, 0u, 70u, 0u, 50u, 0, 0u, 50u, 0u, 500u, 0u };
         edit_pitch(&E, 2, &cl);
         npiq_render(&E, buf, 64u, NPIQ_MASTER_UNITY);
         T_CHECK(E.cloud.table == NPIQ_TUNING_MEANTONE && E.cloud.v[0].depth == 70.0f, "CLOUD block in force");
@@ -180,7 +281,7 @@ static void test_apply_counter(void)
 /* AC-1: a sounding note keeps its TUNING pitch until its next note; the pitch modulation changes at once */
 static void test_next_note_vs_at_once(void)
 {
-    npiq_track_pitch fm = { 1u, NPIQ_TUNING_JUST, 0u, 0u, 0u, 0u, { 0u, 0u }, 5u, 0u, 10u, 0u };
+    npiq_track_pitch fm = { 1u, NPIQ_TUNING_JUST, 0u, 0u, 0u, 0u, 0, 0u, 5u, 0u, 10u, 0u };
     npiq_fm_voice *fv;
     npiq_cloud_voice *cv;
     float t0;
@@ -371,13 +472,13 @@ static void test_words(void)
 /* the block's clamp is on the pattern's side */
 static void test_clamp(void)
 {
-    npiq_track_pitch b = { 7u, 99u, 40u, 200u, 250u, 255u, { 9u, 9u }, 0u, 60000u, 1u, 9999u };
+    npiq_track_pitch b = { 7u, 99u, 40u, 200u, 250u, 255u, 99, 9u, 0u, 60000u, 1u, 9999u };
     npiq_pattern_init(&P);
-    T_CHECK(npiq_pattern_pitch_set(&P, 1, &b) == 10, "ten fields clamped");
+    T_CHECK(npiq_pattern_pitch_set(&P, 1, &b) == 11, "eleven fields clamped (cents, plan 07-01)");
     T_CHECK(npiq_pattern_pitch_set(&P, 4, &b) == -1, "bad TRACK");
     b = P.trk[1].slot.pitch;
     T_CHECK(b.own == 1u && b.table == 15u && b.ref == 11u && b.drift_depth == 100u && b.vib_depth == 100u &&
-            b.spread == 100u && b.pad[0] == 0u && b.drift_rate == NPIQ_PMOD_DRIFT_RATE_MIN && b.glide_ms == 10000u &&
+            b.spread == 100u && b.cents == 50 && b.pad == 0u && b.drift_rate == NPIQ_PMOD_DRIFT_RATE_MIN && b.glide_ms == 10000u &&
             b.vib_rate == NPIQ_PMOD_VIB_RATE_MIN && b.vib_delay_ms == 5000u, "clamped values");
     T_CHECK(sizeof(npiq_pattern) == 2792u, "sizeof(npiq_pattern) %u (2544 + 4 x 16 PITCH + 76 + 52 sound + 4 x 8 SIGNAL + 8 master + 8 FX + 8 PUMP, plan 05-04)",
             (unsigned)sizeof(npiq_pattern));
@@ -394,5 +495,6 @@ int main(void)
     T_RUN(test_mono_bounce_glides);
     T_RUN(test_words);
     T_RUN(test_clamp);
+    T_RUN(test_cents);
     return T_EXIT();
 }

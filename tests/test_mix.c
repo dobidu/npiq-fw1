@@ -331,6 +331,99 @@ static void touch_pump(npiq_pattern *p)
     (void)npiq_pattern_signal_set(p, 1u, &b);
 }
 
+static void mute_fm(npiq_pattern *p)
+{
+    npiq_track_signal b = p->signal[NPIQ_TRACK_FM];
+    b.mute = 1;
+    (void)npiq_pattern_signal_set(p, NPIQ_TRACK_FM, &b);
+}
+
+static void unmute_fm(npiq_pattern *p)
+{
+    npiq_track_signal b = p->signal[NPIQ_TRACK_FM];
+    b.mute = 0;
+    (void)npiq_pattern_signal_set(p, NPIQ_TRACK_FM, &b);
+}
+
+static void mute_kit(npiq_pattern *p)
+{
+    npiq_track_signal b = p->signal[NPIQ_TRACK_KIT];
+    b.mute = 1;
+    (void)npiq_pattern_signal_set(p, NPIQ_TRACK_KIT, &b);
+}
+
+/* plan 07-01 AC-2: a muted TRACK's gains are the off gains (dry and sends exactly 0), reached over the mix ramp with
+ * bounded steps; unmuted, its own gains exactly; muted, it keeps sequencing (its voices identical: unmuted again, the
+ * output is bit for bit the never-muted one) and a muted KIT still keys the PUMP */
+static void test_mute(void)
+{
+    static float r[300];
+    npiq_track_signal a = sig(-6, 20, 40, 60), m = a;
+    float ga[NPIQ_MIX_GAINS], gm[NPIQ_MIX_GAINS], bound;
+    uint32_t i, k, c, diff = 0, nz = 0;
+    m.mute = 1;
+    npiq_mix_gains(&a, ga);
+    npiq_mix_gains(&m, gm);
+    for (k = 0; k < NPIQ_MIX_GAINS; k++)
+        T_CHECK(gm[k] == 0.0f && ga[k] != 0.0f, "muted gain %u exactly 0 (own %g)", k, ga[k]);
+    bound = ga[0] / (float)NPIQ_MIX_RAMP * 1.0001f + 1e-7f;
+    ramp_run(&a, &m, 300u, 7u, r);
+    for (i = NPIQ_MIX_RAMP - 1u; i < 300u; i++)
+        nz += r[i] != 0.0f;
+    T_CHECK(nz == 0u, "muted: 0 from sample %u on (%u non-zero)", NPIQ_MIX_RAMP - 1u, nz);
+    T_CHECK(fabsf(r[0] - ga[0]) <= bound, "mute: first step bounded");
+    for (i = 1; i < 300u; i++)
+        T_CHECK(fabsf(r[i] - r[i - 1u]) <= bound, "mute: step bounded at %u", i);
+    ramp_run(&m, &a, 300u, 64u, r);
+    T_CHECK(r[299] == ga[0], "unmuted: its own gain exactly (%g, %g)", r[299], ga[0]);
+    T_CHECK(npiq_pattern_signal_set(&P, 1u, &m) == 0 && P.signal[1].mute == 1u, "mute 1 kept");
+    m.mute = 7;
+    T_CHECK(npiq_pattern_signal_set(&P, 1u, &m) == 1 && P.signal[1].mute == 1u, "mute clamped to 1");
+    /* the FM alone (no sends): muted then unmuted against never muted */
+    npiq_pattern_demo_beat(&P);
+    for (k = 0; k < NPIQ_MIX_TRACKS; k++)
+        if (k != NPIQ_TRACK_FM)
+            set_sig(&P, k, NPIQ_SIGNAL_GAIN2_OFF, 0, 0u, 0u);
+    start(&E, &P);
+    start(&F, &P);
+    for (c = 0; c < 40u; c++) {
+        npiq_render(&E, buf, 256u, NPIQ_MASTER_UNITY);
+        npiq_render(&F, buf2, 256u, NPIQ_MASTER_UNITY);
+    }
+    publish(&E, mute_fm);
+    nz = 0;
+    for (c = 0; c < 200u; c++) {
+        npiq_render(&E, buf, 256u, NPIQ_MASTER_UNITY);
+        npiq_render(&F, buf2, 256u, NPIQ_MASTER_UNITY);
+        if (c > 0u)
+            for (i = 0; i < 512u; i++)
+                nz += buf[i] != 0;
+    }
+    T_CHECK(nz == 0u, "FM muted: silence after the ramp (%u non-zero)", nz);
+    T_CHECK(memcmp(E.fm.v, F.fm.v, sizeof E.fm.v) == 0, "muted FM: its voices the same as never muted (it sequences)");
+    publish(&E, unmute_fm);
+    npiq_render(&E, buf, 256u, NPIQ_MASTER_UNITY);
+    npiq_render(&F, buf2, 256u, NPIQ_MASTER_UNITY);
+    for (c = 0; c < 100u; c++) {
+        npiq_render(&E, buf, 256u, NPIQ_MASTER_UNITY);
+        npiq_render(&F, buf2, 256u, NPIQ_MASTER_UNITY);
+        diff += memcmp(buf, buf2, sizeof buf) != 0;
+    }
+    T_CHECK(diff == 0u, "unmuted: bit for bit the never-muted FM (%u blocks differ)", diff);
+    /* a muted KIT keys the PUMP the same */
+    npiq_pattern_pump_demo(&P);
+    start(&E, &P);
+    start(&F, &P);
+    publish(&E, mute_kit);
+    diff = 0;
+    for (c = 0; c < 200u; c++) {
+        npiq_render(&E, buf, 256u, NPIQ_MASTER_UNITY);
+        npiq_render(&F, buf2, 256u, NPIQ_MASTER_UNITY);
+        diff += memcmp(&E.pump, &F.pump, sizeof E.pump) != 0;
+    }
+    T_CHECK(diff == 0u, "a muted KIT keys the PUMP as an unmuted one (%u blocks differ)", diff);
+}
+
 static void test_sends_not_heard(void)
 {
     uint32_t c, i, diff = 0, nz = 0, filled = 0;
@@ -659,6 +752,7 @@ int main(void)
     T_RUN(test_isolation);
     T_RUN(test_off_silent);
     T_RUN(test_sends_not_heard);
+    T_RUN(test_mute);
     T_RUN(test_counter_and_keep);
     T_RUN(test_random);
     T_RUN(test_lim_constants);

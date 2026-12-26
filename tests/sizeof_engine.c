@@ -57,6 +57,8 @@ const unsigned char npiq_pump_size_probe[sizeof(npiq_pump)] = { 0 };
 /* plan 05-07: + 8 B, the limiter's hold count and the echo clip's ADAA history (24 464 of 24 576: 112 left) */
 /* plan 06-01: the TAPE's pointer (4), its mix channel (52), the PUMP's fourth amount (4) and the sequencer's TRACK 4
  * loop word (8): 24 532 of 24 576, 44 left. The TAPE's state and line are the app's */
-typedef char tape_fits[(sizeof(npiq_engine) <= 24464u + 4u + 52u + 4u + 8u) ? 1 : -1];
+/* plan 07-01: + 32 B, the pitch offset (a float) in each of the 8 voices' npiq_pmod (FM 6 slots, CLOUD 2): 24 564 of
+ * 24 576, 12 left */
+typedef char tape_fits[(sizeof(npiq_engine) <= 24464u + 4u + 52u + 4u + 8u + 32u) ? 1 : -1];
 const unsigned char npiq_tape_size_probe[sizeof(npiq_tape)] = { 0 };
 const unsigned char npiq_scope_size_probe[sizeof(npiq_scope)] = { 0 };

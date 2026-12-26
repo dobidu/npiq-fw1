@@ -601,6 +601,34 @@ static void test_hold(void)
     T_CHECK(badst == 0, "npiq_pmod_hold's state differs %u times", badst);
 }
 
+/* plan 07-01: the pitch offset. Clamped to +-NPIQ_PMOD_OFF_MAX; a change mid glide moves the glide's target, so it
+ * lands on target + offset; a change with no glide moves the held pitch by the difference */
+static void test_off(void)
+{
+    static float out[48000];
+    npiq_pmod m;
+    npiq_pmod_cfg c = cfg_of(0, 100, 100, 0, 100, 0, 1);
+    c.off = 99;
+    npiq_pmod_init(&m, &c, 0.0f);
+    T_CHECK(m.off == (float)NPIQ_PMOD_OFF_MAX, "off clamped to +50 (%.1f)", m.off);
+    c.off = -99;
+    npiq_pmod_set(&m, &c);
+    T_CHECK(m.off == -(float)NPIQ_PMOD_OFF_MAX, "off clamped to -50 (%.1f)", m.off);
+    c.off = 0;
+    npiq_pmod_init(&m, &c, 0.0f);
+    npiq_pmod_note(&m, 0.0f, 0);
+    npiq_pmod_note(&m, 1200.0f, 1);          /* a 100 ms glide up an octave */
+    run_n(&m, out, 2000u);
+    c.off = 30;
+    npiq_pmod_set(&m, &c);                   /* mid glide */
+    run_n(&m, out, 48000u);
+    T_CHECK(out[47999] == 1230.0f, "the glide lands on its target + 30 (%.3f)", out[47999]);
+    c.off = -20;
+    npiq_pmod_set(&m, &c);
+    run_n(&m, out, 64u);
+    T_CHECK(out[63] == 1180.0f, "held: moved by the difference (%.3f)", out[63]);
+}
+
 int main(void)
 {
     T_RUN(test_factory_tables);
@@ -611,5 +639,6 @@ int main(void)
     T_RUN(test_vibrato);
     T_RUN(test_blocks_and_inc);
     T_RUN(test_hold);
+    T_RUN(test_off);
     return T_EXIT();
 }

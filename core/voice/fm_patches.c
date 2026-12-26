@@ -5,7 +5,7 @@
 #include "fm_patches.h"
 
 /* pitch modulation off: the slowest DRIFT and vibrato rates at depth 0 (npiq_fm_patch_init's values) */
-#define PMOD_OFF { NPIQ_PMOD_DRIFT_RATE_MIN, 0, NPIQ_PMOD_VIB_RATE_MIN, 0, 0, 0, { 0, 0 }, 0 }
+#define PMOD_OFF { NPIQ_PMOD_DRIFT_RATE_MIN, 0, NPIQ_PMOD_VIB_RATE_MIN, 0, 0, 0, 0, 0, 0 }
 
 const npiq_fm_patch npiq_fm_factory[NPIQ_FM_FACTORY] = {
     /* NPIQ_FM_P_OFF: the default, every operator silent */
@@ -23,9 +23,9 @@ const npiq_fm_patch npiq_fm_factory[NPIQ_FM_FACTORY] = {
     /* NPIQ_FM_P_LEAD: mono-legato, algorithm 0 stack with feedback 5, 300 ms glide, delayed vibrato, a little DRIFT */
     { { { 1, 0, 0, 99, 0, 99, 15, 0, 200 }, { 1, 0, 0, 74, 0, 99, 0, 0, 80 },
         { 2, 0, 0, 62, 0, 99, 0, 0, 80 }, { 1, 0, 0, 58, 0, 99, 0, 0, 80 } },
-      0, 5, NPIQ_FM_MONO, 80, 0, 0, 1, 0, { 30, 300, 550, 400, 5, 30, { 0, 0 }, 1 } },
+      0, 5, NPIQ_FM_MONO, 80, 0, 0, 1, 0, { 30, 300, 550, 400, 5, 30, 0, 0, 1 } },
     /* NPIQ_FM_P_KEYS: algorithm 5 (4 > 1, 2, 3), soft attack, DRIFT 15 cents (the chord demo, on the TRACK's table) */
     { { { 1, 0, 0, 99, 0, 99, 20, 0, 600 }, { 2, 0, 0, 70, 0, 99, 0, 0, 600 },
         { 1, 0, 4, 80, 0, 99, 0, 0, 600 }, { 1, 0, 0, 60, 0, 40, 0, 1200, 80 } },
-      5, 0, NPIQ_FM_POLY, 77, 0, 0, 1, 0, { 30, 0, 550, 0, 15, 0, { 0, 0 }, 1 } },
+      5, 0, NPIQ_FM_POLY, 77, 0, 0, 1, 0, { 30, 0, 550, 0, 15, 0, 0, 0, 1 } },
 };

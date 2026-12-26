@@ -22,6 +22,7 @@ NPIQ_HOT int npiq_pmod_cfg_clamp(npiq_pmod_cfg *c)
     if (c->vib_delay_ms > NPIQ_PMOD_VIB_DELAY_MAX) { c->vib_delay_ms = NPIQ_PMOD_VIB_DELAY_MAX; n++; }
     if (c->drift_depth > NPIQ_PMOD_DRIFT_DEPTH_MAX) { c->drift_depth = NPIQ_PMOD_DRIFT_DEPTH_MAX; n++; }
     if (c->vib_depth > NPIQ_PMOD_VIB_DEPTH_MAX) { c->vib_depth = NPIQ_PMOD_VIB_DEPTH_MAX; n++; }
+    CLAMP(off, -NPIQ_PMOD_OFF_MAX, NPIQ_PMOD_OFF_MAX);
 #undef CLAMP
     return n;
 }
@@ -58,11 +59,26 @@ NPIQ_HOT void npiq_pmod_set(npiq_pmod *m, const npiq_pmod_cfg *cfg)
     m->v_inc = ((float)c.vib_rate * 0.01f) * (float)TICK / FS;
     m->v_fade_inv = 1.0f / ((float)NPIQ_PMOD_VIB_FADE_MS * 0.001f * FS);
     m->v_delay = (uint32_t)((float)c.vib_delay_ms * 0.001f * FS + 0.5f);
+    {
+        /* the pitch offset (plan 07-01): a new note carries it already (the engine adds the TRACK's cents to the
+         * event, core/engine.c route_put); a change moves the sounding note's pitch and glide target by the
+         * difference, so it follows from the next tick, and neither the tick nor the note-on gains an add (the FM
+         * pool's waiver) */
+        float o = (float)c.off;
+        if (o != m->off) {
+            float d = o - m->off;
+            m->base += d;
+            m->target += d;
+            m->off = o;
+        }
+    }
     m->g_samples = (float)c.glide_ms * 0.001f * FS;
 }
 
 NPIQ_HOT void npiq_pmod_init(npiq_pmod *m, const npiq_pmod_cfg *c, float cents)
 {
+    m->off = 0.0f;                      /* npiq_pmod_set moves base and target by an offset's change */
+    m->base = m->target = 0.0f;
     npiq_pmod_set(m, c);
     npiq_rng_seed(&m->rng, c->seed);
     m->y1 = m->y2 = 0.0f;

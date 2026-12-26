@@ -25,18 +25,22 @@ NPIQ_INLINE float npiq_vpitch_clamp(float c)
 }
 
 /* The pitch modulation settings in force: the patch's (tp NULL or own 0), or the block's over them (own 1; the
- * patch's DRIFT seed is kept: npiq_pmod_set does not reseed anyway). */
+ * patch's DRIFT seed is kept: npiq_pmod_set does not reseed anyway). The block's cents (plan 07-01) always. */
 NPIQ_INLINE npiq_pmod_cfg npiq_vpitch_cfg(const npiq_track_pitch *tp, const npiq_pmod_cfg *patch)
 {
-    npiq_pmod_cfg c = *patch;
-    if (tp && tp->own) {
-        c.drift_rate = tp->drift_rate;
-        c.glide_ms = tp->glide_ms;
-        c.vib_rate = tp->vib_rate;
-        c.vib_delay_ms = tp->vib_delay_ms;
-        c.drift_depth = tp->drift_depth;
-        c.vib_depth = tp->vib_depth;
-    }
+    /* field by field (no struct copy): clang 4.0.1 made "c = *patch" plus the cents store a memcpy call, which core/
+     * cannot link. The PITCH DEVIATION (plan 07-01) acts whatever own is */
+    npiq_pmod_cfg c;
+    uint32_t own = tp && tp->own;
+    c.drift_rate = own ? tp->drift_rate : patch->drift_rate;
+    c.glide_ms = own ? tp->glide_ms : patch->glide_ms;
+    c.vib_rate = own ? tp->vib_rate : patch->vib_rate;
+    c.vib_delay_ms = own ? tp->vib_delay_ms : patch->vib_delay_ms;
+    c.drift_depth = own ? tp->drift_depth : patch->drift_depth;
+    c.vib_depth = own ? tp->vib_depth : patch->vib_depth;
+    c.off = tp ? tp->cents : patch->off;
+    c.pad = 0;
+    c.seed = patch->seed;
     return c;
 }
 

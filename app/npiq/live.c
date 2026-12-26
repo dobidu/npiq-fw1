@@ -264,7 +264,7 @@ void live_pitch_patch(uint32_t t, const npiq_fm_patch *fm, const npiq_cloud_patc
 {
     const npiq_pmod_cfg *c;
     out->own = 0;
-    out->pad[0] = out->pad[1] = 0;
+    out->pad = 0;                        /* cents: the block's own, kept (plan 07-01) */
     if (t == NPIQ_TRACK_CLOUD) {
         const npiq_cloud_patch *p = cl;
         out->table = p->table;

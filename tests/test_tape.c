@@ -1043,7 +1043,7 @@ static void test_mix_skip(void)
 {
     static const uint32_t ms[] = { 1u, 7u, 31u, 32u, 33u, 100u, 256u };
     static float z[256], mix[512], se[256], sr[256];
-    npiq_track_signal a = { 0, 0, 0, 0, 0, { 0, 0, 0 } }, b = { -12, 20, 30, 40, 0, { 0, 0, 0 } };
+    npiq_track_signal a = { 0, 0, 0, 0, 0, 0, { 0, 0 } }, b = { -12, 20, 30, 40, 0, 0, { 0, 0 } };
     uint32_t k, j, bad = 0;
     for (k = 0; k < sizeof ms / sizeof ms[0]; k++) {
         npiq_mix_ch c1, c2;
@@ -1227,6 +1227,37 @@ static void test_engine(void)
                     (unsigned)blocks[b]);
         }
     }
+}
+
+/* plan 07-01 AC-2: a muted TAPE keeps recording (the first pass writes the same line: the TAPE plays nothing yet), and
+ * plays as a TAPE at the off level does: nothing */
+static void test_mute_records(void)
+{
+    uint32_t len0, diff;
+    npiq_pattern *q;
+    npiq_track_signal b;
+    eng(&E, fe, fr_, &T, LINE, 30u);
+    eng(&E2, fe2, fr2, &T2, LINE2, 30u);
+    q = npiq_edit_begin(&E);
+    b = q->signal[NPIQ_TRACK_TAPE];
+    b.mute = 1;
+    (void)npiq_pattern_signal_set(q, NPIQ_TRACK_TAPE, &b);
+    (void)npiq_edit_publish(&E);
+    q = npiq_edit_begin(&E2);
+    b = q->signal[NPIQ_TRACK_TAPE];
+    b.gain2 = NPIQ_SIGNAL_GAIN2_OFF;
+    (void)npiq_pattern_signal_set(q, NPIQ_TRACK_TAPE, &b);
+    (void)npiq_edit_publish(&E2);
+    npiq_engine_tape_arm(&E, 1u);
+    npiq_engine_tape_arm(&E2, 1u);
+    erender(&E, LR, 150000u, 256u);
+    erender(&E2, LR2, 150000u, 256u);
+    len0 = T.len;
+    T_CHECK(len0 > 40000u && T.firsts == 1u && T2.len == len0, "muted: the first pass recorded (len %u)", (unsigned)len0);
+    diff = (uint32_t)(memcmp(LINE, LINE2, NPIQ_TAPE_LEN * sizeof(int16_t)) != 0);
+    T_CHECK(diff == 0u, "muted: the line the off-level TAPE writes");
+    diff = (uint32_t)(memcmp(LR, LR2, 2u * 150000u * sizeof(int32_t)) != 0);
+    T_CHECK(diff == 0u, "muted: the output of a TAPE at the off level, bit for bit");
 }
 
 /* the record tap is before the limiter; TRACK 4 is ducked by PUMP with its own amount; an empty TAPE's channel
@@ -2172,6 +2203,7 @@ int main(void)
     T_RUN(test_empty_bitexact);
     T_RUN(test_loop_word);
     T_RUN(test_engine);
+    T_RUN(test_mute_records);
     T_RUN(test_engine_wiring);
     T_RUN(test_slice_start);
     T_RUN(test_slice_landing);

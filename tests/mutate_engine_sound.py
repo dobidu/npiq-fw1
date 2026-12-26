@@ -18,7 +18,7 @@ S = tempfile.mkdtemp(prefix="npiq-mut-")
 E = os.path.join(ROOT, "core/engine.c")
 Q = os.path.join(ROOT, "core/seq/seq.c")
 CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c", "core/mix/limiter.c", "core/wear/wear.c", "core/fx/fx.c", "core/fx/echo.c", "core/fx/reverb.c", "core/pump/pump.c", "core/tape/tape.c", "core/util/fixed.c", "core/clock/clock.c",
-        "core/seq/seq.c", "core/seq/demo.c", "core/voice/kit.c", "core/voice/fm.c", "core/voice/fm_sine.c",
+        "core/seq/seq.c", "core/seq/demo.c", "core/seq/scene.c", "core/voice/kit.c", "core/voice/fm.c", "core/voice/fm_sine.c",
         "core/voice/fm_patches.c", "core/pitch/tuning.c", "core/pitch/pmod.c", "core/voice/cloud.c",
         "core/voice/cloud_saw.c", "core/voice/cloud_patches.c"]
 FM_OWN = "    np = e->fm_sound_in.own ? &e->fm_sound_in.patch : &npiq_fm_factory[e->fm_patch];"

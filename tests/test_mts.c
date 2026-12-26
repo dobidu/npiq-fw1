@@ -514,7 +514,7 @@ static double inc_cents(double inc)
  * octave's note of class `cls` sounds at 12-TET + the table's offset for its degree, within 1 cent, FM and CLOUD */
 static void heard(uint32_t table, uint32_t ref, uint32_t cls, const npiq_tuning_bank *b, double *worst)
 {
-    npiq_track_pitch blk = { 1u, 0u, 0u, 0u, 0u, 0u, { 0u, 0u }, 5u, 0u, 10u, 0u };
+    npiq_track_pitch blk = { 1u, 0u, 0u, 0u, 0u, 0u, 0, 0u, 5u, 0u, 10u, 0u };
     uint32_t note;
     blk.table = (uint8_t)table;
     blk.ref = (uint8_t)ref;
@@ -576,7 +576,7 @@ static double zc_inc(const float *y, uint32_t n, uint32_t skip)
 static double heard_audio(uint32_t table, uint32_t ref, uint32_t cls, const npiq_tuning_bank *b)
 {
     static float y[16384];
-    npiq_track_pitch blk = { 1u, 0u, 0u, 0u, 0u, 0u, { 0u, 0u }, 5u, 0u, 10u, 0u };
+    npiq_track_pitch blk = { 1u, 0u, 0u, 0u, 0u, 0u, 0, 0u, 5u, 0u, 10u, 0u };
     npiq_fm_sound snd;
     uint32_t note, k, pos;
     double worst = 0.0;
