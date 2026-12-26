@@ -312,3 +312,68 @@ key w0 up
 release ARP
 wait 60
 expect tape_glitch_skips 1
+# ---- plan 06-04: the TAPE on the screens (docs/UI.md "SOUND on the TAPE", "LANE 4") ----
+# tape_reel: the status band's reel, 0 grey (idle), 1 red (writing), 2 white (armed, waiting for the loop start).
+# Empty after the erase: no peaks, the reel grey, no scan work
+expect tape_len 0
+expect tape_peak_n 0
+expect tape_reel 0
+expect tape_scan_pos 0
+# stopped, then armed: no loop start comes, so the reel is white
+expect play 1
+tap PLAY
+wait 100
+expect play 0
+tap REC
+wait 100
+expect tape_armed 1
+expect tape_rec 1
+expect tape_reel 2
+# play: the first pass writes (red); len is not known yet, so no peaks (audit S4)
+tap PLAY
+wait 300
+expect tape_rec 2
+expect tape_reel 1
+expect tape_peak_n 0
+wait 2500
+expect tape_len >511
+expect tape_rec 3
+expect tape_reel 1
+expect tape_peak_n >100
+wait 200
+shot tape_writing.png
+# disarm: the reel grey, the loop's peaks stay
+tap REC
+wait 100
+expect tape_reel 0
+expect tape_peak_n >100
+# SOUND page 1 on the TAPE: the figure's measured parts move 1 px a unit (AC-22)
+expect screen 3
+expect tape_snd_kind 1
+expect tape_speed 50
+expect tape_snd_speed_x 77
+spin K1 1
+wait 200
+expect tape_speed 51
+expect tape_snd_speed_x 78
+expect tape_rev 1
+expect tape_snd_arrow 1
+spin K2 -1
+wait 200
+expect tape_snd_arrow 0
+spin K2 1
+wait 200
+expect tape_snd_arrow 1
+expect tape_dub 30
+expect tape_snd_dub_x 114
+spin K3 1
+wait 200
+expect tape_snd_dub_x 115
+expect tape_input 80
+expect tape_snd_input_x 164
+spin K4 -1
+wait 200
+expect tape_snd_input_x 163
+shot tape_snd2.png
+# the head moves: the figure and the wave redraw, at most every 100 ms
+expect tape_moves >5

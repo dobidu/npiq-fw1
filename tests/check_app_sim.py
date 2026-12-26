@@ -528,8 +528,45 @@ def wear_ui(d):
     print(f"wear_ui ok: no red; CLEAN SCREEN = WEAR 0; at WEAR 100 the measure identical, {worn} data px worn")
 
 
+def tape(d):
+    """plan 06-04 (audit S5): the TAPE's SOUND page in the app. Shots taken while the TAPE writes allow red only on the
+    rec and TAPE reel pictograms (band 5's boxes) and the write head (one column in bands 3-4), and show all three;
+    the others show no red; the figure (bands 1-2) and the wave (bands 3-4) are in the TAPE's colour."""
+    fails = []
+    tape_c = to565(csp.c565(0xC6FF00))
+    rec_box, reel_box = (71, 215, 11, 11), (197, 215, 11, 11)
+
+    def inside(b, x, y):
+        return b[0] <= x < b[0] + b[2] and b[1] <= y < b[1] + b[3]
+    img = csp.read_png(os.path.join(d, "tape_writing.png"))
+    red = [(x, y) for y in range(240) for x in range(240) if to565(img[y][x]) == RED]
+    cols = {x for x, y in red if 120 <= y < 200}
+    stray = [(x, y) for x, y in red if not inside(rec_box, x, y) and not inside(reel_box, x, y)
+             and not (120 <= y < 200)]
+    if stray or len(cols) != 1 or not any(inside(rec_box, x, y) for x, y in red) \
+            or not any(inside(reel_box, x, y) for x, y in red):
+        fails.append(f"tape_writing.png: red {len(red)} px, write head columns {sorted(cols)}, {len(stray)} stray")
+    for n in ("tape_sound.png", "tape_snd2.png"):
+        r = reds(csp.read_png(os.path.join(d, n)))
+        if r:
+            fails.append(f"{n}: {r} red pixels with the TAPE not writing (AC-23)")
+    img = csp.read_png(os.path.join(d, "tape_snd2.png"))
+    fig = sum(1 for y in range(40, 120) for x in range(240) if to565(img[y][x]) == tape_c)
+    wave = sum(1 for y in range(120, 200) for x in range(48, 240) if to565(img[y][x]) == tape_c)
+    if fig < 200 or wave < 20:
+        fails.append(f"tape_snd2.png: the figure {fig} px, the wave {wave} px in the TAPE's colour")
+    for f in fails:
+        print("FAIL " + f)
+    if fails:
+        sys.exit(1)
+    print(f"tape ok: red while writing only on the rec and reel pictograms and the write head (x {sorted(cols)}); "
+          f"none otherwise; the figure {fig} px and the wave {wave} px in the TAPE's colour")
+
+
 def main():
-    if len(sys.argv) == 4 and sys.argv[1] == "png":
+    if len(sys.argv) == 3 and sys.argv[1] == "tape":
+        tape(sys.argv[2])
+    elif len(sys.argv) == 4 and sys.argv[1] == "png":
         png(sys.argv[2], sys.argv[3])
     elif len(sys.argv) == 4 and sys.argv[1] == "audio":
         audio(sys.argv[2], sys.argv[3])
@@ -552,7 +589,7 @@ def main():
     elif len(sys.argv) == 3 and sys.argv[1] == "wear_ui":
         wear_ui(sys.argv[2])
     else:
-        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR | keys DIR | time DIR | time2 DIR | pitch DIR REF.png | sound DIR REF.png | signal DIR | wear_ui DIR")
+        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR | keys DIR | time DIR | time2 DIR | pitch DIR REF.png | sound DIR REF.png | signal DIR | wear_ui DIR | tape DIR")
 
 
 if __name__ == "__main__":

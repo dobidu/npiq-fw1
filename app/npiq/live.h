@@ -110,4 +110,21 @@ int live_scope_lens(int cur, int peak, uint32_t now, uint32_t *since);
 /* samples -> tenths of ms, half away from zero (Fs / 10 000 = 75 / 17 samples) */
 int32_t live_ms10(int32_t samples);
 
+/* the TAPE on the screens (plan 06-04, docs/UI.md). live_tape_scan: LIVE_TAPE_SCAN buckets of ui_tape.peak a call
+ * (the whole loop every UI_TAPE_BUCKETS / LIVE_TAPE_SCAN calls), read only through volatile; it restarts from zero
+ * when len, firsts or erase_ack change, and keeps the table zero while the TAPE is empty or off. Returns 1 when a
+ * bucket changed. live_tape_fill: the render's positions (each clamped to [0, len)), the gesture, the writing state
+ * and the settings (c may be NULL: 100 %, forward, dub 0, input 100); returns LIVE_TAPE_MOVED and / or LIVE_TAPE_SET
+ * when they changed. live_tape_steps: TRACK 4's length, the LANE's axis. */
+#include "../../core/tape/tape.h"
+#define LIVE_TAPE_SCAN  32u
+#define LIVE_TAPE_MOVED 1u
+#define LIVE_TAPE_SET   2u
+typedef struct live_tscan {
+    uint32_t next, len, firsts, erased;
+} live_tscan;
+uint32_t live_tape_scan(const npiq_tape *t, ui_tape *u, live_tscan *s);
+uint32_t live_tape_fill(const npiq_tape *t, const npiq_tape_cfg *c, uint32_t steps, ui_tape *u);
+uint32_t live_tape_steps(const npiq_pattern *p);
+
 #endif

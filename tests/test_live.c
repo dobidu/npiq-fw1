@@ -529,6 +529,147 @@ static void test_signal_echo_ruler(void)
     T_CHECK(f.echo_sync == 1u, "the first note value");
 }
 
+/* ---- the TAPE on the screens (plan 06-04, audit M5) ---- */
+
+static int16_t tl[NPIQ_TAPE_LEN];
+static npiq_tape TT;
+static ui_tape TU;
+
+static uint32_t lcg = 777u;
+static int16_t rs(void)
+{
+    lcg = lcg * 1664525u + 1013904223u;
+    return (int16_t)(lcg >> 16);
+}
+
+/* the reference: max |s| >> 7 over [b len / 256, (b + 1) len / 256), clamped to 255 */
+static int ref_peak(uint32_t len, uint32_t b)
+{
+    uint32_t lo = (uint32_t)((uint64_t)b * len / 256u), hi = (uint32_t)((uint64_t)(b + 1u) * len / 256u), i;
+    int m = 0;
+    for (i = lo; i < hi; i++) {
+        int a = tl[i] < 0 ? -tl[i] : tl[i];
+        if (a > m)
+            m = a;
+    }
+    m >>= 7;
+    return m > 255 ? 255 : m;
+}
+
+static void test_tape_scan(void)
+{
+    static const uint32_t lens[4] = { NPIQ_TAPE_MIN_LEN, 1000u, 42695u, NPIQ_TAPE_LEN };
+    live_tscan s;
+    uint32_t k, i, b, cover;
+    for (k = 0; k < 4u; k++) {
+        uint32_t len = lens[k];
+        memset(&TT, 0, sizeof TT);
+        memset(&TU, 0, sizeof TU);
+        memset(&s, 0, sizeof s);
+        for (i = 0; i < NPIQ_TAPE_LEN; i++)
+            tl[i] = (int16_t)(i < len ? rs() >> (i / 97u % 8u) : 30000);   /* past len: never read */
+        tl[len - 1u] = -32768;                       /* the last sample: |s| = 32768 -> 255 */
+        TT.line = tl;
+        TT.len = len;
+        TT.firsts = 1;
+        for (cover = 0, b = 0; b < 256u; b++)        /* the buckets cover [0, len) once, no gap, no overlap */
+            cover += (uint32_t)((uint64_t)(b + 1u) * len / 256u - (uint64_t)b * len / 256u);
+        T_CHECK(cover == len, "len %u: the buckets cover %u", (unsigned)len, (unsigned)cover);
+        for (i = 0; i < 8u; i++) {
+            T_CHECK(s.next == (i * LIVE_TAPE_SCAN) % 256u, "len %u: call %u starts at %u", (unsigned)len, (unsigned)i,
+                    (unsigned)s.next);
+            (void)live_tape_scan(&TT, &TU, &s);
+            for (b = (i + 1u) * LIVE_TAPE_SCAN; b < 256u; b++)   /* at most 32 a call: the rest still zero */
+                T_CHECK(TU.peak[b] == 0u || ref_peak(len, b) == 0, "len %u: bucket %u early", (unsigned)len, (unsigned)b);
+        }
+        for (b = 0; b < 256u; b++)
+            T_CHECK(TU.peak[b] == ref_peak(len, b), "len %u: bucket %u %u, reference %d", (unsigned)len, (unsigned)b,
+                    TU.peak[b], ref_peak(len, b));
+        T_CHECK(TU.peak[255] == 255u, "len %u: the last bucket holds -32768 as 255", (unsigned)len);
+        T_CHECK(live_tape_scan(&TT, &TU, &s) == 0u, "len %u: a second pass changes nothing", (unsigned)len);
+    }
+    /* restarts: an erase, a new first pass, a changed len; and an empty TAPE keeps the table zero */
+    {
+        uint32_t n;
+        TT.erase_ack++;
+        (void)live_tape_scan(&TT, &TU, &s);
+        for (n = 0, b = 0; b < 256u; b++)
+            n += TU.peak[b] != 0u;
+        T_CHECK(n <= LIVE_TAPE_SCAN && s.next == LIVE_TAPE_SCAN, "erase: restarted (%u buckets, next %u)", (unsigned)n,
+                (unsigned)s.next);
+        for (i = 0; i < 8u; i++)
+            (void)live_tape_scan(&TT, &TU, &s);
+        TT.firsts++;
+        (void)live_tape_scan(&TT, &TU, &s);
+        T_CHECK(s.next == LIVE_TAPE_SCAN && s.firsts == TT.firsts, "first pass: restarted");
+        TT.len = 5000u;
+        (void)live_tape_scan(&TT, &TU, &s);
+        T_CHECK(s.len == 5000u && s.next == LIVE_TAPE_SCAN, "len change: restarted");
+        TT.len = 0;
+        T_CHECK(live_tape_scan(&TT, &TU, &s) == 1u, "emptied: changed");
+        for (n = 0, b = 0; b < 256u; b++)
+            n += TU.peak[b] != 0u;
+        T_CHECK(n == 0 && s.next == 0 && live_tape_scan(&TT, &TU, &s) == 0u, "empty: zero, no work");
+        TT.line = 0;
+        TT.len = 1000u;
+        T_CHECK(live_tape_scan(&TT, &TU, &s) == 0u, "off (no line): nothing");
+    }
+}
+
+static void test_tape_fill(void)
+{
+    npiq_tape_cfg c;
+    uint32_t r;
+    memset(&TT, 0, sizeof TT);
+    memset(&TU, 0, sizeof TU);
+    memset(&c, 0, sizeof c);
+    TT.line = tl;
+    TT.len = 10000u;
+    TT.rd.i = 25000u;                    /* past len: clamped to 0 */
+    TT.w = 9999u;
+    TT.rec = NPIQ_TAPE_DUB;
+    TT.fl.i = 300u;
+    TT.gws = 400u;
+    TT.gn = 500u;
+    c.speed = -75;
+    c.rev = 1;
+    c.dub = 120;                         /* past 100: shown 100 */
+    c.input_off = 30;
+    r = live_tape_fill(&TT, &c, 16u, &TU);
+    T_CHECK(r == (LIVE_TAPE_MOVED | LIVE_TAPE_SET), "first fill: moved and set (%u)", (unsigned)r);
+    T_CHECK(TU.rd == 0u && TU.w == 9999u && TU.writing == 1u, "rd clamped, w kept, writing");
+    T_CHECK(TU.gon == 0u && TU.fl == 0u && TU.gws == 0u && TU.gn == 0u && TU.mode == 0u, "no gesture: zeros");
+    T_CHECK(TU.speed == 25u && TU.rev == 1u && TU.dub == 100u && TU.input == 70u, "settings %u %u %u %u", TU.speed,
+            TU.rev, TU.dub, TU.input);
+    T_CHECK(live_tape_fill(&TT, &c, 16u, &TU) == 0u, "the same state: nothing changed");
+    TT.gon = 1;
+    TT.glitch_mode = 3u | 4u;
+    TT.gn = 20000u;                      /* past len: clamped to len */
+    r = live_tape_fill(&TT, &c, 16u, &TU);
+    T_CHECK(r == LIVE_TAPE_MOVED && TU.gon && TU.mode == 7u && TU.fl == 300u && TU.gws == 400u && TU.gn == 10000u,
+            "a gesture: window and flow (r %u, gn %u)", (unsigned)r, (unsigned)TU.gn);
+    TT.rec = NPIQ_TAPE_WAIT;
+    (void)live_tape_fill(&TT, &c, 0u, &TU);
+    T_CHECK(TU.writing == 0u && TU.steps == 1u, "waiting: not writing; steps at least 1");
+    (void)live_tape_fill(&TT, 0, 200u, &TU);
+    T_CHECK(TU.speed == 100u && TU.rev == 0u && TU.dub == 0u && TU.input == 100u && TU.steps == NPIQ_STEPS_MAX,
+            "no settings: 100 %%, fwd, dub 0, input 100; steps at most 64");
+    /* the LANE's axis (decision A): step px of a position = pos x L x 12 / len, at L = 16, 32, 64 */
+    T_CHECK(ui_tape_step_px(5000u, 10000u, 16) == 96 && ui_tape_step_px(5000u, 10000u, 32) == 192 &&
+            ui_tape_step_px(9999u, 10000u, 64) == 767 && ui_tape_step_px(0u, 0u, 16) == 0, "step px");
+    /* page 1 of L = 32 starts at px 192: a head at 3/4 of the loop is at step 24 (page 1, column 8 -> px 96 past it);
+     * a head at 1/8 is on page 0 (no marker on page 1) */
+    T_CHECK(ui_tape_step_px(7500u, 10000u, 32) - 192 == 96 && ui_tape_step_px(1250u, 10000u, 32) - 192 < 0, "pages");
+    T_CHECK(ui_tape_speed_x(25) == UI_SPEED_X0 && ui_tape_speed_x(200) == UI_SPEED_X0 + 175 &&
+            ui_tape_speed_x(10) == UI_SPEED_X0 && ui_tape_bar_x(-3) == UI_BAR_X0 && ui_tape_bar_x(100) == UI_BAR_X0 + 100,
+            "rulers: 1 px a %%, clamped");
+    /* audit M3: one turn = UI_REEL_TURN samples (half a turn a second at 100 %); at 200 % and a 100 ms redraw the
+     * head moves 4 412 samples: 6 of 64 steps (34 degrees), under half a turn either way */
+    T_CHECK(ui_tape_spoke(0u) == 0 && ui_tape_spoke(UI_REEL_TURN) == 0 && ui_tape_spoke((UI_REEL_TURN + 1u) / 2u) == 32,
+            "spoke angle");
+    T_CHECK(ui_tape_spoke(4412u) - ui_tape_spoke(0u) < 32, "200 %% at 100 ms: %d steps", ui_tape_spoke(4412u));
+}
+
 int main(void)
 {
     T_RUN(test_demo_kit);
@@ -541,5 +682,7 @@ int main(void)
     T_RUN(test_rico_figure);
     T_RUN(test_signal_scope);
     T_RUN(test_signal_echo_ruler);
+    T_RUN(test_tape_scan);
+    T_RUN(test_tape_fill);
     return T_EXIT();
 }

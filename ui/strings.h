@@ -158,7 +158,10 @@
     X(REV,      "rev")                     \
     X(FWD,      "fwd")                     \
     X(DUB,      "dub")                     \
-    X(INPUT,    "input")
+    X(INPUT,    "input")                   \
+    X(FREEZE,   "freeze")                  \
+    X(REPEAT,   "repeat")                  \
+    X(HALF,     "half")
 
 #define UI_STR_ENUM_(id, text) UI_S_##id,
 enum ui_str_id { UI_STRING_TABLE(UI_STR_ENUM_) UI_S_COUNT };

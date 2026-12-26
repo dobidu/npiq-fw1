@@ -18,6 +18,7 @@ STAGE_SCENES = ("basic", "drag20", "states", "editing", "rec")
 TIME_SCENES = ("time-kit", "time-fm")   # plan 03-06: the TIME screen, page 1
 TIME2_SCENES = ("time2-kit", "time2-fm")   # plan 03-07: page 2, the RICOCHET figure
 SCENES = STAGE_SCENES + TIME_SCENES + TIME2_SCENES
+TAPE_SCENES = ("sound-tape", "sound-tape-glitch", "stage-tape", "time-tape")   # plan 06-04
 # plan 05-06: the wear visual; the measure is checked pixel by pixel by ui_render --sweep (AC-15), here AC-14, the
 # reserved red, AC-18's labels and data positions, and stage-clean = basic
 WEAR_BASE = {"stage-wear50": "basic", "stage-wear100": "basic", "time-wear100": "time-kit", "pitch-wear100": "pitch-fm",
@@ -34,6 +35,7 @@ def c565(hexrgb):
 
 KIT, GRID, RED, BLACK = c565(0xFF7A00), c565(0x3A3A3A), c565(0xFF2A2A), c565(0x000000)
 FM, WHITE = c565(0x00E5FF), c565(0xFFFFFF)
+TAPE = c565(0xC6FF00)
 WHITE565 = 0xFFFF
 
 
@@ -249,6 +251,40 @@ def main():
     if wimg["stage-clean"] != img["basic"]:
         fails.append("CLEAN SCREEN: stage-clean differs from basic")
     print("WEAR: no red, text intact, LANES labelled with data in their bands, stage-clean = basic")
+
+    # the TAPE (06-04): red only in sound-tape (writing), on the write head (one column in bands 3-4) and the reel
+    # pictogram; the figure and the wave in the TAPE's colour; time-tape's pages past the length have no data; in
+    # stage-tape the dots stay solid shapes over a dithered wave (AC-18: the wave's pixels never touch each other)
+    timg = {s: read_png(os.path.join(d, s + ".png")) for s in TAPE_SCENES}
+    for s in TAPE_SCENES:
+        red = [(x, y) for y in range(240) for x in range(240) if timg[s][y][x] == RED]
+        if s != "sound-tape":
+            if red:
+                fails.append(f"TAPE: {len(red)} red pixels in {s}")
+            continue
+        cols = {x for x, y in red if 120 <= y < 200}
+        reel = [(x, y) for x, y in red if 197 <= x < 208 and 215 <= y < 226]
+        if len(cols) != 1 or not reel or len(red) != len(reel) + sum(1 for x, y in red if 120 <= y < 200):
+            fails.append(f"TAPE: sound-tape red {len(red)} px, write head columns {sorted(cols)}, reel {len(reel)}")
+    for s in ("sound-tape", "sound-tape-glitch"):
+        fig = sum(1 for y in range(40, 120) for x in range(240) if timg[s][y][x] == TAPE)
+        wave = sum(1 for y in range(120, 200) for x in range(LANE_X0, 240) if timg[s][y][x] == TAPE)
+        if fig < 300 or wave < 1000:
+            fails.append(f"TAPE: {s} figure {fig} px, wave {wave} px in the TAPE's colour")
+    past = sum(1 for y in range(120, 200) for x in range(LANE_X0, 240) if timg["time-tape"][y][x] not in (BLACK, GRID))
+    if past:
+        fails.append(f"TAPE: time-tape pages past the length show {past} data px")
+    st = timg["stage-tape"]
+    lit = {(x, y) for y in range(160, 200) for x in range(LANE_X0, 240) if st[y][x] == TAPE}
+    blocks = [(x, y) for (x, y) in lit if (x + 1, y) in lit and (x, y + 1) in lit and (x + 1, y + 1) in lit]
+    centres = [LANE_X0 + s * STEP_W + STEP_W // 2 for s in range(16)]
+    stray = [(x, y) for (x, y) in blocks if min(abs(x - c) for c in centres) > 6]
+    dots = len({min(range(16), key=lambda s: abs(x - centres[s])) for (x, y) in blocks})
+    single = sum(1 for (x, y) in lit if not any(n in lit for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1))))
+    if dots < 14 or single < 300 or stray:
+        fails.append(f"TAPE: stage-tape {dots} solid dots, {single} lone wave px, {len(stray)} solid blocks off the dots")
+    print(f"TAPE: red only on sound-tape's write head and reel; figure and wave in the TAPE colour; pages past the "
+          f"length empty; stage-tape {dots} solid dots, the wave {single} lone px with no solid block (AC-18)")
 
     for f in fails:
         print("FAIL " + f)

@@ -197,6 +197,20 @@ with an empty TAPE attached.
 `ram_code_allow`). Its cache cost on the device is an M0 item, as the CLOUD's. To make room in RAM code, the seldom
 paths `npiq_seq_stop`, `npiq_kit_silence` and `npiq_pump_panic` moved to XIP too (once per stop or panic).
 
+## On the screens
+
+The UI reads the TAPE without waiting on the render (plan 06-04; docs/UI.md "The TAPE on the screens"):
+
+- **Words**, each a volatile 32-bit read: `len`, `rec`, `w`, `rd.i`, `gon`, and with a gesture `fl.i`, `gws`, `gn`,
+  `glitch_mode`; `firsts` and `erase_ack` to know when the loop changed. A position is clamped into `[0, len)`
+  before it is drawn, so a read between two writes draws a wrong place for one frame, never out of the loop.
+- **The line**, read volatile, 32 buckets of 256 per UI cycle (`live_tape_scan`): at the largest loop a call reads
+  about 1/8 of it. The scan starts over when `len`, `firsts` or `erase_ack` changes; while the TAPE writes, the
+  buckets show what the line holds at the moment of the read.
+- **The settings** from the pattern's TAPE block (`speed`, `rev`, `dub`, `input_off`), not from the engine.
+
+Nothing here touches the audio thread: no lock, no flag, no extra word in `npiq_tape`.
+
 ## Cost
 
 `make cost` (`tools/cost/render_cost.py`, `tape_part`), one block of 256 at its worst: armed, overdubbing at 200 %,

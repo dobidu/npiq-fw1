@@ -173,6 +173,8 @@ static const uint8_t fx_white[STEPS_PAGE] = STEPS_WHITE_KEYS;
 #define SIG_RES_MS 125u                  /* the residual redraws at most 8 times a second */
 #define WEAR_TICK_MS 250u                /* the wear visual's animation step (plan 05-06), at WEAR >= UI_WEAR_HOT */
 #define STROBE_HOLD_MS 1000u             /* the guard holds an animated band at most this long */
+#define TAPE_FIG_MS 100u                 /* the TAPE's reels and wave (SOUND) redraw at most 10 times a second (06-04) */
+#define TAPE_LANE_MS 125u                /* LANE 4's wave and head marker at most 8 times a second */
 
 static struct {
     ui_stage m;                          /* the STAGE's view model */
@@ -233,6 +235,11 @@ static struct {
     strobe sb;                           /* the meter (AC-19) */
     uint32_t strobe_held, strobe_forced; /* animated redraws held (once per hold); drawn at STROBE_HOLD_MS anyway */
     uint32_t wear_skipped;               /* bands left unworn: more text boxes than UI_WEAR_RECTS */
+    /* the TAPE on the screens (plan 06-04) */
+    live_tscan tscan;                    /* the peak scan's state */
+    uint8_t tape_pend;                   /* the TAPE's picture changed and waits for its redraw turn */
+    uint32_t tape_at;                    /* when its bands were last marked */
+    uint32_t tape_moves;                 /* its redraws (host checks) */
 } ui;
 
 /* the user TUNING tables (plan 04-09): the app's bank is the source of truth. MTS writes it in the main loop
@@ -1624,6 +1631,8 @@ static void signal_frame(void)
         live_signal(cur_sig(ui.m.focus), cur_master(), cur_fx(), cur_pump(), ui.m.focus, ui.gpage, ui.gsel, &ui.m);
 }
 
+static void tape_frame(void);
+
 /* what changed in the render since the last frame: playheads (LANE cursors and pages) and the transport */
 static void follow_render(void)
 {
@@ -1682,10 +1691,45 @@ static void follow_render(void)
                    ui.sop, ui.ssel, &ui.m);
     if (ui.m.screen == UI_SCREEN_SIGNAL)
         signal_frame();
+    tape_frame();
     if ((uint8_t)eng.playing != ui.seen_play) {
         ui.seen_play = (uint8_t)eng.playing;
         ui.m.play = ui.seen_play;
         ui.dirty |= 1u << 5;
+    }
+}
+
+/* the TAPE on the screens (plan 06-04), once a frame: the status reel from the render's write state (grey, red
+ * writing, white armed and waiting), the peak scan (32 buckets) and the positions. A change marks the bands that show
+ * the TAPE as animation, at most every TAPE_FIG_MS (SOUND) or TAPE_LANE_MS (a LANE); none while the TAPE stays empty
+ * (audit S2: the boot screen draws as before) */
+static void tape_frame(void)
+{
+    uint32_t rec = *(volatile uint32_t *)&tape.rec, now = plat_ms(), sc, ch, mask = 0, gap = TAPE_LANE_MS;
+    uint8_t reel = (uint8_t)(rec == NPIQ_TAPE_FIRST || rec == NPIQ_TAPE_DUB ? UI_TAPE_WRITING
+                             : (rec == NPIQ_TAPE_WAIT ? UI_TAPE_ARMED : UI_TAPE_IDLE));
+    if (reel != ui.m.tape_rec) {
+        ui.m.tape_rec = reel;
+        ui.dirty |= 1u << 5;
+    }
+    sc = live_tape_scan(&tape, &ui.m.tape, &ui.tscan);
+    ch = live_tape_fill(&tape, cur_tape(), live_tape_steps(shown()), &ui.m.tape);
+    if (sc || (ch & LIVE_TAPE_MOVED) || ((ch & LIVE_TAPE_SET) && ui.m.tape.len))
+        ui.tape_pend = 1;
+    if (ui.m.screen == UI_SCREEN_STAGE)
+        mask = 1u << (NPIQ_TRACK_TAPE + 1u);
+    else if (ui.m.screen == UI_SCREEN_TIME && ui.m.focus == NPIQ_TRACK_TAPE && ui.tpage != 2u)
+        mask = 0x1Eu;
+    else if (ui.m.screen == UI_SCREEN_SOUND && ui.m.focus == NPIQ_TRACK_TAPE && ui.m.sound.kind == UI_SND_TAPE &&
+             ui.spage != 2u) {
+        mask = 0x1Eu;
+        gap = TAPE_FIG_MS;
+    }
+    if (ui.tape_pend && mask && now - ui.tape_at >= gap) {
+        ui.dirty |= (uint8_t)mask;
+        ui.tape_at = now;
+        ui.tape_pend = 0;
+        ui.tape_moves++;
     }
 }
 
@@ -1882,6 +1926,19 @@ int app_expect(const char *what, int *got)
         else if (!strncmp(w, "label", 5) && w[5] >= '0' && w[5] <= '3' && !w[6]) *got = ui.m.knob_label[w[5] - '0'];
         else if (!strcmp(w, "lit_rec")) *got = (int)(ui.lit >> B_REC & 1u);
         else if (!strcmp(w, "pict")) *got = ui.m.rec;
+        else if (!strcmp(w, "reel")) *got = ui.m.tape_rec;              /* plan 06-04: 0 idle, 1 writing, 2 armed */
+        else if (!strcmp(w, "peak_n")) {
+            int b;
+            for (*got = 0, b = 0; b < UI_TAPE_BUCKETS; b++)
+                *got += ui.m.tape.peak[b] != 0u;
+        }
+        else if (!strcmp(w, "scan_pos")) *got = (int)ui.tscan.next;
+        else if (!strcmp(w, "moves")) *got = (int)ui.tape_moves;
+        else if (!strcmp(w, "snd_speed_x")) *got = ui_tape_speed_x(ui.m.tape.speed);
+        else if (!strcmp(w, "snd_dub_x")) *got = ui_tape_bar_x(ui.m.tape.dub);
+        else if (!strcmp(w, "snd_input_x")) *got = ui_tape_bar_x(ui.m.tape.input);
+        else if (!strcmp(w, "snd_arrow")) *got = ui.m.tape.rev;
+        else if (!strcmp(w, "snd_kind")) *got = ui.m.screen == UI_SCREEN_SOUND && ui.m.sound.kind == UI_SND_TAPE;
         else if (!strcmp(w, "slices")) *got = (int)tape.slices;            /* plan 06-02 */
         else if (!strcmp(w, "slice_last")) *got = (int)tape.slice_last;
         else if (!strcmp(w, "skips")) *got = (int)tape.slice_skips;

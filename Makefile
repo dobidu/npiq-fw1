@@ -28,7 +28,7 @@ UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c ui/wear.c
 UI_HDR   := $(wildcard ui/*.h)
 UI_HOST  := host/png.c host/ui_fixtures.c
 UI_HOST_HDR := host/png.h host/ui_fixtures.h
-UI_SCENES := basic drag20 states editing rec time-kit time-fm time2-kit time2-fm pitch-fm pitch-cloud pitch2-cloud pitch-kit sound-fm sound2-fm sound-cloud sound2-cloud sound-kit signal-p1 signal-p1-wear signal-p1-sel signal-p2 signal-p2-sel signal-off stage-wear50 stage-wear100 time-wear100 pitch-wear100 signal-p1-wear100 stage-clean
+UI_SCENES := basic drag20 states editing rec time-kit time-fm time2-kit time2-fm pitch-fm pitch-cloud pitch2-cloud pitch-kit sound-fm sound2-fm sound-cloud sound2-cloud sound-kit signal-p1 signal-p1-wear signal-p1-sel signal-p2 signal-p2-sel signal-off stage-wear50 stage-wear100 time-wear100 pitch-wear100 signal-p1-wear100 stage-clean sound-tape sound-tape-glitch stage-tape time-tape
 UI_GOLDEN := tests/golden/ui
 FONT_SRC := ui/font/label.txt ui/font/digits.txt
 
@@ -379,6 +379,8 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/t
 	@mkdir -p $(B)/ui
 	@for s in $(UI_SCENES); do $(B)/ui_render --scene $$s --out $(B)/ui/$$s.png --text $(B)/ui/$$s.txt || exit 1; done
 	$(PYTHON) tests/check_stage_png.py $(B)/ui
+	$(B)/ui_render --status-sweep
+	$(B)/ui_render --knob-step
 	@for s in $(UI_SCENES); do v=0; [ $$s = stage-wear100 ] && v=15; \
 	   $(B)/ui_render --scene $$s --sweep --visible $$v > $(B)/ui/$$s.sweep || { cat $(B)/ui/$$s.sweep; exit 1; }; done; \
 	 echo "AC-15 wear sweep ok ($(HCC)): $(words $(UI_SCENES)) scenes x WEAR 33/50/66/83/100 x tick 0..15, measure identical, no new red, CLEAN SCREEN = WEAR 0"
@@ -1005,6 +1007,7 @@ app-test:
 	$(PYTHON) tests/check_app_sim.py sound build/app build/app/ref_sound_keys.png
 	$(PYTHON) tests/check_app_sim.py signal build/app
 	$(PYTHON) tests/check_app_sim.py wear_ui build/app
+	$(PYTHON) tests/check_app_sim.py tape build/app
 	$(PYTHON) tools/cost/check_store_map.py --app-h $(APP_DIR)/app.h docs/FLASH-MAP.md
 
 app-device:

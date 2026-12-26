@@ -981,6 +981,32 @@ The TAPE key first went through `take_notes` as a live event at offset 0, as a K
 3 063. The key now reaches the TAPE as one word written by `npiq_note_push` (UI side) and taken by `npiq_tape_begin`
 (BEGIN 1.4 → 1.7), so KIT + SEQ is unchanged, bit for bit in the model.
 
+### The TAPE on the screens (06-04, 2026-12-25)
+
+No audio code changed: `make cost` is the same as 06-03, number for number (TAPE 1 147.2; KIT + SEQ 3 062.6;
+the whole instrument render 9 643.1).
+
+**UI time (host, `-O2`, mean of 3 000 draws; the device's UI cost is measured at M0):**
+
+| scene | band 0 | band 1 | band 2 | band 3 | band 4 | band 5 | µs |
+|---|---|---|---|---|---|---|---|
+| sound-tape | 4.3 | 3.6 | 4.2 | 2.0 | 3.7 | 2.1 | |
+| sound-tape-glitch | 4.0 | 2.9 | 4.3 | 3.3 | 4.6 | 2.1 | |
+| stage-tape | 2.6 | 1.7 | 0.7 | 1.1 | 5.5 | 2.3 | |
+| time-tape | 2.5 | 4.0 | 3.8 | 0.4 | 0.4 | 2.1 | |
+
+`ui_render --bench 2000` (the wear pass at WEAR 100 and the meter on the busiest band): sound-tape 15.1 + 6.2 µs,
+sound-tape-glitch 15.9 + 6.0, stage-tape 20.9 + 6.1, time-tape 17.0 + 6.0. The wave makes these bands the busiest
+yet (up to 1 640 data px against 277 on sound-fm), so the wear pass is the costliest part of a TAPE band, as before.
+The scan (`live_tape_scan`) reads 1/8 of the loop a UI cycle: at most 16 384 samples of the line, in the main loop.
+
+**RAM (`make target`, `make app-device`, built and not installed):**
+- `.app_ram` **45 464 B** (unchanged): every new function is in XIP.
+- `ui` (the app's UI state, now with `ui_tape`: 256 peak bytes, the heads and the settings; the scan state) is
+  **5 204 B** in `.bss`. SRAM free **10 224 B** (was 10 544: **−320 B**, the plan's target ≤ 600 B; 8 192 kept spare).
+- `live_stage_init`'s `static const ui_stage zero` is in flash (`t`, 4 324 B), not RAM (06-04-AUDIT S1).
+- Image 249 688 B (was 246 136: +3 552 B of code and constants in flash).
+
 ### Calibration [M0]
 
 After M0, in 02-05: read `C0_TL_CKCNT` (fm1-base `bsp/chip/fm1_perf.h`, 360 031 counts a ms measured)

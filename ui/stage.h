@@ -217,8 +217,58 @@ typedef struct ui_note {
 typedef struct ui_lane {
     uint8_t n;
     uint8_t cursor;    /* the playhead's column + 1 (1..16); 0 = none (stopped, or a scene without one) */
+    uint8_t page;      /* the 16-step page shown (0..3): the TAPE's wave maps the page's steps to the loop (06-04) */
+    uint8_t pad;
     ui_note note[UI_NOTES_MAX];
 } ui_lane;
+
+/* The TAPE on the screens (plan 06-04, docs/UI.md). Positions in half-rate samples, each in [0, len); len 0: empty
+ * (nothing drawn: a zeroed ui_tape draws every screen as before). peak[b]: max |sample| >> 7 (0..255) over bucket b of
+ * UI_TAPE_BUCKETS equal parts of the loop (app/npiq/live.c live_tape_scan). */
+#define UI_TAPE_BUCKETS  256
+#define UI_TAPE_SLICES   8
+/* the LANE (STAGE band 4, TIME with focus TAPE): the wave on the steps' axis, the head's marker at the band's top */
+#define UI_TAPE_MARK_H   3
+/* SOUND page 1, bands 1-2: the reels (screen y), the speed ruler and the dub / input bars */
+#define UI_REEL_L_X      84           /* the left reel's centre (supply) */
+#define UI_REEL_R_X      196          /* the right reel's centre (take-up) */
+#define UI_REEL_Y        60
+#define UI_REEL_R        17           /* a full reel's radius */
+#define UI_REEL_HUB      4            /* the hub's radius (an empty reel) */
+#define UI_REEL_SPOKE    3            /* spokes (one marked) */
+#define UI_REEL_TURN     44117u       /* half-rate samples a turn: half a turn a second at 100 % (audit M3) */
+#define UI_SPEED_Y       99           /* the speed ruler's row; its numbers above it, the marker under it */
+#define UI_SPEED_X0      52           /* 25 % here, 1 px a % (200 % at UI_SPEED_X0 + 175) */
+#define UI_SPEED_MIN     25
+#define UI_SPEED_MAX     200
+#define UI_BAR_Y         106          /* the dub bar's top row; the input bar's at UI_BAR_Y + UI_BAR_DY */
+#define UI_BAR_DY        7
+#define UI_BAR_X0        84           /* 0 % here, 1 px a % */
+#define UI_BAR_HGT       4
+/* SOUND page 1, bands 3-4: the whole loop's wave */
+#define UI_TWAVE_ZERO    164          /* the ZERO-LINE (screen y) */
+#define UI_TWAVE_REACH   22           /* a peak of 255, px above and below */
+#define UI_TWAVE_HEAD_Y0 136          /* the heads' lines span rows y0 .. y1 */
+#define UI_TWAVE_HEAD_Y1 188
+#define UI_TWAVE_NUM_Y   188          /* the slices' numbers */
+
+enum ui_tape_rec { UI_TAPE_IDLE, UI_TAPE_WRITING, UI_TAPE_ARMED };   /* ui_stage.tape_rec (audit M1: 1 stays red) */
+
+typedef struct ui_tape {
+    uint32_t len;                      /* the loop, half-rate samples; 0: empty */
+    uint32_t w;                        /* the write head */
+    uint32_t rd;                       /* the sounding head (the glitch head during a gesture) */
+    uint32_t fl;                       /* the flow head during a gesture */
+    uint32_t gws, gn;                  /* the gesture's window: its start and length (gn 0: none) */
+    uint8_t writing;                   /* the TAPE writes (first pass or overdub): the write head drawn red */
+    uint8_t gon;                       /* a gesture sounds */
+    uint8_t mode;                      /* npiq_tape.glitch_mode: 0 the flow, else 1 + mode | 4 rev | 8 half */
+    uint8_t steps;                     /* TRACK 4's length L, steps (1..64): the LANE's axis */
+    uint8_t speed;                     /* 25..200 % */
+    uint8_t rev;                       /* 1: reverse */
+    uint8_t dub, input;                /* 0..100 % */
+    uint8_t peak[UI_TAPE_BUCKETS];
+} ui_tape;
 
 typedef struct ui_stage {
     ui_lane lane[UI_TRACKS];
@@ -230,7 +280,8 @@ typedef struct ui_stage {
     int16_t edit_value;       /* shown as a signed integer, -999..999 */
     uint8_t edit_unit;        /* enum ui_str_id */
     uint16_t bpm;
-    uint8_t play, rec, scene_b, clock, clock_locked, mute_mask, step_lock, tape_rec, batt_low;
+    uint8_t play, rec, scene_b, clock, clock_locked, mute_mask, step_lock, batt_low;
+    uint8_t tape_rec;         /* enum ui_tape_rec: the status band's reel grey, red (writing) or white (armed) */
     uint8_t held;             /* a step is held in STEPS: KNOB 1-2's column (label or value) red (HANDOFF 5.5.2) */
     /* TIME (screen = UI_SCREEN_TIME); the STAGE ignores these, so a zeroed model draws the STAGE as before */
     uint8_t screen;           /* enum ui_screen */
@@ -252,6 +303,8 @@ typedef struct ui_stage {
     /* the wear visual (plan 05-06, ui/wear.h): the master WEAR macro 0..100, the animation's tick, CLEAN SCREEN (1:
      * never worn, the WEAR 0 screen bit for bit). A zeroed model draws as before. */
     uint8_t wear, wear_tick, clean;
+    /* the TAPE (plan 06-04): LANE 4's wave (STAGE, TIME with focus TAPE) and SOUND page 1 with focus TAPE */
+    ui_tape tape;
 } ui_stage;
 
 #define UI_KNOB_BLANK 0xFFu       /* a knob with no meaning now: its column is left empty; as edit_unit: no unit */
@@ -275,6 +328,17 @@ int ui_flt_db10(int note100, int cutoff, int reso);
 int ui_scope_px(int v, int lens, int *over);
 int ui_pump_stroke(int depth);
 int ui_scope_lens_for(int peak);
+
+/* TAPE (plan 06-04): the speed ruler's column for a speed (25..200 %), a bar's end column for 0..100 %, the spokes'
+ * angle index (0..63, a turn) for a head position, a step position's column offset for a loop position (px from the
+ * first step of page 0: pos * steps * UI_STEP_W / len), and the status band's pictogram boxes (AC-24, audit M2):
+ * UI_STATUS_BOXES rectangles x, y (from the band's top), w, h; every lit or unlit pixel of band 5 lies in one. */
+int ui_tape_speed_x(int speed);
+int ui_tape_bar_x(int pct);
+int ui_tape_spoke(uint32_t pos);
+int ui_tape_step_px(uint32_t pos, uint32_t len, int steps);
+#define UI_STATUS_BOXES 10
+extern const uint8_t ui_status_box[UI_STATUS_BOXES][4];
 
 /* Vertical offset of a DEVIATION in px for a LENS: round half away from zero, clamped to the reach. */
 int ui_lens_px(int dev10, int lens10);

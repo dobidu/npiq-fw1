@@ -18,6 +18,13 @@
  * AC-15 on the scene: every WEAR 33/50/66/83/100 x tick 0..15 against the WEAR 0 render (the measure identical, no
  * new red, CLEAN SCREEN = WEAR 0), prints the changed data share at WEAR 100, and with --visible P fails under P %.
  *
+ * The TAPE (plan 06-04): sound-tape (SOUND page 1, 141 %, dub 50 %, overdubbing: the red write head), sound-tape-glitch
+ * (repeat 1/8 reversed: the window, the flow head, the mode words), stage-tape (LANE 4's wave on the demo beat at 50 %:
+ * the head away from the cursor), time-tape (TIME with focus TAPE, TRACK 4 32 steps: pages 3-4 past it), all from a
+ * synthetic loop written here into a static line and a fixture npiq_tape (no render). --status-sweep checks AC-24 on
+ * band 5 (every pixel inside its pictogram's fixed box, ui_status_box; the reel's pixels the same in its 3 states);
+ * --knob-step checks AC-22 on sound-tape (each knob one unit moves its part of the figure, band 0 shows value + unit).
+ *
  * ui/ draws band by band into one 240 x 40 ui_band; only this host tool assembles the 240 x 240 picture.
  * --text writes one line per text draw: x y w h size box_x1 clipped missing fg bg (fg/bg as RGB565 hex). */
 #include <stdio.h>
@@ -37,6 +44,238 @@
 
 static npiq_engine pe;
 static int32_t pbuf[2u * 256u];
+
+/* ---- the TAPE's scenes (plan 06-04) ---- */
+static int16_t tline[NPIQ_TAPE_LEN];
+static npiq_tape tfix;
+static npiq_tape_cfg tcfg;
+
+/* half-rate samples a step at bpm100 (a sixteenth): Fs/2 x 60 / bpm / 4 = 2 250 000 000 / (17 x bpm100) / 4 */
+static uint32_t tape_step(uint32_t bpm100)
+{
+    return (2250000000u / (17u * bpm100) + 2u) / 4u;
+}
+
+/* a synthetic loop of len samples: 8 slices, each a decaying triangle-wave hit of its own level, slice 6 silent, an
+ * echo at half level mid-slice; deterministic, integer */
+static void tape_loop(uint32_t len)
+{
+    static const int16_t level[8] = { 26000, 9000, 18000, 6000, 30000, 14000, 0, 21000 };
+    uint32_t i, sl = len / 8u;
+    for (i = 0; i < NPIQ_TAPE_LEN; i++)
+        tline[i] = 0;
+    for (i = 0; i < len; i++) {
+        uint32_t k = i / sl > 7u ? 7u : i / sl, n = i - k * sl, ph = i % 48u;
+        int32_t tri = ph < 24u ? (int32_t)ph * 2 - 24 : 72 - (int32_t)ph * 2;   /* -24 .. 24 */
+        int32_t env = (int32_t)level[k] * (int32_t)(sl - (n < sl ? n : sl)) / (int32_t)sl;
+        if (n >= sl / 2u)
+            env += (int32_t)level[k] / 2 * (int32_t)(sl - n) / (int32_t)sl;
+        tline[i] = (int16_t)(tri * env / 24 > 32767 ? 32767 : tri * env / 24);
+    }
+}
+
+/* the fixture: a loop of len at rd (and a gesture when mode != 0), the settings; scan it whole and fill the model */
+static void tape_fixture(ui_stage *m, uint32_t len, uint32_t rd, uint32_t rec, uint32_t w, int speed, uint32_t dub,
+                         uint32_t mode, uint32_t gws, uint32_t gn, uint32_t fl, uint32_t steps)
+{
+    static const npiq_tape zero;
+    live_tscan s = { 0, 0, 0, 0 };
+    uint32_t k;
+    tfix = zero;
+    tape_loop(len);
+    tfix.line = tline;
+    tfix.len = len;
+    tfix.rd.i = rd;
+    tfix.rec = rec;
+    tfix.w = w;
+    tfix.firsts = 1;
+    if (mode) {
+        tfix.gon = 1;
+        tfix.glitch_mode = mode;
+        tfix.gws = gws;
+        tfix.gn = gn;
+        tfix.fl.i = fl;
+    }
+    tcfg.speed = (int8_t)(speed - 100);
+    tcfg.rev = (uint8_t)((mode & 4u) != 0u);
+    tcfg.dub = (uint8_t)dub;
+    tcfg.input_off = 0;
+    for (k = 0; k < UI_TAPE_BUCKETS / LIVE_TAPE_SCAN; k++)
+        (void)live_tape_scan(&tfix, &m->tape, &s);
+    (void)live_tape_fill(&tfix, &tcfg, steps, &m->tape);
+    m->tape_rec = (uint8_t)(rec == NPIQ_TAPE_FIRST || rec == NPIQ_TAPE_DUB ? UI_TAPE_WRITING : UI_TAPE_IDLE);
+}
+
+/* 0: built; the scene's name otherwise unknown */
+static int tape_scene(const char *scene, ui_stage *m)
+{
+    static npiq_pattern p;
+    uint32_t bpm100 = npiq_pattern_tape_demo(&p), step = tape_step(bpm100);   /* TRACK 4: 16 steps, a sixteenth */
+    if (!strcmp(scene, "sound-tape") || !strcmp(scene, "sound-tape-glitch")) {
+        uint32_t len = 16u * step, g = scene[10] == '-';
+        npiq_pattern_tape_clear(&p);
+        live_stage_init(m, &p, bpm100);
+        m->play = 1;
+        if (g)   /* repeat 1/8 (5 337 at 124 bpm) reversed, from 5/8 of the loop; the flow at 0.7 */
+            tape_fixture(m, len, len * 5u / 8u + 2000u, NPIQ_TAPE_IDLE, 0u, 100, 0u, 3u | 4u, len * 5u / 8u, 5337u,
+                         len * 7u / 10u, 16u);
+        else
+            tape_fixture(m, len, len * 3u / 8u, NPIQ_TAPE_DUB, len * 3u / 8u + 7000u, 141, 50u, 0u, 0u, 0u, 0u, 16u);
+        live_sound(&p.fm_sound, &p.cloud_sound, &tcfg, 0u, 0u, NPIQ_TRACK_TAPE, 1u, 0u, 0u, m);
+        return 0;
+    }
+    if (!strcmp(scene, "stage-tape")) {   /* the demo beat's TRACK 4 steps over the wave; playing step 9 at 50 %: the
+                                           * head at a quarter of the loop, away from the cursor */
+        uint32_t len = 16u * step;
+        npiq_pattern_tape_clear(&p);
+        npiq_pattern_tape_slices(&p);      /* 16 steps (06-02's demo): a dot on each, over the wave */
+        live_stage_init(m, &p, bpm100);
+        m->play = 1;
+        m->focus = UI_TRK_TAPE;
+        live_lane(&p, NPIQ_TRACK_TAPE, 9u, bpm100, ui_lens_tenths(m), &m->lane[NPIQ_TRACK_TAPE]);
+        tape_fixture(m, len, len / 4u + 300u, NPIQ_TAPE_IDLE, 0u, 50, 0u, 0u, 0u, 0u, 0u, live_tape_steps(&p));
+        return 0;
+    }
+    if (!strcmp(scene, "time-tape")) {    /* TRACK 4 32 steps: bands 1-2 the loop's halves, 3-4 past the length */
+        uint32_t len = 32u * step;
+        npiq_pattern_tape_clear(&p);
+        npiq_pattern_tape_slices(&p);
+        p.trk[NPIQ_TRACK_TAPE].length = 32u;
+        live_stage_init(m, &p, bpm100);
+        m->play = 1;
+        live_time(&p, NPIQ_TRACK_TAPE, 0u, 21u, LIVE_NO_PAGE, bpm100, ui_lens_tenths(m), m);
+        tape_fixture(m, len, len * 21u / 32u + 500u, NPIQ_TAPE_IDLE, 0u, 100, 0u, 0u, 0u, 0u, 0u, live_tape_steps(&p));
+        return 0;
+    }
+    return 1;
+}
+
+/* AC-24 (audit M2): band 5 over the state combinations; every non-black pixel in exactly one box; the boxes do not
+ * overlap; the reel's pixels the same in its 3 states; every box lit somewhere */
+static int status_sweep(ui_band *band)
+{
+    static const uint16_t bpms[4] = { 1, 60, 124, 300 };
+    static const uint8_t mutes[4] = { 0, 5, 10, 15 };
+    static ui_stage m;
+    static uint8_t reel_px[3][11 * 11];
+    uint32_t used = 0, n = 0, v;
+    int i, j, x, y, fails = 0;
+    for (i = 0; i < UI_STATUS_BOXES; i++)
+        for (j = i + 1; j < UI_STATUS_BOXES; j++) {
+            const uint8_t *a = ui_status_box[i], *b = ui_status_box[j];
+            if (a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]) {
+                fprintf(stderr, "FAIL AC-24: boxes %d and %d overlap\n", i, j);
+                fails++;
+            }
+        }
+    for (v = 0; v < 4u * 2u * 2u * 2u * 3u * 2u * 4u * 2u * 3u * 2u; v++) {
+        uint32_t r = v;
+        static const ui_stage zero;
+        m = zero;
+        m.bpm = bpms[r % 4u]; r /= 4u;
+        m.play = (uint8_t)(r % 2u); r /= 2u;
+        m.rec = (uint8_t)(r % 2u); r /= 2u;
+        m.scene_b = (uint8_t)(r % 2u); r /= 2u;
+        m.clock = (uint8_t)(r % 3u); r /= 3u;
+        m.clock_locked = (uint8_t)(r % 2u); r /= 2u;
+        m.mute_mask = mutes[r % 4u]; r /= 4u;
+        m.step_lock = (uint8_t)(r % 2u); r /= 2u;
+        m.tape_rec = (uint8_t)(r % 3u); r /= 3u;
+        m.batt_low = (uint8_t)(r % 2u);
+        ui_stage_band(&m, 5, band);
+        n++;
+        for (y = 0; y < UI_BAND_H; y++)
+            for (x = 0; x < UI_W; x++) {
+                int in = -1, c = 0;
+                if (band->px[y * UI_W + x] == UI_C_BLACK)
+                    continue;
+                for (i = 0; i < UI_STATUS_BOXES; i++) {
+                    const uint8_t *a = ui_status_box[i];
+                    if (x >= a[0] && x < a[0] + a[2] && y >= a[1] && y < a[1] + a[3]) {
+                        in = i;
+                        c++;
+                    }
+                }
+                if (c != 1) {
+                    if (fails < 10)
+                        fprintf(stderr, "FAIL AC-24: state %u pixel %d,%d in %d boxes\n", (unsigned)v, x, y, c);
+                    fails++;
+                } else {
+                    used |= 1u << in;
+                }
+            }
+        if (m.bpm == 124u && !m.play && !m.rec && !m.scene_b && !m.clock && !m.clock_locked && !m.mute_mask &&
+            !m.step_lock && !m.batt_low) {   /* the reel alone changes: its pixel set */
+            const uint8_t *a = ui_status_box[8];
+            for (y = 0; y < a[3]; y++)
+                for (x = 0; x < a[2]; x++)
+                    reel_px[m.tape_rec][y * 11 + x] = band->px[(a[1] + y) * UI_W + a[0] + x] != UI_C_BLACK;
+        }
+    }
+    if (memcmp(reel_px[0], reel_px[1], sizeof reel_px[0]) || memcmp(reel_px[0], reel_px[2], sizeof reel_px[0])) {
+        fprintf(stderr, "FAIL AC-24: the TAPE reel's pixels differ between its states\n");
+        fails++;
+    }
+    if (used != (1u << UI_STATUS_BOXES) - 1u) {
+        fprintf(stderr, "FAIL AC-24: a box is never lit (mask %x)\n", (unsigned)used);
+        fails++;
+    }
+    printf("AC-24 status sweep%s: %u states, %d pictogram boxes fixed, the reel's pixels the same in 3 states\n",
+           fails ? " FAILED" : " ok", (unsigned)n, UI_STATUS_BOXES);
+    return fails;
+}
+
+/* the pixels of bands 1-2 that differ between two models */
+static int fig_diff(const ui_stage *a, const ui_stage *b, ui_band *band)
+{
+    static uint16_t pa[UI_BAND_PX];
+    int k, i, d = 0;
+    for (k = 1; k <= 2; k++) {
+        ui_stage_band(a, k, band);
+        memcpy(pa, band->px, sizeof pa);
+        ui_stage_band(b, k, band);
+        for (i = 0; i < UI_BAND_PX; i++)
+            d += pa[i] != band->px[i];
+    }
+    return d;
+}
+
+/* AC-22 on sound-tape: each knob one unit (speed 141 -> 142, rev, dub 50 -> 51, input 100 -> 99) moves its part of
+ * the figure (speed: the marker 1 px; dub / input: the bar's end 1 px), and band 0 shows the value and its unit */
+static int knob_step(ui_band *band)
+{
+    static ui_stage a, b;
+    static const char *const name[4] = { "speed", "rev", "dub", "input" };
+    int k, fails = 0;
+    (void)tape_scene("sound-tape", &a);
+    for (k = 0; k < 4; k++) {
+        npiq_tape_cfg c = tcfg;
+        int d, moved;
+        b = a;
+        if (k == 0) c.speed++;
+        else if (k == 1) c.rev ^= 1u;
+        else if (k == 2) c.dub++;
+        else c.input_off++;
+        (void)live_tape_fill(&tfix, &c, 16u, &b.tape);
+        {
+            static const npiq_fm_sound fm0;
+            static const npiq_cloud_sound cl0;
+            live_sound(&fm0, &cl0, &c, 0u, 0u, NPIQ_TRACK_TAPE, 1u, 0u, 0u, &b);
+        }
+        d = fig_diff(&a, &b, band);
+        moved = k == 0 ? ui_tape_speed_x(b.tape.speed) - ui_tape_speed_x(a.tape.speed)
+              : k == 2 ? ui_tape_bar_x(b.tape.dub) - ui_tape_bar_x(a.tape.dub)
+              : k == 3 ? ui_tape_bar_x(a.tape.input) - ui_tape_bar_x(b.tape.input) : (b.tape.rev != a.tape.rev);
+        if (d < 1 || moved != 1 || (k != 1 && b.sound.knob[k].unit != UI_S_PCT) ||
+            (k == 1 && b.sound.knob[k].fmt != UI_KF_NAME)) {
+            fprintf(stderr, "FAIL AC-22: %s one unit: %d px changed, its part moved %d px\n", name[k], d, moved);
+            fails++;
+        } else {
+            printf("AC-22 %s: one unit moves its part 1 px (%d figure px changed), value and unit in band 0\n", name[k], d);
+        }
+    }
+    return fails;
+}
 
 /* the PITCH demo with KEYS and WARM, rendered in 256-frame calls until `until` says so (at most 4 000 calls) */
 static uint32_t pitch_until(int (*until)(const npiq_engine *))
@@ -267,6 +506,7 @@ int main(int argc, char **argv)
     static ui_stage m;
     FILE *tf = NULL;
 
+    band.px = band_px;
     for (i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--scene") && i + 1 < argc)
             scene = argv[++i];
@@ -286,6 +526,10 @@ int main(int argc, char **argv)
             visible = atof(argv[++i]);
         else if (!strcmp(argv[i], "--sweep"))
             sweep = 1;
+        else if (!strcmp(argv[i], "--status-sweep"))
+            return status_sweep(&band) ? 1 : 0;
+        else if (!strcmp(argv[i], "--knob-step"))
+            return knob_step(&band) ? 1 : 0;
         else if (!strcmp(argv[i], "--bench") && i + 1 < argc)
             nbench = atoi(argv[++i]);
         else {
@@ -384,6 +628,8 @@ int main(int argc, char **argv)
         live_stage_init(&m, &pe.pat[pe.live], bpm100);
         m.play = 1;
         live_pitch(&pe.pat[pe.live].trk[t].slot.pitch, pe.fm.bank, t, pe.pitch_word[t == 2u], pe.pitch_drift[t == 2u], page, &m);
+        k = 0;
+    } else if (!tape_scene(scene, &m)) {
         k = 0;
     } else if (!strncmp(scene, "sound", 5)) {
         /* SOUND (plan 04-08) from the sound demo's pattern (an edited KEYS and an edited WARM, own 1): sound-fm page 1

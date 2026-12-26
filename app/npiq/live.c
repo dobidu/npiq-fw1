@@ -72,6 +72,7 @@ static void fill_page(const npiq_pattern *p, uint32_t t, uint32_t ph, uint32_t p
     uint32_t len = lane_len(c), k, end, i;
     uint8_t halo[NPIQ_KIT_INSTR], state_drop[NPIQ_KIT_INSTR];
     out->n = 0;
+    out->page = (uint8_t)page;
     out->cursor = (uint8_t)(ph < len && ph / UI_PAGE_STEPS == page ? ph % UI_PAGE_STEPS + 1u : 0u);
     for (i = 0; i < NPIQ_KIT_INSTR; i++) {
         int kit = t == NPIQ_TRACK_KIT;
@@ -654,4 +655,122 @@ int live_scope_lens(int cur, int peak, uint32_t now, uint32_t *since)
         return cur;
     *since = now;
     return want;
+}
+
+/* ---- the TAPE on the screens (plan 06-04) ---- */
+
+/* the render writes these words meanwhile: read each once, through volatile (audit M4) */
+static uint32_t v32(const volatile uint32_t *w)
+{
+    return *w;
+}
+
+uint32_t live_tape_scan(const npiq_tape *t, ui_tape *u, live_tscan *s)
+{
+    uint32_t len, firsts, erased, k, changed = 0;
+    const volatile int16_t *line;
+    if (!t || !t->line || (len = v32(&t->len)) == 0u || len > NPIQ_TAPE_LEN) {
+        if (s->len) {                    /* emptied: the table restarts from zero */
+            for (k = 0; k < UI_TAPE_BUCKETS; k++)
+                u->peak[k] = 0;
+            changed = 1;
+        }
+        s->len = 0;
+        s->next = 0;
+        return changed;
+    }
+    firsts = v32(&t->firsts);
+    erased = v32(&t->erase_ack);
+    if (len != s->len || firsts != s->firsts || erased != s->erased) {   /* a new loop: restart */
+        for (k = 0; k < UI_TAPE_BUCKETS; k++)
+            u->peak[k] = 0;
+        s->len = len;
+        s->firsts = firsts;
+        s->erased = erased;
+        s->next = 0;
+        changed = 1;
+    }
+    line = t->line;   /* adding the qualifier needs no cast */
+    for (k = 0; k < LIVE_TAPE_SCAN; k++) {
+        uint32_t b = (s->next + k) % UI_TAPE_BUCKETS;
+        uint32_t lo = b * len / UI_TAPE_BUCKETS, hi = (b + 1u) * len / UI_TAPE_BUCKETS, i, m = 0;   /* < 2^25 */
+        for (i = lo; i < hi; i++) {
+            int v = line[i];
+            uint32_t a = (uint32_t)(v < 0 ? -v : v);
+            if (a > m)
+                m = a;
+        }
+        m >>= 7;
+        if (m > 255u)
+            m = 255u;
+        if (u->peak[b] != (uint8_t)m) {
+            u->peak[b] = (uint8_t)m;
+            changed = 1;
+        }
+    }
+    s->next = (s->next + LIVE_TAPE_SCAN) % UI_TAPE_BUCKETS;
+    return changed;
+}
+
+static uint32_t clamp_pos(uint32_t p, uint32_t len)
+{
+    return len && p < len ? p : 0u;
+}
+
+uint32_t live_tape_fill(const npiq_tape *t, const npiq_tape_cfg *c, uint32_t steps, ui_tape *u)
+{
+    uint32_t len = 0, w = 0, rd = 0, fl = 0, gws = 0, gn = 0, gon = 0, mode = 0, rec = 0, moved, set;
+    int speed = 100 + (c ? c->speed : 0);
+    if (t && t->line) {
+        len = v32(&t->len);
+        if (len > NPIQ_TAPE_LEN)
+            len = 0;
+        rec = v32(&t->rec);
+        w = clamp_pos(v32(&t->w), len);
+        rd = clamp_pos(v32(&t->rd.i), len);
+        gon = v32(&t->gon) != 0u;
+        if (gon) {
+            fl = clamp_pos(v32(&t->fl.i), len);
+            gws = clamp_pos(v32(&t->gws), len);
+            gn = v32(&t->gn);
+            if (gn > len)
+                gn = len;
+            mode = v32(&t->glitch_mode) & 15u;
+        }
+    }
+    if (speed < UI_SPEED_MIN)
+        speed = UI_SPEED_MIN;
+    if (speed > UI_SPEED_MAX)
+        speed = UI_SPEED_MAX;
+    if (steps < 1u)
+        steps = 1u;
+    if (steps > NPIQ_STEPS_MAX)
+        steps = NPIQ_STEPS_MAX;
+    moved = len != u->len || w != u->w || rd != u->rd || fl != u->fl || gws != u->gws || gn != u->gn ||
+            gon != u->gon || mode != u->mode;
+    u->len = len;
+    u->w = w;
+    u->rd = rd;
+    u->fl = fl;
+    u->gws = gws;
+    u->gn = gn;
+    u->gon = (uint8_t)gon;
+    u->mode = (uint8_t)mode;
+    u->writing = (uint8_t)(rec == NPIQ_TAPE_FIRST || rec == NPIQ_TAPE_DUB);
+    {
+        uint32_t rev = c ? c->rev != 0u : 0u, dub = c ? (c->dub > 100u ? 100u : c->dub) : 0u;
+        uint32_t input = c ? 100u - (c->input_off > 100u ? 100u : c->input_off) : 100u;
+        set = steps != u->steps || (uint32_t)speed != u->speed || rev != u->rev || dub != u->dub || input != u->input;
+        u->steps = (uint8_t)steps;
+        u->speed = (uint8_t)speed;
+        u->rev = (uint8_t)rev;
+        u->dub = (uint8_t)dub;
+        u->input = (uint8_t)input;
+    }
+    return (moved ? LIVE_TAPE_MOVED : 0u) | (set ? LIVE_TAPE_SET : 0u);
+}
+
+uint32_t live_tape_steps(const npiq_pattern *p)
+{
+    return lane_len(&p->trk[NPIQ_TRACK_TAPE]);
 }

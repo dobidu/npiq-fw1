@@ -96,6 +96,68 @@ static void format_count(unsigned v, char out[4])
     out[n] = '\0';
 }
 
+/* ---- the TAPE (plan 06-04, docs/UI.md) ------------------------------------------------------------------ */
+
+int ui_tape_speed_x(int speed)
+{
+    return UI_SPEED_X0 + stage_clamp(speed, UI_SPEED_MIN, UI_SPEED_MAX) - UI_SPEED_MIN;
+}
+
+int ui_tape_bar_x(int pct)
+{
+    return UI_BAR_X0 + stage_clamp(pct, 0, 100);
+}
+
+int ui_tape_spoke(uint32_t pos)
+{
+    return (int)((pos % UI_REEL_TURN) * 64u / UI_REEL_TURN);   /* < 44 117 x 64 */
+}
+
+int ui_tape_step_px(uint32_t pos, uint32_t len, int steps)
+{
+    if (!len || steps < 1)
+        return 0;
+    return (int)(pos * (uint32_t)steps * UI_STEP_W / len);     /* <= 131 071 x 64 x 12 < 2^27 */
+}
+
+/* the largest peak over the loop's part [p0, p1) of a whole of n (px, any unit), at least one bucket */
+static int tape_peak(const ui_tape *tp, uint32_t p0, uint32_t p1, uint32_t n)
+{
+    uint32_t b0 = p0 * UI_TAPE_BUCKETS / n, b1 = p1 * UI_TAPE_BUCKETS / n, b;
+    int m = 0;
+    if (b1 <= b0)
+        b1 = b0 + 1u;
+    for (b = b0; b < b1 && b < UI_TAPE_BUCKETS; b++)
+        if (tp->peak[b] > m)
+            m = tp->peak[b];
+    return m;
+}
+
+/* LANE 4 (STAGE) or a TIME band with focus TAPE: the wave on the steps' axis (decision A: step s of the page at loop
+ * fraction s / L), dithered in the LANE's colour (E); the slices' starts as ticks at the band's bottom; the sounding
+ * head as a marker at its top, where it really is (audit S3) */
+static void tape_lane(const ui_stage *m, const ui_lane *l, ui_band *b, int zero, uint16_t c)
+{
+    const ui_tape *tp = &m->tape;
+    int steps = tp->steps ? tp->steps : 1, k;
+    uint32_t whole = (uint32_t)steps * UI_STEP_W, first = (uint32_t)l->page * UI_PAGE_STEPS * UI_STEP_W, x;
+    int head = ui_tape_step_px(tp->rd, tp->len, steps) - (int)first;
+    for (x = 0; x < UI_PAGE_STEPS * UI_STEP_W && first + x < whole; x++) {
+        int h = tape_peak(tp, first + x, first + x + 1u, whole) * UI_LANE_REACH / 255;
+        if (h > 0)
+            ui_dither(b, UI_LANE_X0 + (int)x, zero - h, 1, 2 * h + 1, c);
+    }
+    for (k = 0; k < UI_TAPE_SLICES; k++) {
+        int px = (int)((uint32_t)k * whole / UI_TAPE_SLICES) - (int)first;
+        if (px >= 0 && px < UI_PAGE_STEPS * UI_STEP_W)
+            ui_vline(b, UI_LANE_X0 + px, b->y0 + UI_BAND_H - 4, b->y0 + UI_BAND_H - 2, UI_C_GRID);
+    }
+    if (head >= 0 && head < UI_PAGE_STEPS * UI_STEP_W)
+        for (k = 0; k < UI_TAPE_MARK_H; k++)   /* a small triangle pointing down */
+            ui_hline(b, UI_LANE_X0 + head - (UI_TAPE_MARK_H - 1 - k), UI_LANE_X0 + head + (UI_TAPE_MARK_H - 1 - k),
+                     b->y0 + 1 + k, c);
+}
+
 static void lane_band(const ui_stage *m, int t, ui_band *b)
 {
     const ui_lane *l = &m->lane[t];
@@ -123,6 +185,9 @@ static void lane_band(const ui_stage *m, int t, ui_band *b)
                 UI_LANE_X0 - 5);
         ui_fill(b, 0, b->y0 + 4, 2, 32, c);   /* focus bar, beside the label */
     }
+
+    if (tr == UI_TRK_TAPE && m->tape.len)
+        tape_lane(m, l, b, zero, c);     /* the loop's wave behind the GRID and the dots (plan 06-04) */
 
     /* GRID: ZERO-LINE and a ruler tick at each beat (steps 1, 5, 9, 13); on TIME the ruler stops at the TRACK's
      * length (a page past it: the ZERO-LINE only) */
@@ -845,9 +910,188 @@ static void rows_band(const ui_stage *m, ui_band *b)
     }
 }
 
+static void disc(ui_band *b, int cx, int cy, int r, uint16_t c);
+
+static const int8_t tape_sin[64] = {
+    0, 12, 25, 37, 49, 60, 71, 81, 90, 98, 106, 112, 117, 122, 125, 126, 127, 126, 125, 122, 117, 112, 106, 98, 90, 81,
+    71, 60, 49, 37, 25, 12, 0, -12, -25, -37, -49, -60, -71, -81, -90, -98, -106, -112, -117, -122, -125, -126, -127,
+    -126, -125, -122, -117, -112, -106, -98, -90, -81, -71, -60, -49, -37, -25, -12
+};
+
+/* a circle's outline, radius r (8-way symmetric) */
+static void circle(ui_band *b, int cx, int cy, int r, uint16_t c)
+{
+    int x = r, y = 0, e = 1 - r;
+    while (x >= y) {
+        ui_px(b, cx + x, cy + y, c); ui_px(b, cx - x, cy + y, c); ui_px(b, cx + x, cy - y, c); ui_px(b, cx - x, cy - y, c);
+        ui_px(b, cx + y, cy + x, c); ui_px(b, cx - y, cy + x, c); ui_px(b, cx + y, cy - x, c); ui_px(b, cx - y, cy - x, c);
+        y++;
+        if (e < 0) {
+            e += 2 * y + 1;
+        } else {
+            x--;
+            e += 2 * (y - x) + 1;
+        }
+    }
+}
+
+/* a reel: the flange (its full radius, GRID: the scale), the tape pack to radius rp (the colour), the hub, and the
+ * spokes at angle index a (one turn = 64), black over the pack and coloured past it; spoke 0 marked with a square at
+ * its tip, so the reel's symmetry is a whole turn (audit M3) */
+static void reel(ui_band *b, int cx, int cy, int rp, int a, uint16_t c)
+{
+    int k, r;
+    circle(b, cx, cy, UI_REEL_R, UI_C_GRID);
+    if (rp > UI_REEL_HUB)
+        disc(b, cx, cy, rp, c);
+    disc(b, cx, cy, UI_REEL_HUB, UI_C_BLACK);
+    circle(b, cx, cy, UI_REEL_HUB, c);
+    for (k = 0; k < UI_REEL_SPOKE; k++) {
+        int i = (a + k * 64 / UI_REEL_SPOKE) & 63, sx = tape_sin[(i + 16) & 63], sy = tape_sin[i], ex = 0, ey = 0;
+        for (r = UI_REEL_HUB; r <= UI_REEL_R - 2; r++) {
+            ex = cx + (r * sx + (sx < 0 ? -63 : 63)) / 127;
+            ey = cy + (r * sy + (sy < 0 ? -63 : 63)) / 127;
+            ui_px(b, ex, ey, r <= rp ? UI_C_BLACK : c);
+        }
+        if (k == 0)
+            ui_fill(b, ex - 1, ey - 1, 3, 3, r <= rp + 1 ? UI_C_BLACK : c);
+    }
+}
+
+/* a number from x (small, the GRID's grey) */
+static void tape_num(ui_band *b, int x, int y, unsigned v)
+{
+    char num[6];
+    format_u(v, num);
+    ui_text(b, x, y, UI_TEXT_LABEL, num, ui_dim(UI_C_TEXT), UI_C_BLACK, UI_W - 1);
+}
+
+/* SOUND page 1 with focus TAPE, bands 1-2 (drawn whole into each band; the primitives clip): the reels (B), the tape
+ * path past the head block, the fwd / rev arrow, the speed ruler (25-200 %, 1 px a %) with its marker, the dub and
+ * input bars (0-100 %, 1 px a %) */
+static void tape_fig_band(const ui_stage *m, ui_band *b)
+{
+    const ui_tape *tp = &m->tape;
+    uint16_t c = ui_track_colour[UI_TRK_TAPE];
+    int a = ui_tape_spoke(tp->rd), played = 0, k, x, y;
+    if (tp->len)
+        played = (int)(tp->rd * (uint32_t)(UI_REEL_R - UI_REEL_HUB) / tp->len);   /* < 2^21 */
+    reel(b, UI_REEL_L_X, UI_REEL_Y, tp->len ? UI_REEL_R - played : 0, a, c);   /* supply: what is left to play */
+    reel(b, UI_REEL_R_X, UI_REEL_Y, tp->len ? UI_REEL_HUB + played : 0, a, c); /* take-up: what has played */
+    /* the tape path under the reels, past the head block */
+    ui_hline(b, UI_REEL_L_X, UI_REEL_R_X, UI_REEL_Y + UI_REEL_R, ui_dim(c));
+    ui_fill(b, (UI_REEL_L_X + UI_REEL_R_X) / 2 - 5, UI_REEL_Y + UI_REEL_R - 6, 11, 5, UI_C_GRID);
+    /* the direction: an arrow between the reels */
+    y = UI_REEL_Y - 8;
+    x = (UI_REEL_L_X + UI_REEL_R_X) / 2;
+    ui_hline(b, x - 14, x + 14, y, c);
+    for (k = 1; k <= 4; k++) {
+        int tip = tp->rev ? x - 14 + k : x + 14 - k;
+        ui_vline(b, tip, y - k, y + k, c);
+    }
+    /* the speed ruler: its numbers above it, ticks at 25, 50, 100, 150, 200 (100 longer), the marker under it */
+    ui_text(b, 4, UI_SPEED_Y - 15, UI_TEXT_LABEL, ui_str(UI_S_SPEED), ui_dim(UI_C_TEXT), UI_C_BLACK, UI_FIG_X0 - 1);
+    ui_hline(b, ui_tape_speed_x(UI_SPEED_MIN), ui_tape_speed_x(UI_SPEED_MAX), UI_SPEED_Y, UI_C_GRID);
+    {
+        static const uint8_t tick[5] = { 25, 50, 100, 150, 200 };
+        for (k = 0; k < 5; k++)
+            ui_vline(b, ui_tape_speed_x(tick[k]), UI_SPEED_Y - (tick[k] == 100 ? 3 : 2), UI_SPEED_Y, UI_C_GRID);
+        tape_num(b, ui_tape_speed_x(25), UI_SPEED_Y - 15, 25);
+        tape_num(b, ui_tape_speed_x(100) - 11, UI_SPEED_Y - 15, 100);
+        tape_num(b, ui_tape_speed_x(200) - 22, UI_SPEED_Y - 15, 200);
+    }
+    x = ui_tape_speed_x(tp->speed);
+    for (k = 0; k < 4; k++)                  /* a triangle under the ruler, pointing up at the speed */
+        ui_hline(b, x - k, x + k, UI_SPEED_Y + 1 + k, c);
+    /* dub and input: a frame (the 0-100 % scale, a tick at 50) and the fill */
+    for (k = 0; k < 2; k++) {
+        int by = UI_BAR_Y + k * UI_BAR_DY, v = k ? tp->input : tp->dub;
+        ui_rect(b, ui_tape_bar_x(0) - 1, by - 1, 100 + 3, UI_BAR_HGT + 2, UI_C_GRID);
+        ui_vline(b, ui_tape_bar_x(50), by - 1, by + UI_BAR_HGT, UI_C_GRID);
+        if (v > 0)
+            ui_fill(b, ui_tape_bar_x(0), by, ui_tape_bar_x(v) - ui_tape_bar_x(0), UI_BAR_HGT, c);
+    }
+    ui_text(b, UI_BAR_X0 - 30, UI_BAR_Y - 2, UI_TEXT_LABEL, ui_str(UI_S_DUB), ui_dim(UI_C_TEXT), UI_C_BLACK,
+            UI_BAR_X0 - 3);
+    ui_text(b, ui_tape_bar_x(100) + 6, UI_BAR_Y + UI_BAR_DY - 5, UI_TEXT_LABEL, ui_str(UI_S_INPUT), ui_dim(UI_C_TEXT),
+            UI_C_BLACK, UI_W - 1);
+}
+
+/* a loop position's column in the SOUND wave (192 px the whole loop) */
+static int tape_wave_x(const ui_tape *tp, uint32_t pos)
+{
+    return UI_LANE_X0 + (int)(pos * (uint32_t)UI_SIG_COLS / tp->len);   /* < 131 071 x 192 < 2^25 */
+}
+
+/* SOUND page 1 with focus TAPE, bands 3-4: the whole loop's wave around its ZERO-LINE, the 8 slices' starts numbered,
+ * the sounding head (white), the write head (red, only while writing), and a gesture's window, flow head (dim) and
+ * mode words (C); an empty TAPE: the ZERO-LINE, the slice grid and none */
+static void tape_wave_band(const ui_stage *m, ui_band *b)
+{
+    const ui_tape *tp = &m->tape;
+    uint16_t c = ui_track_colour[UI_TRK_TAPE];
+    int k, x;
+    if (tp->len)
+        for (x = 0; x < UI_SIG_COLS; x++) {
+            int h = tape_peak(tp, (uint32_t)x, (uint32_t)x + 1u, UI_SIG_COLS) * UI_TWAVE_REACH / 255;
+            if (h > 0)
+                ui_vline(b, UI_LANE_X0 + x, UI_TWAVE_ZERO - h, UI_TWAVE_ZERO + h, c);
+        }
+    ui_hline(b, UI_LANE_X0, UI_W - 1, UI_TWAVE_ZERO, UI_C_GRID);
+    for (k = 0; k < UI_TAPE_SLICES; k++) {
+        x = UI_LANE_X0 + k * (UI_SIG_COLS / UI_TAPE_SLICES);
+        ui_vline(b, x, UI_TWAVE_HEAD_Y0, UI_TWAVE_HEAD_Y0 + 3, UI_C_GRID);
+        ui_vline(b, x, UI_TWAVE_HEAD_Y1 - 3, UI_TWAVE_HEAD_Y1 - 1, UI_C_GRID);
+        tape_num(b, x + 3, UI_TWAVE_NUM_Y - 1, (unsigned)k + 1u);
+    }
+    if (!tp->len) {
+        ui_text(b, UI_LANE_X0 + 4, 3 * UI_BAND_H + 4, UI_TEXT_LABEL, ui_str(UI_S_NONE), UI_C_TEXT, UI_C_BLACK, UI_W - 1);
+        return;
+    }
+    if (tp->gon && tp->gn) {                  /* the window: a bracket over it (in two pieces when it wraps) */
+        uint32_t e = tp->gws + tp->gn;
+        int x0 = tape_wave_x(tp, tp->gws), y = UI_TWAVE_HEAD_Y0 + 6;
+        if (e <= tp->len) {
+            int x1 = e == tp->len ? UI_W - 1 : tape_wave_x(tp, e);
+            ui_hline(b, x0, x1, y, c);
+            ui_vline(b, x0, y, y + 3, c);
+            ui_vline(b, x1, y, y + 3, c);
+        } else {
+            int x1 = tape_wave_x(tp, e - tp->len);
+            ui_hline(b, x0, UI_W - 1, y, c);
+            ui_vline(b, x0, y, y + 3, c);
+            ui_hline(b, UI_LANE_X0, x1, y, c);
+            ui_vline(b, x1, y, y + 3, c);
+        }
+    }
+    if (tp->gon)
+        ui_vline(b, tape_wave_x(tp, tp->fl), UI_TWAVE_HEAD_Y0 + 10, UI_TWAVE_HEAD_Y1 - 6, ui_dim(UI_C_TEXT));
+    ui_vline(b, tape_wave_x(tp, tp->rd), UI_TWAVE_HEAD_Y0 + 10, UI_TWAVE_HEAD_Y1 - 6, UI_C_TEXT);
+    if (tp->writing)
+        ui_vline(b, tape_wave_x(tp, tp->w), UI_TWAVE_HEAD_Y0 + 10, UI_TWAVE_HEAD_Y1 - 6, UI_C_RED);
+    if (tp->gon && tp->mode) {               /* the mode's words, top of band 3 */
+        int w = tp->mode & 3, xx = UI_LANE_X0 + 4;
+        if (w >= 2) {
+            enum ui_str_id s = w == 2 ? UI_S_FREEZE : UI_S_REPEAT;
+            ui_text(b, xx, 3 * UI_BAND_H + 2, UI_TEXT_LABEL, ui_str(s), UI_C_TEXT, UI_C_BLACK, UI_W - 1);
+            xx += ui_text_width(UI_TEXT_LABEL, ui_str(s)) + 8;
+        }
+        if (tp->mode & 4) {
+            ui_text(b, xx, 3 * UI_BAND_H + 2, UI_TEXT_LABEL, ui_str(UI_S_REV), UI_C_TEXT, UI_C_BLACK, UI_W - 1);
+            xx += ui_text_width(UI_TEXT_LABEL, ui_str(UI_S_REV)) + 8;
+        }
+        if (tp->mode & 8)
+            ui_text(b, xx, 3 * UI_BAND_H + 2, UI_TEXT_LABEL, ui_str(UI_S_HALF), UI_C_TEXT, UI_C_BLACK, UI_W - 1);
+    }
+}
+
 static void sound_band(const ui_stage *m, int band, ui_band *b)
 {
     const ui_sound *sd = &m->sound;
+    if (sd->kind == UI_SND_TAPE && m->page != 2) {   /* plan 06-04: the reels and the wave */
+        (band <= 2 ? tape_fig_band : tape_wave_band)(m, b);
+        return;
+    }
     if (sd->empty) {
         if (band == 2)
             ui_text(b, UI_LANE_X0 + 4, b->y0 + 14, UI_TEXT_LABEL, ui_str(UI_S_NONE), UI_C_TEXT, UI_C_BLACK, UI_W - 1);
@@ -1106,6 +1350,20 @@ static void disc(ui_band *b, int cx, int cy, int r, uint16_t c)
     }
 }
 
+/* AC-24 (audit M2): each pictogram's box, x, y from the band's top, w, h; status_band draws inside them only */
+const uint8_t ui_status_box[UI_STATUS_BOXES][4] = {
+    { 2, 2, 48, 24 },     /* BPM digits */
+    { 2, 27, 48, 12 },    /* bpm */
+    { 56, 15, 10, 11 },   /* play */
+    { 71, 15, 11, 11 },   /* rec */
+    { 88, 11, 13, 18 },   /* SCENE */
+    { 106, 14, 25, 15 },  /* clock and its lock line */
+    { 138, 17, 38, 7 },   /* mutes */
+    { 182, 13, 9, 12 },   /* step lock */
+    { 197, 15, 11, 11 },  /* TAPE reel */
+    { 216, 16, 18, 9 },   /* battery */
+};
+
 static void status_band(const ui_stage *m, ui_band *b)
 {
     int cy = b->y0 + 20, i;
@@ -1143,7 +1401,7 @@ static void status_band(const ui_stage *m, ui_band *b)
     }
     /* TAPE recording: a reel, x 197..207, red only when recording */
     {
-        uint16_t c = m->tape_rec ? UI_C_RED : off;
+        uint16_t c = m->tape_rec == UI_TAPE_WRITING ? UI_C_RED : (m->tape_rec == UI_TAPE_ARMED ? lit : off);
         disc(b, 202, cy, 5, c);
         disc(b, 202, cy, 1, UI_C_BLACK);
     }

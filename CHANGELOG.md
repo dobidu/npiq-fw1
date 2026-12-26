@@ -7,6 +7,20 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 6 — TAPE and glitch (host, before M1)
 
+- **06-04** The TAPE on the screens (docs/UI.md "The TAPE on the screens"):
+  - **SOUND page 1, focus TAPE**: two reels on a speed ruler (25–200 % at 1 px a %), dub and input bars, the
+    direction arrow; one marked spoke turns half a turn a second at 100 %. Bands 3–4: the whole loop's wave with its
+    8 numbered slices, the read head, the flow head during a gesture, the write head in red while writing, the glitch
+    window and its mode words (`freeze`, `repeat`, `rev`, `half`).
+  - **LANE 4**: the loop's wave dithered behind the steps on the steps' axis, the sounding head as a triangle, slice
+    ticks; pages past the length empty.
+  - **Status reel** in band 5: grey idle, white armed, red writing; the same pixels in each state.
+  - **Reading**: `live_tape_scan` (256 peak buckets, 32 a UI cycle, restarts on a new loop) and `live_tape_fill`
+    (volatile word reads, clamped positions). Nothing new on the audio side.
+  - **Checks**: four UI goldens (`sound-tape`, `sound-tape-glitch`, `stage-tape`, `time-tape`; the 30 older scenes
+    bit for bit), `ui_render --status-sweep` (AC-24, the pictogram boxes) and `--knob-step` (AC-22),
+    `test_tape_scan` / `test_tape_fill`, the app-sim `tape` check (red only on the write head and the two pictograms
+    while writing). Every audio golden unchanged.
 - **06-03** The glitch LAYER (docs/TAPE.md "Glitch"):
   - **ARP held + white keys 1–8**: freeze (a 46 ms window), repeat 1/4 → 1/64 at the tempo (no quantize), reverse,
     half speed; reverse and half stack; the last mode key pressed wins. Intensity fixed at 127 until M0.

@@ -168,7 +168,45 @@ four (label in grey, value in white). The words of the figure stand left of it, 
   | CLOUD | cutoff (Hz), reso, fenv (st), osc | wave, width (%), tune (ct), key (%) |
 
   While the TRACK plays a factory patch (own 0), `patch` is written under each column in GRID grey, as on PITCH.
-- **KIT and TAPE:** no patch. Band 2 says `none`; every other band and the knob row are empty.
+- **KIT:** no patch. Band 2 says `none`; every other band and the knob row are empty. The TAPE has its own page
+  (below).
+
+## The TAPE on the screens (06-04)
+
+The screens read the TAPE (docs/TAPE.md) from the UI side only: aligned words and the line, never a wait on the
+render. `live_tape_scan` (`app/npiq/live.c`) reads the loop into 256 peak buckets (bucket b holds
+`max |s| >> 7` over `[b len / 256, (b + 1) len / 256)`), 32 buckets a call, so a whole pass takes 8 UI cycles; it
+starts over when the length, the first-pass count or the erase count changes, and an empty TAPE (len 0) keeps the
+table at zero with no work. `live_tape_fill` copies the heads, the gesture and the settings into `ui_tape`, clamping
+each position into the loop.
+
+- **SOUND, page 1 (focus TAPE).** Knobs: `speed` (%), `rev` (fwd/rev), `dub` (%), `input` (%).
+  - Bands 1–2, the transport. Two reels on a tape path, the head block between them, an arrow for the direction.
+    Each reel has one marked spoke that turns with the read head: half a turn a second at 100 % (`UI_REEL_TURN`,
+    44 117 half-rate samples a turn), so at 200 % and a 100 ms redraw a spoke moves 34°, never enough to look
+    backwards. The tape pack moves from the supply reel to the take-up reel as the head goes through the loop.
+    Under them: the speed ruler, 25–200 % at 1 px a %, `25`, `100`, `200` written, a marker under it; the dub and
+    input bars, 1 px a %, with a tick at 50 %.
+  - Bands 3–4, the loop. The whole loop's wave around a ZERO-LINE (each column a bucket's peak), cut into its
+    8 numbered slices. The read head in white; the flow head dim while a glitch gesture holds the sounding head
+    elsewhere; the write head in red while the TAPE writes (the only red on the page). A gesture's window is a
+    bracket over the wave (two pieces when it wraps), with its mode words above (`freeze`, `repeat`, `rev`, `half`).
+    An empty TAPE says `none`.
+- **LANE 4 on the STAGE and TIME.** The loop's wave is drawn behind the steps, on the steps' axis: step s of a page
+  sits at loop fraction s / L, L being TRACK 4's length (decision A). The wave is dithered (every other pixel), so
+  the solid step dots stay distinct in grey (AC-18). The sounding head is a small triangle over the LANE at its true
+  place; the flow head is shown on SOUND only. Slice starts are ticks at the band's foot in GRID grey. On TIME, a page
+  past the length shows only the ZERO-LINE.
+- **The status reel (band 5).** A reel pictogram in a fixed box: GRID grey when idle, white when armed, red while
+  writing (`tape_rec` 0 / 2 / 1; the value 1 keeps 05-era `rec.png` unchanged). Its pixels are the same in all three
+  states, only the colour changes.
+- **The pictogram boxes (AC-24).** Band 5's ten pictograms each live in a fixed box (`ui_status_box`); no two boxes
+  overlap. `ui_render --status-sweep` draws band 5 over 9 216 state combinations and fails if any lit pixel falls
+  outside exactly one box, if any box is never lit, or if the reel's pixel set differs between its states.
+- **One unit, one pixel (AC-22).** `ui_render --knob-step` turns each TAPE knob one unit on `sound-tape` and checks
+  that its part of the figure moves 1 px and band 0 shows the value with its unit.
+- **Redraw.** `tape_frame` (`app/npiq/app.c`) runs each UI cycle: the reel's colour marks band 5; a scan or a moved
+  head marks the shown bands, at most every 100 ms on SOUND and 125 ms on a LANE.
 
 ## SOUND, page 2: the envelopes (04-08)
 
