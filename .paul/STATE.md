@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 7 of 8 (Persistência, MIDI e acabamento) — 3 de 6, próximo 07-04 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-03 closed (UNIFY)
-Status: Ready to plan 07-04
-Last activity: 2026-12-27 — 07-03 UNIFY, checkpoint approved by Carlos
+Phase: 7 of 8 (Persistência, MIDI e acabamento) — Planning 07-04, 3 de 6 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 07-04 created (draft), decisions 1–7 open with Carlos
+Status: PLAN created, awaiting decisions
+Last activity: 2026-12-27 — Created 07-04-PLAN.md
 
 Progress:
 - Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
@@ -35,7 +35,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [07-03 loop closed]
+  ✓        ○        ○     [07-04 plan created, decisions open]
 ```
 
 ## Accumulated Context
@@ -403,9 +403,9 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-26
-Stopped at: 07-03 UNIFY (loop fechado)
-Next action: /paul:plan para a 07-04 (clock externo + entrada USB na TAPE)
-Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-03-SUMMARY.md
+Stopped at: 07-04 PLAN created (rascunho; decisões 1–7 com Carlos; 7 = RAM, regra STOP: rota USB 2 048 B, SRAM 2 032 B abaixo da folga)
+Next action: decisões 1–7 de Carlos, depois /paul:audit
+Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-04-PLAN.md
 Resume context:
 - 07-03: MIDI USB — tap no render (6 B/entrada, 24 por chamada), midi.c (linha linear L = 2 blocos, anel SPSC 64, reserva de offs), app_tick_fast XIP 4 pacotes; canais 1–4 = TRACKS, mapa em docs/MIDI.md (congelado p/ 1.0); clock de entrada só contado (midi_rt_in) → 07-04; PC 0–7 → load_ask
 - Margens após 07-03: SRAM livre 8 208 (reserva 8 192: 16 B!); .app_ram 45 852 de 46 080; motor 24 568 de 24 576; custo MIDI 359,5 de 407 da reserva; imagem 269 244 B
