@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 
 Milestone: v0.1 Initial Release
 Phase: 7 of 8 (Persistência, MIDI e acabamento) — 07-05 fechado, 5 de 7 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-05 complete (UNIFY); next 07-06
-Status: Ready for next PLAN
-Last activity: 2026-12-27 — 07-05 UNIFY (07-05-SUMMARY.md)
+Plan: 07-06 created, decisions 1–5 open (awaiting Carlos)
+Status: PLAN created, ready for AUDIT / APPLY
+Last activity: 2026-12-27 — Created 07-06-PLAN.md
 
 Progress:
 - Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
@@ -35,7 +35,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [07-05 loop complete - ready for 07-06 PLAN]
+  ✓        ○        ○     [07-06 plan created, awaiting decisions]
 ```
 
 ## Accumulated Context
@@ -411,9 +411,9 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-27
-Stopped at: 07-05 UNIFY (loop fechado)
-Next action: /paul:plan 07-06 (SETUP no GLO: CLEAN SCREEN, andamento, ajustes; abertura; glifo w/m)
-Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-05-SUMMARY.md
+Stopped at: 07-06 PLAN criado (decisões 1–5 abertas)
+Next action: Carlos decide 1–5 da 07-06; depois /paul:audit 07-06, /paul:apply 07-06
+Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-06-PLAN.md
 Resume context:
 - 07-05: overlay ui_stage (ovl/hi/blk, ui_block 4x4, gate em ui_stage_band); app/npiq/layers.[ch] (8 tabelas LAYER, help[5][2], respiração 64 passos); legenda 300 ms, giro esconde; HOME tap na soltura, ajuda segurado; REC/SEL acendem a tabela; SAVE 1 Hz; testes legend/help/leds.txt, gen_layers_check (697), check_leds (+2 negativos), mutate_layers 38/38
 - Margens após 07-05: SRAM livre 12 432 (reserva 8 192); .app_ram 46 064 de 46 080 (16 B); motor 24 572; custo inalterado; imagem 281 180 B
