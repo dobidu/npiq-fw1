@@ -42,6 +42,7 @@
 #include "ui_fixtures.h"
 #include "../core/seq/demo.h"
 #include "../app/npiq/live.h"
+#include "../app/npiq/layers.h"
 #include "../ui/strings.h"
 #include "../core/npiq.h"
 
@@ -375,6 +376,32 @@ static const struct { const char *name, *base; uint8_t wear, tick, clean; } wear
     { "stage-clean", "basic", 100, 5, 1 },
 };
 
+/* the overlay scenes (plan 07-05): a base scene with a LAYER's legend (state) or the help (help 1: the base's screen
+ * and page), from app/npiq/layers.c's tables, the emphasis as the app computes it (layers_hi) */
+static const struct {
+    const char *name, *base;
+    uint8_t help, state, slot, focus, mutes, type;
+} ovl_scenes[] = {
+    { "legend-arp", "basic", 0, LAYER_ARP, 0, 0, 0, 0 },
+    { "legend-save", "basic", 0, LAYER_SAVE, 0, 0, 0, 0 },
+    { "legend-copy", "basic", 0, LAYER_COPY, 0, 0, 0, 0 },
+    { "legend-fx", "basic", 0, LAYER_FX, 0, 0, 0, 0 },
+    { "legend-rec-keys", "basic", 0, LAYER_REC_KEYS, 0, 0, 1u << UI_TRK_FM, 0 },
+    { "legend-rec-steps", "basic", 0, LAYER_REC_STEPS, 0, 0, 0, STEPS_TYPE_MONO },
+    { "legend-sel-keys", "basic", 0, LAYER_SEL_KEYS, 0, UI_TRK_KIT, 0, 0 },
+    { "legend-sel-steps", "basic", 0, LAYER_SEL_STEPS, 0, UI_TRK_KIT, 0, STEPS_TYPE_MONO },
+    { "help-stage", "basic", 1, 0, 0, 0, 0, 0 },
+    { "help-stage2", "stage2-morph", 1, 0, 0, 0, 0, 0 },
+    { "help-time", "time-kit", 1, 0, 0, 0, 0, 0 },
+    { "help-time2", "time2-kit", 1, 0, 0, 0, 0, 0 },
+    { "help-pitch", "pitch-fm", 1, 0, 0, 0, 0, 0 },
+    { "help-pitch2", "pitch2-cloud", 1, 0, 0, 0, 0, 0 },
+    { "help-sound", "sound-fm", 1, 0, 0, 0, 0, 0 },
+    { "help-sound2", "sound2-fm", 1, 0, 0, 0, 0, 0 },
+    { "help-signal", "signal-p1", 1, 0, 0, 0, 0, 0 },
+    { "help-signal2", "signal-p2", 1, 0, 0, 0, 0, 0 },
+};
+
 static uint16_t sw0[UI_W * UI_BAND_H * UI_BANDS], sw1[UI_W * UI_BAND_H * UI_BANDS];
 static uint8_t sw_prot[UI_W * UI_BAND_H * UI_BANDS];
 static int sw_boxes;   /* the most text boxes one band recorded (UI_WEAR_RECTS must exceed it by >= 4) */
@@ -506,7 +533,7 @@ static void bench(const char *scene, ui_stage *m, ui_band *band, int n)
 int main(int argc, char **argv)
 {
     const char *scene = NULL, *out = NULL, *text = NULL;
-    int scale = 1, i, k, wear = -1, tick = -1, clean = -1, sweep = 0, nbench = 0;
+    int scale = 1, i, k, oi = -1, wear = -1, tick = -1, clean = -1, sweep = 0, nbench = 0;
     double visible = 0;
     const char *wname = NULL;
     static uint16_t screen[UI_W * UI_BAND_H * UI_BANDS];
@@ -561,6 +588,11 @@ int main(int argc, char **argv)
                 tick = wear_scenes[k].tick;
             if (clean < 0)
                 clean = wear_scenes[k].clean;
+        }
+    for (k = 0; k < (int)(sizeof ovl_scenes / sizeof ovl_scenes[0]); k++)
+        if (!strcmp(scene, ovl_scenes[k].name)) {
+            oi = k;
+            scene = ovl_scenes[k].base;
         }
     band.px = band_px;
     if (!strcmp(scene, "stage2-morph") || !strcmp(scene, "stage-scenes")) {
@@ -729,6 +761,20 @@ int main(int argc, char **argv)
     } else if ((k = ui_fixture_find(scene)) < 0 || ui_fixture(k, &m) != 0) {
         fprintf(stderr, "ui_render: unknown scene %s\n", scene);
         return 2;
+    }
+    if (oi >= 0) {                         /* the overlay over the base (plan 07-05) */
+        if (ovl_scenes[oi].help) {
+            m.ovl = UI_OVL_HELP;
+            m.blk = layers_help(m.screen, m.page);
+            m.hi = 0;
+        } else {
+            layer_now now = { 0, 0, 0, 0, 0 };
+            now.slot = ovl_scenes[oi].slot, now.focus = ovl_scenes[oi].focus;
+            now.mutes = ovl_scenes[oi].mutes, now.type = ovl_scenes[oi].type;
+            m.ovl = UI_OVL_LEGEND;
+            m.blk = layers_get((enum layer_state)ovl_scenes[oi].state);
+            m.hi = layers_hi((enum layer_state)ovl_scenes[oi].state, &now);
+        }
     }
     if (wear >= 0)
         m.wear = (uint8_t)wear;

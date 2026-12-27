@@ -10,6 +10,7 @@
 #define UI_C_BLACK  UI_RGB(0x00, 0x00, 0x00)
 #define UI_C_TEXT   UI_RGB(0xFF, 0xFF, 0xFF)
 #define UI_C_GRID   UI_RGB(0x3A, 0x3A, 0x3A)   /* grid, ZERO-LINE, ruler, unlit pictograms */
+#define UI_C_MUTED  UI_RGB(0x90, 0x90, 0x90)   /* the overlay's names (plan 07-05): text, between GRID and TEXT */
 #define UI_C_KIT    UI_RGB(0xFF, 0x7A, 0x00)
 #define UI_C_FM     UI_RGB(0x00, 0xE5, 0xFF)
 #define UI_C_CLOUD  UI_RGB(0xFF, 0x2B, 0xD6)

@@ -272,6 +272,22 @@ typedef struct ui_tape {
     uint8_t peak[UI_TAPE_BUCKETS];
 } ui_tape;
 
+/* a block of the overlay (plan 07-05): bands 1-4 hold UI_BLOCKS of them, 4 a band, UI_BLOCK_W x UI_BAND_H each (block
+ * i: band 1 + i / 4, column i % 4). top: the control's name (enum ui_str_id), n0 / n1 the numbers after it (0: none;
+ * n1 not 0: a range, n0-n1); bot: what it does (enum ui_str_id), bnum a number after it (0: none). top UI_KNOB_BLANK:
+ * an empty block. act, arg, keys are the app's (app/npiq/layers.h: the action, its argument, the keys it covers);
+ * ui/ draws top and bot only */
+#define UI_BLOCKS     16
+#define UI_BLOCK_W    60
+#define UI_BLOCK_TOP  8      /* the name's row in the block */
+#define UI_BLOCK_BOT  22     /* the action's row */
+enum ui_ovl { UI_OVL_NONE, UI_OVL_LEGEND, UI_OVL_HELP };
+typedef struct ui_block {
+    uint8_t top, n0, n1, bot, bnum;
+    uint8_t act, arg;
+    uint32_t keys;
+} ui_block;
+
 typedef struct ui_stage {
     ui_lane lane[UI_TRACKS];
     uint8_t focus;            /* enum ui_track */
@@ -309,6 +325,12 @@ typedef struct ui_stage {
     ui_tape tape;
     /* the SCENES (plan 07-01): the STAGE's page 2 (page = 2) shows the morph 0..100 as a bar under KNOB 1's column */
     uint8_t morph;
+    /* the overlay (plan 07-05, docs/UI.md "Legends and help"): ovl UI_OVL_LEGEND or UI_OVL_HELP draws bands 1-4 as
+     * a grid of UI_BLOCKS blocks (blk, a const table in flash; hi: a bit per block drawn strong). UI_OVL_NONE (a
+     * zeroed model): the screen as before */
+    uint8_t ovl;
+    uint16_t hi;
+    const ui_block *blk;
 } ui_stage;
 
 #define UI_KNOB_BLANK 0xFFu       /* a knob with no meaning now: its column is left empty; as edit_unit: no unit */
@@ -352,6 +374,11 @@ extern const uint8_t ui_status_box[UI_STATUS_BOXES][4];
 /* Vertical offset of a DEVIATION in px for a LENS: round half away from zero, clamped to the reach. */
 int ui_lens_px(int dev10, int lens10);
 int ui_lens_tenths(const ui_stage *m);
+
+/* the overlay (plan 07-05): block b's name (which 0: top, n0, n1) or action (1: bot, bnum) as drawn; its length (0:
+ * an empty block) */
+#define UI_BLOCK_TEXT 16
+int ui_block_text(const ui_block *b, int which, char out[UI_BLOCK_TEXT]);
 
 /* Draw band 0..5 of the STAGE into out (out->y0 is set to 40 * band). */
 void ui_stage_band(const ui_stage *m, int band, ui_band *out);

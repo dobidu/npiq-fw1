@@ -28,7 +28,9 @@ UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c ui/wear.c
 UI_HDR   := $(wildcard ui/*.h)
 UI_HOST  := host/png.c host/ui_fixtures.c
 UI_HOST_HDR := host/png.h host/ui_fixtures.h
-UI_SCENES := basic drag20 states editing rec stage2-morph stage-scenes time-kit time-fm time2-kit time2-fm pitch-fm pitch-cloud pitch2-cloud pitch-kit sound-fm sound2-fm sound-cloud sound2-cloud sound-kit signal-p1 signal-p1-wear signal-p1-sel signal-p2 signal-p2-sel signal-off stage-wear50 stage-wear100 time-wear100 pitch-wear100 signal-p1-wear100 stage-clean sound-tape sound-tape-glitch stage-tape time-tape stage-clk-usb stage-clk-trs stage-clk-lost stage-clk-ext sound2-tape-usb
+UI_SCENES := basic drag20 states editing rec stage2-morph stage-scenes time-kit time-fm time2-kit time2-fm pitch-fm pitch-cloud pitch2-cloud pitch-kit sound-fm sound2-fm sound-cloud sound2-cloud sound-kit signal-p1 signal-p1-wear signal-p1-sel signal-p2 signal-p2-sel signal-off stage-wear50 stage-wear100 time-wear100 pitch-wear100 signal-p1-wear100 stage-clean sound-tape sound-tape-glitch stage-tape time-tape stage-clk-usb stage-clk-trs stage-clk-lost stage-clk-ext sound2-tape-usb \
+  legend-arp legend-save legend-copy legend-fx legend-rec-keys legend-rec-steps legend-sel-keys legend-sel-steps \
+  help-stage help-stage2 help-time help-time2 help-pitch help-pitch2 help-sound help-sound2 help-signal help-signal2
 UI_GOLDEN := tests/golden/ui
 FONT_SRC := ui/font/label.txt ui/font/digits.txt
 
@@ -97,18 +99,19 @@ $(B)/ui/%.o: ui/%.c $(UI_HDR)
 	@mkdir -p $(dir $@)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) -c $< -o $@
 
-$(B)/test_ui: tests/test_ui.c tests/t.h $(UI_HOST) $(UI_HOST_HDR) $(UI_OBJ)
-	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_ui.c $(UI_HOST) $(UI_OBJ) -lm -o $@
+$(B)/test_ui: tests/test_ui.c tests/t.h $(UI_HOST) $(UI_HOST_HDR) $(UI_OBJ) app/npiq/layers.c app/npiq/layers.h
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_ui.c $(UI_HOST) $(UI_OBJ) app/npiq/layers.c -lm -o $@
 
 LIVE := app/npiq/live.c
+LAYERS := app/npiq/layers.c   # the LAYERS' legends and the help (plan 07-05)
 $(B)/test_strobe: tests/test_strobe.c tests/t.h app/npiq/strobe.c app/npiq/strobe.h
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_strobe.c app/npiq/strobe.c -o $@
 
 $(B)/test_wear_ui: tests/test_wear_ui.c tests/t.h $(UI_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_wear_ui.c $(UI_OBJ) -o $@
 
-$(B)/ui_render: host/ui_render.c $(UI_HOST) $(UI_HOST_HDR) $(UI_OBJ) $(LIVE) app/npiq/live.h $(CORE_OBJ)
-	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/ui_render.c $(UI_HOST) $(LIVE) $(UI_OBJ) $(CORE_OBJ) -o $@
+$(B)/ui_render: host/ui_render.c $(UI_HOST) $(UI_HOST_HDR) $(UI_OBJ) $(LIVE) app/npiq/live.h $(LAYERS) app/npiq/layers.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/ui_render.c $(UI_HOST) $(LIVE) $(LAYERS) $(UI_OBJ) $(CORE_OBJ) -o $@
 
 $(B)/test_live: tests/test_live.c tests/t.h $(LIVE) app/npiq/live.h $(UI_OBJ) $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_live.c $(LIVE) $(UI_OBJ) $(CORE_OBJ) -lm -o $@

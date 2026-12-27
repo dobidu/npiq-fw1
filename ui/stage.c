@@ -1421,6 +1421,57 @@ static void status_band(const ui_stage *m, ui_band *b)
     }
 }
 
+/* ---- the overlay (plan 07-05): legends and help, bands 1-4 ------------------------------------------------- */
+int ui_block_text(const ui_block *b, int which, char out[UI_BLOCK_TEXT])
+{
+    const char *s;
+    char num[4];
+    int n = 0, i;
+    if (b->top == UI_KNOB_BLANK) {
+        out[0] = '\0';
+        return 0;
+    }
+    s = ui_str((enum ui_str_id)(which ? b->bot : b->top));
+    for (i = 0; s[i] && n < UI_BLOCK_TEXT - 1; i++)
+        out[n++] = s[i];
+    if (which ? b->bnum : b->n0) {
+        format_count(which ? b->bnum : b->n0, num);
+        for (i = 0; num[i] && n < UI_BLOCK_TEXT - 1; i++)
+            out[n++] = num[i];
+        if (!which && b->n1) {
+            format_count(b->n1, num);
+            if (n < UI_BLOCK_TEXT - 1)
+                out[n++] = '-';
+            for (i = 0; num[i] && n < UI_BLOCK_TEXT - 1; i++)
+                out[n++] = num[i];
+        }
+    }
+    out[n] = '\0';
+    return n;
+}
+
+/* block i of band b's row: a 1 px frame, the name on UI_BLOCK_TOP, what it does on UI_BLOCK_BOT, each centred.
+ * Strong (hi): frame and both texts white; else a grey frame, the name grey, the action white. Never red, never worn */
+static void ovl_band(const ui_stage *m, int band, ui_band *b)
+{
+    int c;
+    for (c = 0; c < 4; c++) {
+        int i = (band - 1) * 4 + c, x = c * UI_BLOCK_W, w;
+        const ui_block *k = &m->blk[i];
+        int strong = (int)(m->hi >> i & 1u);
+        char t[UI_BLOCK_TEXT];
+        if (k->top == UI_KNOB_BLANK)
+            continue;
+        ui_rect(b, x + 1, b->y0 + 1, UI_BLOCK_W - 2, UI_BAND_H - 2, strong ? UI_C_TEXT : UI_C_GRID);
+        w = ui_block_text(k, 0, t) ? ui_text_width(UI_TEXT_LABEL, t) : 0;
+        ui_text(b, x + (UI_BLOCK_W - w) / 2, b->y0 + UI_BLOCK_TOP, UI_TEXT_LABEL, t, strong ? UI_C_TEXT : UI_C_MUTED,
+                UI_C_BLACK, x + UI_BLOCK_W - 2);
+        w = ui_block_text(k, 1, t) ? ui_text_width(UI_TEXT_LABEL, t) : 0;
+        ui_text(b, x + (UI_BLOCK_W - w) / 2, b->y0 + UI_BLOCK_BOT, UI_TEXT_LABEL, t, UI_C_TEXT, UI_C_BLACK,
+                x + UI_BLOCK_W - 2);
+    }
+}
+
 void ui_stage_band(const ui_stage *m, int band, ui_band *out)
 {
     out->y0 = band * UI_BAND_H;
@@ -1429,6 +1480,10 @@ void ui_stage_band(const ui_stage *m, int band, ui_band *out)
         (m->screen == UI_SCREEN_PITCH ? pitch_knob_band :
          (m->screen == UI_SCREEN_SOUND ? sound_knob_band :
           (m->screen == UI_SCREEN_SIGNAL ? sig_knob_band : knob_band)))(m, out);
+    else if (band >= 1 && band <= 4 && m->ovl != UI_OVL_NONE && m->blk) {
+        ovl_band(m, band, out);          /* the one gate (07-05 audit M2): every source of a redraw draws this */
+        return;                          /* text: never worn (AC-15) */
+    }
     else if (band >= 1 && band <= 4 && m->screen == UI_SCREEN_SIGNAL)
         signal_band(m, band, out);
     else if (band >= 1 && band <= 4 && m->screen == UI_SCREEN_SOUND)

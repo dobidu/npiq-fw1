@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-only */
 /* npiq FW-1 - host tests for ui/: clipping, font, strings, LENS, and AC-14 on every STAGE fixture (plan 02-03). */
 #include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
 #include <string.h>
@@ -13,6 +14,7 @@
 #include "../ui/strings.h"
 #include "../host/png.h"
 #include "../host/ui_fixtures.h"
+#include "../app/npiq/layers.h"
 
 #define GUARD 0xA5A5A5A5u
 
@@ -618,6 +620,138 @@ static void test_signal_screen(void)
             "piston at the stroke at depth 100");
 }
 
+/* ---- the overlay (plan 07-05): legends and help ------------------------------------------------------------- */
+static uint16_t OV[UI_BANDS][UI_BAND_PX];
+
+static void ovl_screen(const ui_stage *m)
+{
+    static uint16_t px[UI_BAND_PX];
+    ui_band b;
+    int k;
+    memset(&b, 0, sizeof b);
+    b.px = px;
+    for (k = 0; k < UI_BANDS; k++) {
+        ui_stage_band(m, k, &b);
+        memcpy(OV[k], px, sizeof px);
+    }
+}
+
+/* a pixel's grey (BT.601 luma of RGB565, 0..255) */
+static int grey(uint16_t c)
+{
+    int r = (c >> 11 & 0x1F) * 255 / 31, g = (c >> 5 & 0x3F) * 255 / 63, b = (c & 0x1F) * 255 / 31;
+    return (299 * r + 587 * g + 114 * b) / 1000;
+}
+
+static void ovl_check(const char *name, const ui_block *t, uint16_t hi)
+{
+    static uint16_t base[UI_BANDS][UI_BAND_PX], w0[UI_BANDS][UI_BAND_PX];
+    static ui_stage m;
+    int k, i, red = 0, dark = 0, frame_bad = 0;
+    (void)ui_fixture(0, &m);
+    ovl_screen(&m);
+    memcpy(base, OV, sizeof OV);
+    m.ovl = UI_OVL_LEGEND;
+    m.blk = t;
+    m.hi = hi;
+    ovl_screen(&m);
+    memcpy(w0, OV, sizeof OV);
+    /* AC-24: the knob band and the status band are the base's */
+    T_CHECK(!memcmp(w0[0], base[0], sizeof w0[0]) && !memcmp(w0[5], base[5], sizeof w0[5]), "%s: bands 0 / 5 moved",
+            name);
+    for (k = 1; k <= 4; k++)
+        for (i = 0; i < UI_BAND_PX; i++) {
+            uint16_t c = w0[k][i];
+            red += c == UI_C_RED;
+            /* AC-18: every drawn pixel stands off the black in grey */
+            dark += c != UI_C_BLACK && grey(c) < 40;
+        }
+    T_CHECK(red == 0, "%s: %d red pixels", name, red);
+    T_CHECK(dark == 0, "%s: %d pixels too dark to tell from the background in grey", name, dark);
+    /* AC-18: each block's frame drawn (position and shape tell the blocks apart), a strong one brighter */
+    for (i = 0; i < UI_BLOCKS; i++) {
+        int x = (i % 4) * UI_BLOCK_W + 1, y = 1 + (i / 4 + 1) * UI_BAND_H, band = y / UI_BAND_H;
+        uint16_t c = w0[band][(y - band * UI_BAND_H) * UI_W + x + 5];
+        if (t[i].top == UI_KNOB_BLANK)
+            frame_bad += c != UI_C_BLACK;
+        else
+            frame_bad += c != ((hi >> i & 1u) ? UI_C_TEXT : UI_C_GRID);
+    }
+    T_CHECK(frame_bad == 0, "%s: %d block frames wrong", name, frame_bad);
+    T_CHECK(grey(UI_C_TEXT) - grey(UI_C_MUTED) >= 60 && grey(UI_C_MUTED) - grey(UI_C_GRID) >= 60,
+            "the overlay's greys apart");
+    /* AC-15: text never wears; CLEAN SCREEN the same */
+    m.wear = 100;
+    m.wear_tick = 5;
+    ovl_screen(&m);
+    for (k = 1; k <= 4; k++)
+        T_CHECK(!memcmp(OV[k], w0[k], sizeof OV[k]), "%s: band %d differs at WEAR 100", name, k);
+    m.clean = 1;
+    ovl_screen(&m);
+    for (k = 1; k <= 4; k++)
+        T_CHECK(!memcmp(OV[k], w0[k], sizeof OV[k]), "%s: band %d differs with CLEAN SCREEN", name, k);
+    /* a zeroed overlay: the base screen bit for bit (the table may stay set) */
+    m.wear = 0, m.wear_tick = 0, m.clean = 0, m.ovl = UI_OVL_NONE;
+    ovl_screen(&m);
+    T_CHECK(!memcmp(OV, base, sizeof OV), "%s: ovl 0 is not the base screen", name);
+    /* audit S3: every text fits its block inside the frame (<= 58 px) */
+    for (i = 0; i < UI_BLOCKS; i++) {
+        char s[UI_BLOCK_TEXT];
+        int w;
+        if (!ui_block_text(&t[i], 0, s))
+            continue;
+        w = ui_text_width(UI_TEXT_LABEL, s);
+        T_CHECK(w <= UI_BLOCK_W - 2, "%s block %d: name %s %d px", name, i, s, w);
+        T_CHECK(ui_block_text(&t[i], 1, s) > 0, "%s block %d: no action", name, i);
+        w = ui_text_width(UI_TEXT_LABEL, s);
+        T_CHECK(w <= UI_BLOCK_W - 2, "%s block %d: action %s %d px", name, i, s, w);
+    }
+}
+
+static void test_overlay(void)
+{
+    static const uint8_t screens[] = { UI_SCREEN_STAGE, UI_SCREEN_TIME, UI_SCREEN_PITCH, UI_SCREEN_SOUND,
+                                       UI_SCREEN_SIGNAL };
+    char name[32];
+    uint32_t s, k, arg, all_w = layers_whites(0, STEPS_PAGE);
+    T_CHECK(UI_S_COUNT < UI_KNOB_BLANK, "%d strings: an id must stay below UI_KNOB_BLANK", (int)UI_S_COUNT);
+    for (s = LAYER_ARP; s < LAYER_STATES; s++) {
+        const ui_block *t = layers_get((enum layer_state)s);
+        uint32_t seen = 0, i;
+        sprintf(name, "legend %u", (unsigned)s);
+        ovl_check(name, t, 0);
+        ovl_check(name, t, 0xFFFFu);
+        for (i = 0; i < UI_BLOCKS; i++) {
+            T_CHECK(!(seen & t[i].keys), "%s: a key in two blocks", name);
+            seen |= t[i].keys;
+            T_CHECK(t[i].top == UI_KNOB_BLANK || t[i].keys || t[i].act == LACT_ENC, "%s block %u: no key", name,
+                    (unsigned)i);
+            T_CHECK(t[i].act != LACT_ENC || i >= 12u, "%s block %u: an encoder outside band 4", name, (unsigned)i);
+        }
+        T_CHECK(layers_keys((enum layer_state)s, all_w) == seen, "%s: layers_keys", name);
+    }
+    T_CHECK(layers_get(LAYER_NONE) == 0, "LAYER_NONE has no table");
+    /* the keys: a copy of plat.h's, white key 1..16 and a step's argument by its place */
+    T_CHECK(all_w == 0x05AD5AD5u, "the white keys' mask %08X", (unsigned)all_w);
+    for (k = 0; k < STEPS_PAGE; k++) {
+        uint32_t w = layers_whites(k, 1), key = 0;
+        while (!(w >> key & 1u))
+            key++;
+        T_CHECK(layers_find(LAYER_REC_STEPS, key, &arg) == 0 && arg == k, "REC STEPS white %u", (unsigned)k);
+    }
+    T_CHECK(layers_keys(LAYER_REC_STEPS, layers_whites(0, 3)) & layers_whites(3, 13) ? 0 : 1,
+            "steps past the length are not listed");
+    for (s = 0; s < sizeof screens; s++)
+        for (k = 1; k <= 2; k++) {
+            const ui_block *t = layers_help(screens[s], k);
+            uint32_t i;
+            sprintf(name, "help %u/%u", (unsigned)screens[s], (unsigned)k);
+            ovl_check(name, t, 0);
+            for (i = 0; i < UI_BLOCKS; i++)
+                T_CHECK(t[i].keys == 0, "%s: a key", name);
+        }
+}
+
 int main(void)
 {
     T_RUN(test_clip);
@@ -633,5 +767,6 @@ int main(void)
     T_RUN(test_sound_empty);
     T_RUN(test_signal_helpers);
     T_RUN(test_signal_screen);
+    T_RUN(test_overlay);
     return T_EXIT();
 }

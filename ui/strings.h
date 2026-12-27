@@ -173,7 +173,45 @@
     X(CLK_EXT,  "ext")                     \
     X(CLK_LOST, "lost")                    \
     X(SOURCE,   "source")                  \
-    X(BUS,      "bus")
+    X(BUS,      "bus")                     \
+    /* the overlay (plan 07-05): the controls' names and what they do */ \
+    X(W, "w")                              \
+    X(LAST, "last")                        \
+    X(REP, "rep")                          \
+    X(LOAD, "load")                        \
+    X(COPY, "copy")                        \
+    X(HIT, "hit")                          \
+    X(MUTE, "mute")                        \
+    X(CLEAR, "clear")                      \
+    X(STEP, "step")                        \
+    X(PLAIN, "plain")                      \
+    X(TRACK, "track")                      \
+    X(SOUND, "sound")                      \
+    X(BANDN, "band")                       \
+    X(LANE, "lane")                        \
+    X(FIGURE, "figure")                    \
+    X(VALUES, "values")                    \
+    X(HOME, "home")                        \
+    X(ENV, "env")                          \
+    X(LFO, "lfo")                          \
+    X(EDIT, "edit")                        \
+    X(FX, "fx")                            \
+    X(SEQ, "seq")                          \
+    X(SAVE, "save")                        \
+    X(REC, "rec")                          \
+    X(ARM, "arm")                          \
+    X(PAGE, "page")                        \
+    X(STAGE, "stage")                      \
+    X(KEYMODE, "mode")                     \
+    X(SELECT, "select")                    \
+    X(PRESET, "preset")                    \
+    X(ALGO, "algo")                        \
+    X(MASTER, "master")                    \
+    X(VOLUME, "volume")                    \
+    X(SIGNAL, "signal")                    \
+    X(STEPS, "steps")                      \
+    X(PLAY, "play")                        \
+    X(INST, "inst")
 
 #define UI_STR_ENUM_(id, text) UI_S_##id,
 enum ui_str_id { UI_STRING_TABLE(UI_STR_ENUM_) UI_S_COUNT };
