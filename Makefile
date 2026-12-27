@@ -204,13 +204,19 @@ $(B)/test_tape: tests/test_tape.c tests/t.h $(CORE_OBJ)
 $(B)/test_scope: tests/test_scope.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_scope.c $(CORE_OBJ) -o $@
 
+$(B)/test_midi_tap: tests/test_midi_tap.c tests/t.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_midi_tap.c $(CORE_OBJ) -o $@
+
+$(B)/test_midi: tests/test_midi.c tests/t.h app/npiq/midi.c app/npiq/midi.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_midi.c app/npiq/midi.c $(CORE_OBJ) -o $@
+
 $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/seq_render.c $(SEQ_HOST) $(CORE_OBJ) -o $@
 
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_scene $(B)/test_sanitize $(B)/test_project $(B)/test_project_flash $(B)/test_wear $(B)/test_echo $(B)/test_reverb $(B)/test_pump $(B)/test_tape $(B)/test_scope $(B)/test_live $(B)/test_steps $(B)/test_keys
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_scene $(B)/test_sanitize $(B)/test_project $(B)/test_project_flash $(B)/test_wear $(B)/test_echo $(B)/test_reverb $(B)/test_pump $(B)/test_tape $(B)/test_scope $(B)/test_midi_tap $(B)/test_midi $(B)/test_live $(B)/test_steps $(B)/test_keys
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
@@ -251,6 +257,8 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/t
 	$(B)/test_pump
 	$(B)/test_tape
 	$(B)/test_scope
+	$(B)/test_midi_tap
+	$(B)/test_midi
 	$(B)/test_live
 	$(B)/test_steps
 	$(B)/test_keys
@@ -431,7 +439,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/t
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B)/ui_render $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_scene $(B)/test_sanitize $(B)/test_project $(B)/test_project_flash $(B)/test_wear $(B)/test_pump $(B)/test_tape $(B)/test_scope $(B)/test_live $(B)/test_steps $(B)/test_keys
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B)/ui_render $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_scene $(B)/test_sanitize $(B)/test_project $(B)/test_project_flash $(B)/test_wear $(B)/test_pump $(B)/test_tape $(B)/test_scope $(B)/test_midi_tap $(B)/test_midi $(B)/test_live $(B)/test_steps $(B)/test_keys
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_wear_ui
@@ -457,6 +465,8 @@ sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B
 	$(B)/test_pump
 	$(B)/test_tape
 	$(B)/test_scope
+	$(B)/test_midi_tap
+	$(B)/test_midi
 	$(B)/test_live
 	$(B)/test_steps
 	$(B)/test_keys
@@ -703,7 +713,16 @@ target: $(TARGET_OBJ) build/target/sizeof_engine.o $(TARGET_UI_OBJ)
 build/target/cost.elf: $(TARGET_OBJ)
 	$(TARGET_LD) -e npiq_render -o $@ $(TARGET_OBJ)
 
-cost: target build/target/cost.elf build/target/alias/wear_options_kernels.o
+# MIDI out's app side (plan 07-03, RT-02): midi_take alone, for tools/cost/midi_cost.py (memset of midi_out_init left
+# unresolved: not on midi_take's path)
+build/target/app/midi.o: app/npiq/midi.c app/npiq/midi.h $(wildcard core/*.h core/*/*.h)
+	@mkdir -p $(dir $@)
+	$(TARGET_CC) $(CFLAGS_TARGET) -c app/npiq/midi.c -o $@
+
+build/target/app/midi.elf: build/target/app/midi.o
+	$(TARGET_LD) --unresolved-symbols=ignore-all -e midi_take -o $@ $<
+
+cost: target build/target/cost.elf build/target/alias/wear_options_kernels.o build/target/app/midi.elf
 	$(PYTHON) tools/cost/target_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --per-block npiq_seq_block --block 256 \
 	  --loop-trips $(SEQ_LOOP_TRIPS) --trips npiq_clock_advance=$(SEQ_CLOCK_TRIPS) --budget core/budget.h \
 	  --budget-name NPIQ_CYC_SEQ > build/target/cost_seq.txt; s=$$?; cat build/target/cost_seq.txt; [ $$s -eq 0 ] || exit $$s
@@ -716,6 +735,9 @@ cost: target build/target/cost.elf build/target/alias/wear_options_kernels.o
 	$(PYTHON) tools/cost/target_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --per-block npiq_pmod_run_inc --block 256 \
 	  --loop-trips $(PITCH_LOOP_TRIPS) --budget core/budget.h --budget-name NPIQ_CYC_FM > build/target/cost_pitch.txt; \
 	  s=$$?; tail -3 build/target/cost_pitch.txt; exit $$s
+	@echo "--- MIDI out's app side (plan 07-03; reported against the reserve with the core's tap, not a gate):"
+	$(PYTHON) tools/cost/midi_cost.py $(TARGET_OBJDUMP) build/target/app/midi.elf > build/target/cost_midi.txt; \
+	  s=$$?; cat build/target/cost_midi.txt; exit $$s
 	@echo "--- the FM voice and pool (plan 04-02; the voice count is the 04-02 checkpoint's, so this reports, it does not gate):"
 	$(PYTHON) tools/cost/fm_cost.py $(TARGET_OBJDUMP) build/target/cost.elf --events $(FM_EVENTS) --budget core/budget.h \
 	  > build/target/cost_fm.txt; s=$$?; cat build/target/cost_fm.txt; exit $$s

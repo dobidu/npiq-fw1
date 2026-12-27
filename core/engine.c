@@ -512,7 +512,7 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t route_live(npiq_route *r, const npiq_note
     f->type = (uint8_t)(q->vel == 0u ? NPIQ_VEV_OFF : NPIQ_VEV_ON);
     f->note = (uint8_t)(q->note & 127u);
     f->vel = (uint8_t)(q->vel > 127u ? 127u : q->vel);
-    f->pad = 0;
+    f->pad = (uint8_t)(q->id >> 31);       /* the MIDI-in mark (plan 07-03), for the MIDI tap only */
     f->cents = 0;                          /* a live note has no rise (the TRACK's cents: route_put, plan 07-01) */
     r->nlive++;
     return 1;
@@ -554,7 +554,7 @@ NPIQ_INLINE void take_notes(npiq_engine *e)
             ev->inst = (uint8_t)inst;
             ev->note = q->note;
             ev->vel = (uint8_t)(q->vel < 1u ? 1u : (q->vel > 127u ? 127u : q->vel));
-            ev->step = 0xFFu;
+            ev->step = (uint8_t)(0xFFu - (q->id >> 31));   /* 0xFF; 0xFE: it came in by MIDI (plan 07-03) */
             ev->bounce = 0;
             ev->cents = 0;
             ev->dev = 0;
@@ -681,7 +681,7 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t route_chunk(npiq_route *r, const npiq_eve
 
     for (k = 0; k < r->nlive; k++) {       /* live notes: ownership moves to live; a key-up releases only its own */
         const npiq_vev *l = &r->live[k];
-        uint32_t n = l->note;
+        uint32_t n = l->note, was = nf;
         if (l->type == NPIQ_VEV_ON) {
             i = off_find(r, n);
             if (i < r->n_off)
@@ -692,6 +692,8 @@ static NPIQ_HOT NPIQ_NOINLINE uint32_t route_chunk(npiq_route *r, const npiq_eve
             own_clr(r->live_own, n);
             nf = route_put(r, nf, 0, NPIQ_VEV_OFF, n, 0, 0);
         }
+        if (nf != was)                     /* the MIDI-in mark (plan 07-03), for the MIDI tap only */
+            r->ev[was].pad = l->pad;
     }
     r->nlive = 0;
     for (k = 0; k < ne; k++)               /* the sequencer's events on this TRACK, in order (offsets non-decreasing) */
@@ -888,12 +890,105 @@ static NPIQ_HOT NPIQ_NOINLINE void pools_words(npiq_engine *e)
     cloud_words(e);
 }
 
+/* ---- the MIDI tap (plan 07-03, docs/CORE.md "MIDI tap") ----
+ * XIP (not NPIQ_HOT): the render reaches it only through NPIQ_FAR, and only with a tap (app/npiq/fm1.toml
+ * ram_code_allow npiq_render). It reads what the chunk already computed and writes only the tap. */
+
+typedef char npiq_midi_pulse_pow2[(NPIQ_MIDI_TICKS_PER_PULSE & (NPIQ_MIDI_TICKS_PER_PULSE - 1u)) == 0u &&
+                                  NPIQ_MIDI_TICKS_PER_PULSE * 24u == NPIQ_TICKS_PER_BEAT ? 1 : -1];
+
+/* one entry, if there is room (a note on keeps keep entries free for the offs) */
+static void tap_put(npiq_midi_tap *t, uint32_t frame, uint32_t kind, uint32_t note, uint32_t vel, int32_t semis)
+{
+    npiq_midi_ent *x;
+    if (t->n >= t->cap || ((kind & NPIQ_MIDI_ON) && t->cap - t->n <= t->keep)) {
+        if (kind & NPIQ_MIDI_ON)
+            t->lost_on++;
+        else
+            t->lost_off++;
+        return;
+    }
+    x = &t->e[t->n++];
+    x->frame = frame;
+    x->kind = (uint8_t)kind;
+    x->note = (uint8_t)note;
+    x->vel = (uint8_t)vel;
+    x->semis = (int8_t)semis;
+}
+
+/* the RICOCHET rise of a pool's note on, rounded to a semitone (half away from zero), within +-48 */
+static int32_t tap_semis(int32_t cents)
+{
+    int32_t s = cents >= 0 ? (cents + 50) / 100 : -((50 - cents) / 100);
+    return s > 48 ? 48 : (s < -48 ? -48 : s);
+}
+
+/* a pool's chunk events (r->ev[0..r->nev)) at offset at, from index *i (called only when there is one) */
+static NPIQ_NOINLINE void tap_pool(npiq_midi_tap *t, const npiq_route *r, uint32_t track, uint32_t *i, uint32_t at,
+                                   uint32_t base, int32_t tc)
+{
+    for (; *i < r->nev && r->ev[*i].offset == at; (*i)++) {
+        const npiq_vev *f = &r->ev[*i];
+        uint32_t kind = track | (f->pad ? NPIQ_MIDI_EXT : 0u);
+        if (f->type == NPIQ_VEV_ON)
+            tap_put(t, base + f->offset, kind | NPIQ_MIDI_ON, f->note, f->vel, tap_semis(f->cents - tc));
+        else
+            tap_put(t, base + f->offset, kind, f->note, 0, 0);
+    }
+}
+
+/* the chunk's entries in frame order: at each frame the clock pulse first, then the KIT's and the TAPE's events (the
+ * sequencer's order), the FM's, the CLOUD's. tick0: the clock's next tick before the chunk (the ticks fallen in it
+ * are tick0 .. clock.tick - 1, at the chunk's own tempo) */
+static NPIQ_NOINLINE void midi_tap_chunk(npiq_engine *e, uint32_t m, uint32_t ne, uint32_t tick0)
+{
+    npiq_midi_tap *t = e->mtap;
+    const npiq_clock *c = &e->seq.clock;
+    uint32_t base = t->pos, k = 0, fi = 0, ci = 0, nfm = e->fm_r.nev, ncl = e->cloud_r.nev;
+    uint32_t pt = (tick0 + NPIQ_MIDI_TICKS_PER_PULSE - 1u) & ~(NPIQ_MIDI_TICKS_PER_PULSE - 1u);   /* next pulse tick */
+    uint32_t po = m;                       /* its frame in the chunk (m: none in it) */
+    int32_t tcf = route_cents(&e->fm_r), tcc = route_cents(&e->cloud_r);
+    if (e->playing && (int32_t)(pt - c->tick) < 0)
+        po = m - NPIQ_FAR(npiq_clock_samples_since)(c, c->tick - pt);
+    for (;;) {
+        uint32_t at = po;                  /* the next frame with something on it */
+        if (k < ne && e->ev[k].offset < at)
+            at = e->ev[k].offset;
+        if (fi < nfm && e->fm_r.ev[fi].offset < at)
+            at = e->fm_r.ev[fi].offset;
+        if (ci < ncl && e->cloud_r.ev[ci].offset < at)
+            at = e->cloud_r.ev[ci].offset;
+        if (at >= m)
+            break;
+        if (po == at) {
+            tap_put(t, base + at, NPIQ_MIDI_PULSE | (pt == 0u ? NPIQ_MIDI_START : 0u), 0, 0, 0);
+            pt += NPIQ_MIDI_TICKS_PER_PULSE;
+            po = m;
+            if ((int32_t)(pt - c->tick) < 0)
+                po = m - NPIQ_FAR(npiq_clock_samples_since)(c, c->tick - pt);
+        }
+        for (; k < ne && e->ev[k].offset == at; k++) {
+            const npiq_event *v = &e->ev[k];
+            uint32_t tr = v->track & NPIQ_MIDI_TRACK;
+            if (tr != NPIQ_TRACK_KIT && tr != NPIQ_TRACK_TAPE)
+                continue;                  /* the FM's and the CLOUD's come from their pools */
+            tap_put(t, base + at, tr | NPIQ_MIDI_ON | (v->step == 0xFEu ? NPIQ_MIDI_EXT : 0u),
+                    tr == NPIQ_TRACK_KIT ? v->inst : v->note, v->vel, 0);
+        }
+        if (fi < nfm && e->fm_r.ev[fi].offset == at)
+            tap_pool(t, &e->fm_r, NPIQ_TRACK_FM, &fi, at, base, tcf);
+        if (ci < ncl && e->cloud_r.ev[ci].offset == at)
+            tap_pool(t, &e->cloud_r, NPIQ_TRACK_CLOUD, &ci, at, base, tcc);
+    }
+    t->pos = base + m;
+}
+
 /* one chunk (m <= NPIQ_ENGINE_CHUNK) of the instrument: the events, the KIT cut at each one, the output stage */
 NPIQ_INLINE void instrument_chunk(npiq_engine *e, int32_t *lr, uint32_t m, float gain)
 {
     float *mix = e->mix;
     uint32_t ne = e->nlive, nl = e->nlive, k, v;   /* this call's live hits are ev[0..nl) (first chunk only) */
-    uint32_t loop = NPIQ_SEQ_NO_LOOP;
+    uint32_t loop = NPIQ_SEQ_NO_LOOP, tick0 = e->seq.clock.tick;   /* (the MIDI tap's pulses, plan 07-03) */
 
     e->nlive = 0;
     e->live_hits += nl;
@@ -983,6 +1078,8 @@ NPIQ_INLINE void instrument_chunk(npiq_engine *e, int32_t *lr, uint32_t m, float
 #undef VOICE_RUN
     }
     bus_chunk(e, mix, m, ne, loop);
+    if (e->mtap)                           /* the MIDI tap (plan 07-03): XIP, only with a tap */
+        NPIQ_FAR(midi_tap_chunk)(e, m, ne, tick0);
     /* MASTER and the output stage's clamp, after the limiter (HANDOFF 5.5.5) */
     npiq_out_block(mix, lr, 2u * m, gain);
 }
@@ -1218,6 +1315,18 @@ void npiq_engine_scope_on(npiq_engine *e, uint32_t on)
         e->scope->ph = 0;
     }
     e->scope->on = on ? 1u : 0u;
+}
+
+void npiq_engine_midi_tap(npiq_engine *e, npiq_midi_tap *t)
+{
+    e->mtap = 0;
+    if (!t)
+        return;
+    t->n = 0;
+    t->pos = 0;
+    t->lost_on = t->lost_off = 0;
+    NPIQ_BARRIER();                      /* the tap's state before the pointer the render reads */
+    e->mtap = t;
 }
 
 uint32_t npiq_engine_scope_index(const npiq_engine *e)

@@ -123,6 +123,8 @@ def compose(funcs, a):
     fixed.update(pump_take=0, npiq_pump_panic=0, npiq_pump_word=0)
     # the TAPE (plan 06-01): composed on its own against NPIQ_CYC_TAPE (tape_part)
     fixed.update(npiq_tape_begin=0)
+    # the MIDI tap (plan 07-03): its own part (midi_part), reported against the reserve
+    fixed.update(midi_tap_chunk=0)
     r, rows, classes = tc.per_block_cost(funcs, "npiq_render", bounds(a.render_trips), trips, fixed, cb)
     frames = sum((k_of[f] - a_of[f]) * n for f, n in kinds.items())
     return dict(S=s, O=o, K=k_of, A=a_of, KIT=kit, R=r, frames=frames, fixed=fixed, voices=voices,
@@ -442,6 +444,30 @@ def scope_part(funcs, k, block):
     c = {"n": n, "TAP0": fmc.one(funcs, "scope_tap", ["@%d" % block, "@0"]),
          "TAP1": fmc.one(funcs, "scope_tap", ["@0", "@%d" % block])}
     c["SCOPE"] = c["TAP0"] + c["TAP1"]
+    return c
+
+
+def midi_part(funcs, k, block):
+    """The MIDI tap (plan 07-03, docs/CORE.md "MIDI tap"), one block of one chunk, at the engine's own event bounds:
+    every KIT / TAPE event (NPIQ_ENGINE_EV_MAX), every FM and CLOUD event (NPIQ_FM_EV_MAX each) and one clock pulse
+    (300 BPM: 367 frames a pulse, so at most one in a chunk of 256), each on a frame of its own (the outer loop runs
+    once a distinct frame). midi_tap_chunk's two loops: the frames (outer) and the KIT / TAPE events (inner, all of them
+    in the block); tap_pool: called only at a frame with one of its pool's events, at most once an event; the
+    pulse's npiq_clock_samples_since at the start and after the pulse (the costliest path)."""
+    chunk, ne, nf = k["NPIQ_ENGINE_CHUNK"], k["NPIQ_ENGINE_EV_MAX"], k["NPIQ_FM_EV_MAX"]
+    if block > chunk:
+        raise tc.CostError(f"midi_part models one chunk a block ({block} > NPIQ_ENGINE_CHUNK {chunk})")
+    if len(tc.loops_of("midi_tap_chunk", funcs["midi_tap_chunk"])) != 2 or \
+            len(tc.loops_of("tap_pool", funcs["tap_pool"])) != 1:
+        raise tc.CostError("midi_tap_chunk / tap_pool: the model expects 2 loops and 1")
+    frames = ne + 2 * nf + 1
+    pool1 = fmc.one(funcs, "tap_pool", ["@1"])  # a call with one event (it is called only when there is one)
+    since = fmc.path(funcs, "npiq_clock_samples_since")
+    c = {"frames": frames}
+    c["CHUNK"] = fmc.one(funcs, "midi_tap_chunk", ["@%d" % frames, "@%d" % ne],
+                         {"tap_pool": 0, "npiq_clock_samples_since": 0}) + 2 * since   # (the first pulse's, the next's)
+    c["POOL"] = 2 * nf * pool1                 # at most one call an event
+    c["MIDI"] = c["CHUNK"] + c["POOL"]
     return c
 
 
@@ -794,6 +820,16 @@ def main(argv=None):
     print(f"\nSCOPE, one block of {a.block} (attached and on: scope_tap x 2, the clean frames and the groups' "
           f"peaks (D2, {sc['n']} entries), one loop a call: {sc['TAP0']} + {sc['TAP1']} cycles; docs/CORE.md \"Scope\"): {sc['SCOPE']} cycles a "
           f"block, {scope:.1f} cycles/frame x{factor} (reported, not a gate: only while SIGNAL page 1 is shown)")
+    # the MIDI tap (plan 07-03): printed, against the reserve (no line of its own; docs/BUDGETS.md)
+    try:
+        mp = midi_part(funcs, engine_constants(a.core), a.block)
+    except (tc.CostError, fmc.tc.CostError, KeyError, ValueError) as e:
+        print(f"FAIL MIDI part: {e}")
+        return 1
+    midi = mp["MIDI"] / a.block * factor
+    print(f"\nMIDI tap, one block of {a.block} (attached: every event bound full, {mp['frames']} distinct frames, "
+          f"docs/CORE.md \"MIDI tap\"): {mp['CHUNK']} + {mp['POOL']} = {mp['MIDI']} cycles a block, "
+          f"{midi:.1f} cycles/frame x{factor} (reported against NPIQ_CYC_RESERVE {budget['NPIQ_CYC_RESERVE']})")
     # the WEAR saturation options of plan 05-07 (tools/alias/wear_options_kernels.c): estimates, not built
     if a.wear_options:
         wo = tc.parse(subprocess.run([a.objdump, "-d", "-mcpu=r3", a.wear_options], check=True, capture_output=True,

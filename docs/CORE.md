@@ -468,6 +468,40 @@ takes it once a call, and `npiq_tape_play` applies it at the first half-rate sam
 The second read head and its rules: docs/TAPE.md "Glitch". Golden `tests/golden/tape_glitch.sha256`
 (`host/render --instrument --tape-glitch`).
 
+## MIDI tap (plan 07-03)
+
+What the render played, at the frame it played it, for MIDI out (app/npiq/midi.c, docs/MIDI.md). The app owns an
+`npiq_midi_tap` (its entries `e[0..cap)`, `keep`, the count `n`, the call's frame `pos`, the lost counters) and
+attaches it once (`npiq_engine_midi_tap(e, t)`: zeroes `n`, `pos` and the counters; NULL detaches). The app sets
+`n = pos = 0` before each `npiq_render` and reads `e[0..n)` right after it, in the same context: a plain list, no
+ring, no index to publish.
+
+Each chunk of `instrument_chunk`, after `bus_chunk`, calls `midi_tap_chunk` (XIP, through `NPIQ_FAR`). It merges, in
+frame order, and at each frame in this order:
+
+1. the clock pulse (every 16th tick, 24 a beat), only while playing; its frame is where the tick fell
+   (`npiq_clock_samples_since`, the chunk's own tempo); `NPIQ_MIDI_START` on tick 0;
+2. the KIT's and the TAPE's events of `e->ev` (the sequencer's order; the KIT: the instrument; the TAPE: the step's
+   note), note ons only (their offs are the app's: a fixed length);
+3. the FM's then the CLOUD's pool events (`route.ev`): ons with the RICOCHET rise rounded to a semitone (half away
+   from zero, ±48; the TRACK's own cents are not sent), offs.
+
+Each entry: `frame` (the call's frame: `pos` + the chunk's offset), `kind` (TRACK, `NPIQ_MIDI_ON`, `NPIQ_MIDI_EXT`,
+`NPIQ_MIDI_PULSE`, `NPIQ_MIDI_START`), `note`, `vel`, `semis`. `NPIQ_MIDI_EXT` marks a live note whose `npiq_note.id`
+has bit 31 (`NPIQ_MIDI_ID_EXT`): one that came in by MIDI, which the app does not send back. The mark rides the KIT
+event's step (0xFE for MIDI-in, 0xFF for the panel) and the pool event's pad byte.
+
+Room: a note on is written only while more than `keep` entries are free, an off or a pulse while any is; else it is
+dropped and counted (`lost_on`, `lost_off`). The tap never writes past `cap`.
+
+The tap only reads the render's own lists, after the sound of the chunk is made: every golden is bit for bit the same
+with the tap attached, at every block size, and the entries (as absolute frames) are the same under every split
+(`tests/test_midi_tap.c`: 1, 7, 64, 256, 512, 4096 and random blocks; each KIT hit, FM / CLOUD on and pulse checked
+one frame a call against the render's own counters). Cost: one test a chunk when detached; attached, at every event
+bound full (88 distinct frames a chunk), 147.8 cycles a frame at ×2 (`make cost`, reported against the reserve, not a
+line of its own: docs/BUDGETS.md). The engine grows by the pointer (24 568 of 24 576 B on the target).
+`tests/test_midi_tap.c`, `tests/mutate_midi.py`.
+
 ## Rules for every file in core/
 
 1. **C99 only.** The only headers allowed are `<stdint.h>`, `<stddef.h>` and `<stdbool.h>`, plus

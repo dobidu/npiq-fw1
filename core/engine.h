@@ -166,6 +166,34 @@ typedef struct npiq_scope {
     volatile int16_t worn[NPIQ_SCOPE_LEN];
 } npiq_scope;
 
+/* The MIDI tap (plan 07-03, docs/CORE.md "MIDI tap"): the caller's struct and entries, attached by
+ * npiq_engine_midi_tap. With a tap the render writes every note on and off it plays, and every clock pulse (24 a beat),
+ * each at its frame in the render call: the KIT's hits (note = the instrument; the KIT has no note offs), the TAPE's
+ * slice starts (note = the step's note), the FM's and the CLOUD's ons and offs as their pools take them (note = the
+ * note, semis = the RICOCHET rise rounded to a semitone), and the live notes. The entries of one call are in frame
+ * order. The app takes them after the call and zeroes n and pos before the next (the render is the only writer while
+ * it runs; nobody reads during it). Nothing the tap writes changes the sound. */
+#define NPIQ_MIDI_TRACK 0x03u    /* kind: the TRACK (0..3) */
+#define NPIQ_MIDI_ON    0x04u    /* kind: a note on (else a note off) */
+#define NPIQ_MIDI_EXT   0x08u    /* kind: a live note that came in by MIDI (npiq_note.id bit 31) */
+#define NPIQ_MIDI_PULSE 0x10u    /* kind: a clock pulse (track, note, vel 0) */
+#define NPIQ_MIDI_START 0x20u    /* kind: with PULSE, the pulse of tick 0 (the transport's start) */
+#define NPIQ_MIDI_ID_EXT 0x80000000u   /* npiq_note.id: the note came in by MIDI */
+#define NPIQ_MIDI_TICKS_PER_PULSE 16u  /* 384 ticks a beat / 24 */
+typedef struct npiq_midi_ent {
+    uint32_t frame;              /* frames from the call's start */
+    uint8_t kind, note, vel;
+    int8_t semis;
+} npiq_midi_ent;                 /* 8 bytes */
+typedef struct npiq_midi_tap {
+    npiq_midi_ent *e;            /* cap entries, the caller's */
+    uint32_t cap;
+    uint32_t keep;               /* a note on is refused while fewer than keep + 1 entries are free (room for offs) */
+    uint32_t n;                  /* this call's entries */
+    uint32_t pos;                /* frames of this call done (the next chunk's start) */
+    uint32_t lost_on, lost_off;  /* entries refused: no room (counted, never written over) */
+} npiq_midi_tap;
+
 typedef struct npiq_engine {
     npiq_probe probe;
     npiq_seq seq;
@@ -198,6 +226,8 @@ typedef struct npiq_engine {
                                              * caller's (npiq_engine_scope_attach), or NULL */
     npiq_tape *tape;                        /* the TAPE (plan 06-01, docs/TAPE.md): the caller's state and line
                                              * (npiq_engine_tape_attach), or NULL: TRACK 4 silent */
+    npiq_midi_tap *mtap;                    /* the MIDI tap (plan 07-03): the caller's (npiq_engine_midi_tap), or
+                                             * NULL: the render writes nothing */
     /* the user TUNING tables 8-15 (plan 04-09): the render's own copy, which both pools read (12-TET from init; a
      * panic, a stop or a patch change keeps it). Replaced whole at a call's start from bank_in (npiq_tuning_publish),
      * so a call never reads a half-written table; a voice hears a new table from its next note */

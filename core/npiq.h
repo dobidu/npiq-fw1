@@ -122,6 +122,10 @@ uint32_t npiq_engine_pump_word(const npiq_engine *e);
  * (detached). The scope never changes the sound. */
 uint32_t npiq_engine_scope_attach(npiq_engine *e, npiq_scope *s);
 
+/* The MIDI tap (plan 07-03; npiq_midi_tap in engine.h): set once after npiq_init_instrument, or NULL (none). Not the
+ * audio path. Its n, pos and counters are zeroed here. */
+void npiq_engine_midi_tap(npiq_engine *e, npiq_midi_tap *t);
+
 /* 1 while the UI shows the scope, 0 otherwise: taken at the next chunk (one word, UI side only). Off, the render
  * makes no scope call and the ring and the index stay as they are. */
 void npiq_engine_scope_on(npiq_engine *e, uint32_t on);
