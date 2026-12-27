@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 
 Milestone: v0.1 Initial Release
 Phase: 7 of 8 (Persistência, MIDI e acabamento) — Planning 07-03, 2 de 6 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-03 created + audited, decisions 1–7 = (a) approved by Carlos
-Status: PLAN audited, ready for APPLY
-Last activity: 2026-12-26 — Audit of 07-03-PLAN.md
+Plan: 07-03 APPLY — Tasks 1–2 done (bcc2524, 6050ed5); Task 3 checkpoint awaiting Carlos
+Status: APPLY at checkpoint (human-verify)
+Last activity: 2026-12-26 — 07-03 Task 2 committed; SRAM option (a) by Carlos
 
 Progress:
 - Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
@@ -35,7 +35,7 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [07-03 plan created, awaiting approval]
+  ✓        ◐        ○     [07-03 APPLY: checkpoint awaiting Carlos]
 ```
 
 ## Accumulated Context
@@ -43,6 +43,8 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ### Decisions
 - 2026-12-26: Enterprise audit on 07-02-PLAN.md: 7 must-have (formato congelado por versão + impressão do layout + project_v1.bin; bytes determinísticos; índices seguros com render ASan; load limpa edições pendentes; tap/hold 300 ms; nada grava tocando, save pendente único; slots travados) + 3 recomendados aplicados; 4 adiados. Veredito: condicionalmente aceitável → pronto para APPLY | Phase 7 | 07-02-AUDIT.md
 - 2026-12-26 (Carlos, rascunho 07-02: "aceito as recomendações"): todas (a): projeto = padrão + SCENES + morph + andamento, TUNINGs globais em OBJ_TUNING; SAVE + REC + tecla branca copia; undo = snapshot em RAM (~2,9 KB), redo; SAVE tocando espera STOP (LED pisca); load tocando na hora; projetos só leitura no companion | Phase 7 | 07-02-PLAN.md
+- 2026-12-26 (Carlos, "(a)"): SRAM 96 B abaixo da folga de 8 192 → tap com frame 16 bits e 24 entradas (6 B cada): livre 8 208; (b) anel 32 / (c) pool_spare 7 680 não tomadas | Phase 7 | docs/BUDGETS.md "Plan 07-03"
+- 2026-12-26: 07-03 APPLY Tasks 1–2: tap no render (goldens iguais em todo split), midi.c (linha linear, anel SPSC 64, off antes de on, FIFO de offs curtos), app (tick 4 pacotes, in/CC/PC, CC out, FA/FC, AC-9); test_midi_tap 1,1 M, test_midi 250, midi.txt; mutantes 56/56; custo MIDI 147,8 + 211,7 de 407 da reserva; tick 0,67 µs; .app_ram 45 852; RT aprovado | Phase 7 | 07-03-EVIDENCE.md
 - 2026-12-26: Enterprise audit on 07-03-PLAN.md. Applied 7 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 7 | linha de tempo linear (re-lock > 2 ms), índice publicado depois dos due, offs nunca perdidos (reserva), off antes de on na mesma nota, sem ouvinte/replug, só USB+TRS, off de MIDI-in retentado, clock carimbado pelo render
 - 2026-12-26 (Carlos, decisões 07-03: todas (a)): TRACK 1–4 = canais 1–4, KIT em notas fixas; saída agendada no app_tick_fast por plat_midi_rt com L = 2 blocos; notas sequenciadas + painel saem, MIDI-in não ecoa, CC de edições, clock/Start/Stop; clock de entrada → 07-04; notas de entrada tocam e gravam como teclas; PC 0–7 → slots; mapa de CC fixo (20–23, 102–117, 14, 15, 123) | Phase 7 | 07-03-PLAN.md
 - 2026-12-26: 07-02 UNIFY: projetos versionados em 8 slots (padrão, SCENES, morph, tempo; formato v1, palavra de layout 0x1993CD7B, project_v1.bin congelado); sanitize de todo índice/contagem; corte a cada micro-operação nas duas flashes (fm1-base plat_file_* real sobre modelo NOR) = antigo ou novo; SAVE / LAYER SAVE / desfazer; TUNINGs no OBJ_TUNING; nada grava tocando (500 ms quieto, 1 apagamento/frame, slot 2 s depois: RT-01); undo reusa boot_pat (SRAM livre 9 520); mutantes 76/76; goldens de áudio idênticos | Phase 7 | 07-02-SUMMARY.md
