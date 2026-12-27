@@ -400,6 +400,10 @@ static const struct {
     { "help-sound2", "sound2-fm", 1, 0, 0, 0, 0, 0 },
     { "help-signal", "signal-p1", 1, 0, 0, 0, 0, 0 },
     { "help-signal2", "signal-p2", 1, 0, 0, 0, 0, 0 },
+    /* app-test's references (not in the golden): the app's boot screen under the overlay, as the simulator shows it */
+    { "app-legend-arp", "demo", 0, LAYER_ARP, 0, 0, 0, 0 },
+    { "app-legend-save", "demo", 0, LAYER_SAVE, 0, 0, 0, 0 },
+    { "app-help-stage", "demo", 1, 0, 0, 0, 0, 0 },
 };
 
 static uint16_t sw0[UI_W * UI_BAND_H * UI_BANDS], sw1[UI_W * UI_BAND_H * UI_BANDS];

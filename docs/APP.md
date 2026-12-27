@@ -456,6 +456,59 @@ Expects: `clk_*`, `status_clock`, `status_locked`, `usb_src`, `usb_route`, `usb_
 `tape_ext_missing`, `tape_line_abs`. Scripts: `app/npiq/tests/clockin.txt`, `app/npiq/tests/usbtape.txt` (writes
 build/app/usbtape.wav), `app/npiq/tests/usbroute.txt` (build/app/usbroute.wav).
 
+## Legends and help (plan 07-05)
+
+`app/npiq/layers.c` holds one table per LAYER state: ARP, SAVE, SAVE + REC (the copy), FX, REC in KEYS, REC in
+STEPS, SEL in KEYS, SEL in STEPS. Each table has 16 blocks (`ui_block`, `ui/stage.h`). A block names a control
+(`w1`, `op3`, `mono`, `last` for the unlabelled black key, `select`), says what it does (`freeze`, `rep16`, `load`,
+`copy`, `hit`, `mute`, `clear`, `step`, a TRACK's name for a focus), and gives the keys it covers and a named action
+(`enum layer_act`). The table is the only source of two things: the legend that bands 1-4 show, and the keys lit
+under REC and SEL. It describes what `app.c`, `steps.c` and `keys.c` do; it does not drive them. The tables are const
+and live in flash (XIP, `units/ui_unit.c`).
+
+- **Who holds.** One LAYER at a time: the first LAYER button that goes down and is not ignored. A button that ARP or
+  SAVE makes the app ignore never holds. REC and SEL do not exclude each other in the code, so the first one down
+  keeps the legend.
+- **The legend.** From the first frame at or after 300 ms held (`HOLD_MS` = `KEYS_REC_TAP_MS`), with or without a
+  key pressed meanwhile, `ui.m.ovl` is `UI_OVL_LEGEND` and `ui.m.blk` points at the state's table.
+  - `ui.m.hi` marks the blocks drawn strong (`layers_hi`): held keys (ARP, FX), the current slot, the focus TRACK, the
+    muted TRACKS, the entry type.
+  - The legend follows the sub-state from frame to frame: REC down under SAVE shows the copy.
+  - A knob or encoder turned while the LAYER holds ends the legend until the button is let go, because SEL is also
+    the knobs' modifier on SOUND, PITCH and SIGNAL and its rows are drawn in bands 1-4.
+- **The gate.** `ui_stage_band` draws the blocks for bands 1-4 whenever the overlay is set, whatever marked the band
+  dirty: an edit, a playhead, the residual, the TAPE, the wear tick or the strobe guard. Any change of `ovl`, `blk`
+  or `hi` marks bands 1-4 dirty. When the overlay goes, bands 1-4 are drawn again from the current model, so the
+  screen shows the state as it is now, not a copy from before the hold. Two bands are still drawn per UI cycle, at
+  most. The overlay is text only: it is never worn and never red.
+- **The lights.** ARP, SAVE and FX already lit exactly their keys. Under REC and SEL, once the legend shows or a key
+  is used, the key lights are the table's keys:
+  - a key keeps its STEPS or KEYS level (bright or mid) if it has one;
+  - a listed key without a level is dim;
+  - an unlisted key is off.
+
+  A REC tap shorter than 300 ms changes no light. A step's key past the TRACK's length is not listed, because it
+  does nothing.
+- **HOME.**
+  - A tap (let go within 300 ms) does what HOME did before (the STAGE's page, or back to the STAGE), now at the
+    release.
+  - Held 300 ms, it shows the help (`layers_help(screen, page)`). Its four rows are: what bands 1-4 of the screen and
+    page show; HOME, ENV, LFO and EDIT and where each goes; FX, SEQ, SAVE and REC; SELECT, PRESETS, ALGORITHM (the
+    focus TRACK's TIME, PITCH and SIGNAL DEVIATIONS) and MASTER (volume).
+  - HOME pressed while a LAYER holds is ignored until it is let go.
+  - While HOME is held, every other button and key pressed is ignored until it is let go, even after HOME is let go.
+  - The knobs and encoders keep working.
+
+Checked by `legend.txt`, `help.txt` and the self-check `tests/gen_layers_check.py`, which `make app-test` runs:
+
+- The self-check covers each of the 8 states. It presses each of the 27 keys alone, then asks two things. For a key
+  outside the table: nothing changed (the project's hash, focus, type, page, slot, saves, glitch word, PUMP hits,
+  notes, mutes, morph). For a key inside it: the block's named action happened. It also checks that the lit keys are
+  exactly the listed ones.
+- The goldens are `legend-*` and `help-*` (`tests/golden/ui`). The simulator's shots match `ui_render`'s `app-legend-arp`,
+  `app-legend-save` and `app-help-stage` pixel for pixel.
+- `tests/mutate_layers.py` checks the checks.
+
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and

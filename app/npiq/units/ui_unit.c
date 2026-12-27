@@ -12,5 +12,6 @@
 #include "../live.c"
 #include "../steps.c"
 #include "../keys.c"
+#include "../layers.c"           /* the LAYERS' legends and the help (plan 07-05): const tables, XIP */
 #include "../strobe.c"
 #include "../project.c"           /* the project format (plan 07-02, docs/PROJECT-FORMAT.md): XIP */

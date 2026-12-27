@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The LAYERS' legends (plan 07-05 AC-1, docs/APP.md "Legends and help"): a LAYER button held 300 ms shows, over bands
+# 1-4, the keys that act and what they do; at its release bands 1-4 come back from the current model. A tap keeps its
+# meaning and shows nothing; one LAYER at a time (an ignored button shows no legend). Every key of every state:
+# layers_check.txt (tests/gen_layers_check.py).
+master 4096
+wait 1500
+expect dirty 0
+expect band_snap 0
+# ---- the 300 ms edge, both sides; the shot against host/ui_render's app-legend-arp; the release: the screen as before
+press ARP
+wait 250
+expect legend 0
+expect legend_state 1
+wait 80
+expect legend 1
+expect legend_n 8
+wait 100
+expect dirty 0
+expect bands_max 2
+shot legend-arp.png
+release ARP
+wait 100
+expect legend 0
+expect dirty 0
+expect bands_moved 0
+# ---- a key used before 300 ms: the legend comes all the same (the key held: its block strong)
+press ARP
+wait 100
+tapkey w0
+key w1 down
+wait 250
+expect legend 1
+expect legend_hi 2
+key w1 up
+release ARP
+wait 100
+expect legend 0
+# ---- SAVE: the slots, the current one strong; the shot against app-legend-save. SAVE + REC: the copy; REC let go: load
+press SAVE
+wait 350
+expect legend_state 2
+expect legend_hi 1
+wait 100
+shot legend-save.png
+press REC
+wait 50
+expect legend_state 3
+expect legend 1
+release REC
+wait 50
+expect legend_state 2
+release SAVE
+wait 100
+expect legend 0
+expect saves 0
+expect undos 0
+expect armed 0
+# ---- taps keep their meaning and show nothing: FX opens SIGNAL, REC arms, HOME back to the STAGE
+press FX
+wait 200
+expect legend 0
+release FX
+wait 100
+expect screen 4
+expect legend 0
+tap HOME
+wait 100
+expect screen 0
+press REC
+wait 200
+expect legend 0
+release REC
+wait 50
+expect armed 1
+tap REC
+wait 50
+expect armed 0
+# ---- one LAYER at a time: FX pressed while ARP holds is ignored (no legend of its own, nothing at its release)
+press ARP
+wait 350
+press FX
+wait 350
+expect legend_state 1
+release ARP
+wait 100
+expect legend 0
+expect legend_state 0
+release FX
+wait 100
+expect screen 0
+# ---- REC held, then SEL (neither excludes the other in the code): the legend stays REC's, the first one down
+press REC
+wait 100
+press SEL
+wait 350
+expect legend_state 6
+release SEL
+wait 50
+expect legend_state 6
+release REC
+wait 50
+expect legend_state 0
+expect armed 0
+# ---- REC's legend follows the mode: KEYS (mutes) and STEPS (clears, mutes, the type)
+press REC
+wait 350
+expect legend_state 6
+expect legend_n 7
+expect legend_lit 1
+release REC
+tap SEQ
+wait 50
+press REC
+wait 350
+expect legend_state 5
+expect legend_n 4
+expect legend_lit 1
+release REC
+wait 50
+expect armed 0
+tap SEQ
+wait 100
+# ---- the state changed under the legend: SEL + SELECT turns the focus (a turn ends the legend for the hold: the knob
+# edits what bands 1-4 show); at the release bands 1-4 are the new state's, a fresh render (redraw) draws nothing else
+press SEL
+wait 350
+expect legend_state 8
+expect legend 1
+spin SELECT 1
+wait 50
+expect focus 1
+expect legend 0
+wait 400
+expect legend 0
+release SEL
+wait 150
+expect legend 0
+expect dirty 0
+expect band_snap 0
+redraw
+wait 150
+expect dirty 0
+expect bands_moved 0
+# ---- while playing: the legend over the moving LANES, two bands a cycle at most, gone at the release
+tap PLAY
+wait 500
+press ARP
+wait 400
+expect legend 1
+release ARP
+wait 100
+expect legend 0
+tap PLAY
+wait 200
+expect bands_max 2

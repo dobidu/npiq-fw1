@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# HOME held is help (plan 07-05 AC-4, docs/APP.md "Legends and help"): from 300 ms held, bands 1-4 say what the
+# screen's bands show, what the buttons open and what the three left encoders and MASTER do, until the release. A tap
+# keeps HOME's meaning (the STAGE's page; back to the STAGE), at its release; a hold turns no page. HOME under a LAYER
+# is ignored; a LAYER button, any button or key pressed while HOME is held is ignored until let go; the knobs and the
+# encoders keep working.
+master 4096
+wait 1500
+expect dirty 0
+expect band_snap 0
+# ---- the STAGE: the 300 ms edge, the shot against host/ui_render's app-help-stage, no page turn, the screen back
+press HOME
+wait 250
+expect legend 0
+wait 80
+expect legend 2
+expect legend_n 16
+wait 100
+expect dirty 0
+expect bands_max 2
+shot help-stage.png
+release HOME
+wait 100
+expect legend 0
+expect stpage 1
+expect dirty 0
+expect bands_moved 0
+# ---- a tap: the STAGE's page 2, the help there; a tap back
+tap HOME
+wait 50
+expect stpage 2
+press HOME
+wait 350
+expect legend 2
+release HOME
+wait 50
+expect stpage 2
+tap HOME
+wait 50
+expect stpage 1
+# ---- every screen and page: help there, the screen kept at the release
+tap ENV
+wait 50
+expect screen 1
+press HOME
+wait 350
+expect legend 2
+release HOME
+wait 50
+expect screen 1
+expect legend 0
+tap ENV
+wait 50
+expect tpage 2
+press HOME
+wait 350
+expect legend 2
+release HOME
+wait 50
+expect tpage 2
+tap LFO
+wait 50
+expect screen 2
+press HOME
+wait 350
+expect legend 2
+release HOME
+wait 50
+tap LFO
+wait 50
+expect ppage 2
+press HOME
+wait 350
+expect legend 2
+release HOME
+wait 50
+expect screen 2
+tap EDIT
+wait 50
+expect screen 3
+press HOME
+wait 350
+expect legend 2
+release HOME
+wait 50
+tap EDIT
+wait 50
+press HOME
+wait 350
+expect legend 2
+release HOME
+wait 50
+expect screen 3
+tap FX
+wait 50
+expect screen 4
+press HOME
+wait 350
+expect legend 2
+release HOME
+wait 50
+tap FX
+wait 50
+press HOME
+wait 350
+expect legend 2
+release HOME
+wait 50
+expect screen 4
+tap HOME
+wait 50
+expect screen 0
+expect stpage 1
+# ---- under help a LAYER button is ignored until let go (even once HOME is let go)
+press HOME
+wait 350
+press ARP
+wait 400
+expect legend 2
+expect legend_state 0
+release HOME
+wait 50
+expect legend 0
+expect legend_state 0
+wait 400
+expect legend 0
+release ARP
+wait 50
+# ---- HOME under a LAYER is ignored: no help, no tap
+press FX
+wait 50
+press HOME
+wait 50
+expect home_ign 1
+wait 400
+expect legend 1
+expect legend_state 4
+release HOME
+wait 50
+release FX
+wait 50
+expect screen 0
+expect stpage 1
+# ---- under help the keys and the buttons do nothing; the knobs and encoders work
+press HOME
+wait 350
+expect step_on2 0
+tapkey w2
+tap SEQ
+wait 50
+expect step_on2 0
+expect mode 1
+expect drag 0
+spin K1 3
+spin ALGO 5
+wait 50
+expect drag 3
+expect wear 5
+release HOME
+wait 50
+expect mode 1
+expect stpage 1

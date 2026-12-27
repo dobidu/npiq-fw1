@@ -29,6 +29,7 @@
 #include "project.h"
 #include "midi.h"
 #include "clockin.h"
+#include "layers.h"
 
 #define KIT_SEED 0x6B697431u             /* the KIT golden's seed (tests/golden/kit_beat.sha256): the simulator plays it */
 #define EDIT_HOLD_MS 800u                /* a knob column shows its value this long after the last turn (HANDOFF 5.5.3) */
@@ -334,7 +335,21 @@ static struct {
     uint8_t tape_pend;                   /* the TAPE's picture changed and waits for its redraw turn */
     uint32_t tape_at;                    /* when its bands were last marked */
     uint32_t tape_moves;                 /* its redraws (host checks) */
+    /* the legends and the help (plan 07-05, docs/APP.md "Legends and help") */
+    uint8_t lay_btn;                     /* 1 + the button whose LAYER holds (B_ARP, B_SAVE, B_FX, B_REC, B_SEL); 0 none */
+    uint8_t lay_state;                   /* enum layer_state while it holds */
+    uint8_t lay_used;                    /* a key pressed while it holds: REC's and SEL's lights follow its table */
+    uint8_t lay_turned;                  /* a knob or an encoder turned while it holds: no legend until let go (the
+                                          * knob edits what bands 1-4 show: SEL's rows on SOUND, PITCH, SIGNAL) */
+    uint8_t home;                        /* HOME_UP, HOME_HELD (a tap or the help), HOME_IGN (pressed under a LAYER) */
+    uint32_t lay_t0, home_t0;            /* when each went down */
+    uint32_t home_b0, home_k0;           /* the buttons and keys already down when HOME went down */
+    uint32_t mask_b, mask_k;             /* pressed while HOME is held: ignored until let go */
+    uint32_t keys;                       /* the keys input() last saw (the masked ones out) */
 } ui;
+#define LAY_NONE 0u
+#define HOLD_MS KEYS_REC_TAP_MS          /* a LAYER button or HOME held this long shows its legend or the help */
+enum { HOME_UP, HOME_HELD, HOME_IGN };
 
 /* the user TUNING tables (plan 04-09): the app's bank is the source of truth. MTS writes it in the main loop
  * (app_sysex); the handover publishes it whole when it changed and no publish is pending, so a burst of frames
@@ -1706,6 +1721,13 @@ static int rec_shown(void)
     return ui.m.focus == NPIQ_TRACK_TAPE ? tape.rec_req != 0u : ks.armed != 0u;
 }
 
+/* the page's steps inside the focus TRACK's length, as plat keys (the LAYERS' tables: a step's keys past it act not) */
+static uint32_t whites_in(void)
+{
+    int n = cur_length(ui.m.focus) - (int)st.page * (int)STEPS_PAGE;
+    return layers_whites(0, (uint32_t)clampi(n, 0, (int)STEPS_PAGE));
+}
+
 /* the key lights: STEPS' steps, cursor and beats (steps_leds), KEYS' held keys and playhead (keys_leds); buttons lit
  * while held, SEQ in STEPS, PLAY playing, REC armed */
 static void lights(uint32_t btn)
@@ -1718,7 +1740,7 @@ static void lights(uint32_t btn)
     if (st.mode == STEPS_MODE_STEPS)
         steps_leds(&st, shown(), ui.m.focus, eng.playhead[ui.m.focus], &ui.led_bright, &ui.led_mid, &ui.led_dim);
     else
-        keys_leds(&ks, plat_keys(), ui.m.focus, eng.playing ? eng.playhead[ui.m.focus] : NPIQ_PLAYHEAD_NONE,
+        keys_leds(&ks, ui.keys, ui.m.focus, eng.playing ? eng.playhead[ui.m.focus] : NPIQ_PLAYHEAD_NONE,
                   &ui.led_bright, &ui.led_mid, &ui.led_dim);
     if (ui.fx_down) {                    /* FX's LAYER: only the key that acts is lit (AC-17's LEDs) */
         ui.led_bright = FX_HIT_KEY;
@@ -1733,6 +1755,12 @@ static void lights(uint32_t btn)
         ui.led_mid = 0;
         ui.led_dim = white & ~ui.led_bright;
         b |= 1u << B_SAVE;
+    }
+    if (ui.lay_state >= LAYER_REC_KEYS && (ui.m.ovl == UI_OVL_LEGEND || ui.lay_used)) {
+        uint32_t m = layers_keys((enum layer_state)ui.lay_state, whites_in());   /* REC, SEL: exactly the table */
+        ui.led_bright &= m;              /* (plan 07-05 decision 2; ARP, SAVE, FX above already are) */
+        ui.led_mid &= m;
+        ui.led_dim = (ui.led_dim & m) | (m & ~(ui.led_bright | ui.led_mid));
     }
     if (sv.state == SV_PENDING && (plat_ms() / 250u & 1u))
         b |= 1u << B_SAVE;               /* a save waits for STOP: SAVE blinks */
@@ -1867,18 +1895,106 @@ static void arp_button(uint32_t btn, uint32_t keys, int sel)
     arp_word(pressed);
 }
 
+/* HOME (plan 07-05 AC-4): a tap (let go within HOLD_MS) is today's HOME, at the release; held, the help (layer_frame).
+ * Pressed while a LAYER holds, it is ignored until let go. While it is held, every other button and key pressed is
+ * ignored until let go (the knobs and encoders still work). Returns 1 for a tap */
+static int home_frame(uint32_t raw, uint32_t rawk, uint32_t now)
+{
+    int hd = (int)(raw >> B_HOME & 1u), tap = 0;
+    ui.mask_b &= raw;                    /* let go: heard again */
+    ui.mask_k &= rawk;
+    if (hd && ui.home == HOME_UP) {
+        if (ui.lay_btn != LAY_NONE)
+            ui.home = HOME_IGN;
+        else {
+            ui.home = HOME_HELD;
+            ui.home_t0 = now;
+            ui.home_b0 = raw;
+            ui.home_k0 = rawk;
+        }
+    } else if (!hd && ui.home != HOME_UP) {
+        tap = ui.home == HOME_HELD && now - ui.home_t0 < HOLD_MS;
+        ui.home = HOME_UP;
+    }
+    if (ui.home == HOME_HELD) {
+        ui.mask_b |= raw & ~ui.home_b0 & ~(1u << B_HOME);
+        ui.mask_k |= rawk & ~ui.home_k0;
+    }
+    return tap;
+}
+
+static int layer_active(uint32_t b, int sel)   /* b: lay_btn's 1 + the button */
+{
+    b--;                                 /* (lay_btn's 1 + the button) */
+    return b == B_ARP ? ui.arp_down : b == B_SAVE ? sv.down : b == B_FX ? ui.fx_down : b == B_REC ? ks.rec_down :
+           sel;
+}
+
+/* the LAYER that holds (one at a time: the first one down; an ignored button never holds) and the overlay: its
+ * legend from HOLD_MS held, the help from HOME held HOLD_MS; bands 1-4 redrawn on any change (the screen's own back
+ * from the current model at the hide: plan 07-05 AC-1) */
+static void layer_frame(uint32_t btn, uint32_t keys, int sel, uint32_t now)
+{
+    static const uint8_t order[5] = { B_ARP, B_SAVE, B_FX, B_REC, B_SEL };
+    uint8_t ovl = UI_OVL_NONE;
+    const ui_block *blk = 0;
+    uint16_t hi = 0;
+    uint32_t i;
+    if (ui.lay_btn != LAY_NONE && !layer_active(ui.lay_btn, sel))
+        ui.lay_btn = LAY_NONE;
+    for (i = 0; i < 5u && ui.lay_btn == LAY_NONE; i++)
+        if (layer_active(order[i] + 1u, sel)) {
+            ui.lay_btn = (uint8_t)(order[i] + 1u);
+            ui.lay_t0 = now;
+            ui.lay_used = 0;
+            ui.lay_turned = 0;
+        }
+    if (ui.lay_btn != LAY_NONE && (keys & ~ui.keys))
+        ui.lay_used = 1;
+    i = ui.lay_btn - 1u;
+    ui.lay_state = (uint8_t)(ui.lay_btn == LAY_NONE ? LAYER_NONE : i == B_ARP ? LAYER_ARP :
+                             i == B_SAVE ? ((btn >> B_REC & 1u) ? LAYER_COPY : LAYER_SAVE) :
+                             i == B_FX ? LAYER_FX :
+                             i == B_REC ? (st.mode == STEPS_MODE_KEYS ? LAYER_REC_KEYS : LAYER_REC_STEPS) :
+                             (st.mode == STEPS_MODE_KEYS ? LAYER_SEL_KEYS : LAYER_SEL_STEPS));
+    if (ui.lay_btn != LAY_NONE && now - ui.lay_t0 >= HOLD_MS && !ui.lay_turned) {
+        layer_now n;
+        n.held = keys;
+        n.slot = sv.slot;
+        n.focus = ui.m.focus;
+        n.mutes = scn_near()->mutes;
+        n.type = st.type;
+        ovl = UI_OVL_LEGEND;
+        blk = layers_get((enum layer_state)ui.lay_state);
+        hi = layers_hi((enum layer_state)ui.lay_state, &n);
+    } else if (ui.home == HOME_HELD && now - ui.home_t0 >= HOLD_MS) {
+        uint32_t s = ui.m.screen;
+        ovl = UI_OVL_HELP;
+        blk = layers_help(s, s == UI_SCREEN_TIME ? ui.tpage : s == UI_SCREEN_PITCH ? ui.ppage :
+                             s == UI_SCREEN_SOUND ? ui.spage : s == UI_SCREEN_SIGNAL ? ui.gpage : ui.stpage);
+    }
+    if (ovl != ui.m.ovl || blk != ui.m.blk || hi != ui.m.hi) {
+        ui.m.ovl = ovl;
+        ui.m.blk = blk;
+        ui.m.hi = hi;
+        ui.dirty |= 0x1Eu;
+    }
+}
+
 static void input(void)
 {
-    uint32_t btn = plat_buttons(), down = btn & ~ui.btn;
+    uint32_t raw = plat_buttons(), rawk = plat_keys(), now = plat_ms();
+    int home_tap = home_frame(raw, rawk, now);
+    uint32_t btn = raw & ~ui.mask_b, down = btn & ~ui.btn;
     int sel = (int)(btn >> B_SEL & 1u), f = ui.m.focus, e, k;
     uint8_t len[UI_TRACKS], nf = (uint8_t)f;
-    uint32_t keys;
+    uint32_t keys = rawk & ~ui.mask_k;
     int holding;
 
-    arp_button(btn, plat_keys(), sel);   /* ARP: its LAYER first, so SEL, FX and REC see it */
+    arp_button(btn, keys, sel);   /* ARP: its LAYER first, so SEL, FX and REC see it */
     if (ui.arp_down)
         sel = 0;                         /* one LAYER at a time: SEL held meanwhile does nothing */
-    save_button(btn, plat_keys(), sel);  /* SAVE: a tap, or its LAYER (plan 07-02) */
+    save_button(btn, keys, sel);  /* SAVE: a tap, or its LAYER (plan 07-02) */
     if (sv.down)
         sel = 0;
 
@@ -1893,7 +2009,7 @@ static void input(void)
     /* ENV: TIME; HOME: the STAGE (plan 03-06) */
     if (down >> B_ENV & 1u)
         set_screen(UI_SCREEN_TIME);
-    if (down >> B_HOME & 1u)
+    if (home_tap)                        /* HOME: at a tap's release (plan 07-05: held, the help) */
         set_screen(UI_SCREEN_STAGE);
     /* LFO: PITCH (plan 04-07); SEL + LFO on PITCH: the focus TRACK back to its patch's pitch */
     if (down >> B_LFO & 1u) {
@@ -1923,7 +2039,7 @@ static void input(void)
         ui.m.edit = -1;
         ui.dirty |= 1u;
     }
-    fx_button(btn, plat_keys());         /* FX: SIGNAL, or its LAYER (before the keys are read below) */
+    fx_button(btn, keys);         /* FX: SIGNAL, or its LAYER (before the keys are read below) */
 
     /* SEQ toggles KEYS / STEPS. REC: a tap arms recording (keys.c), a hold is the LAYER (REC + a key in STEPS clears a
      * lock; in KEYS the keys play nothing while REC is down) */
@@ -1931,7 +2047,6 @@ static void input(void)
         steps_toggle_mode(&st);
         steps_changed();
     }
-    keys = plat_keys();
     if (!(btn >> B_REC & 1u))
         ui.rec_ign = 0;
     else if ((ui.arp_down || sv.down) && !ks.rec_down)
@@ -1999,12 +2114,14 @@ static void input(void)
     /* the three left encoders: the focus TRACK's three DEVIATIONS; with SEL held, the printed meaning (HANDOFF 5.5.5);
      * a held step takes SELECT as its time lock */
     if ((e = plat_enc(EN_SELECT)) != 0) {
+        ui.lay_turned = 1;
         if (sel)
             set_focus(f = (f + e % UI_TRACKS + UI_TRACKS) % UI_TRACKS);
         else if (!(holding && held_turn(STEPS_KNOB_LOCK, e)))
             knob(0, f, e);
     }
     if ((e = plat_enc(EN_PRESET)) != 0) {
+        ui.lay_turned = 1;
         if (holding)
             (void)steps_turn(&st, shown(), -1, e);   /* a turn: no toggle at the release */
         if (!sel && (f == (int)NPIQ_TRACK_FM || f == (int)NPIQ_TRACK_CLOUD)) {   /* KIT, TAPE: nothing (07-01) */
@@ -2014,6 +2131,7 @@ static void input(void)
         }
     }
     if ((e = plat_enc(EN_ALGO)) != 0) {
+        ui.lay_turned = 1;
         if (sel && f == NPIQ_TRACK_FM) { /* SEL + ALGORITHM on FM: the printed "sound", a factory patch (plan 04-03) */
             uint32_t p = (eng.fm_patch_req + (uint32_t)(e % (int)NPIQ_FM_FACTORY + (int)NPIQ_FM_FACTORY)) %
                          NPIQ_FM_FACTORY;
@@ -2047,6 +2165,7 @@ static void input(void)
     for (k = 0; k < 4; k++) {
         if ((e = plat_enc(EN_K1 + k)) == 0)
             continue;
+        ui.lay_turned = 1;
         if (holding) {
             if (held_turn(k == 0 ? STEPS_KNOB_LOCK : k == 1 ? STEPS_KNOB_CHANCE : -1, e))
                 continue;
@@ -2074,7 +2193,9 @@ static void input(void)
         ui.m.edit = -1;                  /* back to the labels */
         ui.dirty |= 1u;
     }
+    layer_frame(btn, keys, sel, now);
     ui.btn = btn;
+    ui.keys = keys;
 }
 
 /* after the handover: a refused lock shows "full"; the labels, the red state and the lights follow */
@@ -3041,11 +3162,88 @@ static int host_put(void *ctx, uint32_t off, const void *src, uint32_t n)
 }
 
 /* the app's own simulator commands (plan 05-06): "clean 0|1" sets CLEAN SCREEN (the SETUP item is phase 7's) */
+/* the LAYERS' self-check (plan 07-05 AC-2, audit M4): "lsnap" (a host command) keeps what a key could change; then,
+ * the key held, "expect lheldK 1" asks: outside the state's table (or a step's key past the length) nothing changed,
+ * inside it the block's named action happened (layers.h enum layer_act); "expect lrelK 1" after its release: outside
+ * the table still nothing changed */
+typedef struct lsig {
+    uint32_t proj, gword, hits, pushed, saves, loads, refused, erases;
+    uint8_t focus, type, page, mode, slot, state, armed, qtail, screen, morph, mutes;
+    int8_t held;
+} lsig;
+static lsig lsnap_v;
+
+static void lsig_take(lsig *g)
+{
+    memset(g, 0, sizeof *g);             /* (padding too: compared whole) */
+    g->proj = proj_hash(1);
+    g->gword = ui.gword & ~(15u << 28);  /* (the press count apart: it counts fresh takes) */
+    g->hits = ui.hits_asked;
+    g->pushed = ks.pushed;
+    g->saves = sv.saves;
+    g->loads = sv.loads;
+    g->refused = sv.refused;
+    g->erases = tape_erases;
+    g->focus = ui.m.focus;
+    g->type = st.type;
+    g->page = st.page;
+    g->mode = st.mode;
+    g->slot = sv.slot;
+    g->state = sv.state;
+    g->armed = (uint8_t)ks.armed;
+    g->qtail = (uint8_t)((st.head + st.count) % STEPS_QUEUE);
+    g->screen = ui.m.screen;
+    g->morph = morph;
+    g->mutes = scn_near()->mutes;
+    g->held = st.held;
+}
+
+static int lcheck(uint32_t k, int held)
+{
+    enum layer_state s = (enum layer_state)ui.lay_state;
+    uint32_t arg = 0, m = layers_keys(s, whites_in());
+    int i = layers_find(s, k, &arg);
+    lsig now;
+    lsig_take(&now);
+    if (i < 0 || !(m >> k & 1u))
+        return !memcmp(&now, &lsnap_v, sizeof now);
+    if (!held)
+        return 1;
+    switch (layers_get(s)[i].act) {
+    case LACT_FREEZE: return NPIQ_GLITCH_MODE(ui.gword) == NPIQ_GLITCH_FREEZE;
+    case LACT_REPEAT: return NPIQ_GLITCH_MODE(ui.gword) == NPIQ_GLITCH_REPEAT && ui.glitch_win == glitch_window(arg);
+    case LACT_REV: return (ui.gword & NPIQ_GLITCH_REV) != 0u;
+    case LACT_HALF: return (ui.gword & NPIQ_GLITCH_HALF) != 0u;
+    case LACT_LOAD: return sv.slot == arg || sv.load_req == arg + 1u;
+    case LACT_COPY: return now.saves > lsnap_v.saves || (sv.state == SV_PENDING && sv.pend_slot == arg);
+    case LACT_HIT: return now.hits == lsnap_v.hits + 1u;
+    case LACT_MUTE: return ((now.mutes ^ lsnap_v.mutes) >> arg & 1u) != 0u;
+    case LACT_FOCUS: return ui.m.focus == arg;
+    case LACT_CLEAR: {
+        const steps_op *o = &st.q[(st.head + st.count + STEPS_QUEUE - 1u) % STEPS_QUEUE];
+        return now.qtail != lsnap_v.qtail && o->kind == STEPS_OP_LOCK_CLEAR && o->track == ui.m.focus &&
+               o->step == st.page * STEPS_PAGE + arg;
+    }
+    case LACT_STEP: return st.held == (int)arg;
+    case LACT_SCENE: return morph == (arg ? NPIQ_SCENE_MORPH_MAX : 0u);
+    case LACT_TYPE: return st.type == arg;
+    default: return 0;
+    }
+}
+
 int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, const char *d)
 {
     (void)b;
     (void)c;
     (void)d;
+    if (!strcmp(cmd, "redraw")) {        /* plan 07-05: every band drawn again from the model (AC-1: a fresh render) */
+        ui.dirty |= 0x3Fu;
+        return 1;
+    }
+    if (!strcmp(cmd, "lsnap")) {         /* plan 07-05: the self-check's snapshot (lheldK, lrelK) */
+        lsig_take(&lsnap_v);
+        return 1;
+    }
     if (!strcmp(cmd, "clean") && (a[0] == '0' || a[0] == '1') && !a[1]) {
         ui.clean = (uint8_t)(a[0] - '0');
         return 1;
@@ -3633,6 +3831,29 @@ int app_expect(const char *what, int *got)
         *got = !memcmp(pw, sw, sizeof pw) && !memcmp(pb, sb, sizeof pb);
     } else if (!strcmp(what, "ledbright"))
         *got = (int)steps_white_mask(ui.led_bright);
+    /* plan 07-05: legend (enum ui_ovl), legend_state (enum layer_state of the LAYER that holds), legend_n (blocks
+     * drawn), legend_keys (the keys the legend lists, plat keys), legend_lit (1: the lit keys are exactly those),
+     * legend_hi (the strong blocks), lheldK / lrelK (the self-check above), home_ign (HOME pressed under a LAYER) */
+    else if (!strcmp(what, "legend"))
+        *got = ui.m.ovl;
+    else if (!strcmp(what, "legend_state"))
+        *got = ui.lay_state;
+    else if (!strcmp(what, "legend_n")) {
+        int i;
+        for (*got = 0, i = 0; ui.m.blk && i < UI_BLOCKS; i++)
+            *got += ui.m.blk[i].top != UI_KNOB_BLANK;
+    } else if (!strcmp(what, "legend_keys"))
+        *got = ui.m.ovl == UI_OVL_LEGEND ? (int)layers_keys((enum layer_state)ui.lay_state, whites_in()) : 0;
+    else if (!strcmp(what, "legend_lit"))
+        *got = (ui.led_bright | ui.led_mid | ui.led_dim) == layers_keys((enum layer_state)ui.lay_state, whites_in());
+    else if (!strcmp(what, "legend_hi"))
+        *got = ui.m.hi;
+    else if (!strcmp(what, "home_ign"))
+        *got = ui.home == HOME_IGN;
+    else if (num_after(what, "lheld", &n))
+        *got = lcheck((uint32_t)n, 1);
+    else if (num_after(what, "lrel", &n))
+        *got = lcheck((uint32_t)n, 0);
     else if (!strcmp(what, "ledmid"))
         *got = (int)steps_white_mask(ui.led_mid);
     else if (!strcmp(what, "leddim"))
