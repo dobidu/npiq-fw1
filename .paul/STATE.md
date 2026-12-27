@@ -18,7 +18,7 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 Milestone: v0.1 Initial Release
 Phase: 7 of 8 (Persistência, MIDI e acabamento) — Planning 07-04, 3 de 6 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
 Plan: 07-04 created + audited, decisions 1–7 taken (all (a))
-Status: PLAN created + audited, awaiting approval
+Status: APPLY in progress (Task 1)
 Last activity: 2026-12-27 — Audited 07-04-PLAN.md
 
 Progress:
