@@ -1112,3 +1112,20 @@ as an instruction of its own, once as `call r0`; `target_cost.parse` now joins t
   route's block (`NPIQ_RAM_USB_ROUTE` 2 048).
 - `clockin`, in `.bss`: **1 188 B** on the target. The line fit's window (2 × 48 words), the external pulses' ring
   (2 × 64 words), the internal pulses' ring (2 × 8 words), the rest state and counters.
+
+## Plan 07-05 (LAYER legends, HOME help, the breathing dim layer)
+
+Nothing installed; `make app-device` builds only. No line moved; `core/` and `platform/` unchanged, so `make cost` is
+identical.
+
+**RAM:**
+- `.app_ram` **46 064** of 46 080 (unchanged: the legends, the help and the breath run from the main loop, in flash).
+- SRAM free **12 432 B** (was 12 464; 8 192 kept spare): − 32 B of `.bss`. These are the overlay's fields in
+  `ui_stage` (`ovl`, `hi`, `blk`) and the app's LAYER, HOME and breath state, in the plan's 64-byte line.
+- The legend and help tables and the breath's 64 entries are const, in flash: 9 legends + 10 help tables of 16
+  blocks (12 B each) and 128 B.
+
+**The main loop:** `plat_dim_ns` is called only when the breath's step changes. In 6 s that is at most 97 calls,
+and over the 20 s of `leds.txt` 331 (`expect dim_calls`). A legend redraws bands 1-4 as one edit does: two bands
+per UI cycle, at most (`legend.txt`: `bands_max 2` while playing).
+

@@ -15,6 +15,7 @@
 # npiq_render --instrument (the demo beat), which starts with PLAY in the simulator.
 import importlib.util
 import os
+import re
 import struct
 import sys
 
@@ -23,6 +24,13 @@ _spec = importlib.util.spec_from_file_location("check_stage_png", os.path.join(H
 csp = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(csp)
 
+
+
+def leds_line(l):
+    """a "leds" line without the dim pulse's " dim N ns" (plan 07-05: the dim layer breathes, so the pulse depends on
+    the time; tests/check_leds.py checks it)"""
+    t = l.split("leds: ", 1)[1].strip()
+    return re.sub(r" dim \d+ ns$", "", t)
 
 def to565(c):
     """Back to RGB565 from either 8-bit expansion (bit replication here, x * 255 / 31 in fm1-base's simulator)."""
@@ -194,7 +202,7 @@ def steps(d):
             "buttons | white ++++++++........ black ...........",
             "buttons SEQ PLAY | white +...+#..+...+... black #+++....#.+",
             "buttons SEQ | white ++++++++++..+... black #+++....#.+"]
-    got = [l.split("leds: ", 1)[1].strip() for l in open(os.path.join(d, "steps.log")) if "leds: " in l]
+    got = [leds_line(l) for l in open(os.path.join(d, "steps.log")) if "leds: " in l]
     if got != want:
         fails.append(f"steps.log leds lines {got}, expected {want}")
     for f in fails:
@@ -233,7 +241,7 @@ def keys(d):
     # as the dim keys' "+" when it is one of them)
     want = ["buttons | white ++++++++........ black ...........",
             "buttons PLAY REC | white ++++++++........ black ..........."]
-    got = [l.split("leds: ", 1)[1].strip() for l in open(os.path.join(d, "keys.log")) if "leds: " in l]
+    got = [leds_line(l) for l in open(os.path.join(d, "keys.log")) if "leds: " in l]
     if got != want:
         fails.append(f"keys.log leds lines {got}, expected {want}")
     for f in fails:

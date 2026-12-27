@@ -7,6 +7,20 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 7 — persistence, MIDI and finish (host, before M0)
 
+- **07-05** LAYER legends, HOME help, breathing lights (docs/APP.md "Legends and help", docs/UI.md "Lights"):
+  - **Legends.** Hold ARP, SAVE (SAVE + REC: the copy), FX, REC or SEL for 300 ms. Bands 1-4 then show which keys do
+    what in that LAYER, the ones in use drawn strong, until the button is let go. Every redraw draws them; they are
+    never worn or red. A knob or encoder turned while the button is held ends the legend for that hold.
+  - **Help.** Hold HOME for 300 ms. Bands 1-4 say what this screen and page shows and where each button goes. A HOME
+    tap still turns the page or returns to the STAGE, now at its release.
+    - HOME is ignored while a LAYER holds.
+    - Buttons and keys pressed while HOME is held are ignored until let go. The knobs keep working.
+  - **REC and SEL light the keys they act on, and only those.** A step past the TRACK's length is not lit.
+  - **Lights.** The dim layer breathes: 800 to 3 200 ns and back, every 4 s. SAVE waiting for STOP blinks at 1 Hz
+    (was 2 Hz). Nothing else changes faster than 1 Hz without an input or a beat.
+  - 18 new screen goldens; every old one, every audio golden and every cost line identical.
+  - Tests: `app/npiq/tests/legend.txt`, `help.txt`, `leds.txt`, `tests/gen_layers_check.py` (8 states × 27 keys),
+    `tests/check_leds.py` (with its negative checks), `tests/mutate_layers.py` (38 of 38 caught).
 - **07-04** External clock and the TAPE's USB source (docs/MIDI.md "Clock in", docs/TAPE.md "Source"):
   - **Clock in** (USB or TRS, the first port to send rules): F8 sets the tempo, FA starts at step 0, FB starts at
     the last SPP, FC stops. The sequencer follows the sender's tempo and phase: a line fitted to the last 48 F8s

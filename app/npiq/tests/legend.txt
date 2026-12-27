@@ -70,6 +70,7 @@ expect screen 0
 press REC
 wait 200
 expect legend 0
+expect legend_lit 0
 release REC
 wait 50
 expect armed 1

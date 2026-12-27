@@ -88,6 +88,13 @@ M = [
      "    if (0) {"),
     ("lights: listed keys left dark", APP, "        ui.led_dim = (ui.led_dim & m) | (m & ~(ui.led_bright | ui.led_mid));",
      "        ui.led_dim &= m;"),
+    # the breath and SAVE's blink (Task 3)
+    ("SAVE blinks at 2 Hz", APP, "(plat_ms() / 500u & 1u)", "(plat_ms() / 250u & 1u)"),
+    ("breath: never set", APP, "        if (ns != ui.dim_ns) {", "        if (0) {"),
+    ("breath: set every frame", APP, "        if (ns != ui.dim_ns) {", "        if (1) {"),
+    ("breath: a 2 s period", LAY, "    return layers_breath_tab[ms % LAYERS_BREATH_MS * LAYERS_BREATH_N / LAYERS_BREATH_MS];",
+     "    return layers_breath_tab[ms % 2000u * LAYERS_BREATH_N / 2000u];"),
+    ("breath: an entry off", LAY, "    2000, 2118, 2234,", "    2100, 2118, 2234,"),
     ("lights: a REC tap flashes the table", APP,
      "    if (ui.lay_state >= LAYER_REC_KEYS && (ui.m.ovl == UI_OVL_LEGEND || ui.lay_used)) {",
      "    if (ui.lay_state >= LAYER_REC_KEYS) {"),
@@ -147,6 +154,7 @@ def checks():
     sim = "app/npiq/build/host/npiq_host"
     for s in SCRIPTS:
         rc, out = run([sim, f"app/npiq/tests/{s}.txt", S])
+        open(os.path.join(S, s + ".log"), "w").write(out)
         if rc:
             return (s, next((l for l in out.splitlines() if "FAIL" in l), "rc"))
         if s == "leds":

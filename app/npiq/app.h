@@ -38,6 +38,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12);
 void app_panic(void);
 #define APP_USB_ROUTE                    /* the TAPE's source usb (plan 07-04): plat_usb_audio_route / _in */
 #define APP_TICK_FAST                    /* MIDI out (plan 07-03): the due packets, 10 kHz, by plat_midi_rt */
+#define APP_DIM_LEVELS                   /* the dim layer breathes (plan 07-05): plat_dim_ns from the main loop */
 void app_tick_fast(void);
 void app_ui_init(void);
 void app_frame(void);

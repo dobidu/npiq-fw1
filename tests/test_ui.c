@@ -7,6 +7,9 @@
 #include <string.h>
 
 #include "t.h"
+#ifndef M_PI
+#define M_PI 3.14159265358979323846
+#endif
 #include "../ui/draw.h"
 #include "../ui/font.h"
 #include "../ui/palette.h"
@@ -752,6 +755,23 @@ static void test_overlay(void)
         }
 }
 
+/* the breath (plan 07-05 decision 4): the table is 2 000 - 1 200 cos(2 pi i / 64), rounded; 800 at 0, 3 200 at half */
+static void test_breath(void)
+{
+    uint32_t i, bad = 0, ms;
+    for (i = 0; i < LAYERS_BREATH_N; i++) {
+        double v = 0.5 * (LAYERS_BREATH_LO + LAYERS_BREATH_HI) -
+                   0.5 * (LAYERS_BREATH_HI - LAYERS_BREATH_LO) * cos(2.0 * M_PI * (double)i / LAYERS_BREATH_N);
+        bad += fabs((double)layers_breath_tab[i] - v) > 0.5;
+    }
+    T_CHECK(bad == 0, "%u breath entries off the formula", (unsigned)bad);
+    T_CHECK(layers_breath(0) == LAYERS_BREATH_LO && layers_breath(LAYERS_BREATH_MS / 2u) == LAYERS_BREATH_HI &&
+            layers_breath(LAYERS_BREATH_MS) == LAYERS_BREATH_LO, "the breath's ends");
+    for (ms = 0; ms < 3u * LAYERS_BREATH_MS; ms += 7u)   /* each entry for LAYERS_BREATH_MS / LAYERS_BREATH_N ms */
+        bad += layers_breath(ms) != layers_breath_tab[ms % LAYERS_BREATH_MS * LAYERS_BREATH_N / LAYERS_BREATH_MS];
+    T_CHECK(bad == 0, "the breath's index");
+}
+
 int main(void)
 {
     T_RUN(test_clip);
@@ -768,5 +788,6 @@ int main(void)
     T_RUN(test_signal_helpers);
     T_RUN(test_signal_screen);
     T_RUN(test_overlay);
+    T_RUN(test_breath);
     return T_EXIT();
 }

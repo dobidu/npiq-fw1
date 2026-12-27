@@ -73,6 +73,16 @@ typedef struct layer_now {
 } layer_now;
 uint16_t layers_hi(enum layer_state s, const layer_now *n);
 
+/* the dim layer's breath (plan 07-05 decision 4): plat_dim_ns's pulse at ms, a raised cosine over LAYERS_BREATH_MS
+ * from LAYERS_BREATH_LO (at 0) to LAYERS_BREATH_HI (at half the period), LAYERS_BREATH_N steps (a const table: no
+ * libm, no 64-bit division) */
+#define LAYERS_BREATH_MS 4000u
+#define LAYERS_BREATH_N  64u
+#define LAYERS_BREATH_LO 800u
+#define LAYERS_BREATH_HI 3200u
+uint32_t layers_breath(uint32_t ms);
+extern const uint16_t layers_breath_tab[LAYERS_BREATH_N];
+
 /* HOME held (plan 07-05 AC-4): the help's UI_BLOCKS blocks for screen (enum ui_screen) and page (1, 2; 0 = 1) */
 const ui_block *layers_help(uint32_t screen, uint32_t page);
 

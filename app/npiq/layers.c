@@ -117,6 +117,19 @@ uint16_t layers_hi(enum layer_state s, const layer_now *n)
     return hi;
 }
 
+/* the breath: 2 000 - 1 200 cos(2 pi i / 64) ns, rounded (tests/test_ui.c checks it against the formula) */
+const uint16_t layers_breath_tab[LAYERS_BREATH_N] = {
+    800, 806, 823, 852, 891, 942, 1002, 1072, 1151, 1239, 1333, 1434, 1541, 1652, 1766, 1882,
+    2000, 2118, 2234, 2348, 2459, 2566, 2667, 2761, 2849, 2928, 2998, 3058, 3109, 3148, 3177, 3194,
+    3200, 3194, 3177, 3148, 3109, 3058, 2998, 2928, 2849, 2761, 2667, 2566, 2459, 2348, 2234, 2118,
+    2000, 1882, 1766, 1652, 1541, 1434, 1333, 1239, 1151, 1072, 1002, 942, 891, 852, 823, 806,
+};
+
+uint32_t layers_breath(uint32_t ms)
+{
+    return layers_breath_tab[ms % LAYERS_BREATH_MS * LAYERS_BREATH_N / LAYERS_BREATH_MS];
+}
+
 /* ---- help (HOME held) ------------------------------------------------------------------------------------------
  * Row 1: what bands 1-4 of the screen and page show; row 2: the buttons to the screens (HOME: the STAGE's page there,
  * else the STAGE); row 3: FX, SEQ, SAVE, REC; row 4: the three left encoders (the focus TRACK's TIME, PITCH, SIGNAL

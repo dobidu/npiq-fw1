@@ -346,10 +346,14 @@ static struct {
     uint32_t home_b0, home_k0;           /* the buttons and keys already down when HOME went down */
     uint32_t mask_b, mask_k;             /* pressed while HOME is held: ignored until let go */
     uint32_t keys;                       /* the keys input() last saw (the masked ones out) */
+    uint32_t dim_ns;                     /* the breath's pulse last set (plat_dim_ns only when it changes: audit S1) */
 } ui;
 #define LAY_NONE 0u
 #define HOLD_MS KEYS_REC_TAP_MS          /* a LAYER button or HOME held this long shows its legend or the help */
 enum { HOME_UP, HOME_HELD, HOME_IGN };
+#ifdef PLAT_HOST
+static int led_ev, led_log;              /* ledlog 1: a line a frame (tests/check_leds.py, plan 07-05 AC-5) */
+#endif
 
 /* the user TUNING tables (plan 04-09): the app's bank is the source of truth. MTS writes it in the main loop
  * (app_sysex); the handover publishes it whole when it changed and no publish is pending, so a burst of frames
@@ -1721,6 +1725,9 @@ static int rec_shown(void)
     return ui.m.focus == NPIQ_TRACK_TAPE ? tape.rec_req != 0u : ks.armed != 0u;
 }
 
+static uint32_t dim_calls;               /* plat_dim_ns calls (host checks: expect dim_calls) */
+
+
 /* the page's steps inside the focus TRACK's length, as plat keys (the LAYERS' tables: a step's keys past it act not) */
 static uint32_t whites_in(void)
 {
@@ -1762,8 +1769,8 @@ static void lights(uint32_t btn)
         ui.led_mid &= m;
         ui.led_dim = (ui.led_dim & m) | (m & ~(ui.led_bright | ui.led_mid));
     }
-    if (sv.state == SV_PENDING && (plat_ms() / 250u & 1u))
-        b |= 1u << B_SAVE;               /* a save waits for STOP: SAVE blinks */
+    if (sv.state == SV_PENDING && (plat_ms() / 500u & 1u))
+        b |= 1u << B_SAVE;               /* a save waits for STOP: SAVE blinks at 1 Hz (plan 07-05 decision 5) */
     if (ui.arp_down) {                   /* ARP's LAYER: the 8 keys dim, the held ones strong (plan 06-03 AC-4) */
         uint32_t i, white = 0;
         for (i = 0; i < ARP_KEYS; i++)
@@ -1776,6 +1783,14 @@ static void lights(uint32_t btn)
     ui.lit = b;
     plat_lights(b, ui.led_bright, ~b & ((1u << NB) - 1u), ui.led_dim, 1);
     plat_lights_mid(0, ui.led_mid);
+    {                                    /* the dim layer breathes (plan 07-05 decision 4): every dim LED, one pulse */
+        uint32_t ns = layers_breath(plat_ms());
+        if (ns != ui.dim_ns) {
+            ui.dim_ns = ns;
+            plat_dim_ns(ns);
+            dim_calls++;
+        }
+    }
 }
 
 /* FX (plan 05-05): a tap (released within FX_HOLD_MS, no key meanwhile) opens SIGNAL, or turns its page; held, it is
@@ -1978,6 +1993,9 @@ static void layer_frame(uint32_t btn, uint32_t keys, int sel, uint32_t now)
         ui.m.blk = blk;
         ui.m.hi = hi;
         ui.dirty |= 0x1Eu;
+#ifdef PLAT_HOST
+        led_ev = 1;                      /* (ledlog: the legend came or went, a hold's 300 ms: the user's own act) */
+#endif
     }
 }
 
@@ -1986,6 +2004,7 @@ static void input(void)
     uint32_t raw = plat_buttons(), rawk = plat_keys(), now = plat_ms();
     int home_tap = home_frame(raw, rawk, now);
     uint32_t btn = raw & ~ui.mask_b, down = btn & ~ui.btn;
+    int turned = 0;
     int sel = (int)(btn >> B_SEL & 1u), f = ui.m.focus, e, k;
     uint8_t len[UI_TRACKS], nf = (uint8_t)f;
     uint32_t keys = rawk & ~ui.mask_k;
@@ -2114,14 +2133,14 @@ static void input(void)
     /* the three left encoders: the focus TRACK's three DEVIATIONS; with SEL held, the printed meaning (HANDOFF 5.5.5);
      * a held step takes SELECT as its time lock */
     if ((e = plat_enc(EN_SELECT)) != 0) {
-        ui.lay_turned = 1;
+        ui.lay_turned = 1, turned = 1;
         if (sel)
             set_focus(f = (f + e % UI_TRACKS + UI_TRACKS) % UI_TRACKS);
         else if (!(holding && held_turn(STEPS_KNOB_LOCK, e)))
             knob(0, f, e);
     }
     if ((e = plat_enc(EN_PRESET)) != 0) {
-        ui.lay_turned = 1;
+        ui.lay_turned = 1, turned = 1;
         if (holding)
             (void)steps_turn(&st, shown(), -1, e);   /* a turn: no toggle at the release */
         if (!sel && (f == (int)NPIQ_TRACK_FM || f == (int)NPIQ_TRACK_CLOUD)) {   /* KIT, TAPE: nothing (07-01) */
@@ -2131,7 +2150,7 @@ static void input(void)
         }
     }
     if ((e = plat_enc(EN_ALGO)) != 0) {
-        ui.lay_turned = 1;
+        ui.lay_turned = 1, turned = 1;
         if (sel && f == NPIQ_TRACK_FM) { /* SEL + ALGORITHM on FM: the printed "sound", a factory patch (plan 04-03) */
             uint32_t p = (eng.fm_patch_req + (uint32_t)(e % (int)NPIQ_FM_FACTORY + (int)NPIQ_FM_FACTORY)) %
                          NPIQ_FM_FACTORY;
@@ -2165,7 +2184,7 @@ static void input(void)
     for (k = 0; k < 4; k++) {
         if ((e = plat_enc(EN_K1 + k)) == 0)
             continue;
-        ui.lay_turned = 1;
+        ui.lay_turned = 1, turned = 1;
         if (holding) {
             if (held_turn(k == 0 ? STEPS_KNOB_LOCK : k == 1 ? STEPS_KNOB_CHANCE : -1, e))
                 continue;
@@ -2193,6 +2212,15 @@ static void input(void)
         ui.m.edit = -1;                  /* back to the labels */
         ui.dirty |= 1u;
     }
+#ifdef PLAT_HOST
+    {                                    /* host checks (ledlog): a button, a key or an encoder moved this frame */
+        static uint32_t raw0, rawk0;
+        led_ev |= raw != raw0 || rawk != rawk0 || turned;   /* (kept to the frame's line: input() runs each ms) */
+        raw0 = raw, rawk0 = rawk;
+    }
+#else
+    (void)turned;
+#endif
     layer_frame(btn, keys, sel, now);
     ui.btn = btn;
     ui.keys = keys;
@@ -3038,6 +3066,13 @@ void app_frame(void)
     if (drawn > ui.bands_max)
         ui.bands_max = drawn;
     ui.frames++;
+#ifdef PLAT_HOST
+    if (led_log)                         /* ms dim_ns buttons-lit keys-bright keys-mid keys-dim event playhead pending */
+        printf("led %u %u %u %u %u %u %d %u %d\n", (unsigned)now, (unsigned)ui.dim_ns, (unsigned)ui.lit,
+               (unsigned)ui.led_bright, (unsigned)ui.led_mid, (unsigned)ui.led_dim, led_ev,
+               (unsigned)eng.playhead[ui.m.focus], sv.state == SV_PENDING);
+    led_ev = 0;
+#endif
 }
 
 /* -------------------------------------------------------------- companion --- */
@@ -3236,6 +3271,10 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
     (void)b;
     (void)c;
     (void)d;
+    if (!strcmp(cmd, "ledlog") && (a[0] == '0' || a[0] == '1') && !a[1]) {   /* plan 07-05: the LED log, a line a frame */
+        led_log = a[0] - '0';
+        return 1;
+    }
     if (!strcmp(cmd, "redraw")) {        /* plan 07-05: every band drawn again from the model (AC-1: a fresh render) */
         ui.dirty |= 0x3Fu;
         return 1;
@@ -3848,6 +3887,8 @@ int app_expect(const char *what, int *got)
         *got = (ui.led_bright | ui.led_mid | ui.led_dim) == layers_keys((enum layer_state)ui.lay_state, whites_in());
     else if (!strcmp(what, "legend_hi"))
         *got = ui.m.hi;
+    else if (!strcmp(what, "dim_calls"))
+        *got = (int)dim_calls;
     else if (!strcmp(what, "home_ign"))
         *got = ui.home == HOME_IGN;
     else if (num_after(what, "lheld", &n))

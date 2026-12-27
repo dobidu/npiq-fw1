@@ -371,6 +371,61 @@ The colours are HANDOFF 5.5.2's, in `ui/palette.h`:
   pixels inside each text box.
 - **Unlit pictograms** are drawn in grid grey and are never text.
 
+## Legends, help and the overlay (07-05)
+
+`ui_stage` has an overlay, which covers bands 1-4 while a LAYER button or HOME is held:
+
+- `ovl`: `UI_OVL_NONE`, `UI_OVL_LEGEND` or `UI_OVL_HELP`;
+- `blk`: 16 `ui_block`s, a const table;
+- `hi`: one bit a block, drawn strong.
+
+Bands 0 and 5 (status, knobs) are drawn as always.
+
+- **Blocks.** 4 a band, 60 px wide. The control's name is on the upper row (`w1`, `op3`, `mono`, `last`, `select`;
+  `w1-16` for a range) and what it does on the lower row (`freeze`, `rep16`, `load`, `copy`, `hit`, `mute`,
+  `clear`, `step`, a TRACK, `a`, `b`, `plain`, `rico`). Each fits 58 px.
+  - An empty block is black.
+  - The frame is grid grey. The name is muted grey (`UI_C_MUTED` `#909090`) and the action is white.
+  - A strong block has a white frame and a white name.
+  - A help block names a place (`env`, `fx`, `select`), and its lower row says what is there (`env lfo edit` → the
+    screen; `select` → `time`).
+- **One gate.** `ui_stage_band` draws the overlay for bands 1-4 before any other branch and returns, so every redraw
+  source draws the overlay while it is set: an edit, the playhead, the residual, the TAPE, the wear tick or the
+  strobe guard.
+  - It is never worn: at WEAR 100 the pixels are those at CLEAN.
+  - It is never red.
+- **Goldens.** `legend-arp`, `legend-save`, `legend-copy`, `legend-fx`, `legend-rec-keys`, `legend-rec-steps`,
+  `legend-sel-keys`, `legend-sel-steps`. Then `help-stage`, `help-stage2`, and both pages of TIME, PITCH, SOUND and
+  SIGNAL. What triggers each one, and the rules, are in docs/APP.md "Legends and help" and docs/CONTROLS.md.
+
+## Lights (07-05)
+
+The LEDs have three states and a dim layer that breathes:
+
+| State | What it shows |
+|---|---|
+| off | nothing to do here |
+| dim | the key or button does something (a step in the length, the KIT's keys in KEYS, a LAYER's keys, a screen's button), or the beat guides (1, 5, 9, 13) |
+| mid | a step that is on, the KEYS playhead |
+| bright | a step playing (the cursor), a held key, a lit button (PLAY, REC, SEQ, a LAYER held) |
+
+- **The breath.** `plat_dim_ns`'s pulse follows `layers_breath`: a raised cosine from 800 ns to 3 200 ns and back,
+  every 4 s, in 64 steps (`app/npiq/layers.c`, a const table; `test_ui` checks it against
+  2 000 − 1 200 cos(2π i / 64)). It is set only when the step changes. All the dim LEDs breathe together, and mid
+  and bright do not breathe.
+- **Nothing blinks faster than 1 Hz.** A light changes only on an input, a beat or a save that starts or stops
+  waiting. The exception is SAVE while a save waits for STOP: it blinks at 1 Hz (on 500 ms, off 500 ms; it was
+  2 Hz).
+- **Checks.**
+  - `app/npiq/tests/leds.txt` logs one line a frame for 20 s (`ledlog 1`). It covers stopped and playing, STEPS and
+    KEYS, each LAYER held, and a save waiting.
+  - `tests/check_leds.py` checks:
+    - the breath's span, steps and period;
+    - one state a key;
+    - no light changing three times in 900 ms without an input, a beat or a save's start or end;
+    - SAVE's 500 ms.
+  - `--negative` makes sure it fails on SAVE at 2 Hz and on a key blinking at 2 Hz with no input.
+
 ## The npiq font
 
 The font is original work, GPL-3.0-only with the project. Its sources are ASCII art, generated into

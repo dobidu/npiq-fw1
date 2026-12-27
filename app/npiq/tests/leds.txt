@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The lights in three states and the breath (plan 07-05 AC-5, docs/UI.md "Lights"): a line a frame ("ledlog 1": ms,
+# plat_dim_ns's pulse, the lit buttons, the keys bright / mid / dim, an input event, the focus playhead, a save
+# pending) for tests/check_leds.py. Over 20 s: stopped and playing, STEPS and KEYS, each LAYER held, a save pending.
+master 4096
+wait 1500
+ledlog 1
+# ---- stopped, STEPS: the beat guides dim, the steps mid, the black keys; the breath alone (plat_dim_ns at most 64
+# times in 4 s: 6 s from the start, at most 97)
+wait 4500
+expect dim_calls <98
+# ---- playing, STEPS: the cursor follows the beat
+tap PLAY
+wait 2000
+# ---- each LAYER held (its keys lit as listed), playing
+press ARP
+wait 600
+key w1 down
+wait 300
+key w1 up
+wait 300
+release ARP
+wait 200
+press SAVE
+wait 600
+release SAVE
+wait 200
+press FX
+wait 600
+release FX
+wait 200
+press REC
+wait 600
+release REC
+wait 200
+press SEL
+wait 600
+release SEL
+wait 200
+# ---- KEYS: the playhead mid, the KIT's keys dim
+tap SEQ
+wait 1500
+press REC
+wait 600
+release REC
+press SEL
+wait 600
+release SEL
+tap SEQ
+wait 300
+# ---- a save pending while playing: SAVE blinks 1 Hz; STOP writes it
+tap SAVE
+wait 50
+expect save_state 1
+wait 3000
+tap PLAY
+wait 1500
+expect save_state 0
+ledlog 0
+expect dim_calls <332
