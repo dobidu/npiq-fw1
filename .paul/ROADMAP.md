@@ -217,7 +217,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 **Plans** (divisão aprovada por Carlos, 2026-12-26; 8 slots de projeto; pressão das teclas = profundidade da DRIFT em todas as TRACKS; figurinha fora da 1.0):
 - [x] 07-01: SCENES A/B com morph (DRAG/JITTER, PITCH em cents no FM/CLOUD, WEAR, mutes; KNOB 1 do STAGE p2; OP5/OP6; REC + OP1–OP4)
 - [x] 07-02: save/load versionado (AC-11 host): padrão, SCENES, TUNINGS de usuário; versão e CRC; driver simulado nas duas variantes, corte no meio da escrita; SAVE segurado = desfazer
-- [ ] 07-03: MIDI USB: IN (notas, CC, Program Change, clock), OUT por TRACK com microtiming (AC-20 host), mapa em docs/MIDI.md
+- [x] 07-03: MIDI USB: IN (notas, CC, Program Change, clock), OUT por TRACK com microtiming (AC-20 host), mapa em docs/MIDI.md
 - [ ] 07-04: clock externo (interno/USB/TRS) na banda de status; entrada USB na TAPE se a base oferecer UAC
 - [ ] 07-05: acabamento: legenda de LAYER (AC-17), ajuda no HOME, LEDs em três estados com respiração, SETUP, abertura
 - [ ] 07-06: fechamento: RT dos caminhos novos, mutantes, demo, transição

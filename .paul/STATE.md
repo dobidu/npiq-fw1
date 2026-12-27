@@ -11,15 +11,15 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-26)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 7 (Persistência, MIDI e acabamento): 07-01 SCENES A/B e 07-02 save/load fechados (2/6); próximo 07-03 MIDI USB; fase 6 fechada no host em 2026-12-26 (6/6; [M0] abertos); fases 4 e 5 fechadas no host ([M0] abertos); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 7 (Persistência, MIDI e acabamento): 07-01 SCENES, 07-02 save/load e 07-03 MIDI USB fechados (3/6); próximo 07-04 clock externo + entrada USB na TAPE; fases 4–6 fechadas no host ([M0] abertos); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 7 of 8 (Persistência, MIDI e acabamento) — Planning 07-03, 2 de 6 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-03 APPLY — Tasks 1–2 done (bcc2524, 6050ed5); Task 3 checkpoint awaiting Carlos
-Status: APPLY at checkpoint (human-verify)
-Last activity: 2026-12-26 — 07-03 Task 2 committed; SRAM option (a) by Carlos
+Phase: 7 of 8 (Persistência, MIDI e acabamento) — 3 de 6, próximo 07-04 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 07-03 closed (UNIFY)
+Status: Ready to plan 07-04
+Last activity: 2026-12-27 — 07-03 UNIFY, checkpoint approved by Carlos
 
 Progress:
 - Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
@@ -28,14 +28,14 @@ Progress:
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
 - Phase 5: [██████████] 7 de 7 planos de host (05-01 a 05-07); [M0] pior caso de CPU e tela no aparelho
 - Phase 6: [██████████] 6 de 6 planos de host (06-01 a 06-06); [M0] pressão das teclas e RAM real no aparelho
-- Phase 7: [███░░░░░░░] 33% (07-02 de 6)
+- Phase 7: [█████░░░░░] 50% (07-03 de 6)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [07-03 APPLY: checkpoint awaiting Carlos]
+  ✓        ✓        ✓     [07-03 loop closed]
 ```
 
 ## Accumulated Context
@@ -43,6 +43,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ### Decisions
 - 2026-12-26: Enterprise audit on 07-02-PLAN.md: 7 must-have (formato congelado por versão + impressão do layout + project_v1.bin; bytes determinísticos; índices seguros com render ASan; load limpa edições pendentes; tap/hold 300 ms; nada grava tocando, save pendente único; slots travados) + 3 recomendados aplicados; 4 adiados. Veredito: condicionalmente aceitável → pronto para APPLY | Phase 7 | 07-02-AUDIT.md
 - 2026-12-26 (Carlos, rascunho 07-02: "aceito as recomendações"): todas (a): projeto = padrão + SCENES + morph + andamento, TUNINGs globais em OBJ_TUNING; SAVE + REC + tecla branca copia; undo = snapshot em RAM (~2,9 KB), redo; SAVE tocando espera STOP (LED pisca); load tocando na hora; projetos só leitura no companion | Phase 7 | 07-02-PLAN.md
+- 2026-12-27: 07-03 UNIFY: checkpoint aprovado (Carlos, "aprovado"); 11 ACs pass; adiados SPP/Continue, BLE out, [M0] AC-20 no aparelho e L final, clock de entrada → 07-04 | Phase 7 | 07-03-SUMMARY.md
 - 2026-12-26 (Carlos, "(a)"): SRAM 96 B abaixo da folga de 8 192 → tap com frame 16 bits e 24 entradas (6 B cada): livre 8 208; (b) anel 32 / (c) pool_spare 7 680 não tomadas | Phase 7 | docs/BUDGETS.md "Plan 07-03"
 - 2026-12-26: 07-03 APPLY Tasks 1–2: tap no render (goldens iguais em todo split), midi.c (linha linear, anel SPSC 64, off antes de on, FIFO de offs curtos), app (tick 4 pacotes, in/CC/PC, CC out, FA/FC, AC-9); test_midi_tap 1,1 M, test_midi 250, midi.txt; mutantes 56/56; custo MIDI 147,8 + 211,7 de 407 da reserva; tick 0,67 µs; .app_ram 45 852; RT aprovado | Phase 7 | 07-03-EVIDENCE.md
 - 2026-12-26: Enterprise audit on 07-03-PLAN.md. Applied 7 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 7 | linha de tempo linear (re-lock > 2 ms), índice publicado depois dos due, offs nunca perdidos (reserva), off antes de on na mesma nota, sem ouvinte/replug, só USB+TRS, off de MIDI-in retentado, clock carimbado pelo render
@@ -402,10 +403,12 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-26
-Stopped at: 07-03 PLAN created (rascunho; decisões 1–7 com Carlos)
-Next action: /paul:apply .paul/phases/07-persistencia-midi-e-acabamento/07-03-PLAN.md
-Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-03-PLAN.md
+Stopped at: 07-03 UNIFY (loop fechado)
+Next action: /paul:plan para a 07-04 (clock externo + entrada USB na TAPE)
+Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-03-SUMMARY.md
 Resume context:
+- 07-03: MIDI USB — tap no render (6 B/entrada, 24 por chamada), midi.c (linha linear L = 2 blocos, anel SPSC 64, reserva de offs), app_tick_fast XIP 4 pacotes; canais 1–4 = TRACKS, mapa em docs/MIDI.md (congelado p/ 1.0); clock de entrada só contado (midi_rt_in) → 07-04; PC 0–7 → load_ask
+- Margens após 07-03: SRAM livre 8 208 (reserva 8 192: 16 B!); .app_ram 45 852 de 46 080; motor 24 568 de 24 576; custo MIDI 359,5 de 407 da reserva; imagem 269 244 B
 - 07-01: SCENES A/B (scn[2] + morph no app, fonte de verdade de DRAG/JITTER/cents/WEAR/mutes; handover aplica por último e prende DRAG); mute no bloco SIGNAL (rampa); cents ±50 FM/CLOUD no evento da nota (route_cents) + npiq_pmod_set desloca nota soando; STAGE p2 KNOB 1 morph; OP5/OP6; REC+OP1–OP4 (KEYS e STEPS); scene_beat fb34ee15; ui +stage2-morph, stage-scenes
 - 07-02: projetos em 8 slots (fm1-base A/B, 0xA0000 + 2·0x3000·k); formato v1 em docs/PROJECT-FORMAT.md (palavra 0x1993CD7B; mudar pattern.h/scene.h depois da 1.0 = major novo); SAVE toque/LAYER (branca k carrega, REC+k copia, soltar sem tecla = undo/redo); grava só parado 500 ms sem nota de KEYS, 1 apagamento/frame, slot 2 s após última troca; load_ask/save_ask servem ao Program Change da 07-03; tempo hoje só por "bpm N" no host (controle na 07-05)
 - Margens após 07-02: .app_ram 45 784 de 46 080 (296 B); motor 24 564 (12 B); SRAM livre 9 520 (reserva 8 192); imagem 262 440 B
