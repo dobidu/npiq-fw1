@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 
 Milestone: v0.1 Initial Release
 Phase: 7 of 8 (Persistência, MIDI e acabamento) — Planning 07-05, 4 de 7 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-05 created, decisions 0–6 taken (all (a)), awaiting audit/approval
+Plan: 07-05 created + audited, decisions 0–6 taken (all (a)), awaiting approval
 Status: PLAN created, ready for AUDIT / APPLY
-Last activity: 2026-12-27 — Created .paul/phases/07-persistencia-midi-e-acabamento/07-05-PLAN.md
+Last activity: 2026-12-27 — Enterprise audit on 07-05-PLAN.md (07-05-AUDIT.md)
 
 Progress:
 - Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
@@ -41,6 +41,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-27: Enterprise audit on 07-05-PLAN.md. Applied 4 must-have, 4 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 7 | tabelas layers.c na Task 1 (ordem), redesenho pelo modelo atual com gate único em ui_stage_band, regra de 1 Hz isenta quadro de entrada/batida (+2.º negativo), predicados nomeados no self-check, plat_dim_ns só na troca, .bss ≤ 64 B, largura ≤ 58 px, bordas HOME/LAYER
 - 2026-12-27 (Carlos, "aceito"): fase 7 redividida: 07-05 legenda de LAYER + ajuda no HOME + LEDs; 07-06 SETUP + abertura; 07-07 fechamento. Decisões 07-05 todas (a): legenda em grade de blocos 4×4 (tecla/ação, branco e cinza); legenda segue subestado (SAVE+REC copy, REC KEYS/STEPS), LEDs de REC/SEL = lista; ajuda com o mesmo renderizador (bandas, encoders, MASTER); camada fraca respira por plat_dim_ns (4 s, 800–3 200 ns); SAVE pendente 1 Hz; RT-03 → 07-07 | Phase 7 | 07-05-PLAN.md
 - 2026-12-27: 07-04 UNIFY: checkpoint aprovado (Carlos, "aprovado"); 10 ACs pass (AC-4 com limite: SPP via TRS não seguido, fm1-base intocado); clock externo USB/TRS seguido (pior 0,755 ms em 64 compassos), start em frame/tick, TAPE grava o áudio USB, monitor segue o bloco; orçamento a1 (UNALLOCATED 0, reserva 8,2 %); adiados: SPP via TRS (decisão de Carlos sobre fm1-base), D e rota no aparelho [M0], RT-01 S3 → 07-06 | Phase 7 | 07-04-SUMMARY.md
 - 2026-12-26: Enterprise audit on 07-02-PLAN.md: 7 must-have (formato congelado por versão + impressão do layout + project_v1.bin; bytes determinísticos; índices seguros com render ASan; load limpa edições pendentes; tap/hold 300 ms; nada grava tocando, save pendente único; slots travados) + 3 recomendados aplicados; 4 adiados. Veredito: condicionalmente aceitável → pronto para APPLY | Phase 7 | 07-02-AUDIT.md
