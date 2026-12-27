@@ -18,17 +18,15 @@ phases = 8
 number = 7
 name = "Persistência, MIDI e acabamento"
 status = "in_progress"
-plans_completed = 3
+plans_completed = 4
 
 [loop]
-position = "APPLY"
-plan = "07-04"
-plan_path = "phases/07-persistencia-midi-e-acabamento/07-04-PLAN.md"
+position = "IDLE"
 
 [satellite]
 groom = true
 
 [stats]
-total_plans = 35
+total_plans = 36
 total_phases = 8
-last_activity = "2026-12-27T01:15:00-03:00"
+last_activity = "2026-12-27T04:38:16-03:00"

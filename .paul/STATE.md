@@ -11,15 +11,15 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-26)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 7 (Persistência, MIDI e acabamento): 07-01 SCENES, 07-02 save/load e 07-03 MIDI USB fechados (3/6); próximo 07-04 clock externo + entrada USB na TAPE; fases 4–6 fechadas no host ([M0] abertos); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 7 (Persistência, MIDI e acabamento): 07-01 SCENES, 07-02 save/load, 07-03 MIDI USB e 07-04 clock externo + entrada USB na TAPE fechados (4/6); próximo 07-05 acabamento (SETUP); fases 4–6 fechadas no host ([M0] abertos); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 7 of 8 (Persistência, MIDI e acabamento) — Planning 07-04, 3 de 6 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-04 created + audited, decisions 1–7 taken (all (a))
-Status: APPLY at the checkpoint (Tasks 1–3 done, human-verify pending)
-Last activity: 2026-12-27 — 07-04 APPLY Tasks 1–3 committed (27f9aa4, f3cd026)
+Phase: 7 of 8 (Persistência, MIDI e acabamento) — 07-04 fechado, 4 de 6 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 07-04 complete (UNIFY)
+Status: Ready for next PLAN (07-05)
+Last activity: 2026-12-27 — 07-04 UNIFY (checkpoint aprovado; 07-04-SUMMARY.md)
 
 Progress:
 - Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
@@ -28,19 +28,20 @@ Progress:
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
 - Phase 5: [██████████] 7 de 7 planos de host (05-01 a 05-07); [M0] pior caso de CPU e tela no aparelho
 - Phase 6: [██████████] 6 de 6 planos de host (06-01 a 06-06); [M0] pressão das teclas e RAM real no aparelho
-- Phase 7: [█████░░░░░] 50% (07-03 de 6)
+- Phase 7: [███████░░░] 67% (07-04 de 6)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [07-04 APPLY at the checkpoint]
+  ✓        ✓        ✓     [07-04 loop complete - ready for 07-05 PLAN]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-27: 07-04 UNIFY: checkpoint aprovado (Carlos, "aprovado"); 10 ACs pass (AC-4 com limite: SPP via TRS não seguido, fm1-base intocado); clock externo USB/TRS seguido (pior 0,755 ms em 64 compassos), start em frame/tick, TAPE grava o áudio USB, monitor segue o bloco; orçamento a1 (UNALLOCATED 0, reserva 8,2 %); adiados: SPP via TRS (decisão de Carlos sobre fm1-base), D e rota no aparelho [M0], RT-01 S3 → 07-06 | Phase 7 | 07-04-SUMMARY.md
 - 2026-12-26: Enterprise audit on 07-02-PLAN.md: 7 must-have (formato congelado por versão + impressão do layout + project_v1.bin; bytes determinísticos; índices seguros com render ASan; load limpa edições pendentes; tap/hold 300 ms; nada grava tocando, save pendente único; slots travados) + 3 recomendados aplicados; 4 adiados. Veredito: condicionalmente aceitável → pronto para APPLY | Phase 7 | 07-02-AUDIT.md
 - 2026-12-26 (Carlos, rascunho 07-02: "aceito as recomendações"): todas (a): projeto = padrão + SCENES + morph + andamento, TUNINGs globais em OBJ_TUNING; SAVE + REC + tecla branca copia; undo = snapshot em RAM (~2,9 KB), redo; SAVE tocando espera STOP (LED pisca); load tocando na hora; projetos só leitura no companion | Phase 7 | 07-02-PLAN.md
 - 2026-12-27: 07-04 APPLY Tasks 1–3: start no frame/tick (npiq_render_start_at, restart_at), fonte TAPE bus|usb; follower por reta de mínimos quadrados (DLL rejeitado) + lock P, 64 compassos pior 0,755 ms; monitor segue o bloco (achado AC-8: queda/silêncio na troca de rota, corrigido, usbroute.txt); SPP via TRS não chega (fm1-base descarta system common; fm1-base intocado); STOP de custo: NPIQ_CYC_SEQ 240 → 248 (6 não alocados + 2 da reserva 405, piso 8,2 %, Carlos a1); mutantes start 31/31, tape 133/133, clockin 61; .app_ram 46 064; SRAM livre 12 464 | Phase 7 | 07-04-EVIDENCE.md
@@ -405,11 +406,13 @@ Feature branches merged: none
 
 ## Session Continuity
 
-Last session: 2026-12-26
-Stopped at: 07-04 PLAN com decisões 1–7 (todas (a); 7 = TAPE 248 KiB, libera 8 192 B: rota 2 048 + 6 144 p/ 07-05)
-Next action: /paul:apply 07-04
-Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-04-PLAN.md
+Last session: 2026-12-27
+Stopped at: 07-04 UNIFY (loop fechado)
+Next action: /paul:plan 07-05 (acabamento: legenda de LAYER, ajuda no HOME, LEDs, SETUP, abertura)
+Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-04-SUMMARY.md
 Resume context:
+- 07-04: clock in (clockin.c: reta de 48 F8, lock P Kp 16, ±4 %/±0,5 %, zona 0,25 ms; start em stamp + D = 3 blocos; lost após 3 pulsos); npiq_render_start_at/npiq_seq_restart_at; fonte TAPE bus|usb (SOUND p2 KNOB 1), monitor TRACK 4 segue o bloco; SPP só via USB; TAPE 248 KiB
+- Margens após 07-04: SRAM livre 12 464 (reserva 8 192; 6 144 p/ 07-05); .app_ram 46 064 de 46 080; motor 24 572 de 24 576; CPU: KIT+SEQ 3 069,1 de 3 071, UNALLOCATED 0, reserva 405 (8,2 %), MIDI 359,5 de 405; imagem 275 536 B
 - 07-03: MIDI USB — tap no render (6 B/entrada, 24 por chamada), midi.c (linha linear L = 2 blocos, anel SPSC 64, reserva de offs), app_tick_fast XIP 4 pacotes; canais 1–4 = TRACKS, mapa em docs/MIDI.md (congelado p/ 1.0); clock de entrada só contado (midi_rt_in) → 07-04; PC 0–7 → load_ask
 - Margens após 07-03: SRAM livre 8 208 (reserva 8 192: 16 B!); .app_ram 45 852 de 46 080; motor 24 568 de 24 576; custo MIDI 359,5 de 407 da reserva; imagem 269 244 B
 - 07-01: SCENES A/B (scn[2] + morph no app, fonte de verdade de DRAG/JITTER/cents/WEAR/mutes; handover aplica por último e prende DRAG); mute no bloco SIGNAL (rampa); cents ±50 FM/CLOUD no evento da nota (route_cents) + npiq_pmod_set desloca nota soando; STAGE p2 KNOB 1 morph; OP5/OP6; REC+OP1–OP4 (KEYS e STEPS); scene_beat fb34ee15; ui +stage2-morph, stage-scenes
