@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 7 of 8 (Persistência, MIDI e acabamento) — Planning 07-05, 4 de 7 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-05 APPLY Tasks 1–3 done, checkpoint human-verify waiting for Carlos
-Status: APPLY — checkpoint (human-verify)
-Last activity: 2026-12-27 — 07-05 APPLY Tasks 1–3 (07-05-EVIDENCE.md)
+Phase: 7 of 8 (Persistência, MIDI e acabamento) — 07-05 fechado, 5 de 7 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 07-05 complete (UNIFY); next 07-06
+Status: Ready for next PLAN
+Last activity: 2026-12-27 — 07-05 UNIFY (07-05-SUMMARY.md)
 
 Progress:
 - Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
@@ -28,19 +28,20 @@ Progress:
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
 - Phase 5: [██████████] 7 de 7 planos de host (05-01 a 05-07); [M0] pior caso de CPU e tela no aparelho
 - Phase 6: [██████████] 6 de 6 planos de host (06-01 a 06-06); [M0] pressão das teclas e RAM real no aparelho
-- Phase 7: [██████░░░░] 57% (4 de 7)
+- Phase 7: [███████░░░] 71% (5 de 7)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [07-05 APPLY: tasks done, checkpoint waiting]
+  ✓        ✓        ✓     [07-05 loop complete - ready for 07-06 PLAN]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-27: 07-05 UNIFY: checkpoint aprovado (Carlos, "aprovado"); 6 ACs pass; legenda de LAYER e ajuda no HOME por overlay de blocos (gate único), luzes REC/SEL = tabela, respiração 4 s, SAVE 1 Hz; desvios aceitos (giro esconde legenda, preset fora da SEL, HOME na soltura, log no stdout); adiados: RT-03 → 07-07, legibilidade/respiração no aparelho [M0], SEL+PRESETS | Phase 7 | 07-05-SUMMARY.md
 - 2026-12-27: 07-05 APPLY Tasks 1–3: overlay de blocos (gate único em ui_stage_band, nunca gasto nem vermelho), tabelas layers.c (8 estados), legenda aos 300 ms, ajuda no HOME (tap na soltura), LEDs de REC/SEL = lista, respiração 800–3 200 ns/4 s (plat_dim_ns só na troca), SAVE pendente 1 Hz; self-check 697/0, mutantes 38/38, check_leds + 2 negativos; 18 goldens novos, antigos idênticos; .app_ram 46 064, SRAM livre 12 432 (−32 B); desvios: giro esconde a legenda, preset fora da SEL, 4 goldens extras, HOME na soltura, log de LED no stdout | Phase 7 | 07-05-EVIDENCE.md
 - 2026-12-27: Enterprise audit on 07-05-PLAN.md. Applied 4 must-have, 4 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 7 | tabelas layers.c na Task 1 (ordem), redesenho pelo modelo atual com gate único em ui_stage_band, regra de 1 Hz isenta quadro de entrada/batida (+2.º negativo), predicados nomeados no self-check, plat_dim_ns só na troca, .bss ≤ 64 B, largura ≤ 58 px, bordas HOME/LAYER
 - 2026-12-27 (Carlos, "aceito"): fase 7 redividida: 07-05 legenda de LAYER + ajuda no HOME + LEDs; 07-06 SETUP + abertura; 07-07 fechamento. Decisões 07-05 todas (a): legenda em grade de blocos 4×4 (tecla/ação, branco e cinza); legenda segue subestado (SAVE+REC copy, REC KEYS/STEPS), LEDs de REC/SEL = lista; ajuda com o mesmo renderizador (bandas, encoders, MASTER); camada fraca respira por plat_dim_ns (4 s, 800–3 200 ns); SAVE pendente 1 Hz; RT-03 → 07-07 | Phase 7 | 07-05-PLAN.md
@@ -410,10 +411,12 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-27
-Stopped at: 07-05 PLAN criado (decisões 0–6 tomadas)
-Next action: /paul:audit 07-05, depois /paul:apply 07-05
-Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-05-PLAN.md
+Stopped at: 07-05 UNIFY (loop fechado)
+Next action: /paul:plan 07-06 (SETUP no GLO: CLEAN SCREEN, andamento, ajustes; abertura; glifo w/m)
+Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-05-SUMMARY.md
 Resume context:
+- 07-05: overlay ui_stage (ovl/hi/blk, ui_block 4x4, gate em ui_stage_band); app/npiq/layers.[ch] (8 tabelas LAYER, help[5][2], respiração 64 passos); legenda 300 ms, giro esconde; HOME tap na soltura, ajuda segurado; REC/SEL acendem a tabela; SAVE 1 Hz; testes legend/help/leds.txt, gen_layers_check (697), check_leds (+2 negativos), mutate_layers 38/38
+- Margens após 07-05: SRAM livre 12 432 (reserva 8 192); .app_ram 46 064 de 46 080 (16 B); motor 24 572; custo inalterado; imagem 281 180 B
 - 07-04: clock in (clockin.c: reta de 48 F8, lock P Kp 16, ±4 %/±0,5 %, zona 0,25 ms; start em stamp + D = 3 blocos; lost após 3 pulsos); npiq_render_start_at/npiq_seq_restart_at; fonte TAPE bus|usb (SOUND p2 KNOB 1), monitor TRACK 4 segue o bloco; SPP só via USB; TAPE 248 KiB
 - Margens após 07-04: SRAM livre 12 464 (reserva 8 192; 6 144 p/ 07-05); .app_ram 46 064 de 46 080; motor 24 572 de 24 576; CPU: KIT+SEQ 3 069,1 de 3 071, UNALLOCATED 0, reserva 405 (8,2 %), MIDI 359,5 de 405; imagem 275 536 B
 - 07-03: MIDI USB — tap no render (6 B/entrada, 24 por chamada), midi.c (linha linear L = 2 blocos, anel SPSC 64, reserva de offs), app_tick_fast XIP 4 pacotes; canais 1–4 = TRACKS, mapa em docs/MIDI.md (congelado p/ 1.0); clock de entrada só contado (midi_rt_in) → 07-04; PC 0–7 → load_ask

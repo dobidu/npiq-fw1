@@ -219,7 +219,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 07-02: save/load versionado (AC-11 host): padrão, SCENES, TUNINGS de usuário; versão e CRC; driver simulado nas duas variantes, corte no meio da escrita; SAVE segurado = desfazer
 - [x] 07-03: MIDI USB: IN (notas, CC, Program Change, clock), OUT por TRACK com microtiming (AC-20 host), mapa em docs/MIDI.md
 - [x] 07-04: clock externo (interno/USB/TRS) na banda de status; entrada USB na TAPE se a base oferecer UAC
-- [ ] 07-05: o painel se explica: legenda de LAYER (AC-17), ajuda no HOME, LEDs em três estados com respiração (divisão aprovada por Carlos, 2026-12-27)
+- [x] 07-05: o painel se explica: legenda de LAYER (AC-17), ajuda no HOME, LEDs em três estados com respiração (divisão aprovada por Carlos, 2026-12-27) — fechado 2026-12-27, 07-05-SUMMARY.md
 - [ ] 07-06: SETUP no GLO (CLEAN SCREEN, andamento, ajustes) e abertura
 - [ ] 07-07: fechamento: RT dos caminhos novos (+ RT-03), mutantes, demo, transição
 - **[M0]** escrita real em flash, USB-MIDI com o Ableton, clock USB/TRS no aparelho
