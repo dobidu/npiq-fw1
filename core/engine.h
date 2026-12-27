@@ -181,7 +181,8 @@ typedef struct npiq_scope {
 #define NPIQ_MIDI_ID_EXT 0x80000000u   /* npiq_note.id: the note came in by MIDI */
 #define NPIQ_MIDI_TICKS_PER_PULSE 16u  /* 384 ticks a beat / 24 */
 typedef struct npiq_midi_ent {
-    uint32_t frame;              /* frames from the call's start */
+    uint16_t frame;              /* frames from the call's start (a render call is at most 65 535 frames for the tap:
+                                  * the app's are NPIQ_BLOCK_FRAMES; plan 07-03, Carlos (a): 6 B an entry) */
     uint8_t kind, note, vel;
     int8_t semis;
 } npiq_midi_ent;                 /* 8 bytes */

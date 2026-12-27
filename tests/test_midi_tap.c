@@ -350,12 +350,43 @@ static void test_room(void)
     T_CHECK(TAP.n == 3u, "detached: nothing written");
 }
 
+/* AC-7: 24 pulses a beat at 40 and 300 BPM and across tempo changes: each call's pulses = the ticks on a multiple of
+ * 16 the clock passed in it */
+static void test_tempo(void)
+{
+    static const uint32_t bpm[] = { 4000u, 30000u, 12000u, 30000u, 4000u };
+    uint32_t seg, c, bad = 0, pulses = 0;
+    start(D_SCENE);
+    TAP.e = ENT;
+    TAP.cap = 512u;
+    TAP.keep = 16u;
+    npiq_engine_midi_tap(&E, &TAP);
+    for (seg = 0; seg < 5u; seg++) {
+        npiq_set_bpm(&E, bpm[seg]);
+        for (c = 0; c < 300u; c++) {
+            uint32_t tick = E.seq.clock.tick, k, want = 0, got = 0, i;
+            TAP.n = 0;
+            TAP.pos = 0;
+            npiq_render(&E, outa, 256u, NPIQ_MASTER_UNITY);
+            for (k = tick; k != E.seq.clock.tick; k++)
+                want += (k % NPIQ_MIDI_TICKS_PER_PULSE) == 0u;
+            for (i = 0; i < TAP.n; i++)
+                got += (ENT[i].kind & NPIQ_MIDI_PULSE) != 0u;
+            bad += got != want;
+            pulses += got;
+        }
+    }
+    T_CHECK(bad == 0u && pulses > 400u, "40-300 BPM and changes: every pulse (%u calls off, %u pulses)", (unsigned)bad,
+            (unsigned)pulses);
+}
+
 int main(void)
 {
     T_RUN(test_identity);
     T_RUN(test_identity_live);
     T_RUN(test_reference);
     T_RUN(test_balance);
+    T_RUN(test_tempo);
     T_RUN(test_room);
     return T_EXIT();
 }

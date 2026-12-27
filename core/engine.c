@@ -894,6 +894,7 @@ static NPIQ_HOT NPIQ_NOINLINE void pools_words(npiq_engine *e)
  * XIP (not NPIQ_HOT): the render reaches it only through NPIQ_FAR, and only with a tap (app/npiq/fm1.toml
  * ram_code_allow npiq_render). It reads what the chunk already computed and writes only the tap. */
 
+typedef char npiq_midi_ent_six[sizeof(npiq_midi_ent) == 6u ? 1 : -1];   /* plan 07-03 (a): 6 B an entry */
 typedef char npiq_midi_pulse_pow2[(NPIQ_MIDI_TICKS_PER_PULSE & (NPIQ_MIDI_TICKS_PER_PULSE - 1u)) == 0u &&
                                   NPIQ_MIDI_TICKS_PER_PULSE * 24u == NPIQ_TICKS_PER_BEAT ? 1 : -1];
 
@@ -909,7 +910,7 @@ static void tap_put(npiq_midi_tap *t, uint32_t frame, uint32_t kind, uint32_t no
         return;
     }
     x = &t->e[t->n++];
-    x->frame = frame;
+    x->frame = (uint16_t)frame;
     x->kind = (uint8_t)kind;
     x->note = (uint8_t)note;
     x->vel = (uint8_t)vel;

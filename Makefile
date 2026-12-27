@@ -1089,7 +1089,7 @@ app-test:
 	build/gcc/ui_render --scene demo --out build/app/ref_demo.png
 	build/gcc/ui_render --scene pitch-fm --out build/app/ref_pitch_fm.png
 	build/gcc/ui_render --scene sound-keys --out build/app/ref_sound_keys.png
-	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
+	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut midi; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
 	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut"
 	$(PYTHON) tests/check_app_sim.py png build/app/stage.png build/app/ref_demo.png
 	$(PYTHON) tests/check_app_sim.py audio build/app/audio.wav build/app/core.wav

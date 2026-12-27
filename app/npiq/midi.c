@@ -55,6 +55,8 @@ void midi_out_init(midi_out *o)
     o->nshort = 0;
     o->all_off_req = 0;
     o->all_off_seen = 0;
+    o->forget_req = 0;
+    o->forget_seen = 0;
     o->relocks = 0;
     o->lost_on = 0;
     o->lost_off = 0;
@@ -206,7 +208,7 @@ static NPIQ_NOINLINE void short_on(midi_out *o, uint32_t due, uint32_t tr, uint3
 
 void midi_take(midi_out *o, const npiq_midi_tap *tap, uint32_t t24, uint32_t n, int playing)
 {
-    uint32_t i, base, req = o->all_off_req;
+    uint32_t i, base, req = o->all_off_req, fg = o->forget_req;
     int start = playing && !o->playing;
     if (!o->anchored || start) {         /* the line: anchored at the first call and at each start */
         o->anchor_t = t24;
@@ -222,6 +224,12 @@ void midi_take(midi_out *o, const npiq_midi_tap *tap, uint32_t t24, uint32_t n, 
         }
     }
     base = o->anchor_t + (o->frames - o->anchor_f) * MIDI_TICKS_PER_FRAME + MIDI_L;   /* frame 0's due */
+    if (fg != o->forget_seen) {
+        o->forget_seen = fg;
+        o->nheld[0] = o->nheld[1] = 0;
+        o->short_on[0] = o->short_on[1] = 0;   /* their FIFO entries: no longer live */
+        o->nshort = 0;
+    }
     if (req != o->all_off_seen) {
         o->all_off_seen = req;
         offs_all(o, base);
@@ -285,6 +293,11 @@ void midi_pop(midi_out *o)
 void midi_all_off(midi_out *o)
 {
     o->all_off_req = o->all_off_req + 1u;
+}
+
+void midi_forget(midi_out *o)
+{
+    o->forget_req = o->forget_req + 1u;
 }
 
 /* ---- in ---- */

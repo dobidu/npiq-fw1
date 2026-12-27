@@ -486,7 +486,8 @@ frame order, and at each frame in this order:
 3. the FM's then the CLOUD's pool events (`route.ev`): ons with the RICOCHET rise rounded to a semitone (half away
    from zero, ±48; the TRACK's own cents are not sent), offs.
 
-Each entry: `frame` (the call's frame: `pos` + the chunk's offset), `kind` (TRACK, `NPIQ_MIDI_ON`, `NPIQ_MIDI_EXT`,
+Each entry (6 B): `frame` (16 bits, the call's frame: `pos` + the chunk's offset; a call is at most 65 535 frames for
+the tap), `kind` (TRACK, `NPIQ_MIDI_ON`, `NPIQ_MIDI_EXT`,
 `NPIQ_MIDI_PULSE`, `NPIQ_MIDI_START`), `note`, `vel`, `semis`. `NPIQ_MIDI_EXT` marks a live note whose `npiq_note.id`
 has bit 31 (`NPIQ_MIDI_ID_EXT`): one that came in by MIDI, which the app does not send back. The mark rides the KIT
 event's step (0xFE for MIDI-in, 0xFF for the panel) and the pool event's pad byte.

@@ -294,6 +294,22 @@ static void test_clock(void)
     drain();
     T_CHECK(ng == 2u && st(G[1].pkt) == 0x82u && G[1].due == 256u * 544u + MIDI_L && O.orphans == 1u,
             "all-off: the note off at the next call's start");
+    /* forget: nothing owed, no off sent; the render's off then an orphan */
+    midi_out_init(&O);
+    tap_clear();
+    ent(0, NPIQ_TRACK_FM | NPIQ_MIDI_ON, 50, 100, 0);
+    ent(1, NPIQ_TRACK_KIT | NPIQ_MIDI_ON, 3, 100, 0);
+    midi_take(&O, &TAP, 0u, 256u, 1);
+    midi_forget(&O);
+    tap_clear();
+    ent(0, NPIQ_TRACK_FM, 50, 0, 0);
+    ng = 0;
+    midi_take(&O, &TAP, 256u * 544u, 256u, 1);
+    tap_clear();
+    midi_take(&O, &TAP, 2u * 256u * 544u, 256u, 1);
+    drain();
+    T_CHECK(ng == 2u && st(G[0].pkt) == 0x91u && st(G[1].pkt) == 0x90u && midi_owed(&O) == 0u && O.orphans == 1u,
+            "forget: no off sent, nothing owed (%u, %02X %02X, owed %u, orphans %u)", (unsigned)ng, st(G[0].pkt), st(G[1].pkt), (unsigned)midi_owed(&O), (unsigned)O.orphans);
 }
 
 static void test_parse(void)
@@ -357,7 +373,9 @@ static void test_cc(void)
             midi_span_out(99, 100) == 126u, "span rounds to the nearest");
 }
 
-/* end to end: the SCENE demo through the tap and the ring, a 10 kHz consumer between calls */
+/* end to end: the SCENE demo through the tap and the ring, a 10 kHz consumer between calls; 64 bars at 124 BPM,
+ * each call's start +-1 ms off (AC-2: every packet within one tick of its due time, the line never moved) */
+#define CALLS 21900u
 static npiq_engine E;
 static npiq_pattern P;
 static npiq_scene SA, SB;
@@ -369,7 +387,7 @@ static void test_engine(void)
 {
     static int32_t on[16][128];
     uint32_t c, now = 0x12345678u, last = 0, order_bad = 0, late = 0, sent = 0, starts = 0, stops = 0, f8 = 0;
-    uint32_t pkt, i, guard = 0;
+    uint32_t pkt, i, guard = 0, late_max = 0;
     int bad = 0;
     memset(on, 0, sizeof on);
     npiq_init_instrument(&E, 99u, npiq_pattern_scene_demo(&P, &SA, &SB), &P);
@@ -380,14 +398,15 @@ static void test_engine(void)
     TAP.keep = MIDI_TAP_KEEP;
     npiq_engine_midi_tap(&E, &TAP);
     npiq_transport(&E, 1u);
-    for (c = 0; c < 2000u; c++) {
+    for (c = 0; c < CALLS; c++) {
         uint32_t t;
-        if (c == 1500u)
+        int32_t jit = (int32_t)((c * 2654435761u) >> 16 & 0xFFFFu) % 48000 - 24000;   /* the call starts +-1 ms */
+        if (c == CALLS - 500u)
             npiq_transport(&E, 0u);
         TAP.n = 0;
         TAP.pos = 0;
         npiq_render(&E, buf, 256u, NPIQ_MASTER_UNITY);
-        midi_take(&O, &TAP, now, 256u, (int)E.playing);
+        midi_take(&O, &TAP, now + (uint32_t)jit, 256u, (int)E.playing);
         for (t = 0; t < 256u * 544u; t += 2400u) {   /* the 10 kHz tick */
             while (midi_peek(&O, now + t, &pkt) && guard++ < 1000000u) {
                 uint32_t due = O.ring[O.r & (MIDI_RING - 1u)].due, s = st(pkt);
@@ -395,6 +414,8 @@ static void test_engine(void)
                     order_bad++;
                 if ((int32_t)(now + t - due) > 2400)
                     late++;
+                if ((int32_t)(now + t - due) > (int32_t)late_max)
+                    late_max = (uint32_t)(now + t - due);
                 last = due;
                 sent++;
                 if ((s & 0xF0u) == 0x90u)
@@ -419,6 +440,8 @@ static void test_engine(void)
             (unsigned)sent);
     T_CHECK(order_bad == 0u && late == 0u, "due order (%u out), none late past a tick (%u)", (unsigned)order_bad,
             (unsigned)late);
+    printf("  64 bars: %u packets, out - due at most %u ticks (%.3f ms), call jitter +-1 ms, %u re-locks\n",
+           (unsigned)sent, (unsigned)late_max, late_max / 24000.0, (unsigned)O.relocks);
     T_CHECK(starts == 1u && stops == 1u && f8 > 100u, "one Start, one Stop, %u pulses", (unsigned)f8);
     T_CHECK(guard < 1000000u, "the ring empties");
     T_CHECK(O.relocks == 0u && O.lost_on == 0u && O.lost_off == 0u && TAP.lost_on == 0u && TAP.lost_off == 0u,

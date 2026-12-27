@@ -1050,3 +1050,33 @@ before M0.
   69.2 of 89.5, KIT + SEQ 3 062.7 of 3 063. A first version added the offset at each pmod tick (pool 849.1, over the
   waiver); the cents now ride the note's event.
 
+
+## Plan 07-03 (MIDI over USB)
+
+Nothing installed; `make app-device` builds only. **No line moved.**
+
+**Cost** (`make cost`, static upper bounds, every branch counted; reported against `NPIQ_CYC_RESERVE` 407, not a
+gate):
+
+| | cycles/frame x2 |
+|---|---|
+| KIT + SEQ (line 3 063) | 3 062.6 (was 3 062.7) |
+| the core's MIDI tap, every event bound full (88 distinct frames a chunk) | 147.8 |
+| the app's `midi_take` (`tools/cost/midi_cost.py`: 24 entries, all pool events, 40 FIFO pops, 72 offs) | 211.7 |
+| **MIDI, both** | **359.5 of the reserve's 407** |
+| `app_tick_fast`, 4 packets (`plat_midi_rt` not counted: fm1-base's) | 241 cycles a tick, 10 000 a second |
+
+**RAM:**
+- `sizeof(npiq_engine)` 24 568 of 24 576 on the target (+4: the tap's pointer).
+- `.app_ram` 45 852 of 46 080 (+68: `instrument_chunk`'s tick read and call, the `route_*` marks).
+- SRAM free **8 208 B** (8 192 kept spare: **16 B** over the line). MIDI's RAM in `.bss`:
+  - `mo`, the out ring and its state, 800 B;
+  - the tap's 24 entries of 6 B, 144 B;
+  - `mid`, MIDI in and CC, about 190 B.
+- The first build had 7 856 B free (−336 under the line). The short-off FIFO went from 32 to 16 entries and the CC
+  queue became one pending byte per mapped value: 8 096 B free, still 96 under.
+- **Decision (Carlos, 2026-12-26, option (a)):** the tap's `frame` is 16 bits (6 B an entry; a render call is at
+  most 65 535 frames for the tap) and the tap holds 24 entries a call (8 kept for offs): 8 208 B. A denser block
+  drops its extra note ons from MIDI out only, counted.
+- The other options, not taken: (b) the ring 64 → 32 and the owed notes per TRACK 16 → 8; (c) `pool_spare` 8 192 →
+  7 680.

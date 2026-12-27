@@ -1,7 +1,8 @@
 # MIDI — what npiq FW-1 takes over MIDI
 
-This page lists the MIDI the instrument understands. So far that is only MIDI Tuning Standard (MTS) SysEx, which
-writes the user TUNING tables. Notes, clock and CC come in later phases. Their mapping will be listed here.
+This page lists the MIDI the instrument sends and understands: notes, CC, program change and clock over USB (plan
+07-03), and MIDI Tuning Standard (MTS) SysEx, which writes the user TUNING tables (plan 04-09). This is the map to
+freeze for 1.0 (the 07-03 checkpoint).
 
 ## MTS SysEx (plan 04-09)
 
@@ -79,6 +80,120 @@ Every other SysEx is passed on to the platform and is not the app's concern:
 
 ### Not yet
 
-- **Persistence.** User tables live in RAM. A power cycle returns them to 12-TET. Saving them with a project is
-  phase 7.
+- **Persistence.** Since plan 07-02 the user tables are saved with SAVE (`OBJ_TUNING`).
 - **Dumps out and dump requests.** Not answered.
+
+## Notes, CC, program change and clock (plan 07-03)
+
+### Channels and ports
+
+| Channel | TRACK | In | Out |
+|---|---|---|---|
+| 1 | KIT | notes, CC | notes, CC |
+| 2 | FM | notes, CC | notes, CC |
+| 3 | CLOUD | notes, CC | notes, CC |
+| 4 | TAPE | notes, CC | notes |
+| any | — | WEAR (CC 14), morph (CC 15), program change | — (WEAR and morph go out on channel 1) |
+
+**In** comes from USB and the TRS jack. Bluetooth MIDI is not in 1.0: anything on it is counted and dropped.
+**Out** goes to USB only. There is no MIDI thru and no channel choice.
+
+### Notes
+
+| TRACK | Notes |
+|---|---|
+| KIT | kick 36, snare 38, closed hat 42, open hat 46, clap 39, low tom 45, high tom 50, click 37 |
+| FM, CLOUD | the note played. A RICOCHET rise goes out rounded to the nearest semitone (half away from zero). The TRACK's cents (the PITCH DEVIATION) and the TUNING are not sent. |
+| TAPE | slice k (0–7) = note 36 + k |
+
+**Out.** Every note the TRACKS play goes out: the sequence's notes (with their DRAG, JITTER and RICOCHET), and the
+notes played on the panel's keys.
+- A KIT or TAPE note has no length in the instrument, so its note off follows **10 ms** after the note on.
+- An FM or CLOUD note's off is sent when the instrument releases it.
+- A note on for a note that is still sounding sends that note's off first, at the same time.
+- A note off for a note that is not sounding is not sent.
+- Velocity: the note's own (1–127).
+- Notes that came in by MIDI are **never sent back**.
+
+**In.** A note on channels 1–4 plays its TRACK exactly as a key would, also while stopped. While REC is armed and the
+transport plays, it is recorded as a step, as a key is (docs/CONTROLS.md "KEYS").
+- KIT: only the eight notes above. A note off does nothing.
+- TAPE: notes 36–43 play slices 0–7. A note off does nothing.
+- FM, CLOUD: any note. A note off releases the notes MIDI in holds; a note on with velocity 0 is a note off.
+- Channels 5–16 and unmapped KIT or TAPE notes are ignored (counted).
+- If the instrument's live-note queue is full, a note on is dropped (counted). A note off is kept and tried again at
+  each screen frame until the queue takes it.
+
+### When notes go out
+
+The render stamps each note at the sample where it played. MIDI out sends it at that sample's time plus a fixed
+latency **L = 2 audio blocks (11.6 ms)**, so every note keeps its place against the others to within the 0.1 ms the
+sending tick runs at: DRAG, JITTER and RICOCHET timing are in the MIDI as they are in the sound.
+- The time line is fixed at PLAY. It moves only if an audio block starts more than 2 ms off it, and each move is
+  counted.
+- L is the host figure. Its value on the device, and the comparison with a DAW, are M0's (AC-20).
+- If nobody listens on USB, the notes due are discarded and nothing stays owed.
+- A new USB connection releases everything that is owed.
+
+### Clock out
+
+- **Start (FA)** at PLAY, before the first note, at the same time as the first clock.
+- **Clock (F8)**: 24 a beat, while playing, each at the sample its tick falls on (+ L).
+- **Stop (FC)** at STOP, after the note offs for every note still sounding.
+- No Continue, no Song Position Pointer.
+- STOP, a panic and a project load all send a note off for every note still sounding.
+
+### CC
+
+The CCs edit the SCENE the panel edits, the nearest one (docs/SEQ.md "SCENES"). They are clamped as the knobs are,
+and they count as edits for the undo. Centred values: 64 = 0, 0 = the most negative, 127 = the most positive.
+
+| CC | Channel | What | Range |
+|---|---|---|---|
+| 20 | the TRACK's (1–4) | DRAG | centred, ± the reach (half a step at the TRACK's div) |
+| 21 | the TRACK's | JITTER | 0–127 → 0–100 % |
+| 22 | 2, 3 (FM, CLOUD) | PITCH DEVIATION cents | centred, ±50 cents |
+| 23 | the TRACK's | mute | ≥ 64 muted |
+| 102–109 | 1 (KIT) | DRAG of each KIT instrument (kick … click, the KIT notes' order) | centred, held so the KIT's DRAG + its own stays within the reach |
+| 110–117 | 1 (KIT) | JITTER of each KIT instrument | 0–127 → 0–100 % |
+| 14 | any | WEAR | 0–127 → 0–100 % |
+| 15 | any | morph | 0–127 → 0–100 % (A → B) |
+| 123 | the TRACK's | release the notes MIDI in holds on that TRACK | — |
+
+- When several CCs for one value arrive in the same screen frame, only the last one is applied.
+- Any other CC is ignored (counted).
+- **CC out.** When the panel changes one of these values, its CC goes out (USB) once a screen frame, with the value
+  as the knob left it.
+- A value changed by a CC that came in is not sent back. Neither is anything that CC moved: the morph moves every
+  SCENE value.
+- A project load changes the values without sending them.
+
+### Program change
+
+PC 0–7 loads project slot 1–8, as SAVE + a white key does (docs/CONTROLS.md SAVE). It follows the same rules: it is
+refused while a save waits for STOP, and a slot from a newer firmware is locked. PC 8–127 is ignored (counted).
+
+### What is ignored
+
+- **Clock in.** F8, FA, FB and FC are counted and ignored. External sync is plan 07-04.
+- Pitch bend, aftertouch, and every message not listed here: counted, ignored.
+- SysEx: only MTS (above).
+
+### Inside (for the firmware)
+
+- **The render's tap.** `core/engine.c` writes each played note and clock pulse, with its frame in the call, to a
+  list the app owns (docs/CORE.md "MIDI tap"). It only reads what the render already computed: the sound is bit
+  for bit the same with it.
+- **app/npiq/midi.c.**
+  - `midi_take` (audio context, after each render call) turns the list into USB-MIDI packets with a due time on the
+    24 MHz clock: anchor + frames × 544 + L.
+  - The packets wait in a 64-entry ring (single producer, single consumer). `app_tick_fast` (10 kHz) sends the ones
+    due through `plat_midi_rt`, at most 4 a tick. A refused one is tried again at the next tick.
+  - The ring always keeps room for every note off owed and for Stop. When it is full, note ons and clock pulses are
+    dropped first, and counted.
+  - The render's list holds 24 entries a call (8 kept for note offs): a denser block drops its extra note ons from
+    MIDI out only (counted; the sound is not touched).
+- **Main loop.** MIDI in takes at most 32 messages a frame. CC out leaves 8 slots of the USB queue free.
+- **Tests.** `tests/test_midi_tap.c` and `tests/test_midi.c` check timing with an injected clock.
+  `app/npiq/tests/midi.txt` checks the app end to end in the simulator, and `build/app/midi_out.txt` lists what it
+  sent. `tests/mutate_midi.py` runs the mutation tests.

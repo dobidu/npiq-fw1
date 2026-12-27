@@ -57,6 +57,8 @@ int keys_rec(keys_state *k, int rec_down, uint32_t now_ms, uint32_t keys);
 uint32_t keys_press(keys_state *k, uint32_t keys, int sel_held, uint8_t *focus, npiq_note *out, uint32_t max);
 
 /* a key-up for every sounding key (leaving KEYS: nothing is left held), at most max; returns how many */
+/* the next note id (31 bits, wraps; plan 07-03): the keys' and MIDI in's (which adds NPIQ_MIDI_ID_EXT) */
+uint32_t keys_id(keys_state *k);
 uint32_t keys_release(keys_state *k, npiq_note *out, uint32_t max);
 
 /* forget the keys held (switching to STEPS and back: nothing held then sounds) */

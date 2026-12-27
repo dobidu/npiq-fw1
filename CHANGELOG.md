@@ -7,6 +7,20 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 7 — persistence, MIDI and finish (host, before M0)
 
+- **07-03** MIDI over USB (docs/MIDI.md):
+  - **Out**: every note the TRACKS play goes out on channels 1–4, at the sample it played plus a fixed 11.6 ms. DRAG,
+    JITTER and RICOCHET timing are in the MIDI as they are in the sound.
+    - KIT instruments go out on GM drum notes; a TAPE slice k on note 36 + k.
+    - Start, 24 clocks a beat, and Stop after the last note off.
+    - A CC goes out for each mapped value the panel changes.
+  - **In** (USB, TRS):
+    - Notes on channels 1–4 play their TRACK as the keys do, and are recorded when armed. They are never sent back.
+    - The CC map edits the nearest SCENE: DRAG, JITTER, cents, mute, each KIT instrument's DRAG and JITTER, WEAR,
+      morph, all notes off.
+    - PC 0–7 loads slot 1–8.
+    - Clock in is counted and ignored (07-04).
+  - The render's MIDI tap leaves every audio golden byte-identical, at every block size.
+  - Tests: `tests/test_midi_tap.c`, `tests/test_midi.c`, `app/npiq/tests/midi.txt`, `tests/mutate_midi.py`.
 - **07-02** Projects in 8 slots, SAVE, undo (docs/PROJECT-FORMAT.md, docs/APP.md "Projects", docs/CONTROLS.md):
   - **Project format v1.0**: the pattern, SCENES A/B, the morph and the tempo, in tagged sections. A loaded
     pattern is made safe by `npiq_pattern_sanitize` before use. The layout is pinned (334 sizes and offsets, the

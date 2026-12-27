@@ -27,6 +27,7 @@
 #include "keys.h"
 #include "strobe.h"
 #include "project.h"
+#include "midi.h"
 
 #define KIT_SEED 0x6B697431u             /* the KIT golden's seed (tests/golden/kit_beat.sha256): the simulator plays it */
 #define EDIT_HOLD_MS 800u                /* a knob column shows its value this long after the last turn (HANDOFF 5.5.3) */
@@ -59,13 +60,51 @@ static struct {
 static int render_hold;
 #endif
 
+/* MIDI (plan 07-03): the state here, the code below with the rest of MIDI */
+#define MIDI_IN_MAX   32u                /* messages taken a frame */
+#define MIDI_TICK_MAX 4u                 /* packets a 10 kHz tick (plat_midi_rt holds 8) */
+#define MIDI_CC_N     32u                /* the mapped values (midi_cc_index) */
+#define MIDI_CC_ROOM  8u                 /* CC out leaves this much of the USB queue free */
+
+static midi_out mo;
+static npiq_midi_ent mtap_e[MIDI_TAP_CAP];
+static volatile uint32_t midi_listen;    /* the main loop's: someone listens on USB (plat_midi_out_room) */
+static volatile uint32_t midi_tape_req;  /* the main loop's: a panel TAPE key, (count << 16 | vel << 8 | slice) */
+static uint32_t midi_tape_seen;          /* the render's */
+static uint32_t midi_tick_dropped, midi_rt_full;   /* the tick's */
+#ifdef PLAT_HOST
+static uint8_t midi_deaf, midi_qblock;   /* (the script's "midi_deaf 1", "midi_qblock 1": the live queue refuses) */
+#define MIDI_PUSH(n) (midi_qblock ? -1 : npiq_note_push(&eng, (n)))
+#else
+#define MIDI_PUSH(n) npiq_note_push(&eng, (n))
+#endif
+static struct {
+    uint32_t link;
+    uint8_t listen, resync;
+    uint8_t cc_sent[MIDI_CC_N];          /* the value last sent or taken in, per mapped value */
+    uint32_t held[2][4];                 /* FM, CLOUD: the notes MIDI in holds (bit = note) */
+    uint32_t off_wait[2][4];             /* their note offs the live queue refused: again each frame */
+    uint8_t pend[MIDI_CC_N];             /* this frame's CCs in: the last value of each mapped value (S4) */
+    uint32_t pend_mask;
+    uint32_t notes, ignored, ble, cc, cc_unmapped, pc, pc_ignored, rt, other, refused, cc_out;
+} mid;
+
+static npiq_midi_tap mtap;
+static uint32_t midi_now(void);
+static void midi_after_render(uint32_t t24, uint32_t n);
+static void midi_init(void);
+
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
+    uint32_t t24 = midi_now();
+    mtap.n = 0;
+    mtap.pos = 0;
 #ifdef PLAT_HOST
     if (render_hold) {
         uint32_t i;
         for (i = 0; i < 2u * n; i++)
             lr[i] = 0;
+        midi_after_render(t24, n);
         return;
     }
     if (gm.armed) {
@@ -83,11 +122,13 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 gm.armed = 0;
             }
         }
+        midi_after_render(t24, n);
         return;
     }
     gm.at += n;
 #endif
     PLAT_FAR(npiq_render)(&eng, lr, n, master_q12);
+    midi_after_render(t24, n);
 }
 
 /* ------------------------------------------------------------------ state --- */
@@ -1197,6 +1238,8 @@ static int slots_handover(npiq_pattern *w)
         if (s == 0 || project_read(k, w) != 0)
             project_boot(w);             /* an empty slot: the boot pattern */
         sv.after_load = 1;               /* its tempo and factory patches: after the publish (RT-02) */
+        midi_all_off(&mo);               /* plan 07-03: what the old project owes, off; its values, no CC */
+        mid.resync = 1;
         if (sv.slot != k) {
             sv.set_dirty = 1;
             sv.slot_at = plat_ms();
@@ -1359,6 +1402,7 @@ void app_panic(void)
     /* the platform calls this from the main loop while the audio interrupt may still render: the engine is told, not
      * re-initialised (npiq_init_instrument under the render would tear it; RT review 03-03) */
     npiq_panic(&eng);
+    midi_all_off(&mo);                   /* plan 07-03: every note owed, off */
 }
 
 void app_init(void)
@@ -1387,6 +1431,7 @@ void app_init(void)
     (void)npiq_engine_fx_attach(&eng, fx_echo_line, NPIQ_ECHO_LEN, fx_rev_line, NPIQ_REV_LEN);
     (void)npiq_engine_tape_attach(&eng, &tape, tape_line, NPIQ_TAPE_LEN);   /* empty and unarmed (plan 06-01) */
     (void)npiq_engine_scope_attach(&eng, &scope);   /* off until SIGNAL page 1 is shown */
+    midi_init();                         /* plan 07-03: the tap, the out ring */
 }
 
 /* ------------------------------------------------------------------ input --- */
@@ -1849,6 +1894,9 @@ static void input(void)
         for (i = 0; i < n; i++)
             if (npiq_note_push(&eng, &notes[i]) != 0)
                 notes_full++;
+            else if (notes[i].track == NPIQ_TRACK_TAPE && notes[i].vel)   /* MIDI out (plan 07-03): its note on */
+                midi_tape_req = ((midi_tape_req >> 16) + 1u) << 16 | (uint32_t)notes[i].vel << 8 |
+                                ((notes[i].note - KEYS_TAPE_BASE) & 7u);
         if ((down >> B_OCTDN & 1u) || (down >> B_OCTUP & 1u)) {
             (void)keys_octave(&ks, (down >> B_OCTUP & 1u) ? 1 : -1);
             show_edit(2, ks.octave, UI_S_OCT);
@@ -2030,6 +2078,353 @@ static void observe(void)
 #define observe() ((void)0)
 #endif
 
+/* ------------------------------------------------------------------- MIDI --- */
+/* plan 07-03, docs/MIDI.md. Out: the render's tap (core/) -> midi_take after each render call (app_render, the audio
+ * context) -> the ring -> app_tick_fast (10 kHz) -> plat_midi_rt, at each packet's due time; CC out from the main
+ * loop (plat_midi_send), once a frame for each mapped value the panel changed. In: the main loop, MIDI_IN_MAX
+ * messages a frame from USB and the TRS jack: notes on channels 1-4 play their TRACK as the KEYS do (recorded when
+ * armed), CCs edit the nearest SCENE as the knobs do, PC 0-7 loads slot 1-8. Nothing that came in goes back out */
+static uint32_t midi_now(void)
+{
+#ifdef PLAT_HOST
+    return plat_ms() * MIDI_TICKS_PER_MS;   /* the simulator's time (its plat_ticks24 is the machine's clock) */
+#else
+    return plat_ticks24();
+#endif
+}
+
+/* the audio context, after each render call of n frames that started at t24 */
+static void midi_after_render(uint32_t t24, uint32_t n)
+{
+    uint32_t q = midi_tape_req;
+    if (q >> 16 != midi_tape_seen >> 16) {   /* a panel TAPE key: the render took it at frame 0 (key_req) */
+        midi_tape_seen = q;
+        if (mtap.n < mtap.cap - mtap.keep) {
+            uint32_t i;
+            for (i = mtap.n; i > 0u; i--)
+                mtap_e[i] = mtap_e[i - 1u];
+            mtap_e[0].frame = 0;
+            mtap_e[0].kind = (uint8_t)(NPIQ_TRACK_TAPE | NPIQ_MIDI_ON);
+            mtap_e[0].note = (uint8_t)(KEYS_TAPE_BASE + (q & 7u));
+            mtap_e[0].vel = (uint8_t)(q >> 8);
+            mtap_e[0].semis = 0;
+            mtap.n++;
+        }
+    }
+    midi_take(&mo, &mtap, t24, n, (int)eng.playing);
+}
+
+void app_tick_fast(void)
+{
+    uint32_t pkt, k, now = midi_now();
+    for (k = 0; k < MIDI_TICK_MAX && midi_peek(&mo, now, &pkt); k++) {
+        if (!midi_listen)
+            midi_tick_dropped++;         /* nobody listens: due packets go (AC-9) */
+        else if (!plat_midi_rt(pkt)) {
+            midi_rt_full++;              /* 8 waiting: this one again at the next tick */
+            break;
+        }
+        midi_pop(&mo);
+    }
+}
+
+/* the mapped values: DRAG 0-3, JITTER 4-7, cents 8-9 (FM, CLOUD), mute 10-13, the KIT instruments' DRAG 14-21 and
+ * JITTER 22-29, WEAR 30, morph 31 */
+static midi_cc_target midi_cc_at(uint32_t i)
+{
+    midi_cc_target t;
+    t.track = 0;
+    t.inst = 0;
+    if (i < 4u)
+        t.kind = MIDI_CC_DRAG, t.track = (uint8_t)i;
+    else if (i < 8u)
+        t.kind = MIDI_CC_JITTER, t.track = (uint8_t)(i - 4u);
+    else if (i < 10u)
+        t.kind = MIDI_CC_CENTS, t.track = (uint8_t)(i - 7u);
+    else if (i < 14u)
+        t.kind = MIDI_CC_MUTE, t.track = (uint8_t)(i - 10u);
+    else if (i < 22u)
+        t.kind = MIDI_CC_IDRAG, t.inst = (uint8_t)(i - 14u);
+    else if (i < 30u)
+        t.kind = MIDI_CC_IJITTER, t.inst = (uint8_t)(i - 22u);
+    else
+        t.kind = i == 30u ? MIDI_CC_WEAR : MIDI_CC_MORPH;
+    return t;
+}
+
+static int midi_cc_index(const midi_cc_target *t)
+{
+    switch (t->kind) {
+    case MIDI_CC_DRAG: return t->track;
+    case MIDI_CC_JITTER: return 4 + t->track;
+    case MIDI_CC_CENTS: return 7 + t->track;
+    case MIDI_CC_MUTE: return 10 + t->track;
+    case MIDI_CC_IDRAG: return 14 + t->inst;
+    case MIDI_CC_IJITTER: return 22 + t->inst;
+    case MIDI_CC_WEAR: return 30;
+    case MIDI_CC_MORPH: return 31;
+    default: return -1;
+    }
+}
+
+static int kit_reach10(void)
+{
+    return drag_reach10(view(), NPIQ_TRACK_KIT, clampi(view()->trk[NPIQ_TRACK_KIT].div, 0, NPIQ_DIVS - 1));
+}
+
+/* a mapped value as the controls show it, 0..127 */
+static uint32_t midi_cc_value(uint32_t i)
+{
+    midi_cc_target t = midi_cc_at(i);
+    int f = t.track;
+    switch (t.kind) {
+    case MIDI_CC_DRAG: return midi_centre_out(cur_drag10(f), drag_reach10(view(), f, cur_div(f)));
+    case MIDI_CC_JITTER: return midi_span_out((uint32_t)cur_jitter(f), JITTER_MAX);
+    case MIDI_CC_CENTS: return midi_centre_out(scn_near()->cents[f], NPIQ_PITCH_CENTS_MAX);
+    case MIDI_CC_MUTE: return (scn_mutes() >> f & 1u) ? 127u : 0u;
+    case MIDI_CC_IDRAG: return midi_centre_out(cur_idrag10(t.inst), kit_reach10());
+    case MIDI_CC_IJITTER: return midi_span_out((uint32_t)cur_ijitter(t.inst), JITTER_MAX);
+    case MIDI_CC_WEAR: return midi_span_out(scn_near()->wear, NPIQ_WEAR_MAX);
+    default: return midi_span_out(morph, NPIQ_SCENE_MORPH_MAX);
+    }
+}
+
+/* a CC taken in: the nearest SCENE (or the morph) as the knob would leave it, with the knob's clamps */
+static void midi_cc_apply(const midi_cc_target *t, uint32_t v)
+{
+    npiq_scene *s = scn_near();
+    int f = t->track, r, lo, hi, i;
+    switch (t->kind) {
+    case MIDI_CC_DRAG:
+        r = drag_reach10(view(), f, cur_div(f));
+        s->drag10[f] = (int16_t)clampi((int)midi_centre_in(v, r), -r, r);
+        break;
+    case MIDI_CC_JITTER:
+        s->jitter[f] = (uint8_t)midi_span_in(v, JITTER_MAX);
+        break;
+    case MIDI_CC_CENTS:
+        s->cents[f] = (int8_t)midi_centre_in(v, NPIQ_PITCH_CENTS_MAX);
+        break;
+    case MIDI_CC_MUTE:
+        s->mutes = (uint8_t)(v >= 64u ? s->mutes | (1u << f) : s->mutes & ~(1u << f));
+        break;
+    case MIDI_CC_IDRAG:
+        idrag_range(view(), cur_drag10(NPIQ_TRACK_KIT), &lo, &hi);
+        s->kit_drag10[t->inst] = (int16_t)clampi((int)midi_centre_in(v, kit_reach10()), lo, hi);
+        break;
+    case MIDI_CC_IJITTER:
+        s->kit_jitter[t->inst] = (uint8_t)midi_span_in(v, JITTER_MAX);
+        break;
+    case MIDI_CC_WEAR:
+        s->wear = (uint8_t)midi_span_in(v, NPIQ_WEAR_MAX);
+        break;
+    case MIDI_CC_MORPH:
+        morph = (uint8_t)midi_span_in(v, NPIQ_SCENE_MORPH_MAX);
+        break;
+    default:
+        return;
+    }
+    scn_changed();
+    if ((i = midi_cc_index(t)) >= 0)
+        mid.cc_sent[i] = (uint8_t)midi_cc_value((uint32_t)i);   /* taken in: never sent back */
+}
+
+/* a note off MIDI in owes the FM or the CLOUD (k 0, 1); 1 if the live queue took it */
+static int midi_off_push(uint32_t k, uint32_t note)
+{
+    npiq_note n;
+    n.track = (uint8_t)(k + 1u);
+    n.inst = 0;
+    n.note = (uint8_t)note;
+    n.vel = 0;
+    n.id = keys_id(&ks) | NPIQ_MIDI_ID_EXT;
+    if (MIDI_PUSH(&n) != 0) {
+        mid.off_wait[k][note >> 5] |= 1u << (note & 31u);   /* kept, again next frame (AC-9) */
+        return 0;
+    }
+    mid.off_wait[k][note >> 5] &= ~(1u << (note & 31u));
+    mid.held[k][note >> 5] &= ~(1u << (note & 31u));
+    return 1;
+}
+
+static void midi_note_in(const midi_in_msg *m)
+{
+    npiq_note n;
+    uint32_t t = m->ch, on = m->kind == MIDI_IN_ON;
+    if (t >= UI_TRACKS) {
+        mid.ignored++;
+        return;
+    }
+    if (t == NPIQ_TRACK_FM || t == NPIQ_TRACK_CLOUD) {
+        uint32_t k = t - 1u, bit = 1u << (m->a & 31u);
+        if (!on) {
+            if (mid.held[k][m->a >> 5] & bit)
+                (void)midi_off_push(k, m->a);
+            else
+                mid.ignored++;           /* not held by MIDI in (a key's, or none) */
+            return;
+        }
+        mid.off_wait[k][m->a >> 5] &= ~bit;   /* a new on: its old off is the retrigger's */
+    } else if (!on)
+        return;                          /* the KIT and the TAPE: no note off */
+    n.track = (uint8_t)t;
+    n.inst = 0;
+    n.note = m->a;
+    n.vel = m->b;
+    if (t == NPIQ_TRACK_KIT) {
+        int i = midi_kit_inst(m->a);
+        if (i < 0) {
+            mid.ignored++;
+            return;
+        }
+        n.inst = (uint8_t)i;
+        n.note = 60;
+    } else if (t == NPIQ_TRACK_TAPE) {
+        if (m->a < MIDI_TAPE_NOTE0 || m->a >= MIDI_TAPE_NOTE0 + 8u) {
+            mid.ignored++;
+            return;
+        }
+        n.note = (uint8_t)(KEYS_TAPE_BASE + (m->a - MIDI_TAPE_NOTE0));
+    }
+    n.id = keys_id(&ks) | NPIQ_MIDI_ID_EXT;
+    if (MIDI_PUSH(&n) != 0) {
+        mid.refused++;
+        notes_full++;
+        return;
+    }
+    mid.notes++;
+    if (t == NPIQ_TRACK_FM || t == NPIQ_TRACK_CLOUD)
+        mid.held[t - 1u][m->a >> 5] |= 1u << (m->a & 31u);
+}
+
+/* CC 123 on a TRACK's channel: the notes MIDI in holds on it, off */
+static void midi_release(uint32_t t)
+{
+    uint32_t k, note;
+    if (t != NPIQ_TRACK_FM && t != NPIQ_TRACK_CLOUD)
+        return;
+    k = t - 1u;
+    for (note = 0; note < 128u; note++)
+        if (mid.held[k][note >> 5] >> (note & 31u) & 1u)
+            (void)midi_off_push(k, note);
+}
+
+static void midi_cc_queue(const midi_in_msg *m)
+{
+    midi_cc_target t = midi_cc_of(m->ch, m->a);
+    uint32_t i;
+    typedef char cc_mask_fits[MIDI_CC_N <= 32u ? 1 : -1];
+    if (t.kind == MIDI_CC_NONE) {
+        mid.cc_unmapped++;
+        return;
+    }
+    mid.cc++;
+    if (t.kind == MIDI_CC_ALLOFF) {
+        midi_release(t.track);
+        return;
+    }
+    i = (uint32_t)midi_cc_index(&t);     /* a flood: the last value of each (S4) */
+    mid.pend[i] = m->b;
+    mid.pend_mask |= 1u << i;
+}
+
+/* the main loop, after input(): who listens, MIDI in */
+static void midi_in_frame(void)
+{
+    uint32_t pkt, k, i, link = plat_midi_out_link(), listen = plat_midi_out_room(TO_USB) != 0u;
+    int port;
+#ifdef PLAT_HOST
+    if (midi_deaf)
+        listen = 0;                      /* (the script's "midi_deaf 1": as if nobody listened on USB) */
+#endif
+    if (link != mid.link || (mid.listen && !listen)) {
+        mid.link = link;                 /* a new USB connection, or nobody left: nothing is owed any more (AC-9) */
+        midi_all_off(&mo);
+    }
+    if (!mid.listen && listen)
+        midi_forget(&mo);                /* back: what was owed meanwhile had its on dropped, owes nothing */
+    mid.listen = (uint8_t)listen;
+    midi_listen = listen;
+    for (k = 0; k < 2u; k++)             /* the offs the live queue refused, again */
+        for (i = 0; i < 128u; i++)
+            if (mid.off_wait[k][i >> 5] >> (i & 31u) & 1u)
+                if (!midi_off_push(k, i))
+                    break;
+    mid.pend_mask = 0;
+    for (k = 0; k < MIDI_IN_MAX && plat_midi_in(&pkt, &port); k++) {
+        midi_in_msg m;
+        if (port != PORT_USB && port != PORT_TRS) {
+            mid.ble++;
+            continue;
+        }
+        m = midi_parse(pkt);
+        switch (m.kind) {
+        case MIDI_IN_ON:
+        case MIDI_IN_OFF:
+            midi_note_in(&m);
+            break;
+        case MIDI_IN_CC:
+            midi_cc_queue(&m);
+            break;
+        case MIDI_IN_PC:
+            if (m.a < APP_PROJECTS) {
+                mid.pc++;
+                load_ask(m.a);           /* the SAVE LAYER's load: its rules (refused while a save waits) */
+            } else
+                mid.pc_ignored++;
+            break;
+        case MIDI_IN_RT:
+            mid.rt++;                    /* the clock in is 07-04's */
+            break;
+        default:
+            mid.other++;
+            break;
+        }
+    }
+    for (i = 0; i < MIDI_CC_N; i++)
+        if (mid.pend_mask >> i & 1u) {
+            midi_cc_target t = midi_cc_at(i);
+            midi_cc_apply(&t, mid.pend[i]);
+        }
+    if (mid.pend_mask)
+        mid.resync = 1;                  /* what a CC in moved (the morph moves every SCENE value): not sent back */
+}
+
+/* the main loop, after the handover: a CC for each mapped value the panel changed (TO_USB) */
+static void midi_cc_frame(void)
+{
+    uint32_t i;
+    for (i = 0; i < MIDI_CC_N; i++) {
+        uint32_t v = midi_cc_value(i), ch, cc;
+        midi_cc_target t;
+        if (v == mid.cc_sent[i])
+            continue;
+        if (mid.resync || !mid.listen) {   /* after a load, or nobody listening: in step, nothing sent */
+            mid.cc_sent[i] = (uint8_t)v;
+            continue;
+        }
+        if (plat_midi_out_room(TO_USB) <= MIDI_CC_ROOM)
+            break;                       /* the rest next frame */
+        t = midi_cc_at(i);
+        midi_cc_number(&t, &ch, &cc);
+        plat_midi_send(MIDI_PKT(0xBu, 0xB0u | ch, cc, v), TO_USB);
+        mid.cc_sent[i] = (uint8_t)v;
+        mid.cc_out++;
+    }
+    mid.resync = 0;
+}
+
+static void midi_init(void)
+{
+    midi_out_init(&mo);
+    mtap.e = mtap_e;
+    mtap.cap = MIDI_TAP_CAP;
+    mtap.keep = MIDI_TAP_KEEP;
+    npiq_engine_midi_tap(&eng, &mtap);
+    mid.link = plat_midi_out_link();
+    mid.resync = 1;                      /* the boot's values: in step, nothing sent */
+}
+
 /* the app's bank to the render, once a frame, when it changed: whole, or not at all while a publish is pending */
 static void tuning_handover(void)
 {
@@ -2073,11 +2468,13 @@ int app_sysex(const uint8_t *p, uint32_t n)
 void app_input_only(void)
 {
     input();
+    midi_in_frame();
     stamps();
     handover();
     slots_frame();
     tuning_handover();
     after_handover();
+    midi_cc_frame();
     observe();
 }
 
@@ -2344,11 +2741,13 @@ void app_frame(void)
     uint8_t before = ui.dirty, edits, anim;
     uint32_t now;
     input();
+    midi_in_frame();                     /* plan 07-03: MIDI in, as the controls */
     stamps();
     handover();
     slots_frame();                       /* plan 07-02: a pending save once stopped (after the handover's publish) */
     tuning_handover();
     after_handover();
+    midi_cc_frame();                     /* plan 07-03: CC out for the panel's edits */
     edits = (uint8_t)(ui.dirty & ~before);   /* from the controls and the handover: edits */
     edits |= wear_edit();
     before = ui.dirty | edits;
@@ -2539,6 +2938,14 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         tobj.version = TUN_VERSION;
         return 1;
     }
+    if (!strcmp(cmd, "midi_deaf") && (a[0] == '0' || a[0] == '1') && !a[1]) {   /* plan 07-03 AC-9: nobody listens */
+        midi_deaf = (uint8_t)(a[0] - '0');
+        return 1;
+    }
+    if (!strcmp(cmd, "midi_qblock") && (a[0] == '0' || a[0] == '1') && !a[1]) {   /* AC-9: the live queue full */
+        midi_qblock = (uint8_t)(a[0] - '0');
+        return 1;
+    }
     if (!strcmp(cmd, "save_fail") && (a[0] == '0' || a[0] == '1') && !a[1]) {
         sv.fail = (uint8_t)(a[0] - '0');
         return 1;
@@ -2565,9 +2972,9 @@ void app_host_reboot(void)
 {
     uint8_t *z[] = {(uint8_t *)&ui, (uint8_t *)&want, (uint8_t *)&sv, (uint8_t *)&undo, (uint8_t *)&eng,
                     (uint8_t *)&tape, (uint8_t *)&scope, (uint8_t *)&tobj, (uint8_t *)&set, (uint8_t *)scn,
-                    (uint8_t *)scn_pub};
+                    (uint8_t *)scn_pub, (uint8_t *)&mo, (uint8_t *)&mid, (uint8_t *)&mtap};
     size_t n[] = {sizeof ui, sizeof want, sizeof sv, sizeof undo, sizeof eng, sizeof tape, sizeof scope, sizeof tobj,
-                  sizeof set, sizeof scn, sizeof scn_pub};
+                  sizeof set, sizeof scn, sizeof scn_pub, sizeof mo, sizeof mid, sizeof mtap};
     size_t i;
     for (i = 0; i < sizeof n / sizeof n[0]; i++)
         memset(z[i], 0, n[i]);
@@ -2583,6 +2990,10 @@ void app_host_reboot(void)
     tape_erases = 0;
     render_hold = 0;
     fixture_voice = -1;
+    midi_listen = 0;
+    midi_tape_req = midi_tape_seen = 0;
+    midi_tick_dropped = midi_rt_full = 0;
+    midi_deaf = midi_qblock = 0;
 }
 
 static uint32_t mark_snap;
@@ -2671,6 +3082,47 @@ int app_expect(const char *what, int *got)
         *got = (int)ks.pushed;
     else if (!strcmp(what, "notes_full"))
         *got = (int)notes_full;
+    /* MIDI (plan 07-03) */
+    else if (!strcmp(what, "midi_in_notes")) *got = (int)mid.notes;
+    else if (!strcmp(what, "midi_in_ignored")) *got = (int)mid.ignored;
+    else if (!strcmp(what, "midi_in_ble")) *got = (int)mid.ble;
+    else if (!strcmp(what, "midi_in_cc")) *got = (int)mid.cc;
+    else if (!strcmp(what, "midi_cc_unmapped")) *got = (int)mid.cc_unmapped;
+    else if (!strcmp(what, "midi_pc")) *got = (int)mid.pc;
+    else if (!strcmp(what, "midi_pc_ignored")) *got = (int)mid.pc_ignored;
+    else if (!strcmp(what, "midi_rt_in")) *got = (int)mid.rt;
+    else if (!strcmp(what, "midi_in_other")) *got = (int)mid.other;
+    else if (!strcmp(what, "midi_in_refused")) *got = (int)mid.refused;
+    else if (!strcmp(what, "midi_cc_out")) *got = (int)mid.cc_out;
+    else if (!strcmp(what, "midi_listen")) *got = (int)midi_listen;
+    else if (!strcmp(what, "midi_held")) {
+        uint32_t k, n = 0;
+        for (k = 0; k < 8u; k++)
+            n += (uint32_t)__builtin_popcount(mid.held[k >> 2][k & 3u]);
+        *got = (int)n;
+    }
+    else if (!strcmp(what, "midi_off_wait")) {
+        uint32_t k, n = 0;
+        for (k = 0; k < 8u; k++)
+            n += (uint32_t)__builtin_popcount(mid.off_wait[k >> 2][k & 3u]);
+        *got = (int)n;
+    }
+    else if (!strcmp(what, "midi_owed")) *got = (int)midi_owed(&mo);
+    else if (!strcmp(what, "midi_relocks")) *got = (int)mo.relocks;
+    else if (!strcmp(what, "midi_lost_on")) *got = (int)mo.lost_on;
+    else if (!strcmp(what, "midi_lost_off")) *got = (int)mo.lost_off;
+    else if (!strcmp(what, "midi_orphans")) *got = (int)mo.orphans;
+    else if (!strcmp(what, "midi_retrigs")) *got = (int)mo.retrigs;
+    else if (!strcmp(what, "midi_sent")) *got = (int)mo.sent_pkts;
+    else if (!strcmp(what, "midi_waiting")) *got = (int)(mo.w - mo.r);
+    else if (!strcmp(what, "midi_head")) {   /* the next packet: its status byte, or -1 none */
+        *got = mo.w == mo.r ? -1 : (int)(mo.ring[mo.r & (MIDI_RING - 1u)].pkt >> 8 & 0xFFu);
+    }
+    else if (!strcmp(what, "midi_head_ms"))  /* how far its due time is, ms */
+        *got = mo.w == mo.r ? 0 : (int32_t)(mo.ring[mo.r & (MIDI_RING - 1u)].due - midi_now()) / (int32_t)MIDI_TICKS_PER_MS;
+    else if (!strcmp(what, "midi_tick_dropped")) *got = (int)midi_tick_dropped;
+    else if (!strcmp(what, "midi_rt_full")) *got = (int)midi_rt_full;
+    else if (!strcmp(what, "midi_tap_lost")) *got = (int)(mtap.lost_on + mtap.lost_off);
     else if (!strcmp(what, "stamps"))
         *got = (int)ks.stamps;
     else if (!strcmp(what, "recorded"))

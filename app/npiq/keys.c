@@ -60,11 +60,18 @@ static uint32_t key_ups(keys_state *k, uint32_t mask, npiq_note *out, uint32_t n
         o->inst = 0;
         o->note = k->note_of[key];
         o->vel = 0;
-        o->id = k->next_id++;
+        o->id = keys_id(k);
         k->sounding &= ~(1u << key);
         k->released++;
     }
     return n;
+}
+
+uint32_t keys_id(keys_state *k)
+{
+    uint32_t id = k->next_id;
+    k->next_id = (id + 1u) & 0x7FFFFFFFu;   /* 31 bits: bit 31 marks a note that came in by MIDI (plan 07-03) */
+    return id;
 }
 
 uint32_t keys_release(keys_state *k, npiq_note *out, uint32_t max)
@@ -124,7 +131,7 @@ uint32_t keys_press(keys_state *k, uint32_t keys, int sel_held, uint8_t *focus, 
             k->note_of[key] = o->note;
             k->trk_of[key] = o->track;
         }
-        o->id = k->next_id++;
+        o->id = keys_id(k);
         k->pushed++;
         n++;
     }

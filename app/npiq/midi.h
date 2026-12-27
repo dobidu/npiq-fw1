@@ -29,8 +29,8 @@
 #define MIDI_SHORT    (10u * MIDI_TICKS_PER_MS)       /* a KIT or TAPE note's length */
 #define MIDI_RING     64u                             /* the packets waiting (power of two) */
 #define MIDI_ASSOC    16u                             /* the FM's / CLOUD's notes held, per TRACK */
-#define MIDI_SFIFO    32u                             /* the KIT's and the TAPE's offs waiting (power of two) */
-#define MIDI_TAP_CAP  32u                             /* the render's entries a call */
+#define MIDI_SFIFO    16u                             /* the KIT's and the TAPE's offs waiting (power of two) */
+#define MIDI_TAP_CAP  24u                             /* the render's entries a call */
 #define MIDI_TAP_KEEP 8u                              /* of which kept for note offs */
 
 /* USB-MIDI event packets (plat.h: byte 0 = cable 0 / CIN, then status, data 1, data 2) */
@@ -60,6 +60,8 @@ typedef struct midi_out {
     uint8_t nshort;                      /* the bits set in short_on */
     volatile uint32_t all_off_req;       /* written by the main loop (+1 a request) */
     uint32_t all_off_seen;
+    volatile uint32_t forget_req;        /* written by the main loop (+1 a request) */
+    uint32_t forget_seen;
     /* counters (expects). sent_pkts: the tick's (midi_pop); the rest midi_take's */
     uint32_t relocks, lost_on, lost_off, orphans, retrigs, sent_pkts, overheld;
 } midi_out;
@@ -77,6 +79,10 @@ void midi_pop(midi_out *o);
 
 /* a note off for every note owed, at the next midi_take (STOP / panic / a slot load / a new USB link; main loop) */
 void midi_all_off(midi_out *o);
+
+/* nothing owed any more, no note off sent, at the next midi_take (a listener back: its ons were never sent; main
+ * loop) */
+void midi_forget(midi_out *o);
 
 /* the notes owed (tests, expects) */
 uint32_t midi_owed(const midi_out *o);

@@ -58,3 +58,4 @@
 #include "../../../core/tape/tape.c"   /* the TAPE (plan 06-01): XIP (no NPIQ_HOT), reached through PLAT_FAR */
 #include "../../../core/seq/scene.c"   /* SCENES (plan 07-01): UI side, XIP (no NPIQ_HOT) */
 #include "../../../core/seq/sanitize.c"   /* a loaded pattern made safe (plan 07-02): UI side, XIP */
+#include "../midi.c"           /* MIDI out and in (plan 07-03): app side, XIP, -O2 (tools/cost/midi_cost.py) */

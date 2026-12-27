@@ -26,9 +26,9 @@ def main():
     a.add_argument("objdump")
     a.add_argument("elf")
     a.add_argument("--block", type=int, default=256)
-    a.add_argument("--cap", type=int, default=32)       # MIDI_TAP_CAP
+    a.add_argument("--cap", type=int, default=24)       # MIDI_TAP_CAP
     a.add_argument("--assoc", type=int, default=16)     # MIDI_ASSOC
-    a.add_argument("--sfifo", type=int, default=32)     # MIDI_SFIFO
+    a.add_argument("--sfifo", type=int, default=16)     # MIDI_SFIFO
     a.add_argument("--pool-ev", type=int, default=12)   # NPIQ_FM_EV_MAX, a TRACK a chunk
     a.add_argument("--reserve", type=int, default=407)
     a.add_argument("--factor", type=int, default=2)

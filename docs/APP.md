@@ -411,6 +411,21 @@ save waits or the transport plays.
 playing, MTS, a locked slot, a failed write and a bad `OBJ_TUNING`. `tests/save_cut.txt` covers a cut after
 0, 16, 1 000, 2 900 and 2 935 bytes, then a clean save. Both are in `make app-test`.
 
+## MIDI (plan 07-03)
+
+The map is in docs/MIDI.md. Where each part runs:
+
+| Context | What |
+|---|---|
+| audio (`app_render`, XIP) | reads `plat_ticks24` at entry (on the host: the simulated millisecond), resets the tap, renders, then `midi_take`. A panel TAPE key (`midi_tape_req`, a counter word written by the main loop) is added as a frame-0 note on: the TAPE takes its key at the call's start. |
+| tick (`app_tick_fast`, `APP_TICK_FAST`, 10 kHz, in the timer interrupt and inside the render, XIP) | at most 4 packets due a tick through `plat_midi_rt`. A packet it refuses waits for the next tick. Nobody listening (`midi_listen` 0): the due packets are discarded. |
+| main loop, after `input()` (`midi_in_frame`) | `plat_midi_out_link` / `plat_midi_out_room(TO_USB)`. A new link, or nobody left listening, sends the all-off; a listener back forgets what was owed. Then the refused note offs again, then at most 32 messages: notes → `npiq_note_push` with `keys_id(&ks) \| NPIQ_MIDI_ID_EXT` (recorded through `stamps()` like keys); CCs → one pending value per mapped value, applied after the drain with the knobs' clamps; PC 0–7 → `load_ask`. |
+| main loop, after the handover (`midi_cc_frame`) | a CC for each of the 32 mapped values that changed since last sent or taken in (`plat_midi_send`, TO_USB), leaving 8 slots of the queue free. |
+
+STOP, `app_panic` and a slot load call `midi_all_off`. `keys_id` (keys.c) gives 31-bit ids that wrap, so bit 31 stays
+MIDI in's mark. The host's `midi_deaf 1` acts as if nobody listened. Expects: `midi_*` (app.c `app_expect`).
+`app/npiq/tests/midi.txt`.
+
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and

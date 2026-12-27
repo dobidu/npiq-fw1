@@ -81,6 +81,7 @@ M = [
     ("no Stop", "        (void)put(o, end, MIDI_RT(0xFCu), 0u);", "", MD),
     ("stop leaves notes", "        offs_all(o, end);\n", "", MD),
     ("all-off ignored", "        offs_all(o, base);\n", "", MD),
+    ("forget ignored", "        o->nheld[0] = o->nheld[1] = 0;\n        o->short_on[0] = o->short_on[1] = 0;", "", MD),
     ("MIDI-in echoed", "        if (x->kind & NPIQ_MIDI_EXT)\n            continue;", "", MD),
     # in
     ("velocity 0 is an on", "        m.kind = b ? MIDI_IN_ON : MIDI_IN_OFF;", "        m.kind = MIDI_IN_ON;", MD),

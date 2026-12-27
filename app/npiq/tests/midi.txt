@@ -1,0 +1,220 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# MIDI in and out (plan 07-03, docs/MIDI.md). Out, to USB: TRACK k's notes on channel k (the KIT's instruments on
+# 36 38 42 46 39 45 50 37, a TAPE slice k on 36 + k), each at the frame the render played it plus a fixed latency,
+# Start / clock / Stop, and a CC for each mapped value the panel changes. In, from USB and the TRS jack: notes on
+# channels 1-4 play their TRACK as the KEYS do (recorded when armed), never sent back; the CC map edits the nearest
+# SCENE; PC 0-7 loads slot 1-8. This script checks order, contents and counts; the times are test_midi's (the
+# simulator's MIDI clock is its millisecond). build/app/midi_out.txt keeps everything sent (the checkpoint's 4 bars).
+master 4096
+wait 1500
+expect midi_listen 1
+expect play 0
+expect midi_owed 0
+# ---- the transport: Start before the first note, then the beat; 4 bars (7.74 s at 124 BPM)
+out
+tap PLAY
+wait 100
+expect play 1
+expect_out USB FA 00 00
+expect_out USB 90 24 64
+wait 7650
+expect clocks_out >370
+# the simulator renders 44 100 frames a second against the line's 24 MHz / 544 (44 117.6): 0.4 ms a second apart,
+# the line moves to it every 5 s or so (the FM-1's audio and clock share the crystal: none there; test_midi's clock)
+expect midi_relocks <3
+expect midi_lost_on 0
+expect midi_head_ms <13
+expect midi_lost_off 0
+expect midi_tap_lost 0
+expect midi_rt_full 0
+expect midi_tick_dropped 0
+expect midi_orphans 0
+expect midi_cc_out 0
+# ---- notes in: the KIT (kick), the FM (E7, a note the sequence does not play) on and off, never sent back
+out
+midi USB 90 24 7B
+wait 30
+expect midi_in_notes 1
+expect_no_out USB 90 24 7B
+midi USB 91 64 7B
+wait 30
+expect midi_in_notes 2
+expect midi_held 1
+expect_no_out USB 91 64 7B
+midi USB 81 64 00
+wait 30
+expect midi_held 0
+expect_no_out USB 81 64 00
+# the TRS jack too; the CLOUD with a note on at velocity 0 = off
+midi TRS 92 30 50
+wait 30
+expect midi_held 1
+midi TRS 92 30 00
+wait 30
+expect midi_held 0
+expect midi_in_notes 3
+# a TAPE slice: note 38 = slice 2 (played: the TAPE is empty, a skip); 50 is no slice
+midi USB 93 26 64
+wait 30
+expect midi_in_notes 4
+midi USB 93 32 64
+wait 30
+expect midi_in_ignored 1
+# ignored: channel 9, a KIT note with no instrument, an FM note off nobody held
+midi USB 98 3C 64
+midi USB 90 28 64
+midi USB 81 40 00
+wait 30
+expect midi_in_ignored 4
+expect midi_in_notes 4
+# ---- the live queue full (AC-9): a note on is dropped (counted), a note off is kept and tried each frame
+midi USB 91 65 64
+wait 30
+expect midi_held 1
+midi_qblock 1
+midi USB 91 66 64
+midi USB 81 65 00
+wait 50
+expect midi_in_refused 1
+expect midi_off_wait 1
+expect midi_held 1
+midi_qblock 0
+wait 50
+expect midi_off_wait 0
+expect midi_held 0
+# ---- recording: armed and playing, a note in becomes a step, as a key's
+tap REC
+wait 50
+expect armed 1
+midi USB 90 27 64
+wait 50
+expect recorded 1
+tap REC
+wait 50
+expect armed 0
+# ---- CCs: the focus (KIT) TRACK's DRAG centre, JITTER full, mute on / off; WEAR and the morph on any channel
+expect focus 0
+expect scene_b 0
+midi USB B0 14 40
+wait 30
+expect sca_drag 0
+midi USB B0 15 7F
+wait 30
+expect sca_jitter 100
+midi USB B0 17 7F
+wait 30
+expect sca_mutes 1
+midi USB B0 17 00
+wait 30
+expect sca_mutes 0
+midi USB BA 0E 7F
+wait 30
+expect sca_wear 100
+midi USB BF 0E 00
+wait 30
+expect sca_wear 0
+# the KIT's instruments (the focus instrument, the kick): DRAG at the bottom, JITTER full
+midi USB B0 66 00
+wait 30
+expect sca_ikdrag <0
+midi USB B0 6E 7F
+wait 30
+expect sca_ikjit 100
+# unmapped: CC 7, CC 22 on the KIT, CC 20 on channel 9
+midi USB B0 07 64
+midi USB B0 16 40
+midi USB B8 14 40
+wait 30
+expect midi_cc_unmapped 3
+expect midi_in_cc 8
+# the FM's cents (channel 2): +50 at the top
+midi USB B1 16 7F
+wait 30
+press SEL
+tapkey b1
+release SEL
+expect focus 1
+expect sca_cents 50
+# a CC taken in is never sent back
+expect midi_cc_out 0
+# CC 123: the notes MIDI in holds on the FM, off
+midi USB 91 3C 64
+midi USB 91 3E 64
+wait 30
+expect midi_held 2
+midi USB B1 7B 00
+wait 30
+expect midi_held 0
+expect midi_in_cc 10
+# the morph: 64 is 50 %, then back to A
+midi USB B0 0F 40
+wait 30
+expect morph 50
+midi USB B0 0F 00
+wait 30
+expect morph 0
+expect midi_cc_out 0
+# ---- CC out: the panel turns the FM's JITTER (KNOB 2) and its cents (PRESET): one CC each a frame, the last value
+out
+spin K2 10
+wait 50
+expect sca_jitter 10
+expect_out USB B1 15 0D
+spin PRESET -10
+wait 50
+expect sca_cents 40
+expect_out USB B1 16 72
+expect midi_cc_out 2
+# ---- PC: 0-7 load slot 1-8 (slot 3: empty, the boot pattern), what the old project owes off first
+midi USB C0 02 00
+wait 100
+expect slot 3
+expect midi_pc 1
+expect midi_cc_out 2
+midi USB C0 10 00
+wait 30
+expect midi_pc_ignored 1
+# a save waits for STOP: a load meanwhile is refused (07-02's rule)
+tap SAVE
+wait 50
+expect save_state 1
+midi USB C0 00 00
+wait 100
+expect slot 3
+expect midi_pc 2
+expect slot_refused 1
+# ---- realtime and others in: counted, nothing more (the clock in is 07-04's)
+midi USB F8 00 00
+midi USB FA 00 00
+wait 30
+expect midi_rt_in 2
+midi USB E0 00 40
+wait 30
+expect midi_in_other 1
+# ---- STOP: every note owed off, then Stop
+out
+expect midi_relocks <5
+tap PLAY
+wait 600
+expect play 0
+expect midi_head -1
+expect midi_head_ms 0
+expect_out USB FC 00 00
+expect midi_owed 0
+expect midi_waiting 0
+expect midi_lost_off 0
+# ---- nobody listening (AC-9): the due packets go, nothing is owed, nothing goes out
+midi_deaf 1
+tap PLAY
+wait 1000
+expect midi_listen 0
+expect midi_tick_dropped >10
+expect midi_head_ms <13
+out
+midi_deaf 0
+wait 1000
+expect midi_listen 1
+tap PLAY
+wait 600
+expect midi_owed 0
+expect midi_lost_off 0
