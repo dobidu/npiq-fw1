@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 
 Milestone: v0.1 Initial Release
 Phase: 7 of 8 (Persistência, MIDI e acabamento) — Planning 07-04, 3 de 6 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-04 created, decisions 1–7 taken (all (a))
-Status: PLAN created, ready for audit
-Last activity: 2026-12-27 — Created 07-04-PLAN.md
+Plan: 07-04 created + audited, decisions 1–7 taken (all (a))
+Status: PLAN created + audited, awaiting approval
+Last activity: 2026-12-27 — Audited 07-04-PLAN.md
 
 Progress:
 - Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
@@ -43,6 +43,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ### Decisions
 - 2026-12-26: Enterprise audit on 07-02-PLAN.md: 7 must-have (formato congelado por versão + impressão do layout + project_v1.bin; bytes determinísticos; índices seguros com render ASan; load limpa edições pendentes; tap/hold 300 ms; nada grava tocando, save pendente único; slots travados) + 3 recomendados aplicados; 4 adiados. Veredito: condicionalmente aceitável → pronto para APPLY | Phase 7 | 07-02-AUDIT.md
 - 2026-12-26 (Carlos, rascunho 07-02: "aceito as recomendações"): todas (a): projeto = padrão + SCENES + morph + andamento, TUNINGs globais em OBJ_TUNING; SAVE + REC + tecla branca copia; undo = snapshot em RAM (~2,9 KB), redo; SAVE tocando espera STOP (LED pisca); load tocando na hora; projetos só leitura no companion | Phase 7 | 07-02-PLAN.md
+- 2026-12-27: Enterprise audit on 07-04-PLAN.md. Applied 6 must-have, 7 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 7 | ECHO sync não oscila com o lock (±4 % só adquirindo, ±0,5 % travado, zona morta 0,25 ms), bpm100 sem divisão 64-bit, pulso 0 = 1.º F8 após FA, verdade de tempo no relógio de amostra simulado (±100 ppm), ponteiro USB vive um render, troca de rota em dois passos
 - 2026-12-27 (Carlos, decisões 07-04: todas (a), "sim"): lock de tempo+fase no app (±4 %); start em stamp+D (D = 3 blocos, [M0]); F8 perdido = freewheel + lost; STOP sempre para, PLAY ignorado com F8; SPP posiciona, FB parte do SPP; fonte TAPE bus|usb no SOUND p2 KNOB 1, mono, monitor pela TRACK 4; TAPE 256 → 248 KiB (NPIQ_TAPE_LEN 126 976, NPIQ_RAM_TAPE muda) | Phase 7 | 07-04-PLAN.md
 - 2026-12-27: 07-03 UNIFY: checkpoint aprovado (Carlos, "aprovado"); 11 ACs pass; adiados SPP/Continue, BLE out, [M0] AC-20 no aparelho e L final, clock de entrada → 07-04 | Phase 7 | 07-03-SUMMARY.md
 - 2026-12-26 (Carlos, "(a)"): SRAM 96 B abaixo da folga de 8 192 → tap com frame 16 bits e 24 entradas (6 B cada): livre 8 208; (b) anel 32 / (c) pool_spare 7 680 não tomadas | Phase 7 | docs/BUDGETS.md "Plan 07-03"
@@ -405,7 +406,7 @@ Feature branches merged: none
 
 Last session: 2026-12-26
 Stopped at: 07-04 PLAN com decisões 1–7 (todas (a); 7 = TAPE 248 KiB, libera 8 192 B: rota 2 048 + 6 144 p/ 07-05)
-Next action: /paul:audit 07-04
+Next action: /paul:apply 07-04
 Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-04-PLAN.md
 Resume context:
 - 07-03: MIDI USB — tap no render (6 B/entrada, 24 por chamada), midi.c (linha linear L = 2 blocos, anel SPSC 64, reserva de offs), app_tick_fast XIP 4 pacotes; canais 1–4 = TRACKS, mapa em docs/MIDI.md (congelado p/ 1.0); clock de entrada só contado (midi_rt_in) → 07-04; PC 0–7 → load_ask
