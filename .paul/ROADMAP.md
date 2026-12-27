@@ -47,7 +47,7 @@ Phases: 1 of 8 complete
 | 4 | FM, CLOUD e desvio de tom | 9 + [M0] | In progress (9/9 host; [M0]) | — | 2026-12-20 (host) |
 | 5 | Desvio de sinal | 7 + [M0] | In progress (7/7 host; [M0]) | — | 2026-12-23 (host) |
 | 6 | TAPE e glitch | 6 + [M0] | In progress (6/6 host; [M0]) | — | 2026-12-26 (host) |
-| 7 | Persistência, MIDI e acabamento | 6 + [M0] | In progress (1/6) | — | - |
+| 7 | Persistência, MIDI e acabamento | 7 + [M0] | In progress (4/7) | — | - |
 | 8 | Endurecimento e 1.0 | TBD | Not started | 1.0 | - |
 
 ## Gates
@@ -219,8 +219,9 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 07-02: save/load versionado (AC-11 host): padrão, SCENES, TUNINGS de usuário; versão e CRC; driver simulado nas duas variantes, corte no meio da escrita; SAVE segurado = desfazer
 - [x] 07-03: MIDI USB: IN (notas, CC, Program Change, clock), OUT por TRACK com microtiming (AC-20 host), mapa em docs/MIDI.md
 - [x] 07-04: clock externo (interno/USB/TRS) na banda de status; entrada USB na TAPE se a base oferecer UAC
-- [ ] 07-05: acabamento: legenda de LAYER (AC-17), ajuda no HOME, LEDs em três estados com respiração, SETUP, abertura
-- [ ] 07-06: fechamento: RT dos caminhos novos, mutantes, demo, transição
+- [ ] 07-05: o painel se explica: legenda de LAYER (AC-17), ajuda no HOME, LEDs em três estados com respiração (divisão aprovada por Carlos, 2026-12-27)
+- [ ] 07-06: SETUP no GLO (CLEAN SCREEN, andamento, ajustes) e abertura
+- [ ] 07-07: fechamento: RT dos caminhos novos (+ RT-03), mutantes, demo, transição
 - **[M0]** escrita real em flash, USB-MIDI com o Ableton, clock USB/TRS no aparelho
 
 ### Phase 8: Endurecimento e 1.0 (HANDOFF 07)

@@ -11,15 +11,15 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-26)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 7 (Persistência, MIDI e acabamento): 07-01 SCENES, 07-02 save/load, 07-03 MIDI USB e 07-04 clock externo + entrada USB na TAPE fechados (4/6); próximo 07-05 acabamento (SETUP); fases 4–6 fechadas no host ([M0] abertos); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 7 (Persistência, MIDI e acabamento): 07-01 SCENES, 07-02 save/load, 07-03 MIDI USB e 07-04 clock externo + entrada USB na TAPE fechados (4/7); 07-05 (legenda de LAYER, ajuda, LEDs) planejado; 07-06 SETUP + abertura; 07-07 fechamento; fases 4–6 fechadas no host ([M0] abertos); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 7 of 8 (Persistência, MIDI e acabamento) — 07-04 fechado, 4 de 6 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-04 complete (UNIFY)
-Status: Ready for next PLAN (07-05)
-Last activity: 2026-12-27 — 07-04 UNIFY (checkpoint aprovado; 07-04-SUMMARY.md)
+Phase: 7 of 8 (Persistência, MIDI e acabamento) — Planning 07-05, 4 de 7 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 07-05 created, decisions 0–6 taken (all (a)), awaiting audit/approval
+Status: PLAN created, ready for AUDIT / APPLY
+Last activity: 2026-12-27 — Created .paul/phases/07-persistencia-midi-e-acabamento/07-05-PLAN.md
 
 Progress:
 - Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
@@ -28,19 +28,20 @@ Progress:
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
 - Phase 5: [██████████] 7 de 7 planos de host (05-01 a 05-07); [M0] pior caso de CPU e tela no aparelho
 - Phase 6: [██████████] 6 de 6 planos de host (06-01 a 06-06); [M0] pressão das teclas e RAM real no aparelho
-- Phase 7: [███████░░░] 67% (07-04 de 6)
+- Phase 7: [██████░░░░] 57% (4 de 7)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [07-04 loop complete - ready for 07-05 PLAN]
+  ✓        ○        ○     [07-05 plan created, awaiting approval]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-27 (Carlos, "aceito"): fase 7 redividida: 07-05 legenda de LAYER + ajuda no HOME + LEDs; 07-06 SETUP + abertura; 07-07 fechamento. Decisões 07-05 todas (a): legenda em grade de blocos 4×4 (tecla/ação, branco e cinza); legenda segue subestado (SAVE+REC copy, REC KEYS/STEPS), LEDs de REC/SEL = lista; ajuda com o mesmo renderizador (bandas, encoders, MASTER); camada fraca respira por plat_dim_ns (4 s, 800–3 200 ns); SAVE pendente 1 Hz; RT-03 → 07-07 | Phase 7 | 07-05-PLAN.md
 - 2026-12-27: 07-04 UNIFY: checkpoint aprovado (Carlos, "aprovado"); 10 ACs pass (AC-4 com limite: SPP via TRS não seguido, fm1-base intocado); clock externo USB/TRS seguido (pior 0,755 ms em 64 compassos), start em frame/tick, TAPE grava o áudio USB, monitor segue o bloco; orçamento a1 (UNALLOCATED 0, reserva 8,2 %); adiados: SPP via TRS (decisão de Carlos sobre fm1-base), D e rota no aparelho [M0], RT-01 S3 → 07-06 | Phase 7 | 07-04-SUMMARY.md
 - 2026-12-26: Enterprise audit on 07-02-PLAN.md: 7 must-have (formato congelado por versão + impressão do layout + project_v1.bin; bytes determinísticos; índices seguros com render ASan; load limpa edições pendentes; tap/hold 300 ms; nada grava tocando, save pendente único; slots travados) + 3 recomendados aplicados; 4 adiados. Veredito: condicionalmente aceitável → pronto para APPLY | Phase 7 | 07-02-AUDIT.md
 - 2026-12-26 (Carlos, rascunho 07-02: "aceito as recomendações"): todas (a): projeto = padrão + SCENES + morph + andamento, TUNINGs globais em OBJ_TUNING; SAVE + REC + tecla branca copia; undo = snapshot em RAM (~2,9 KB), redo; SAVE tocando espera STOP (LED pisca); load tocando na hora; projetos só leitura no companion | Phase 7 | 07-02-PLAN.md
@@ -407,9 +408,9 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-27
-Stopped at: 07-04 UNIFY (loop fechado)
-Next action: /paul:plan 07-05 (acabamento: legenda de LAYER, ajuda no HOME, LEDs, SETUP, abertura)
-Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-04-SUMMARY.md
+Stopped at: 07-05 PLAN criado (decisões 0–6 tomadas)
+Next action: /paul:audit 07-05, depois /paul:apply 07-05
+Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-05-PLAN.md
 Resume context:
 - 07-04: clock in (clockin.c: reta de 48 F8, lock P Kp 16, ±4 %/±0,5 %, zona 0,25 ms; start em stamp + D = 3 blocos; lost após 3 pulsos); npiq_render_start_at/npiq_seq_restart_at; fonte TAPE bus|usb (SOUND p2 KNOB 1), monitor TRACK 4 segue o bloco; SPP só via USB; TAPE 248 KiB
 - Margens após 07-04: SRAM livre 12 464 (reserva 8 192; 6 144 p/ 07-05); .app_ram 46 064 de 46 080; motor 24 572 de 24 576; CPU: KIT+SEQ 3 069,1 de 3 071, UNALLOCATED 0, reserva 405 (8,2 %), MIDI 359,5 de 405; imagem 275 536 B
