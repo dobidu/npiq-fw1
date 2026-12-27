@@ -76,10 +76,11 @@ void live_pitch_patch(uint32_t t, const npiq_fm_patch *fm, const npiq_cloud_patc
  * block's patch when it owns its sound (own 1), else the factory patch chosen (fm_patch, cloud_patch), whose values
  * the knob columns show marked "patch". op is the FM's focus operator (0..3); sel: the SEL LAYER is held (the knob
  * columns show what SEL + KNOB edits). KIT and TAPE (no patch): empty; the TAPE's page 1 (no SEL) has its four
- * settings in the knob columns, from tp (plan 06-01: speed, direction, dub, input). Sets screen, page, focus and the knob labels;
- * the status fields are left alone. */
-void live_sound(const npiq_fm_sound *fm, const npiq_cloud_sound *cl, const npiq_tape_cfg *tp, uint32_t fm_patch,
-                uint32_t cloud_patch, uint32_t t, uint32_t page, uint32_t op, uint32_t sel, ui_stage *m);
+ * settings in the knob columns, from tp (plan 06-01: speed, direction, dub, input); its page 2 (no SEL) KNOB 1 the source,
+ * bus or usb (usb != 0; plan 07-04). Sets screen, page, focus and the knob labels; the status fields are left alone. */
+void live_sound(const npiq_fm_sound *fm, const npiq_cloud_sound *cl, const npiq_tape_cfg *tp, uint32_t usb,
+                uint32_t fm_patch, uint32_t cloud_patch, uint32_t t, uint32_t page, uint32_t op, uint32_t sel,
+                ui_stage *m);
 
 /* A note's pitch (0..127, 69 = 440 Hz) in whole Hz, rounded: the CLOUD's cutoff as the knob shows it. */
 uint32_t live_note_hz(uint32_t note);

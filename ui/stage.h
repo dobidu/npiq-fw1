@@ -14,7 +14,9 @@
 
 enum ui_track { UI_TRK_KIT, UI_TRK_FM, UI_TRK_CLOUD, UI_TRK_TAPE, UI_TRACKS };
 enum ui_lens { UI_LENS_10, UI_LENS_25, UI_LENS_50, UI_LENS_HALF_STEP };
-enum ui_clock { UI_CLOCK_INT, UI_CLOCK_USB, UI_CLOCK_TRS };
+/* the status band's clock (plan 07-04, docs/MIDI.md "Clock in"): the source's name, underlined when locked; LOST (a
+ * clock that stopped sending F8, the tempo held) and EXT (a clock the panel's STOP set aside until FA / FB) by name */
+enum ui_clock { UI_CLOCK_INT, UI_CLOCK_USB, UI_CLOCK_TRS, UI_CLOCK_EXT, UI_CLOCK_LOST, UI_CLOCKS };
 enum ui_screen { UI_SCREEN_STAGE, UI_SCREEN_TIME, UI_SCREEN_PITCH, UI_SCREEN_SOUND, UI_SCREEN_SIGNAL };
 
 #define UI_NOTES_MAX   128   /* a KIT page: 16 steps x 8 instruments */

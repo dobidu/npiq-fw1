@@ -426,6 +426,36 @@ STOP, `app_panic` and a slot load call `midi_all_off`. `keys_id` (keys.c) gives 
 MIDI in's mark. The host's `midi_deaf 1` acts as if nobody listened. Expects: `midi_*` (app.c `app_expect`).
 `app/npiq/tests/midi.txt`.
 
+## Clock in and the TAPE's USB source (plan 07-04)
+
+The follower is `app/npiq/clockin.[ch]` (XIP, in `units/core_unit.c`); how it locks is in docs/MIDI.md "Clock in",
+the source in docs/TAPE.md "Source". Where each part runs:
+
+| Context | What |
+|---|---|
+| audio (`app_render`, XIP) | `clockin_call`: the render's own time line (anchor, 1/16 of each call's offset, relock past 2 ms), so a start's frame does not jitter with the call. `render_start`: the USB block (`plat_usb_audio_in`, valid this render only) when the route is on (`npiq_engine_tape_input`; none: counted `usb_in_null`), then `clockin_start_at` → `npiq_render_start_at` at the start's frame, else `npiq_render`. After it, each internal clock pulse of the tap goes to `clockin_pulse` (a ring of 8, `pw` published after the entry), and `clockin_call_end` counts the frames. |
+| main loop, after `midi_in_frame` (`clock_frame`) | MIDI in's F8 / FA / FB / FC / SPP went to `clockin_rt` / `clockin_spp` there, with the port (TRS or USB). Then the todo: STOP → `npiq_transport(0)`. `usb_frame`. `clockin_frame`: the pulses read, lost and gone, the phase lock; a bpm to write → `npiq_set_bpm`, the project's `bpm100` set to the measured tempo (a save stores it, S5). |
+| main loop, after `tape_frame` (`status_clock_frame`) | the status band's clock word: int, usb, trs, ext (the panel's STOP set it aside), lost; underlined when internal or locked. |
+
+**Start.** Pulse 0 (the first F8 after FA / FB) asks for a start at its fitted time + D (3 blocks): the main loop
+writes the target and the tick, a barrier, then `start_req` + 1. The render takes it once (`start_seen`), at the
+nearest frame; a frame already passed starts at frame 0 (counted). FC, FA / FB and the panel's STOP set
+`start_cancel = start_req` first, so a start not yet taken is never taken.
+
+**PLAY with the clock.** STOP always stops: playing with the clock, it also sets the clock aside (`ext`) until the
+next FA / FB; F8s are still measured. PLAY is refused while F8s come in (`clk_play_ignored`).
+
+**The USB source** (SOUND page 2 KNOB 1 with the focus on TAPE, `usb_src_want`, not saved: S1). `usb_frame`, once a
+frame. On: the BSP's route first (`plat_usb_audio_route(1)`, `usb_route_on`), then the core's source. Off in two
+steps (audit M6): the source to bus (its 64-frame ramp), then the route off once two blocks have rendered and the
+ramp is done (`tape.src_a` 0, `src_left` 0), the render reading `usb_route_on` 0 from its next call. TRACK 4
+monitors the block whenever one is given, so the computer's audio hands over between the platform's playback after
+the app and TRACK 4 in one block (`usbroute.txt`, checked by `tests/check_usb_route.py`).
+
+Expects: `clk_*`, `status_clock`, `status_locked`, `usb_src`, `usb_route`, `usb_in_null`, and `tape_src_switches`,
+`tape_ext_missing`, `tape_line_abs`. Scripts: `app/npiq/tests/clockin.txt`, `app/npiq/tests/usbtape.txt` (writes
+build/app/usbtape.wav), `app/npiq/tests/usbroute.txt` (build/app/usbroute.wav).
+
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and

@@ -40,8 +40,8 @@ cycles or the reserve, or its voice count goes down (HANDOFF §5.1: the voice co
 | Macro | Cycles/frame | Buys | Reasoning |
 |---|---|---|---|
 | `NPIQ_CYC_PLATFORM` | 400 | platform time inside the render window | DMA interrupt entry and exit, `uac_service` nested in the audio interrupt, MIDI. Unmeasured until M0 |
-| `NPIQ_CYC_RESERVE` | 407 | general reserve (≥ 8.3 % of the ceiling) | worst cases: every voice starting in the same frame, parameter changes. 490 = 10 % of the ceiling (03-02); **03-05: − 63** to the KIT for live notes (Carlos, 2026-12-13): 427 = 8.7 %; **03-06: − 20** to the sequencer (Carlos, 2026-12-13): 407 = 8.3 % |
-| `NPIQ_CYC_SEQ` | 240 | clock ≥ 1/384, sequencer, DRAG/JITTER/RICOCHET scheduling | runs once per block (`npiq_seq_block`), not per frame; 03-01 estimate 35, 03-02 with RICOCHET 109 (below); **03-06: + 20** (Carlos, 2026-12-13, from the reserve): 115.1 with the instruments' chance and JITTER and the merge's bounce write bounded at @34 (below) |
+| `NPIQ_CYC_RESERVE` | 405 | general reserve (≥ 8.2 % of the ceiling) | worst cases: every voice starting in the same frame, parameter changes. 490 = 10 % of the ceiling (03-02); **03-05: − 63** to the KIT for live notes (Carlos, 2026-12-13): 427 = 8.7 %; **03-06: − 20** to the sequencer (Carlos, 2026-12-13): 407 = 8.3 %; **07-04: − 2** to the sequencer (Carlos, 2026-12-27): 405 = 8.27 %, the floor 8.2 % |
+| `NPIQ_CYC_SEQ` | 248 | clock ≥ 1/384, sequencer, DRAG/JITTER/RICOCHET scheduling | runs once per block (`npiq_seq_block`), not per frame; 03-01 estimate 35, 03-02 with RICOCHET 109 (below); **03-06: + 20** (Carlos, 2026-12-13, from the reserve): 115.1 with the instruments' chance and JITTER and the merge's bounce write bounded at @34 (below); **07-04: + 8** (Carlos, 2026-12-27, 6 unallocated and 2 of the reserve): the start at a tick, `npiq_seq_restart_at`, 776 cycles in its block |
 | `NPIQ_CYC_KIT` | 2703 | 8 mono instruments, their hits and their cuts | 03-02 estimate 1 180 with all 8 voices on, every path counted (below); was 880 (~110 a voice), a guess about 3 times low. **03-03: + 180** (Carlos, 2026-12-13): the hits (`npiq_kit_hit`, 40 a block at most), the per-voice cuts and the engine's sorting were not in the 03-02 line; after the per-voice render the whole instrument path is 1 484 a frame (below). **03-05: + 63** (Carlos, 2026-12-13, from the reserve): live notes, up to 8 a block (one a voice), each a hit at offset 0; the instrument path with them is 1 521.3 a frame (below) |
 | `NPIQ_CYC_FM` | 230 | voices × operators set in phase 4 | cut from 800 in 03-02 to fit the KIT, and by 90 in 03-03 (to the KIT). At the KIT's rate (~150 a voice), 230 at × 2 buys less than one voice: phase 4 decides voices and operators against it, or the M0 calibration frees cycles |
 | `NPIQ_CYC_CLOUD` | 170 | voices set in phase 4 | cut from 520 in 03-02, and by 90 in 03-03 (to the KIT). 3 detuned oscillators, one filter, DRIFT a voice; the voice count follows (4 is no longer affordable at × 2) |
@@ -52,8 +52,8 @@ cycles or the reserve, or its voice count goes down (HANDOFF §5.1: the voice co
 | `NPIQ_CYC_ECHO` | 120 | tape echo, mono line | modulated read with interpolation, loop filter, saturation (03-02: 180 → 120) |
 | `NPIQ_CYC_REVERB` | 140 | small FDN or Schroeder, on a send | 4 lines at Fs/2 (03-02: 250 → 140) |
 | `NPIQ_CYC_LIMITER` | 60 | output limiter | stereo, look-ahead free (03-02: 80 → 60) |
-| `NPIQ_CYC_ALLOCATED` | 4890 | | sum |
-| `NPIQ_CYC_UNALLOCATED` | 6 | | ceiling − sum: the first place a part over its line takes from |
+| `NPIQ_CYC_ALLOCATED` | 4896 | | sum |
+| `NPIQ_CYC_UNALLOCATED` | 0 | | ceiling − sum: the first place a part over its line takes from (07-04: its 6 to the sequencer) |
 
 The per-part costs assume single-precision float on the FPU, code in RAM (`PLAT_RAM_CODE`), and no
 libm (polynomials instead: docs/CORE.md). They are design guesses. The ×2 rule below keeps them honest.
@@ -93,17 +93,18 @@ The FM-1 has 512 KiB of SRAM and no external RAM. fm1-base offers two layouts (`
 | `NPIQ_RAM_PLATFORM_DATA` | 27648 | .data/.bss | fm1-base README: template `--no-ble`, 27 KB RAM (October 2026), with `companion = true` as npiq will have it |
 | `NPIQ_RAM_PLATFORM_POOL` | 512 | pool | the template's 68 KB pool, less its 240 × 144 canvas (67.5 KiB, `device/gfx.c` `cv_px` in `.pool`) |
 | `NPIQ_RAM_UAC_DEEP` | 4096 | .bss | `FELUCCA_UAC_DEEP`'s 1 024-frame ring (`bsp/chip/usb.c`); counted in full on top of the template, whose own (shallower) ring is already in its 27 KB: errs high |
+| `NPIQ_RAM_USB_ROUTE` | 2048 | pool | `APP_USB_ROUTE`'s block, `uac_in[2 × 256]` (fm1-base `device/main_fm1.c`): the computer's audio as the TAPE's source (plan 07-04) |
 | `NPIQ_RAM_RAMCODE` | 46080 | RAM code | the audio path as `PLAT_RAM_CODE`, out of the XIP cache's way (plat.h). The build reports it. 24 576 until 04-03; + 8 192 for the FM TRACK (Carlos, 2026-12-18); + 4 096 for the mix bus and the limiter (Carlos, 2026-12-20); + 4 096 for WEAR (Carlos, 2026-12-20); + 4 096 for the FX (Carlos, 2026-12-21); + 512 for the phase 5 close (Carlos, 2026-12-23); + 512 for the SCENES' mute and cents (Carlos, 2026-12-26, plan 07-01) |
 | `NPIQ_RAM_ENGINE_MAX` | 24576 | .bss | `npiq_engine`: voices, sequencer, effects' state (not their delay lines). 03-03: 12 392 B on the target (two patterns, sequencer, KIT, events, mix); a test fails above this |
 | `NPIQ_RAM_PROJECT` | 12288 | .bss | the working project (format estimate in docs/FLASH-MAP.md) |
 | `NPIQ_RAM_CANVAS` | 23040 | pool | `APP_CANVAS_PX` = 240 × 48 RGB565 (≤ 24 KiB, HANDOFF §4.8; a band is drawn in strips) |
-| `NPIQ_RAM_TAPE` | 262144 | pool | 256 KiB: mono, 16-bit, Fs/2 (22 059 Hz) = **5.94 s** (≥ 4 s, HANDOFF §5.1) |
+| `NPIQ_RAM_TAPE` | 253952 | pool | 248 KiB: mono, 16-bit, Fs/2 (22 059 Hz) = **5.76 s** (≥ 4 s, HANDOFF §5.1); 256 KiB (5.94 s) until 07-04, decision 7 |
 | `NPIQ_RAM_ECHO` | 45056 | pool | 44 KiB: mono, 16-bit, Fs/2 = 1.02 s of echo |
 | `NPIQ_RAM_REVERB` | 16384 | pool | small FDN lines, 16-bit, Fs/2 |
 | `NPIQ_RAM_PACKED_SPARE` | 8192 | | kept by the build |
-| `NPIQ_RAM_USED` | 470016 | | sum |
+| `NPIQ_RAM_USED` | 463872 | | sum |
 | `NPIQ_RAM_PACKED_TOTAL` | 475136 | | 464 KiB |
-| `NPIQ_RAM_FREE` | 5120 | | 5 KiB left (26 KiB before the RAM code line grew in 04-03, 18 KiB before 05-01, 14 KiB before 05-02, 10 KiB before 05-03, 6 KiB before 05-07, 5.5 KiB before 07-01) |
+| `NPIQ_RAM_FREE` | 11264 | | 11 KiB left (26 KiB before the RAM code line grew in 04-03, 18 KiB before 05-01, 14 KiB before 05-02, 10 KiB before 05-03, 6 KiB before 05-07, 5.5 KiB before 07-01, 5 KiB before 07-04's TAPE at 248 KiB less the USB route) |
 
 Stacks, outside the 464 KiB (fm1-base defaults; `stack_check` checks them at build time):
 
@@ -1080,3 +1081,34 @@ gate):
   drops its extra note ons from MIDI out only, counted.
 - The other options, not taken: (b) the ring 64 → 32 and the owed notes per TRACK 16 → 8; (c) `pool_spare` 8 192 →
   7 680.
+
+## Plan 07-04 (external clock, the TAPE's USB source)
+
+Nothing installed; `make app-device` builds only.
+
+**Lines moved (Carlos, 2026-12-27, option (a1) at the 07-04 STOP):** `NPIQ_CYC_SEQ` 240 → **248**, from the 6
+unallocated cycles and 2 of the reserve (`NPIQ_CYC_RESERVE` 407 → **405**, 8.27 % of the ceiling; its floor in
+`tests/test_core.c` 8.3 % → 8.2 %). `NPIQ_CYC_UNALLOCATED` is now 0. The other options, not taken: 8 of the reserve
+(floor 8.1 %); the 6 unallocated alone with `take_transport`'s branches counted as exclusive in the model.
+
+**Cost** (`make cost`, static upper bounds, every branch counted):
+
+| | cycles/frame x2 |
+|---|---|
+| KIT + SEQ (line 3 063 → **3 071**) | **3 069.1** (was 3 062.6): `npiq_seq_restart_at`, 776 cycles in the block of a start at a tick (two divisions a TRACK), counted with `npiq_seq_restart` and `npiq_seq_stop` |
+| MIX (line 60, over since 05-01) | 277.5 (was 277.1) |
+| TAPE (line 100, over since 06-01) | **1 304.8** (was 1 199.9): the usb source's worst block, the monitor 26.2 + the mono record 232.8 in place of the bus record's 154.3 |
+| MIDI, the core's tap + `midi_take` | 359.5 of the reserve's **405** |
+| the whole render (not a gate, M0) | 9 811.2 of 4 496 (218 %; was 9 699.5) |
+
+The cost tools: the objdump does not know the FPU's 4-byte instructions (`3f e5` …) and decoded their second half
+as an instruction of its own, once as `call r0`; `target_cost.parse` now joins the two halves into one instruction
+(the HEAD's report is byte-identical with it). `midi_cost.py` reads the reserve from `core/budget.h`.
+
+**RAM:**
+- `sizeof(npiq_engine)` **24 572** of 24 576 on the target (+4: `start_tick`).
+- `.app_ram` **46 064** of 46 080 (+212: the render's calls to `clockin`, the USB block, `npiq_render_start_at`).
+- SRAM free **12 464 B** (8 192 kept spare; was 8 208): the TAPE at 248 KiB (− 8 192, decision 7) less the USB
+  route's block (`NPIQ_RAM_USB_ROUTE` 2 048).
+- `clockin`, in `.bss`: **1 188 B** on the target. The line fit's window (2 × 48 words), the external pulses' ring
+  (2 × 64 words), the internal pulses' ring (2 × 8 words), the rest state and counters.

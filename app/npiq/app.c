@@ -28,6 +28,7 @@
 #include "strobe.h"
 #include "project.h"
 #include "midi.h"
+#include "clockin.h"
 
 #define KIT_SEED 0x6B697431u             /* the KIT golden's seed (tests/golden/kit_beat.sha256): the simulator plays it */
 #define EDIT_HOLD_MS 800u                /* a knob column shows its value this long after the last turn (HANDOFF 5.5.3) */
@@ -94,9 +95,50 @@ static uint32_t midi_now(void);
 static void midi_after_render(uint32_t t24, uint32_t n);
 static void midi_init(void);
 
+/* the MIDI clock in (plan 07-04, clockin.h): the main loop's (MIDI in, tempo) and the render's (its line, starts,
+ * the internal pulses) */
+static clockin cin;
+/* the TAPE's source (plan 07-04): the main loop's request (1 usb), the route's state and the render's monitor; the
+ * route goes off in two steps (audit M6): the core's source to bus first, the route off once the ramp has run */
+static volatile uint32_t usb_src_want, usb_route_on;
+static uint32_t usb_off_at, usb_off_pend;
+static uint32_t usb_in_null;             /* renders that wanted the USB input and had none (plat_usb_audio_in 0) */
+
+/* the render's start (from the follower), its USB input, then the pulses back to the follower */
+static void clock_after_render(uint32_t t0, uint32_t n, int started, uint32_t f)
+{
+    uint32_t i, first = started;
+    for (i = 0; i < mtap.n; i++) {
+        const npiq_midi_ent *x = &mtap_e[i];
+        int s;
+        if (!(x->kind & NPIQ_MIDI_PULSE))
+            continue;
+        s = (x->kind & NPIQ_MIDI_START) != 0u || (first && x->frame >= f);   /* a start at a tick: its first pulse */
+        if (s)
+            first = 0;
+        clockin_pulse(&cin, t0 + x->frame * CI_TPF, s);
+    }
+    clockin_call_end(&cin, n);
+}
+
+static uint32_t render_start(int32_t *lr, uint32_t n, uint32_t master_q12, uint32_t t0, uint32_t *f)
+{
+    uint32_t tick = 0;
+    if (usb_route_on) {
+        const int32_t *x = plat_usb_audio_in();
+        if (!x)
+            usb_in_null++;
+        npiq_engine_tape_input(&eng, x);
+    }
+    if (clockin_start_at(&cin, t0, n, f, &tick))
+        return PLAT_FAR(npiq_render_start_at)(&eng, lr, n, master_q12, *f, tick);
+    PLAT_FAR(npiq_render)(&eng, lr, n, master_q12);
+    return 0;
+}
+
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
-    uint32_t t24 = midi_now();
+    uint32_t t24 = midi_now(), t0 = clockin_call(&cin, t24), f = 0, started;
     mtap.n = 0;
     mtap.pos = 0;
 #ifdef PLAT_HOST
@@ -104,6 +146,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
         uint32_t i;
         for (i = 0; i < 2u * n; i++)
             lr[i] = 0;
+        clockin_call_end(&cin, n);
         midi_after_render(t24, n);
         return;
     }
@@ -122,12 +165,14 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
                 gm.armed = 0;
             }
         }
+        clockin_call_end(&cin, n);
         midi_after_render(t24, n);
         return;
     }
     gm.at += n;
 #endif
-    PLAT_FAR(npiq_render)(&eng, lr, n, master_q12);
+    started = render_start(lr, n, master_q12, t0, &f);
+    clock_after_render(t0, n, (int)started, f);
     midi_after_render(t24, n);
 }
 
@@ -701,10 +746,18 @@ static void sound_knob(int k, int t, int sel, int e)
                 v = b.patch.osc = (uint8_t)clampi(b.patch.osc + e, 1, (int)NPIQ_CLOUD_OSC_MAX);
         }
         sound_wait_cloud(&b);
-    } else if (t == (int)NPIQ_TRACK_TAPE) {   /* plan 06-01: page 1 only, no SEL LAYER */
+    } else if (t == (int)NPIQ_TRACK_TAPE) {   /* plan 06-01: page 1, no SEL LAYER; page 2 KNOB 1 the source (07-04) */
         npiq_tape_cfg b = *cur_tape();
-        if (ui.spage == 2u || sel)
+        if (sel)
             return;
+        if (ui.spage == 2u) {
+            if (k != 0)
+                return;
+            usb_src_want = e > 0;        /* usb_frame routes it (the route on before the source, off after) */
+            show_edit(0, (int)usb_src_want, UI_KNOB_BLANK);   /* as the direction: the column shows the name */
+            ui.dirty |= 0x1Fu;
+            return;
+        }
         if (k == 0) {
             v = clampi(100 + b.speed + e, (int)NPIQ_TAPE_SPEED_MIN, (int)NPIQ_TAPE_SPEED_MAX);
             b.speed = (int8_t)(v - 100);
@@ -1830,8 +1883,13 @@ static void input(void)
         sel = 0;
 
     /* PLAY toggles the transport (one word; the render takes it at its next block start) */
-    if (down >> B_PLAY & 1u)
-        npiq_transport(&eng, !eng.play_req);
+    if (down >> B_PLAY & 1u) {           /* decision 4 (07-04): STOP always stops; PLAY ignored while F8 runs */
+        if (eng.play_req) {
+            clockin_panel_stop(&cin);
+            npiq_transport(&eng, 0);
+        } else if (clockin_panel_play(&cin, midi_now()))
+            npiq_transport(&eng, 1);
+    }
     /* ENV: TIME; HOME: the STAGE (plan 03-06) */
     if (down >> B_ENV & 1u)
         set_screen(UI_SCREEN_TIME);
@@ -2328,6 +2386,72 @@ static void midi_cc_queue(const midi_in_msg *m)
     mid.pend_mask |= 1u << i;
 }
 
+/* an F8's time on the render's line: plat_midi_in_t24 (the device, fm1.toml midi_stamp); the simulator's MIDI clock
+ * is its millisecond (midi_now), so its messages are stamped with it */
+static uint32_t clock_stamp(void)
+{
+#ifdef PLAT_HOST
+    return midi_now();
+#else
+    return plat_midi_in_t24();
+#endif
+}
+
+/* the TAPE's source (plan 07-04, decision 6), once a frame: on, the route first, then the core's source (a render
+ * that finds no input yet records silence, counted); off in two steps (audit M6): the core's source to bus (the
+ * monitor and the record ramp out over 64 frames), the route off once two blocks have rendered and the ramp is done */
+static void usb_frame(void)
+{
+    uint32_t fr = *(volatile uint32_t *)&cin.frames;
+    if (usb_src_want && !usb_route_on) {
+        plat_usb_audio_route(1);
+        usb_route_on = 1;
+        usb_off_pend = 0;
+        npiq_engine_tape_source(&eng, 1);
+    } else if (usb_src_want && usb_off_pend) {   /* back on before the route went off */
+        usb_off_pend = 0;
+        npiq_engine_tape_source(&eng, 1);
+    } else if (!usb_src_want && usb_route_on && !usb_off_pend) {
+        npiq_engine_tape_source(&eng, 0);
+        usb_off_pend = 1;
+        usb_off_at = fr;
+    } else if (usb_off_pend && fr - usb_off_at >= 2u * APP_BLOCK &&
+               *(volatile float *)&tape.src_a == 0.0f && *(volatile uint32_t *)&tape.src_left == 0u) {
+        usb_route_on = 0;                /* the render reads it no more from its next call */
+        usb_off_pend = 0;
+        plat_usb_audio_route(0);
+    }
+}
+
+/* the status band's clock (AC-6): the source, locked, lost or set aside; and the tempo shown */
+static void status_clock_frame(void)
+{
+    uint32_t st = clockin_state(&cin), src = clockin_source(&cin), c, lk, b = (bpm100 + 50u) / 100u;
+    c = st == CI_ST_LOST ? UI_CLOCK_LOST : st == CI_ST_IGNORED ? UI_CLOCK_EXT
+        : src == CI_SRC_TRS ? UI_CLOCK_TRS : src == CI_SRC_USB ? UI_CLOCK_USB : UI_CLOCK_INT;
+    lk = c == UI_CLOCK_INT || st == CI_ST_LOCK;
+    if (c != ui.m.clock || lk != ui.m.clock_locked || b != ui.m.bpm) {
+        ui.m.clock = (uint8_t)c;
+        ui.m.clock_locked = (uint8_t)lk;
+        ui.m.bpm = (uint16_t)b;
+        ui.dirty |= 1u << 5;
+    }
+}
+
+/* the main loop, after midi_in_frame: the follower's transport and tempo (plan 07-04, decisions 1-5) */
+static void clock_frame(void)
+{
+    uint32_t todo = clockin_take(&cin), b;
+    if (todo & (1u << CI_DO_STOP))       /* FC, or FA while playing (its start follows at its F8); midi_take sends */
+        npiq_transport(&eng, 0);         /* the offs and Stop at the transport's stop, as for the panel's (07-03 S1) */
+    usb_frame();
+    b = clockin_frame(&cin, midi_now(), playing_now());
+    if (b) {
+        npiq_set_bpm(&eng, b);
+        bpm100 = cin.bpm_meas;           /* what the screen and a save see: the measured tempo (audit S5) */
+    }
+}
+
 /* the main loop, after input(): who listens, MIDI in */
 static void midi_in_frame(void)
 {
@@ -2374,7 +2498,11 @@ static void midi_in_frame(void)
                 mid.pc_ignored++;
             break;
         case MIDI_IN_RT:
-            mid.rt++;                    /* the clock in is 07-04's */
+            mid.rt++;
+            clockin_rt(&cin, m.a, clock_stamp(), port == PORT_TRS ? CI_SRC_TRS : CI_SRC_USB);
+            break;
+        case MIDI_IN_SPP:
+            clockin_spp(&cin, (uint32_t)m.a | (uint32_t)m.b << 7, port == PORT_TRS ? CI_SRC_TRS : CI_SRC_USB);
             break;
         default:
             mid.other++;
@@ -2469,6 +2597,7 @@ void app_input_only(void)
 {
     input();
     midi_in_frame();
+    clock_frame();
     stamps();
     handover();
     slots_frame();
@@ -2670,11 +2799,12 @@ static void follow_render(void)
         }
     }
     if (ui.m.screen == UI_SCREEN_SOUND && (ui.dirty & 0x1Fu))   /* SOUND (plan 04-08): built whole when it changes */
-        live_sound(cur_fm_sound(), cur_cloud_sound(), cur_tape(), eng.fm_patch_req, eng.cloud_patch_req, ui.m.focus, ui.spage,
-                   ui.sop, ui.ssel, &ui.m);
+        live_sound(cur_fm_sound(), cur_cloud_sound(), cur_tape(), usb_src_want, eng.fm_patch_req, eng.cloud_patch_req,
+                   ui.m.focus, ui.spage, ui.sop, ui.ssel, &ui.m);
     if (ui.m.screen == UI_SCREEN_SIGNAL)
         signal_frame();
     tape_frame();
+    status_clock_frame();
     if ((uint8_t)eng.playing != ui.seen_play) {
         ui.seen_play = (uint8_t)eng.playing;
         ui.m.play = ui.seen_play;
@@ -2742,6 +2872,7 @@ void app_frame(void)
     uint32_t now;
     input();
     midi_in_frame();                     /* plan 07-03: MIDI in, as the controls */
+    clock_frame();                       /* plan 07-04: the clock in's transport and tempo */
     stamps();
     handover();
     slots_frame();                       /* plan 07-02: a pending save once stopped (after the handover's publish) */
@@ -3056,6 +3187,15 @@ int app_expect(const char *what, int *got)
         else if (!strcmp(w, "snd_input_x")) *got = ui_tape_bar_x(ui.m.tape.input);
         else if (!strcmp(w, "snd_arrow")) *got = ui.m.tape.rev;
         else if (!strcmp(w, "snd_kind")) *got = ui.m.screen == UI_SCREEN_SOUND && ui.m.sound.kind == UI_SND_TAPE;
+        else if (!strcmp(w, "src_switches")) *got = (int)tape.src_switches;   /* plan 07-04 */
+        else if (!strcmp(w, "ext_missing")) *got = (int)tape.ext_missing;
+        else if (!strcmp(w, "line_abs")) {   /* the recorded line's mean |x|, thousandths of full scale (plan 07-04) */
+            uint32_t i;
+            uint64_t a = 0;
+            for (i = 0; i < tape.len; i++)
+                a += (uint64_t)(tape_line[i] < 0 ? -tape_line[i] : tape_line[i]);
+            *got = tape.len ? (int)(a * 1000u / tape.len / 32768u) : 0;
+        }
         else if (!strcmp(w, "slices")) *got = (int)tape.slices;            /* plan 06-02 */
         else if (!strcmp(w, "slice_last")) *got = (int)tape.slice_last;
         else if (!strcmp(w, "skips")) *got = (int)tape.slice_skips;
@@ -3123,6 +3263,38 @@ int app_expect(const char *what, int *got)
     else if (!strcmp(what, "midi_tick_dropped")) *got = (int)midi_tick_dropped;
     else if (!strcmp(what, "midi_rt_full")) *got = (int)midi_rt_full;
     else if (!strcmp(what, "midi_tap_lost")) *got = (int)(mtap.lost_on + mtap.lost_off);
+    /* the clock in (plan 07-04): clk_state (CI_ST_*: 0 idle, 1 acquiring, 2 locked, 3 lost, 4 ignored), clk_src
+     * (CI_SRC_*: 0 int, 1 usb, 2 trs), the status band's (status_clock: enum ui_clock, status_locked), the tempo
+     * measured and written (bpm100), and every counter */
+    else if (!strcmp(what, "clk_state")) *got = (int)clockin_state(&cin);
+    else if (!strcmp(what, "clk_src")) *got = (int)clockin_source(&cin);
+    else if (!strcmp(what, "status_clock")) *got = (int)ui.m.clock;
+    else if (!strcmp(what, "status_locked")) *got = (int)ui.m.clock_locked;
+    else if (!strcmp(what, "clk_bpm")) *got = (int)cin.bpm_meas;
+    else if (!strcmp(what, "clk_written")) *got = (int)cin.bpm_written;
+    else if (!strcmp(what, "bpm100")) *got = (int)bpm100;
+    else if (!strcmp(what, "clk_f8")) *got = (int)cin.f8;
+    else if (!strcmp(what, "clk_starts")) *got = (int)cin.starts;
+    else if (!strcmp(what, "clk_start_tick")) *got = (int)cin.start_tick_req;
+    else if (!strcmp(what, "clk_writes")) *got = (int)cin.writes;
+    else if (!strcmp(what, "clk_losts")) *got = (int)cin.losts;
+    else if (!strcmp(what, "clk_relocks")) *got = (int)cin.relocks;
+    else if (!strcmp(what, "clk_gone")) *got = (int)cin.gone;
+    else if (!strcmp(what, "clk_other_port")) *got = (int)cin.other_port;
+    else if (!strcmp(what, "clk_fb_ignored")) *got = (int)cin.fb_ignored;
+    else if (!strcmp(what, "clk_fc_ignored")) *got = (int)cin.fc_ignored;
+    else if (!strcmp(what, "clk_spp_ignored")) *got = (int)cin.spp_ignored;
+    else if (!strcmp(what, "clk_play_ignored")) *got = (int)cin.play_ignored;
+    else if (!strcmp(what, "clk_clamped")) *got = (int)cin.clamped;
+    else if (!strcmp(what, "clk_late")) *got = (int)(cin.late + cin.start_late);
+    else if (!strcmp(what, "clk_no_ref")) *got = (int)cin.no_ref;
+    else if (!strcmp(what, "clk_gaps")) *got = (int)cin.gaps_dropped;
+    else if (!strcmp(what, "clk_line_relocks")) *got = (int)cin.line_relocks;
+    /* the TAPE's source (plan 07-04): what the knob asks (usb_src), the route (usb_route), renders with no input
+     * (usb_in_null); the core's switches and its blocks missing: tape_src_switches, tape_ext_missing (below) */
+    else if (!strcmp(what, "usb_src")) *got = (int)usb_src_want;
+    else if (!strcmp(what, "usb_route")) *got = (int)usb_route_on;
+    else if (!strcmp(what, "usb_in_null")) *got = (int)usb_in_null;
     else if (!strcmp(what, "stamps"))
         *got = (int)ks.stamps;
     else if (!strcmp(what, "recorded"))

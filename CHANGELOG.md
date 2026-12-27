@@ -7,6 +7,22 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 7 — persistence, MIDI and finish (host, before M0)
 
+- **07-04** External clock and the TAPE's USB source (docs/MIDI.md "Clock in", docs/TAPE.md "Source"):
+  - **Clock in** (USB or TRS, the first port to send rules): F8 sets the tempo, FA starts at step 0, FB starts at
+    the last SPP, FC stops. The sequencer follows the sender's tempo and phase: a line fitted to the last 48 F8s
+    gives the tempo, a phase lock (±4 % while acquiring, ±0.5 % locked) holds the internal clock 3 blocks behind
+    the sender's grid. A start lands on its frame inside a render call (`npiq_render_start_at`).
+    - On the host's sample clock, 64 bars at 124 BPM with ±1 ms of jitter: worst 0.76 ms off the grid, mean 0.02 ms.
+    - F8s gone while playing: the last tempo is held and the status band shows lost; they come back and the
+      follower relocks. STOP always stops; PLAY is refused while F8s come in.
+    - The status band shows int, usb, trs, ext or lost. A save stores the measured tempo.
+  - **The TAPE's USB source** (SOUND page 2 KNOB 1, focus TAPE: bus or usb): the computer's audio, mono, recorded
+    through the same half-rate path as the bus, with a 64-frame crossfade both ways; heard on TRACK 4 while routed,
+    handed over to and from the computer's own playback in one block, with no dip (measured). Not saved.
+  - TAPE 256 → 248 KiB (5.76 s) for the USB block. `NPIQ_CYC_SEQ` + 8 (6 unallocated, 2 of the reserve; Carlos).
+  - A core fix: a start at a tick while playing no longer leaves that tick for the next PLAY.
+  - Every audio golden byte-identical; 5 new screen goldens. Tests: `tests/test_start.c`, `tests/test_clockin.c`,
+    `app/npiq/tests/clockin.txt`, `app/npiq/tests/usbtape.txt`, `tests/mutate_start.py`, `tests/mutate_clockin.py`.
 - **07-03** MIDI over USB (docs/MIDI.md):
   - **Out**: every note the TRACKS play goes out on channels 1–4, at the sample it played plus a fixed 11.6 ms. DRAG,
     JITTER and RICOCHET timing are in the MIDI as they are in the sound.
@@ -18,7 +34,7 @@ Until then, entries are by plan (see `.paul/phases/`).
     - The CC map edits the nearest SCENE: DRAG, JITTER, cents, mute, each KIT instrument's DRAG and JITTER, WEAR,
       morph, all notes off.
     - PC 0–7 loads slot 1–8.
-    - Clock in is counted and ignored (07-04).
+    - Clock in is counted and ignored (followed from 07-04).
   - The render's MIDI tap leaves every audio golden byte-identical, at every block size.
   - Tests: `tests/test_midi_tap.c`, `tests/test_midi.c`, `app/npiq/tests/midi.txt`, `tests/mutate_midi.py`.
 - **07-02** Projects in 8 slots, SAVE, undo (docs/PROJECT-FORMAT.md, docs/APP.md "Projects", docs/CONTROLS.md):

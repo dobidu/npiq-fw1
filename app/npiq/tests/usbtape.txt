@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The TAPE's source usb (plan 07-04, docs/TAPE.md "Source"): the computer plays a WAV over USB (usb_play), SOUND page
+# 2 with focus TAPE, KNOB 1 to usb routes it (plat_usb_audio_route) and the TAPE records it, mono, instead of the bus.
+# TRACKS 1-3 are muted first, so the bus is silent: what the line holds came from USB. Back to bus: the route goes off
+# in two steps (audit M6). Knob labels are enum ui_str_id values (ui/strings.h): source 162; bus 163, usb 19.
+# build/app/fm.wav is fm.txt's recording of the FM demo (stereo 44.1 kHz 16-bit; fm.txt runs first in make app-test).
+master 4096
+wait 1000
+expect usb_src 0
+expect usb_route 0
+# mute the KIT, the FM and the CLOUD (REC held + OP1-OP3, plan 07-01)
+press REC
+wait 50
+tapkey b0
+wait 30
+tapkey b1
+wait 30
+tapkey b2
+wait 30
+release REC
+wait 50
+expect pat_mutes 7
+# focus TAPE, SOUND page 2: KNOB 1 is the source, bus
+press SEL
+turn SELECT -1
+release SEL
+wait 50
+expect focus 3
+tap EDIT
+wait 100
+tap EDIT
+wait 100
+expect screen 3
+expect tape_label0 162
+expect tape_snd_kind 1
+shot usbtape_sound_bus.png
+# usb: the route on, then the core's source
+usb_play fm.wav
+spin K1 1
+wait 100
+expect usb_src 1
+expect usb_route 1
+expect tape_src_switches 1
+shot usbtape_sound_usb.png
+# play, arm: a first pass of the computer's audio (build/app/usbtape.wav: the pass heard through TRACK 4, then
+# its loop played back after the computer stops)
+wav usbtape.wav
+tap PLAY
+wait 200
+tap REC
+wait 100
+expect tape_armed 1
+wait 2600
+expect tape_firsts 1
+expect tape_len >511
+expect tape_line_abs >10
+expect tape_ext_missing 0
+expect usb_in_null 0
+# back to bus: the source first, the route off once the ramp has run
+spin K1 -1
+wait 100
+expect usb_src 0
+expect usb_route 0
+expect tape_src_switches 2
+tap REC
+wait 100
+usb_play off
+wait 4000
+wavstop
+tap PLAY
+wait 200
+expect play 0

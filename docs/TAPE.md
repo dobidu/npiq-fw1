@@ -10,13 +10,59 @@ Plan 06-01 (HANDOFF 5.3, 6). TAPE is TRACK 4. It records the worn master into a 
 
 ## The line
 
-One `int16_t` line of `NPIQ_TAPE_LEN` = 131 072 samples at Fs/2 (22 058.8 Hz): **5.94 s**, 256 KiB, exactly
-`NPIQ_RAM_TAPE`. The app owns it (`app/npiq/app.c`, a static array, checked against `NPIQ_RAM_TAPE`) and attaches it
+One `int16_t` line of `NPIQ_TAPE_LEN` = 126 976 samples at Fs/2 (22 058.8 Hz): **5.76 s**, 248 KiB, exactly
+`NPIQ_RAM_TAPE` (256 KiB and 5.94 s until plan 07-04: 8 KiB went to the USB audio route, decision 7). The app owns
+it (`app/npiq/app.c`, a static array, checked against `NPIQ_RAM_TAPE`) and attaches it
 once at init with `npiq_engine_tape_attach`; the engine grows only by a pointer. Attach zeroes the line once, outside
 the audio path. A line shorter than `NPIQ_TAPE_LEN` is refused (the TAPE stays off: nothing is called).
 
 Scale: a sample is the tap's value × 16 384, so the line holds ±2 (6 dB of headroom over full scale) before the
 int16 clamp.
+
+## Source (plan 07-04)
+
+What the TAPE records is its **source**: `bus` (the master after WEAR, as since 06-01: the default, and what every
+boot and project load starts on) or `usb`, the computer's audio over USB (fm1-base `APP_USB_ROUTE`:
+`plat_usb_audio_in`, stereo 24-bit). The app picks it on SOUND page 2, TAPE in focus, KNOB 1, and passes it with
+`npiq_engine_tape_source(e, usb)`, a level taken at a call's start. Before each render the app hands the call's block
+to the core (`npiq_engine_tape_input(e, lr)`, NULL when nothing streams or the route is off); the core monitors it
+whenever it is given, records it while the source is `usb` or crossfading, follows it a chunk at a time, and forgets
+it when the render returns.
+
+- **Record input**: `usb` records (L + R) × 2⁻²⁴ (the mean of the two channels at the bus's full scale 1.0) through the
+  same decimator, input and dub ramps, punch and clamp as the bus. The bus keeps flowing to MASTER; it is not recorded.
+- **Monitor**: whenever a block is given (the route on), it is heard through TRACK 4's strip at full, whatever the
+  source. The input is added to the TAPE's playback before TRACK 4's PUMP duck, level, pan, sends and mute, so PUMP
+  and the FX reach the computer's audio too. The platform gives a block only to a render whose computer's audio it no
+  longer plays after the app, so the two paths hand over in the same block, with no ramp and no race.
+  - Measured at the master with a 1 kHz sine at −12 dBFS (`app/npiq/tests/usbroute.txt`, `tests/check_usb_route.py`,
+    in `make app-test`): bus −15.05, usb −15.05, bus again −15.05 dBFS RMS on both sides at MASTER 4096 (and −27.10
+    on all three at MASTER 2048); no dip; the largest 2nd difference 167, the steady sine's own. The level is equal
+    with TRACK 4's strip at its default (0 dB, centre, no sends, no PUMP) and WEAR off: any other setting of those,
+    and the limiter, apply to the monitor and not to the computer played after the app, which is the level change
+    left (AC-8).
+  - In the core (`tests/test_start.c`, the platform modelled): 2nd difference 0.00023 on, 0.00021 off, the sine's
+    own 0.00023 (06-06's restart bound 0.0111).
+  - The plan had the monitor on the record's crossfade: the computer then stopped after the app in one block while
+    the monitor ramped in over 64 frames (a dip to a third), and going back left two blocks of silence (12 ms)
+    before it played after the app again. Found by the measure above at apply; changed (07-04 EVIDENCE).
+- **Switch** (the record's input): a linear crossfade of 64 frames (1.45 ms, the input ramp's 32 half-rate samples),
+  from wherever the weight is. Measured on the line with a constant half-scale input and TRACK 4 muted: the largest
+  step 297 (a ramp of 32 samples about 256, none 8 224). The output is untouched by a source switch (bit for bit).
+- **Nothing streaming**: silence is taken (the TAPE records 0); each such call is counted (`ext_missing`).
+- **Not saved**: the v1 project format is frozen and a pad byte given a meaning is a major version
+  (docs/PROJECT-FORMAT.md), so the source is app state.
+- **Bit for bit**: on `bus` with no block, the 06-06 code (`npiq_tape_rec`; no monitor call): every golden is
+  unchanged. On `bus` with a block, the record never reads it (the line bit for bit, TRACK 4 muted:
+  `tests/test_start.c`).
+
+- **The route** (the app, audit M6): `usb` turns `plat_usb_audio_route` on first (the computer's audio stops playing
+  after the render and becomes the TAPE's input), then the core's source. Back to `bus` takes two steps: the core's
+  source first (the record's 64-frame ramp out), the route off once two blocks have rendered and the ramp has
+  ended; the monitor goes with the route, in the block the computer starts playing after the app again. Renders that wanted the input and got none are counted (`usb_in_null`).
+
+Counters: `src_switches`, `ext_missing` (core); `usb_in_null`, `usb_route`, `usb_src` (app host expects).
+`tests/test_start.c`, `tests/mutate_start.py`, `app/npiq/tests/usbtape.txt`.
 
 ## Where it sits
 
@@ -63,7 +109,7 @@ the block, sample-accurate). TRACK 4's length and division set the loop's length
 
 - **The first pass**: armed, the TAPE waits for a loop start, records one loop with dub forced 0 (whatever the line
   held), and its length becomes the loop's. A pass shorter than 512 half-rate samples (23 ms) is no loop: a new first
-  pass starts. A pass that fills the line stops there: the loop is 5.94 s.
+  pass starts. A pass that fills the line stops there: the loop is 5.76 s.
 - **A cut first pass** (disarmed, stopped, a panic): what was written is the loop; silent until the next loop start.
 - **Overdub**: each loop start restarts both heads; the write head writes `in · input + old · dub` in place.
 - **When the bar is longer than the line, or the tempo slows**: the write head stops at the loop's end and the

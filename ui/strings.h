@@ -169,7 +169,11 @@
     X(WAIT,     "wait")                    \
     X(BUSY,     "busy")                    \
     X(LOCKED,   "locked")                  \
-    X(UNDO,     "undo")
+    X(UNDO,     "undo")                    \
+    X(CLK_EXT,  "ext")                     \
+    X(CLK_LOST, "lost")                    \
+    X(SOURCE,   "source")                  \
+    X(BUS,      "bus")
 
 #define UI_STR_ENUM_(id, text) UI_S_##id,
 enum ui_str_id { UI_STRING_TABLE(UI_STR_ENUM_) UI_S_COUNT };

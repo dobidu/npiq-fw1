@@ -20,6 +20,7 @@ typedef char midi_room[2u * MIDI_ASSOC + 2u * 8u + 3u < MIDI_RING ? 1 : -1];
 #define CIN_CC  0xBu
 #define CIN_PC  0xCu
 #define CIN_1B  0xFu
+#define CIN_SC3 0x3u                     /* a three-byte system common message: SPP (plan 07-04) */
 
 void midi_out_init(midi_out *o)
 {
@@ -314,6 +315,13 @@ midi_in_msg midi_parse(uint32_t pkt)
         m.ch = 0;
         m.a = (uint8_t)st;
         m.b = 0;
+        return m;
+    }
+    if (cin == CIN_SC3 && st == 0xF2u) {   /* Song Position Pointer: sixteenths = a | b << 7 */
+        if (a <= 0x7Fu && b <= 0x7Fu) {
+            m.kind = MIDI_IN_SPP;
+            m.ch = 0;
+        }
         return m;
     }
     if ((st >> 4) != cin || a > 0x7Fu || (cin != CIN_PC && b > 0x7Fu))

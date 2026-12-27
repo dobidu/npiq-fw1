@@ -124,7 +124,13 @@ static int tape_scene(const char *scene, ui_stage *m)
                          len * 7u / 10u, 16u);
         else
             tape_fixture(m, len, len * 3u / 8u, NPIQ_TAPE_DUB, len * 3u / 8u + 7000u, 141, 50u, 0u, 0u, 0u, 0u, 16u);
-        live_sound(&p.fm_sound, &p.cloud_sound, &tcfg, 0u, 0u, NPIQ_TRACK_TAPE, 1u, 0u, 0u, m);
+        live_sound(&p.fm_sound, &p.cloud_sound, &tcfg, 0u, 0u, 0u, NPIQ_TRACK_TAPE, 1u, 0u, 0u, m);
+        return 0;
+    }
+    if (!strcmp(scene, "sound2-tape-usb")) {   /* SOUND page 2, focus TAPE (plan 07-04): KNOB 1 the source, usb */
+        npiq_pattern_tape_clear(&p);
+        live_stage_init(m, &p, bpm100);
+        live_sound(&p.fm_sound, &p.cloud_sound, &tcfg, 1u, 0u, 0u, NPIQ_TRACK_TAPE, 2u, 0u, 0u, m);
         return 0;
     }
     if (!strcmp(scene, "stage-tape")) {   /* the demo beat's TRACK 4 steps over the wave; playing step 9 at 50 %: the
@@ -263,7 +269,7 @@ static int knob_step(ui_band *band)
         {
             static const npiq_fm_sound fm0;
             static const npiq_cloud_sound cl0;
-            live_sound(&fm0, &cl0, &c, 0u, 0u, NPIQ_TRACK_TAPE, 1u, 0u, 0u, &b);
+            live_sound(&fm0, &cl0, &c, 0u, 0u, 0u, NPIQ_TRACK_TAPE, 1u, 0u, 0u, &b);
         }
         d = fig_diff(&a, &b, band);
         moved = k == 0 ? ui_tape_speed_x(b.tape.speed) - ui_tape_speed_x(a.tape.speed)
@@ -575,6 +581,19 @@ int main(int argc, char **argv)
                     m.lane[t].note[j].state = UI_DOT_MUTE;
         }
         k = 0;
+    } else if (!strncmp(scene, "stage-clk-", 10)) {
+        /* the status band's clock (plan 07-04, docs/MIDI.md "Clock in"): basic with a USB clock locked, a TRS clock
+         * acquiring (not underlined), a clock lost, a clock set aside by the panel's STOP */
+        (void)ui_fixture(0, &m);
+        if (!strcmp(scene + 10, "usb"))
+            m.clock = UI_CLOCK_USB, m.clock_locked = 1;
+        else if (!strcmp(scene + 10, "trs"))
+            m.clock = UI_CLOCK_TRS, m.clock_locked = 0;
+        else if (!strcmp(scene + 10, "lost"))
+            m.clock = UI_CLOCK_LOST, m.clock_locked = 0;
+        else
+            m.clock = UI_CLOCK_EXT, m.clock_locked = 0;
+        k = 0;
     } else if (!strcmp(scene, "demo")) {
         static npiq_pattern p;
         uint32_t bpm100 = npiq_pattern_demo_beat(&p);
@@ -677,7 +696,7 @@ int main(int argc, char **argv)
         op = page == 2u || fmp ? 0u : 1u;
         live_stage_init(&m, &p, bpm100);
         m.play = 1;
-        live_sound(&p.fm_sound, &p.cloud_sound, &p.trk[NPIQ_TRACK_TAPE].slot.tape, fmp, 0u, t, page, op, 0u, &m);
+        live_sound(&p.fm_sound, &p.cloud_sound, &p.trk[NPIQ_TRACK_TAPE].slot.tape, 0u, fmp, 0u, t, page, op, 0u, &m);
         k = 0;
     } else if (!strncmp(scene, "signal", 6)) {
         /* SIGNAL (plan 05-05): signal-p1 WEAR 0 (clean = worn: a flat residual) on FM, signal-p1-wear WEAR 100 with a

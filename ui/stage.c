@@ -10,7 +10,7 @@
 static const uint16_t ui_track_colour[UI_TRACKS] = { UI_C_KIT, UI_C_FM, UI_C_CLOUD, UI_C_TAPE };
 static const uint8_t ui_track_name[UI_TRACKS] = { UI_S_KIT, UI_S_FM, UI_S_CLOUD, UI_S_TAPE };
 static const uint8_t ui_lens_name[4] = { UI_S_LENS_10, UI_S_LENS_25, UI_S_LENS_50, UI_S_LENS_HALF };
-static const uint8_t ui_clock_name[3] = { UI_S_CLK_INT, UI_S_CLK_USB, UI_S_CLK_TRS };
+static const uint8_t ui_clock_name[UI_CLOCKS] = { UI_S_CLK_INT, UI_S_CLK_USB, UI_S_CLK_TRS, UI_S_CLK_EXT, UI_S_CLK_LOST };
 
 static int div_round(int num, int den)   /* den > 0; half away from zero */
 {
@@ -1363,7 +1363,7 @@ const uint8_t ui_status_box[UI_STATUS_BOXES][4] = {
     { 56, 15, 10, 11 },   /* play */
     { 71, 15, 11, 11 },   /* rec */
     { 88, 11, 13, 18 },   /* SCENE */
-    { 106, 14, 25, 15 },  /* clock and its lock line */
+    { 106, 14, 30, 15 },  /* clock and its lock line (the lost state: 4 letters, plan 07-04) */
     { 138, 17, 38, 7 },   /* mutes */
     { 182, 13, 9, 12 },   /* step lock */
     { 197, 15, 11, 11 },  /* TAPE reel */
@@ -1388,8 +1388,8 @@ static void status_band(const ui_stage *m, ui_band *b)
     /* SCENE: the active letter in a box, x 88..100 */
     ui_rect(b, 88, cy - 9, 13, 18, lit);
     ui_text(b, 91, cy - 6, UI_TEXT_LABEL, ui_str(m->scene_b ? UI_S_SCENE_B : UI_S_SCENE_A), UI_C_TEXT, UI_C_BLACK, 98);
-    /* clock source, x 106..128, underlined when locked */
-    ui_text(b, 106, cy - 6, UI_TEXT_LABEL, ui_str((enum ui_str_id)ui_clock_name[m->clock % 3u]), UI_C_TEXT, UI_C_BLACK, 130);
+    /* clock source, x 106..128 (the lost state to 134), underlined when locked */
+    ui_text(b, 106, cy - 6, UI_TEXT_LABEL, ui_str((enum ui_str_id)ui_clock_name[m->clock < UI_CLOCKS ? m->clock : 0u]), UI_C_TEXT, UI_C_BLACK, 135);
     ui_hline(b, 106, 128, cy + 8, m->clock_locked ? lit : off);
     /* mutes: one square per TRACK in LANE order, x 138..175; filled = muted */
     for (i = 0; i < UI_TRACKS; i++) {

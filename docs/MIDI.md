@@ -175,7 +175,8 @@ refused while a save waits for STOP, and a slot from a newer firmware is locked.
 
 ### What is ignored
 
-- **Clock in.** F8, FA, FB and FC are counted and ignored. External sync is plan 07-04.
+- **Clock in** before plan 07-04: F8, FA, FB and FC were counted and ignored. Now they drive the sequencer: see
+  "Clock in" below.
 - Pitch bend, aftertouch, and every message not listed here: counted, ignored.
 - SysEx: only MTS (above).
 
@@ -197,3 +198,93 @@ refused while a save waits for STOP, and a slot from a newer firmware is locked.
 - **Tests.** `tests/test_midi_tap.c` and `tests/test_midi.c` check timing with an injected clock.
   `app/npiq/tests/midi.txt` checks the app end to end in the simulator, and `build/app/midi_out.txt` lists what it
   sent. `tests/mutate_midi.py` runs the mutation tests.
+
+## Clock in (plan 07-04)
+
+An outside sequencer, over USB or the TRS jack, sets npiq's tempo and starts and stops it. Code:
+`app/npiq/clockin.[ch]`; host tests: `tests/test_clockin.c` (timing on a simulated sample clock),
+`app/npiq/tests/clockin.txt` (the app's states), `tests/mutate_clockin.py`.
+
+### What it does
+
+| Message | Stopped | Playing (following) |
+|---|---|---|
+| F8 (clock) | the tempo is measured and written; nothing starts | tempo and phase follow |
+| FA (Start) | the next F8 is pulse 0: npiq starts at that F8's time + D, from step 1 | stop, then the same as stopped (a restart) |
+| FB (Continue) | the next F8 starts npiq at the last SPP (from step 1 with none) | ignored, counted |
+| FC (Stop) | ignored, counted | stop (notes off and Stop out, as the panel's STOP) |
+| F2 (SPP) | kept for the next FB only; FA clears it | ignored, counted |
+
+- **Pulse 0** is the first F8 after FA or FB (MIDI 1.0), not FA itself. FA with no F8 after it starts nothing.
+- **D** is the delay from that F8 to npiq's first step: 3 blocks (17.4 ms). The start lands on a frame inside a
+  render call (`npiq_render_start_at`, docs/CORE.md), not at a block edge. A start whose frame has passed starts at
+  once (counted). D is a placeholder until M0 measures the FM-1's latency.
+- **The panel (decision 4).** PLAY does nothing while F8 arrives (counted). STOP always stops: the clock is then set
+  aside (`ext` on the status band) until the next FA or FB.
+- **Ports.** The first port that sends F8 rules until it is lost; another port's F8 are counted and dropped.
+- **Range.** 20 to 300 BPM. A clock outside it is clamped to the bound (counted).
+
+### Tempo
+
+Each F8's stamp (`plat_midi_in_t24`, fm1.toml `midi_stamp = true`: the time it landed, within 0.05 ms) goes into a
+window of the last 48 F8 (2 beats). A straight line fitted by least squares to their stamps against their numbers
+gives the period (its slope) and each F8's filtered time (its value there), with the cable's jitter averaged out:
+with ±0.5 ms of jitter the period is within about 0.015 % at 120 BPM, and 2 beats after a tempo step the window holds
+only the new tempo. A missing F8 is numbered past (the line says where it was); a doubled one is dropped. A pulse 0
+or a relock more than 2 ms off the line (the sender restarted its grid) restarts the window, the period kept. The
+tempo is `bpm100 = 1 500 000 000 / (period >> 2)` (period in 24 MHz ticks per F8; one 32-bit division, no 64-bit).
+
+A delay-locked loop (F. Adriaensen, "Using a DLL to filter time", LAC 2005) was tried first: at the bandwidth that
+settles in 2 beats its period moved by 0.1–0.2 % under ±0.5 ms of jitter, over AC-2's 0.1 % (07-04-EVIDENCE.md).
+
+### Phase
+
+The render reports each of its own clock pulses with its time on a line of its own: frames × 544 ticks, anchored to
+the render calls' start times and moved by 1/16 of each call's offset, so a call's start jitter does not reach the
+phase. The error of internal pulse k is its time minus (F8 k's filtered time + D). The tempo written is the measured
+one × (1 + error / (8 × period)), clamped:
+
+| Regime | When | Clamp | Deadband |
+|---|---|---|---|
+| acquiring | the first 48 pulses after a start or a relock; and once locked, an error over 2 ms | ±4 % | none |
+| locked | after that | ±0.5 % | 0.25 ms |
+
+The tempo is written only when it moves by 0.05 % or more (any change of its hundredths while acquiring); the phase
+lock takes care of the rest. The ECHO's synced delay follows the clock's tempo: locked,
+its target moves at most 0.5 % (AC-3b).
+
+### Lost and relock (decision 3)
+
+No F8 for 3 periods while following: **lost**. npiq keeps playing at the last tempo and the status band shows
+`lost`. The next F8 relocks without a jump: it is numbered as the internal pulse nearest its time + D, and the loop
+acquires again. Stopped, a clock that stops sending F8 is simply gone: the status band goes back to `int`.
+
+### The status band
+
+| State | Shows | Underlined |
+|---|---|---|
+| internal clock | `int` | yes |
+| external, acquiring (or F8 while stopped) | `usb` / `trs` | no |
+| external, locked | `usb` / `trs` | yes |
+| external, lost | `lost` | no |
+| external, set aside by the panel's STOP | `ext` | no |
+
+### Saving while following (audit S5)
+
+The tempo shown and saved with a project is the measured one, never the nudged tempo that the phase lock writes.
+
+### Counters (host `expect`)
+
+`clk_f8`, `clk_starts`, `clk_writes`, `clk_losts`, `clk_relocks`, `clk_gone`, `clk_other_port`, `clk_fb_ignored`,
+`clk_fc_ignored`, `clk_spp_ignored`, `clk_play_ignored`, `clk_clamped`, `clk_late`, `clk_no_ref`, `clk_gaps`,
+`clk_line_relocks`; state: `clk_state`, `clk_src`, `status_clock`, `status_locked`, `clk_bpm`, `clk_written`.
+
+### Not in 1.0
+
+- MIDI out while following sends npiq's own Start, clock and Stop; a start at an SPP sends no FB and no SPP.
+- npiq does not send SPP.
+- **SPP over TRS**: fm1-base's TRS parser (`device/midi_uart.c`) drops system common messages, F2 included, so an
+  SPP sent to the TRS jack never reaches npiq and FB there starts from step 1. Over USB a computer sends SPP as a
+  CIN 3 packet, which npiq reads (`tests/test_midi.c`). fm1-base is pinned (HANDOFF §1): a change there is Carlos's
+  decision. Its host simulator also packs 0xF2 as CIN 15, so `app/npiq/tests/clockin.txt` sends no SPP; SPP then FB is
+  checked in `tests/test_clockin.c`.

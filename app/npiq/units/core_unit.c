@@ -59,3 +59,4 @@
 #include "../../../core/seq/scene.c"   /* SCENES (plan 07-01): UI side, XIP (no NPIQ_HOT) */
 #include "../../../core/seq/sanitize.c"   /* a loaded pattern made safe (plan 07-02): UI side, XIP */
 #include "../midi.c"           /* MIDI out and in (plan 07-03): app side, XIP, -O2 (tools/cost/midi_cost.py) */
+#include "../clockin.c"        /* the MIDI clock in (plan 07-04): app side, XIP, -O2; the main loop and app_render */

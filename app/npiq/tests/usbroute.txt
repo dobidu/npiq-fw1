@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The USB route's hand-over at the master (plan 07-04 AC-8): the computer plays a 1 kHz sine at -12 dBFS
+# (build/app/sine1k.wav, written by tests/check_usb_route.py); the transport stopped, TRACKS 1-3 muted. Source bus
+# (route off: the computer after the app), usb (route on: TRACK 4's monitor), bus again (the route off in two steps).
+# tests/check_usb_route.py reads build/app/usbroute.wav: the level of each part and no step at the hand-overs.
+# Knob labels are enum ui_str_id values (ui/strings.h): source 162.
+master 4096
+wait 1000
+expect usb_src 0
+expect usb_route 0
+# mute the KIT, the FM and the CLOUD (REC held + OP1-OP3, plan 07-01)
+press REC
+wait 50
+tapkey b0
+wait 30
+tapkey b1
+wait 30
+tapkey b2
+wait 30
+release REC
+wait 50
+expect pat_mutes 7
+# focus TAPE, SOUND page 2: KNOB 1 is the source, bus
+press SEL
+turn SELECT -1
+release SEL
+wait 50
+expect focus 3
+tap EDIT
+wait 100
+tap EDIT
+wait 100
+expect screen 3
+expect tape_label0 162
+expect tape_snd_kind 1
+usb_play sine1k.wav
+wait 500
+wav usbroute.wav
+wait 1500
+spin K1 1
+wait 100
+expect usb_route 1
+wait 1400
+spin K1 -1
+wait 100
+expect usb_src 0
+expect usb_route 0
+wait 1400
+wavstop
+usb_play off

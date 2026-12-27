@@ -88,8 +88,9 @@ void midi_forget(midi_out *o);
 uint32_t midi_owed(const midi_out *o);
 
 /* ---- in ---- */
-enum { MIDI_IN_NONE, MIDI_IN_ON, MIDI_IN_OFF, MIDI_IN_CC, MIDI_IN_PC, MIDI_IN_RT, MIDI_IN_OTHER };
-typedef struct { uint8_t kind, ch, a, b; } midi_in_msg;   /* ch 0..15; a: note / CC / program / RT status; b: vel / value */
+enum { MIDI_IN_NONE, MIDI_IN_ON, MIDI_IN_OFF, MIDI_IN_CC, MIDI_IN_PC, MIDI_IN_RT, MIDI_IN_OTHER, MIDI_IN_SPP };
+/* ch 0..15; a: note / CC / program / RT status / SPP's low 7 bits; b: vel / value / SPP's high 7 bits (plan 07-04) */
+typedef struct { uint8_t kind, ch, a, b; } midi_in_msg;
 /* one USB-MIDI packet into a message (note on with velocity 0 = off; a bad packet = OTHER) */
 midi_in_msg midi_parse(uint32_t pkt);
 /* the KIT instrument of a note (midi_kit_note), or -1 */

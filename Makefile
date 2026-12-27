@@ -28,7 +28,7 @@ UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c ui/wear.c
 UI_HDR   := $(wildcard ui/*.h)
 UI_HOST  := host/png.c host/ui_fixtures.c
 UI_HOST_HDR := host/png.h host/ui_fixtures.h
-UI_SCENES := basic drag20 states editing rec stage2-morph stage-scenes time-kit time-fm time2-kit time2-fm pitch-fm pitch-cloud pitch2-cloud pitch-kit sound-fm sound2-fm sound-cloud sound2-cloud sound-kit signal-p1 signal-p1-wear signal-p1-sel signal-p2 signal-p2-sel signal-off stage-wear50 stage-wear100 time-wear100 pitch-wear100 signal-p1-wear100 stage-clean sound-tape sound-tape-glitch stage-tape time-tape
+UI_SCENES := basic drag20 states editing rec stage2-morph stage-scenes time-kit time-fm time2-kit time2-fm pitch-fm pitch-cloud pitch2-cloud pitch-kit sound-fm sound2-fm sound-cloud sound2-cloud sound-kit signal-p1 signal-p1-wear signal-p1-sel signal-p2 signal-p2-sel signal-off stage-wear50 stage-wear100 time-wear100 pitch-wear100 signal-p1-wear100 stage-clean sound-tape sound-tape-glitch stage-tape time-tape stage-clk-usb stage-clk-trs stage-clk-lost stage-clk-ext sound2-tape-usb
 UI_GOLDEN := tests/golden/ui
 FONT_SRC := ui/font/label.txt ui/font/digits.txt
 
@@ -207,6 +207,13 @@ $(B)/test_scope: tests/test_scope.c tests/t.h $(CORE_OBJ)
 $(B)/test_midi_tap: tests/test_midi_tap.c tests/t.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_midi_tap.c $(CORE_OBJ) -o $@
 
+$(B)/test_start: tests/test_start.c tests/t.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_start.c $(CORE_OBJ) -lm -o $@
+
+# the MIDI clock in (plan 07-04): the follower against a simulated sample clock
+$(B)/test_clockin: tests/test_clockin.c tests/t.h app/npiq/clockin.c app/npiq/clockin.h $(CORE_OBJ)
+	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_clockin.c app/npiq/clockin.c $(CORE_OBJ) -lm -o $@
+
 $(B)/test_midi: tests/test_midi.c tests/t.h app/npiq/midi.c app/npiq/midi.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) tests/test_midi.c app/npiq/midi.c $(CORE_OBJ) -o $@
 
@@ -216,7 +223,7 @@ $(B)/seq_render: host/seq_render.c $(SEQ_HOST) host/seq_scenarios.h host/wav.h $
 $(B)/npiq_render: host/render.c $(HOST_SRC) host/wav.h $(CORE_OBJ)
 	$(HCC) $(CFLAGS_HOST) $(EXTRA) host/render.c $(HOST_SRC) $(CORE_OBJ) -o $@
 
-check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_scene $(B)/test_sanitize $(B)/test_project $(B)/test_project_flash $(B)/test_wear $(B)/test_echo $(B)/test_reverb $(B)/test_pump $(B)/test_tape $(B)/test_scope $(B)/test_midi_tap $(B)/test_midi $(B)/test_live $(B)/test_steps $(B)/test_keys
+check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B)/ui_render $(B)/test_seq $(B)/seq_render $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/pitch_demo $(B)/fm_demo $(B)/test_cloud $(B)/cloud_demo $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_scene $(B)/test_sanitize $(B)/test_project $(B)/test_project_flash $(B)/test_wear $(B)/test_echo $(B)/test_reverb $(B)/test_pump $(B)/test_tape $(B)/test_scope $(B)/test_midi_tap $(B)/test_start $(B)/test_clockin $(B)/test_midi $(B)/test_live $(B)/test_steps $(B)/test_keys
 	sh tests/check_core_symbols.sh nm $(CORE_OBJ)
 	sh tests/check_core_symbols.sh nm $(UI_OBJ)
 	$(B)/test_core $(GOLDEN_SHA)
@@ -258,6 +265,8 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/t
 	$(B)/test_tape
 	$(B)/test_scope
 	$(B)/test_midi_tap
+	$(B)/test_start
+	$(B)/test_clockin
 	$(B)/test_midi
 	$(B)/test_live
 	$(B)/test_steps
@@ -439,7 +448,7 @@ check-one: $(B)/test_core $(B)/npiq_render $(B)/test_ui $(B)/test_wear_ui $(B)/t
 	 cmp -s $(B)/split.wav $(B)/fixture.wav || { echo "FAIL renderer --random-blocks differs"; exit 1; }; \
 	 rm -f $(B)/split.wav; echo "renderer block independence ok ($(HCC))"
 
-sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B)/ui_render $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_scene $(B)/test_sanitize $(B)/test_project $(B)/test_project_flash $(B)/test_wear $(B)/test_pump $(B)/test_tape $(B)/test_scope $(B)/test_midi_tap $(B)/test_midi $(B)/test_live $(B)/test_steps $(B)/test_keys
+sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B)/ui_render $(B)/test_seq $(B)/test_kit $(B)/test_pitch $(B)/test_fm $(B)/test_cloud $(B)/test_engine $(B)/test_engine_fm $(B)/test_engine_cloud $(B)/test_pitch_track $(B)/test_sound_track $(B)/test_mts $(B)/test_mix $(B)/test_scene $(B)/test_sanitize $(B)/test_project $(B)/test_project_flash $(B)/test_wear $(B)/test_pump $(B)/test_tape $(B)/test_scope $(B)/test_midi_tap $(B)/test_start $(B)/test_clockin $(B)/test_midi $(B)/test_live $(B)/test_steps $(B)/test_keys
 	$(B)/test_core $(GOLDEN_SHA)
 	$(B)/test_ui
 	$(B)/test_wear_ui
@@ -466,6 +475,8 @@ sanitize-one: $(B)/test_core $(B)/test_ui $(B)/test_wear_ui $(B)/test_strobe $(B
 	$(B)/test_tape
 	$(B)/test_scope
 	$(B)/test_midi_tap
+	$(B)/test_start
+	$(B)/test_clockin
 	$(B)/test_midi
 	$(B)/test_live
 	$(B)/test_steps
@@ -765,7 +776,8 @@ KIT_VOICES := npiq_kit_kick=1,npiq_kit_snare=1,npiq_kit_chat=1,npiq_kit_ohat=1,n
 # + 8 (63), each voice's run + 1 (6), the open hat's + 2 (its own and the closed hat's choke: 12).
 RENDER_LOOP_TRIPS := 0,8,1,@63,9,@63,@6,@6,@6,@12,@6,@6,@6,@6
 PROBE_LOOP_TRIPS := 256,0,0,0,0,0,0,0,0,0,0,0,0,0
-RENDER_CALL_BOUNDS := --trips npiq_kit_silence=8
+# npiq_seq_restart_at (plan 07-04, a start at a tick: once a start, XIP): its loop over the 4 TRACKS
+RENDER_CALL_BOUNDS := --trips npiq_kit_silence=8 --trips npiq_seq_restart_at=4
 # npiq_pmod_run_inc for one 256-frame block: the tick loop (at most 256 / 32 + 1 entries: the block may start mid-tick)
 # and the samples (256 in all)
 PITCH_LOOP_TRIPS := @9,@256
@@ -1089,8 +1101,10 @@ app-test:
 	build/gcc/ui_render --scene demo --out build/app/ref_demo.png
 	build/gcc/ui_render --scene pitch-fm --out build/app/ref_pitch_fm.png
 	build/gcc/ui_render --scene sound-keys --out build/app/ref_sound_keys.png
-	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut midi; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
-	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut"
+	$(PYTHON) tests/check_usb_route.py sine build/app
+	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut midi clockin usbtape usbroute; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
+	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut midi clockin usbtape usbroute"
+	$(PYTHON) tests/check_usb_route.py check build/app
 	$(PYTHON) tests/check_app_sim.py png build/app/stage.png build/app/ref_demo.png
 	$(PYTHON) tests/check_app_sim.py audio build/app/audio.wav build/app/core.wav
 	$(PYTHON) tests/check_app_sim.py audio build/app/fm.wav build/app/core_fm.wav

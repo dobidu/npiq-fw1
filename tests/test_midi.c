@@ -327,6 +327,10 @@ static void test_parse(void)
     T_CHECK(m.kind == MIDI_IN_PC && m.a == 7u, "PC");
     m = midi_parse(MIDI_PKT(0xFu, 0xF8u, 0u, 0u));
     T_CHECK(m.kind == MIDI_IN_RT && m.a == 0xF8u, "clock");
+    m = midi_parse(MIDI_PKT(3u, 0xF2u, 0x10u, 0x01u));   /* plan 07-04: SPP, a three-byte system common (CIN 3) */
+    T_CHECK(m.kind == MIDI_IN_SPP && (m.a | (uint32_t)m.b << 7) == 144u, "SPP: sixteenths a | b << 7");
+    T_CHECK(midi_parse(MIDI_PKT(0xFu, 0xF2u, 0x10u, 0u)).kind == MIDI_IN_OTHER, "SPP as CIN 15: not an SPP");
+    T_CHECK(midi_parse(MIDI_PKT(3u, 0xF2u, 0x80u, 0u)).kind == MIDI_IN_OTHER, "SPP: bad data byte");
     T_CHECK(midi_parse(MIDI_PKT(9u, 0x83u, 60u, 1u)).kind == MIDI_IN_OTHER, "CIN / status mismatch");
     T_CHECK(midi_parse(MIDI_PKT(9u, 0x93u, 0x80u, 1u)).kind == MIDI_IN_OTHER, "bad data byte");
     T_CHECK(midi_parse(MIDI_PKT(4u, 0xF0u, 1u, 2u)).kind == MIDI_IN_OTHER, "SysEx: not here");

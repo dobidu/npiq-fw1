@@ -420,8 +420,9 @@ static void env_knobs(ui_stage *m, const ui_env *e)
     sknob(m, 3, UI_S_REL, UI_KF_TIME, e->r, UI_KNOB_BLANK);
 }
 
-void live_sound(const npiq_fm_sound *fm, const npiq_cloud_sound *cl, const npiq_tape_cfg *tp, uint32_t fm_patch,
-                uint32_t cloud_patch, uint32_t t, uint32_t page, uint32_t op, uint32_t sel, ui_stage *m)
+void live_sound(const npiq_fm_sound *fm, const npiq_cloud_sound *cl, const npiq_tape_cfg *tp, uint32_t usb,
+                uint32_t fm_patch, uint32_t cloud_patch, uint32_t t, uint32_t page, uint32_t op, uint32_t sel,
+                ui_stage *m)
 {
     static const ui_sound zero;
     ui_sound *sd = &m->sound;
@@ -519,6 +520,9 @@ void live_sound(const npiq_fm_sound *fm, const npiq_cloud_sound *cl, const npiq_
             sknob(m, 1, UI_S_REV, UI_KF_NAME, 0, tp->rev ? UI_S_REV : UI_S_FWD);
             sknob(m, 2, UI_S_DUB, UI_KF_INT, tp->dub > 100u ? 100 : tp->dub, UI_S_PCT);
             sknob(m, 3, UI_S_INPUT, UI_KF_INT, tp->input_off > 100u ? 0 : 100 - tp->input_off, UI_S_PCT);
+        } else if (t == NPIQ_TRACK_TAPE && !sel) {   /* plan 07-04: page 2, KNOB 1 the source */
+            sd->kind = UI_SND_TAPE;
+            sknob(m, 0, UI_S_SOURCE, UI_KF_NAME, 0, usb ? UI_S_CLK_USB : UI_S_BUS);
         }
     }
 }

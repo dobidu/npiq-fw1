@@ -1,0 +1,129 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The MIDI clock in (plan 07-04, docs/MIDI.md "Clock in"): an outside sequencer's F8 / FA / FB / FC / SPP drive the
+# tempo and the start (app/npiq/clockin.[ch]). The simulator's MIDI clock is its millisecond, so this script checks
+# states and counters only; the timing (AC-2, AC-3) is tests/test_clockin.c's, on a simulated sample clock.
+# "clock N MS": N F8 over USB, MS apart (21: 119.05 BPM, 25: 100 BPM). A "tap" takes 80 ms, more than 3 periods of
+# F8 at 21 ms, so the panel's keys are pressed and released around the clocks.
+master 4096
+wait 1500
+expect play 0
+expect clk_src 0
+expect status_clock 0
+expect status_locked 1
+# ---- F8 while stopped: the tempo is measured and written, nothing starts (decision 1)
+clock 48 21
+expect play 0
+expect clk_starts 0
+expect clk_src 1
+expect status_clock 1
+expect clk_bpm >11850
+expect clk_bpm <11960
+expect bpm100 >11850
+expect bpm100 <11960
+# ---- FA: nothing until the first F8 after it (pulse 0, audit M3); then the start, acquiring, locked after 2 beats
+midi USB FA
+wait 15
+expect play 0
+expect clk_starts 0
+clock 3 21
+expect clk_starts 1
+expect play 1
+expect clk_state 1
+expect status_locked 0
+clock 96 21
+expect clk_state 2
+expect status_clock 1
+expect status_locked 1
+expect clk_late 0
+# ---- PLAY ignored while F8 runs (decision 4): stopped by FC first, then PLAY pressed with the clock running
+midi USB FC
+clock 4 21
+expect play 0
+expect clk_state 0
+press PLAY
+clock 2 21
+release PLAY
+clock 4 21
+expect play 0
+expect clk_play_ignored 1
+# ---- FC while stopped: counted, ignored
+midi USB FC
+expect clk_fc_ignored 1
+# ---- FB with no SPP: the start at tick 0 (decision 5). An SPP itself is not sent here: fm1-base's simulator packs
+# 0xF2 as a one-byte message (CIN 15), where a computer sends CIN 3 (USB-MIDI 1.0). SPP then FB is checked in
+# tests/test_clockin.c and the CIN 3 packet in tests/test_midi.c (plan 07-04 EVIDENCE)
+midi USB FB
+clock 3 21
+expect play 1
+expect clk_starts 2
+expect clk_start_tick 0
+# ---- FB while playing: ignored
+midi USB FB
+expect clk_fb_ignored 1
+clock 10 21
+# ---- a second port: counted, USB rules
+midi TRS F8
+expect clk_other_port 1
+expect clk_src 1
+clock 4 21
+# ---- FA while playing: a restart from 0
+midi USB FA
+clock 3 21
+expect clk_starts 3
+expect clk_start_tick 0
+expect play 1
+clock 60 21
+# ---- the panel's STOP while following: stopped, the clock set aside until FA / FB (status: ext)
+press PLAY
+clock 2 21
+release PLAY
+clock 6 21
+expect play 0
+expect clk_state 4
+expect status_clock 3
+press PLAY
+clock 2 21
+release PLAY
+clock 4 21
+expect play 0
+expect clk_play_ignored 2
+midi USB FA
+clock 60 21
+expect play 1
+expect clk_starts 4
+expect clk_state 2
+# ---- lost: no F8 for 3 periods, the tempo held, still playing (decision 3); then a relock
+wait 200
+expect clk_state 3
+expect clk_losts 1
+expect status_clock 4
+expect play 1
+clock 72 21
+expect clk_relocks 1
+expect clk_state 2
+expect status_clock 1
+expect play 1
+# ---- a second tempo: 100 BPM (the internal clock gets ahead of the F8 by more than D: placed by the line)
+clock 192 25
+expect clk_no_ref >0
+expect clk_bpm >9960
+expect clk_bpm <10040
+expect clk_state 2
+expect play 1
+# ---- FC: stopped; the F8 gone: back to the internal clock, PLAY plays it
+midi USB FC
+clock 4 25
+expect play 0
+wait 300
+expect clk_gone 1
+expect clk_src 0
+expect status_clock 0
+tap PLAY
+wait 100
+expect play 1
+tap PLAY
+wait 100
+expect play 0
+# nothing out of range, nothing missed
+expect clk_clamped 0
+expect clk_late 0
