@@ -143,6 +143,136 @@ redraw
 wait 150
 expect dirty 0
 expect bands_moved 0
+# ---- every screen and page (AC-1): the legend at 300 ms, and at the release the bands as they were
+tap HOME
+wait 300
+expect screen 0
+expect band_snap 0
+press SEL
+wait 280
+expect legend 0
+wait 50
+expect legend 1
+release SEL
+wait 150
+expect legend 0
+expect screen 0
+expect bands_moved 0
+tap ENV
+wait 300
+expect screen 1
+expect band_snap 0
+press ARP
+wait 280
+expect legend 0
+wait 50
+expect legend 1
+release ARP
+wait 150
+expect legend 0
+expect screen 1
+expect bands_moved 0
+tap ENV
+wait 300
+expect screen 1
+expect band_snap 0
+press SEL
+wait 280
+expect legend 0
+wait 50
+expect legend 1
+release SEL
+wait 150
+expect legend 0
+expect screen 1
+expect bands_moved 0
+tap LFO
+wait 300
+expect screen 2
+expect band_snap 0
+press FX
+wait 280
+expect legend 0
+wait 50
+expect legend 1
+release FX
+wait 150
+expect legend 0
+expect screen 2
+expect bands_moved 0
+tap LFO
+wait 300
+expect screen 2
+expect band_snap 0
+press SAVE
+wait 280
+expect legend 0
+wait 50
+expect legend 1
+release SAVE
+wait 150
+expect legend 0
+expect screen 2
+expect bands_moved 0
+tap EDIT
+wait 300
+expect screen 3
+expect band_snap 0
+press REC
+wait 280
+expect legend 0
+wait 50
+expect legend 1
+release REC
+wait 150
+expect legend 0
+expect screen 3
+expect bands_moved 0
+tap EDIT
+wait 300
+expect screen 3
+expect band_snap 0
+press ARP
+wait 280
+expect legend 0
+wait 50
+expect legend 1
+release ARP
+wait 150
+expect legend 0
+expect screen 3
+expect bands_moved 0
+tap FX
+wait 300
+expect screen 4
+expect band_snap 0
+press SEL
+wait 280
+expect legend 0
+wait 50
+expect legend 1
+release SEL
+wait 150
+expect legend 0
+expect screen 4
+expect bands_moved 0
+tap FX
+wait 300
+expect screen 4
+expect band_snap 0
+press FX
+wait 280
+expect legend 0
+wait 50
+expect legend 1
+release FX
+wait 150
+expect legend 0
+expect screen 4
+expect bands_moved 0
+tap HOME
+wait 300
+expect screen 0
 # ---- while playing: the legend over the moving LANES, two bands a cycle at most, gone at the release
 tap PLAY
 wait 500
