@@ -82,6 +82,16 @@ void npiq_seq_init(npiq_seq *s, const npiq_pattern *p, uint32_t bpm100);
  * event, no ball. Its cost does not depend on the pattern (no pass over the pattern). */
 void npiq_seq_restart(npiq_seq *s);
 
+/* Back to the start at tick T (plan 07-04: an SPP position, 96 ticks a sixteenth), as playing from 0 would stand at T
+ * for what comes next: the clock's tick T falls on this sample, and each TRACK's next step is the first whose grid is
+ * at or after T (k = ceil(T / its ticks a step)): next_grid k x tps, k steps done, position k mod its length, loop k /
+ * its length, so its hashes (seed, TRACK, step, loop) and conditions are the ones a run from 0 gives there. Not
+ * replayed: RICOCHET balls thrown before T and steps whose grid is before T but whose DRAG falls after it. TRACK 4's
+ * loop start waits for the TRACK's next step 0. T 0 is npiq_seq_restart. Not the audio path's per-sample work (one
+ * division a TRACK, at a start): XIP, through NPIQ_FAR. */
+#define NPIQ_SEQ_TICK_MAX 0x0FFFFFFFu   /* T above this is taken as this (an SPP gives at most 16 383 x 96) */
+void npiq_seq_restart_at(npiq_seq *s, uint32_t tick);
+
 /* Drop every queued event and ball (the transport's stop): nothing more is emitted until a restart. */
 void npiq_seq_stop(npiq_seq *s);
 

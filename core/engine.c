@@ -460,10 +460,16 @@ static NPIQ_HOT NPIQ_NOINLINE void pools_begin(npiq_engine *e, uint32_t stopped,
 NPIQ_INLINE uint32_t take_transport(npiq_engine *e)
 {
     uint32_t want = e->play_req != 0u, t;
-    if (want == e->playing)
+    if (want == e->playing) {
+        e->start_tick = 0;                 /* a start at a tick while playing: nothing to start (plan 07-04) */
         return 0;
+    }
     if (want) {
-        npiq_seq_restart(&e->seq);
+        if (e->start_tick)                 /* a start at a tick (plan 07-04, an SPP): XIP, once a start */
+            NPIQ_FAR(npiq_seq_restart_at)(&e->seq, e->start_tick);
+        else
+            npiq_seq_restart(&e->seq);
+        e->start_tick = 0;
         npiq_kit_reseed(&e->kit, e->seed);
         for (t = 0; t < NPIQ_VOICES; t++)
             e->rico_k[t] = NPIQ_RICO_K_NONE;
@@ -828,9 +834,15 @@ static NPIQ_HOT NPIQ_NOINLINE void bus_chunk(npiq_engine *e, float *mix, uint32_
     uint32_t duck = npiq_pump_begin(&e->pump, pm, e->ev, ne, pump_live0(e), m);
     if (duck & (1u << NPIQ_TRACK_KIT))
         npiq_pump_duck(&e->pump, pm, mix, m, 1u, NPIQ_TRACK_KIT);
+    /* the USB input (plan 07-04): weighted into the record's input (its crossfade) this chunk; TRACK 4's monitor
+     * whenever a block is given (the platform plays the computer after the app only in a render without one) */
+    uint32_t src = e->tape && (e->tape->src_a != 0.0f || e->tape->src_left), on;
     npiq_mix_stereo(&e->mixch[NPIQ_TRACK_KIT], mix, m, e->sends_on, e->send_echo, e->send_rev);
     pools_chunk(e, mix, m, ne, duck, pm);
-    if (e->tape && NPIQ_FAR(npiq_tape_play)(e->tape, m, loop, e->ev, ne)) {   /* TRACK 4's events: slices (06-02) */
+    on = e->tape && NPIQ_FAR(npiq_tape_play)(e->tape, m, loop, e->ev, ne);   /* TRACK 4's events: slices (06-02) */
+    if (e->tape && e->tape->ext)           /* the input added before TRACK 4's PUMP and strip */
+        on = NPIQ_FAR(npiq_tape_monitor)(e->tape, m, on);
+    if (on) {
         if (duck & (1u << NPIQ_TRACK_TAPE))
             npiq_pump_duck(&e->pump, pm, e->tape->out, m, 0u, NPIQ_TRACK_TAPE);
         npiq_mix_mono(&e->mixch[NPIQ_TRACK_TAPE], e->tape->out, mix, m, e->sends_on, e->send_echo, e->send_rev);
@@ -842,8 +854,12 @@ static NPIQ_HOT NPIQ_NOINLINE void bus_chunk(npiq_engine *e, float *mix, uint32_
     if (e->scope && e->scope->on)        /* the SIGNAL screen's scope (plan 05-05): XIP, off unless shown */
         NPIQ_FAR(scope_tap)(e->scope, mix, m, 0u);
     npiq_wear_run(&e->wear, mix, m);
-    if (e->tape)
+    if (src)
+        NPIQ_FAR(npiq_tape_rec_src)(e->tape, mix, m);
+    else if (e->tape)
         NPIQ_FAR(npiq_tape_rec)(e->tape, mix, m);
+    if (e->tape && e->tape->ext)           /* the next chunk's frames of the outside block */
+        e->tape->ext += 2u * m;
     npiq_limit(&e->lim, mix, m);
     if (e->scope && e->scope->on)
         NPIQ_FAR(scope_tap)(e->scope, mix, m, 1u);
@@ -1091,8 +1107,11 @@ NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t mast
     uint32_t i;
 
     if (e->mode == NPIQ_MODE_INSTRUMENT) {
-        if (n == 0u)
+        if (n == 0u) {
+            if (e->tape)
+                e->tape->ext = 0;          /* the outside block lives one render (plan 07-04) */
             return;
+        }
         take_pattern(e);
         bank_take(e);
         signal_take(e);
@@ -1115,6 +1134,8 @@ NPIQ_HOT void npiq_render(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t mast
         }
         pools_words(e);
         e->pump_word = npiq_pump_word(&e->pump);
+        if (e->tape)
+            e->tape->ext = 0;              /* the outside block lives one render (plan 07-04) */
         return;
     }
     for (i = 0u; i < n; i++) {
@@ -1245,6 +1266,37 @@ const npiq_pattern *npiq_live_pattern(const npiq_engine *e)
 void npiq_transport(npiq_engine *e, uint32_t play)
 {
     e->play_req = play != 0u;
+}
+
+/* plan 07-04 (docs/CORE.md "Start at a frame"): from the render's own context, in place of npiq_render. Two calls
+ * split at f (the output is that of any block split: npiq_render's rule), the start taken at the second's start.
+ * XIP: once a start, through PLAT_FAR / NPIQ_FAR from the caller */
+uint32_t npiq_render_start_at(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t master_q12, uint32_t f, uint32_t tick)
+{
+    const int32_t *x = e->tape ? e->tape->ext : 0;
+    if (f >= n) {                          /* not in this call: the caller asks again in the next, at f - n */
+        NPIQ_FAR(npiq_render)(e, lr, n, master_q12);   /* (XIP here, the render RAM code on the FM-1) */
+        return 0;
+    }
+    NPIQ_FAR(npiq_render)(e, lr, f, master_q12);   /* stopped (or as it was) up to f */
+    if (e->tape && x)
+        e->tape->ext = x + 2u * f;         /* npiq_render cleared it: the second call's frames */
+    e->start_tick = tick;
+    e->play_req = 1u;
+    NPIQ_FAR(npiq_render)(e, lr + 2u * f, n - f, master_q12);
+    return 1u;
+}
+
+void npiq_engine_tape_input(npiq_engine *e, const int32_t *lr)
+{
+    if (e->tape)
+        e->tape->ext = lr;
+}
+
+void npiq_engine_tape_source(npiq_engine *e, uint32_t usb)
+{
+    if (e->tape)
+        e->tape->src_req = usb ? NPIQ_TAPE_SRC_USB : NPIQ_TAPE_SRC_BUS;
 }
 
 void npiq_panic(npiq_engine *e)

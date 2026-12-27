@@ -20,10 +20,11 @@
 
 /* the split of NPIQ_CYC_CEILING (docs/BUDGETS.md, "CPU split") */
 #define NPIQ_CYC_PLATFORM      400u   /* platform time inside the render window (DMA IRQ, nested uac_service) */
-#define NPIQ_CYC_RESERVE       407u   /* general reserve, >= 8.3 % of the ceiling (03-05: - 63 to the KIT; 03-06: - 20 to
-                                       * the sequencer; Carlos) */
-#define NPIQ_CYC_SEQ           240u   /* clock, sequencer, DRAG/JITTER/RICOCHET scheduling (03-02: estimate 109;
-                                       * 03-06: 115.1 with the instruments' chance and JITTER, + 20, Carlos) */
+#define NPIQ_CYC_RESERVE       405u   /* general reserve, >= 8.2 % of the ceiling (03-05: - 63 to the KIT; 03-06: - 20 to
+                                       * the sequencer; 07-04: - 2 to the sequencer; Carlos) */
+#define NPIQ_CYC_SEQ           248u   /* clock, sequencer, DRAG/JITTER/RICOCHET scheduling (03-02: estimate 109;
+                                       * 03-06: 115.1 with the instruments' chance and JITTER, + 20; 07-04: + 8 for
+                                       * the start at a tick, 6 unallocated and 2 of the reserve; Carlos) */
 #define NPIQ_CYC_KIT           2703u  /* 8 mono instruments, their hits and cuts (03-03: + 180; 03-05: + 63 for
                                        * live notes; Carlos's decisions) */
 #define NPIQ_CYC_FM            230u   /* voice count set in phase 4 (03-02 cut it from 800; 03-03 from 320) */
@@ -37,8 +38,8 @@
 #define NPIQ_CYC_LIMITER        60u
 #define NPIQ_CYC_ALLOCATED (NPIQ_CYC_PLATFORM + NPIQ_CYC_RESERVE + NPIQ_CYC_SEQ + NPIQ_CYC_KIT + NPIQ_CYC_FM + \
                             NPIQ_CYC_CLOUD + NPIQ_CYC_TAPE + NPIQ_CYC_MIX + NPIQ_CYC_PUMP + NPIQ_CYC_WEAR + \
-                            NPIQ_CYC_ECHO + NPIQ_CYC_REVERB + NPIQ_CYC_LIMITER)          /* 4890 */
-#define NPIQ_CYC_UNALLOCATED (NPIQ_CYC_CEILING - NPIQ_CYC_ALLOCATED)                      /* 6 */
+                            NPIQ_CYC_ECHO + NPIQ_CYC_REVERB + NPIQ_CYC_LIMITER)          /* 4896 */
+#define NPIQ_CYC_UNALLOCATED (NPIQ_CYC_CEILING - NPIQ_CYC_ALLOCATED)                      /* 0 */
 
 /* ---- RAM (bytes) ----------------------------------------------------------------------------------- */
 /* fm1-base areas (device/app_packed.ld, ram_layout = "packed": RAM code, .data/.bss and pool in one budget) */
@@ -52,6 +53,8 @@
 #define NPIQ_RAM_PLATFORM_DATA  27648u   /* 27 KiB of .data/.bss */
 #define NPIQ_RAM_PLATFORM_POOL    512u   /* the template's 68 KiB pool less its 240x144 canvas */
 #define NPIQ_RAM_UAC_DEEP        4096u   /* FELUCCA_UAC_DEEP's 1024-frame ring */
+#define NPIQ_RAM_USB_ROUTE       2048u   /* APP_USB_ROUTE's block, uac_in[2 x 256] in .pool (plan 07-04: the TAPE's
+                                            * USB source; device/main_fm1.c) */
 
 /* npiq's own */
 #define NPIQ_RAM_RAMCODE        46080u   /* the audio path as PLAT_RAM_CODE (out of the XIP cache's way); 24 KiB
@@ -63,13 +66,14 @@
 #define NPIQ_RAM_ENGINE_MAX     24576u   /* npiq_engine: voices, sequencer, effects' state (not their lines) */
 #define NPIQ_RAM_PROJECT        12288u   /* the working project in RAM (docs/FLASH-MAP.md, format estimate) */
 #define NPIQ_RAM_CANVAS         23040u   /* APP_CANVAS_PX 240 x 48, RGB565: <= 24 KiB (HANDOFF 4.8) */
-#define NPIQ_RAM_TAPE          262144u   /* 256 KiB: mono 16-bit at Fs/2 = 5.9 s */
+#define NPIQ_RAM_TAPE          253952u   /* 248 KiB: mono 16-bit at Fs/2 = 5.76 s (256 KiB until plan 07-04: 8 KiB
+                                            * freed for the USB route and 07-05, Carlos, 2026-12-27, decision 7) */
 #define NPIQ_RAM_ECHO           45056u   /* 44 KiB: mono 16-bit at Fs/2, 1.02 s */
 #define NPIQ_RAM_REVERB         16384u   /* 16 KiB: small FDN lines, 16-bit at Fs/2 */
 
-#define NPIQ_RAM_USED (NPIQ_RAM_PLATFORM_DATA + NPIQ_RAM_PLATFORM_POOL + NPIQ_RAM_UAC_DEEP + NPIQ_RAM_RAMCODE + \
-                       NPIQ_RAM_ENGINE_MAX + NPIQ_RAM_PROJECT + NPIQ_RAM_CANVAS + NPIQ_RAM_TAPE + NPIQ_RAM_ECHO + \
-                       NPIQ_RAM_REVERB + NPIQ_RAM_PACKED_SPARE)                         /* 470016 */
-#define NPIQ_RAM_FREE (NPIQ_RAM_PACKED_TOTAL - NPIQ_RAM_USED)                             /* 5120 */
+#define NPIQ_RAM_USED (NPIQ_RAM_PLATFORM_DATA + NPIQ_RAM_PLATFORM_POOL + NPIQ_RAM_UAC_DEEP + NPIQ_RAM_USB_ROUTE + \
+                       NPIQ_RAM_RAMCODE + NPIQ_RAM_ENGINE_MAX + NPIQ_RAM_PROJECT + NPIQ_RAM_CANVAS + NPIQ_RAM_TAPE + \
+                       NPIQ_RAM_ECHO + NPIQ_RAM_REVERB + NPIQ_RAM_PACKED_SPARE)       /* 463872 */
+#define NPIQ_RAM_FREE (NPIQ_RAM_PACKED_TOTAL - NPIQ_RAM_USED)                             /* 11264 */
 
 #endif

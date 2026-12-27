@@ -30,9 +30,10 @@ def main():
     a.add_argument("--assoc", type=int, default=16)     # MIDI_ASSOC
     a.add_argument("--sfifo", type=int, default=16)     # MIDI_SFIFO
     a.add_argument("--pool-ev", type=int, default=12)   # NPIQ_FM_EV_MAX, a TRACK a chunk
-    a.add_argument("--reserve", type=int, default=407)
+    a.add_argument("--budget", default="core/budget.h")   # NPIQ_CYC_RESERVE from it (never a second literal)
     a.add_argument("--factor", type=int, default=2)
     o = a.parse_args()
+    o.reserve = tc.load_budget(o.budget)["NPIQ_CYC_RESERVE"]
     d = subprocess.run([o.objdump, "-d", "-mcpu=r3", o.elf], capture_output=True, text=True, check=True).stdout
     f = tc.parse(d)
     zero = dict(put=0, put_off=0, short_pop=0, shorts_until=0, offs_all=0, pool_on=0, pool_off=0, short_on=0)

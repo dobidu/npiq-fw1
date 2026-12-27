@@ -391,6 +391,29 @@ NPIQ_HOT void npiq_seq_restart(npiq_seq *s)
     s->tape_flags = 0;
 }
 
+/* XIP (plan 07-04): only at a start at a tick, through NPIQ_FAR */
+void npiq_seq_restart_at(npiq_seq *s, uint32_t tick)
+{
+    uint32_t t;
+    NPIQ_FAR(npiq_seq_restart)(s);         /* (XIP here, the restart RAM code on the FM-1) */
+    if (tick == 0u)
+        return;
+    if (tick > NPIQ_SEQ_TICK_MAX)
+        tick = NPIQ_SEQ_TICK_MAX;
+    s->clock.tick = tick;                  /* u = inc (the restart): tick T falls on this sample */
+    for (t = 0; t < NPIQ_TRACKS; t++) {
+        const npiq_track_cfg *c = &s->pat->trk[t];
+        npiq_track_run *r = &s->run[t];
+        uint32_t tps = ticks_per_step(c->div);
+        uint32_t len = c->length == 0 ? 1u : (c->length > NPIQ_STEPS_MAX ? NPIQ_STEPS_MAX : c->length);
+        uint32_t k = tick / tps + (tick % tps != 0u);   /* ceil(T / tps): < 2^28 steps, k x tps <= T + tps < 2^32 */
+        r->next_grid = k * tps;
+        r->steps_done = k;
+        r->pos = (uint8_t)(k % len);
+        r->loop = k / len;
+    }
+}
+
 /* XIP (plan 06-01): called only at a transport change or a panic, through NPIQ_FAR; the RAM code it freed
  * holds the TAPE's wiring (bus_chunk, the loop word, the PUMP's fourth amount) */
 void npiq_seq_stop(npiq_seq *s)

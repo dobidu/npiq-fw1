@@ -35,6 +35,11 @@ import sys
 
 LABEL = re.compile(r"^([A-Za-z_.$][\w.$]*):\s*$")
 INSN = re.compile(r"^\s*([0-9a-f]+):\s+((?:[0-9a-f]{2} )+)\s*\t(.*)$")
+# the pi32v2 objdump does not know the FPU's 4-byte instructions (-mfprev1: first halfword 3f e5): it prints the first
+# halfword as "<unknown instruction>" (no tab, so INSN skips it) and decodes the second as an instruction of its own,
+# which may read as anything, a call through a register included (plan 07-04). That second half is the FPU op's.
+FPU_HALF = re.compile(r"^\s*[0-9a-f]+:\s+3f e5\s+<unknown instruction>\s*$")
+FPU_OP = "fpu"
 TARGET = re.compile(r"<([A-Za-z_.$][\w.$]*)(?:\+0x[0-9A-Fa-f]+)? : ([0-9a-f]+) >")
 REGS = re.compile(r"\{([^}]*)\}")
 
@@ -125,8 +130,11 @@ def parse(text):
 
     In a conditional block the pi32v2 objdump prints the last instruction's target on the block's closing line
     ("call 1668" then "} <npiq_clock_set_bpm : 50884 >"): that target is joined back to the instruction."""
-    funcs, cur, depth = Funcs(), None, 0
+    funcs, cur, depth, fpu = Funcs(), None, 0, False
     for line in text.splitlines():
+        if FPU_HALF.match(line):
+            fpu = True              # the next halfword is this FPU instruction's second half
+            continue
         m = LABEL.match(line.strip()) if not INSN.match(line) else None
         if m and cur is not None and JTAB.match(m.group(1)):
             continue                # a jump table's label (plan 04-02): the table and the code after it stay in cur
@@ -137,6 +145,11 @@ def parse(text):
             depth = 0
             continue
         m = INSN.match(line)
+        if m and fpu:
+            fpu = False
+            if cur is not None and len(m.group(2).split()) == 2:
+                funcs[cur].append((int(m.group(1), 16), FPU_OP))   # one instruction, as the old decode counted it
+                continue
         if m and cur is not None:
             addr = int(m.group(1), 16)
             funcs[cur].append((addr, JTREF.sub("<" + cur, m.group(3))))

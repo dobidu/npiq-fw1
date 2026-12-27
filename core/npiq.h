@@ -69,6 +69,15 @@ const npiq_pattern *npiq_live_pattern(const npiq_engine *e);
  * ones sound until their key-up). */
 void npiq_transport(npiq_engine *e, uint32_t play);
 
+/* A start at an exact frame (plan 07-04, docs/CORE.md "Start at a frame"): called in place of npiq_render, from the
+ * render's own context (fm1-base's app_render), never from the main loop. f < n: frames 0..f-1 render as before
+ * (stopped, or playing on), and the transport starts at frame f, at tick `tick` (0: step 0; else as
+ * npiq_seq_restart_at); returns 1. f >= n: the whole call renders as npiq_render and nothing starts; returns 0 (the
+ * caller asks again in the next call, at f - n). The output is npiq_render's
+ * at a block split at f, with the start taken there. An outside TAPE block (npiq_engine_tape_input) is carried
+ * across the split */
+uint32_t npiq_render_start_at(npiq_engine *e, int32_t *lr, uint32_t n, uint32_t master_q12, uint32_t f, uint32_t tick);
+
 /* Silence now, from the main loop while the render may run (the platform's app_panic): the transport stops and every
  * KIT, FM and CLOUD sound fades out over 32 samples, from the next block start. Nothing else changes (the patterns, the handover);
  * safe at any time, unlike npiq_init_instrument, which must not run while the render can. */
@@ -139,6 +148,15 @@ uint32_t npiq_engine_scope_index(const npiq_engine *e);
  * over NPIQ_TAPE_XF half-rate samples first). npiq_panic disarms it. Nothing without a TAPE attached. */
 void npiq_engine_tape_arm(npiq_engine *e, uint32_t on);
 void npiq_engine_tape_erase(npiq_engine *e);
+
+/* The TAPE's source (plan 07-04, docs/TAPE.md "Source"): 0 the bus (the default), 1 the USB input; a level taken at the
+ * next call, switched by a crossfade of NPIQ_TAPE_SRC_XF frames on the record input and TRACK 4's input monitor.
+ * UI side. Nothing without a TAPE attached */
+void npiq_engine_tape_source(npiq_engine *e, uint32_t usb);
+/* The USB input for the next npiq_render (or npiq_render_start_at) only, from the render's own context just before
+ * it: lr is the call's n frames, stereo interleaved, 24-bit (+-8388607), or NULL (silence). The render reads it only
+ * while the source is USB or crossfading, and forgets it at its end (never read after the call returns) */
+void npiq_engine_tape_input(npiq_engine *e, const int32_t *lr);
 
 /* Tempo, BPM x 100 (one word; taken at the next block while playing, or at the next start). */
 void npiq_set_bpm(npiq_engine *e, uint32_t bpm100);

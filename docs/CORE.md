@@ -445,7 +445,7 @@ it costs one test a chunk. `tests/test_scope.c`,
 
 ## TAPE (plan 06-01)
 
-TRACK 4. The app owns an `npiq_tape` and its line (`NPIQ_TAPE_LEN` int16, 256 KiB) and attaches them once
+TRACK 4. The app owns an `npiq_tape` and its line (`NPIQ_TAPE_LEN` int16, 248 KiB since plan 07-04) and attaches them once
 (`npiq_engine_tape_attach(e, t, line, n)`: 1 if attached; a NULL state or line, or `n < NPIQ_TAPE_LEN`, leaves the
 TAPE off and the engine never calls in). The UI's side: `npiq_engine_tape_arm(e, on)` (a level) and
 `npiq_engine_tape_erase(e)` (a counter); both are taken at a call's start. The settings (speed, rev, dub, input) are
@@ -502,6 +502,40 @@ one frame a call against the render's own counters). Cost: one test a chunk when
 bound full (88 distinct frames a chunk), 147.8 cycles a frame at ×2 (`make cost`, reported against the reserve, not a
 line of its own: docs/BUDGETS.md). The engine grows by the pointer (24 568 of 24 576 B on the target).
 `tests/test_midi_tap.c`, `tests/mutate_midi.py`.
+
+## Start at a frame, start at a tick, the TAPE's source (plan 07-04)
+
+`npiq_render_start_at(e, lr, n, master_q12, f, tick)` is called in place of `npiq_render`, from the render's own
+context, never from the main loop. It is two `npiq_render` calls split at f, with the start between them, so its
+output is `npiq_render`'s at any block split. f < n: frames before f render as before (stopped, or playing on), the
+transport starts at frame f, and it returns 1. f ≥ n: the call is a plain `npiq_render`, nothing starts, it returns 0,
+and the caller asks again in the next call at f − n.
+
+`tick` 0 is step 0. Any other tick starts at that tick (`npiq_seq_restart_at`, docs/SEQ.md "Start at a tick"),
+through one word in the engine, `start_tick`: written only in the render's context, taken by `take_transport` (XIP,
+through `NPIQ_FAR`) and zeroed there. The engine grows by that word: 24 572 of 24 576 B on the target.
+
+`play_req` gets a second writer here: the render's context sets it at f, the main loop sets it with `npiq_transport`.
+One core, the render preempts the main loop, and each write is one word, so the last write wins whole. The app takes
+a pending start back before it stops (`clockin` `start_cancel`), so a stop is never undone by a start already
+asked for: a start taken before the stop is stopped by it, a start not taken by then is never taken (07-04 RT
+review, RT-01, S3). `npiq_render_start_at` is XIP and reaches the render (RAM code) through `NPIQ_FAR`, as
+`npiq_seq_restart_at` reaches `npiq_seq_restart`.
+
+Checked for every f of calls of 256, 64 and 7 frames (`tests/test_start.c`):
+- bit for bit the split calls;
+- from f on, the start at a block start shifted by f, wherever nothing runs free while stopped (WEAR's wow and noise
+  and the TAPE's half-rate phase do run: frames waited before a start move them on, as any wait does);
+- f ≥ n starts nothing, playing or not, and the start carries to the next call.
+
+The TAPE's outside source: `npiq_engine_tape_source` (UI side, a level) and `npiq_engine_tape_input` (render side, one
+block a call, forgotten at the render's end: n = 0 included). The block is carried across `npiq_render_start_at`'s
+split. In `bus_chunk`:
+- `npiq_tape_monitor` after `npiq_tape_play`, whenever a block is given;
+- `npiq_tape_rec_src` in place of `npiq_tape_rec` while the USB input is weighted in;
+- the block advanced a chunk at a time.
+
+On the bus path with no block neither function is called (one test a chunk each). docs/TAPE.md "Source". `tests/mutate_start.py`.
 
 ## Rules for every file in core/
 

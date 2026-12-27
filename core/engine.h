@@ -319,6 +319,8 @@ typedef struct npiq_engine {
     /* the render's own: how many live KIT hits this call's first chunk carries (in ev[0..nlive), before the
      * sequencer's events) */
     uint32_t nlive;
+    /* the render's context only (npiq_render_start_at, plan 07-04): the tick the next start begins at (0: step 0) */
+    uint32_t start_tick;
 } npiq_engine;
 
 #endif

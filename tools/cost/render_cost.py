@@ -189,6 +189,8 @@ def mix_part(funcs, k, block):
                                              # the TAPE (plan 06-01): its own line (tape_part); npiq_mix_skip is
                                              # exclusive with TRACK 4's npiq_mix_mono, counted in MO, and cheaper
                                              "npiq_tape_play": 0, "npiq_tape_rec": 0, "npiq_mix_skip": 0,
+                                             # the TAPE's source usb (plan 07-04): in tape_part too
+                                             "npiq_tape_monitor": 0, "npiq_tape_rec_src": 0,
                                              "npiq_mix_mono": 0})   # (TRACK 4's mono pass: in MO)
     c["MIX"] = c["TAKE"] + c["BUS"] + c["ST"] + (tracks - 1) * c["MO"]
     c["tracks"] = tracks
@@ -402,7 +404,7 @@ def tape_part(funcs, k, block):
     c = {}
     c["BEGIN"] = fmc.path(funcs, "npiq_tape_begin")
     even, odd = (block + 1) // 2, block // 2
-    for key, nm in (("PLAY", "npiq_tape_play"), ("REC", "npiq_tape_rec")):
+    for key, nm in (("PLAY", "npiq_tape_play"), ("REC", "npiq_tape_rec"), ("MONO", "tape_rec_mono")):
         loops = tc.loops_of(nm, funcs[nm])
         if not loops:
             raise tc.CostError(f"{nm}: no frame loop")
@@ -424,7 +426,15 @@ def tape_part(funcs, k, block):
         c[key + "_IT"] = (hi, lo)
     c["EVENTS"] = sum(n * fmc.path(funcs, f) for f, n in TAPE_EVENTS)
     c["GSTEP"] = even * fmc.path(funcs, TAPE_STEP)
-    c["TAPE"] = c["BEGIN"] + c["PLAY"] + c["REC"] + c["EVENTS"] + c["GSTEP"]
+    # plan 07-04, the source usb (docs/TAPE.md "Source"): the monitor (its one loop, the block's frames) on top of the
+    # play, and the record's mono input (its loop, the block's frames) before the same body as the bus record
+    # (tape_rec_mono, modelled as npiq_tape_rec above). The worst block takes the costlier of the two records
+    for nm in ("npiq_tape_monitor", "npiq_tape_rec_src"):
+        if len(tc.loops_of(nm, funcs[nm])) != 1:
+            raise tc.CostError(f"{nm}: the model expects one loop (the block's frames)")
+    c["MON"] = fmc.one(funcs, "npiq_tape_monitor", ["@%d" % block])
+    c["SRC"] = fmc.one(funcs, "npiq_tape_rec_src", ["@%d" % block], {"tape_rec_mono": 0}) + c["MONO"]
+    c["TAPE"] = c["BEGIN"] + c["PLAY"] + max(c["REC"], c["SRC"] + c["MON"]) + c["EVENTS"] + c["GSTEP"]
     return c
 
 
@@ -805,6 +815,8 @@ def main(argv=None):
                        ("PLAY", "npiq_tape_play (loop clock, heads, zone, window, interpolator)"),
                        ("PLAY_SCAN", "  of which TRACK 4's event scans (EV_MAX in all, 06-02)"),
                        ("REC", "npiq_tape_rec (decimator, ramps, overdub, clamp)"),
+                       ("MON", "npiq_tape_monitor (usb: the input on TRACK 4, 07-04)"),
+                       ("SRC", "npiq_tape_rec_src (usb: the mono input, then the record's body)"),
                        ("EVENTS", "loop start, first pass end, erase x 2, slices x 5, a gesture word"),
                        ("GSTEP", "the gesture's step every half-rate sample (flow head, wrap, 06-03)")):
         print(f"  {key:7s}{label:62s} {tp[key]:8d} {tp[key] / a.block * factor:8.1f}")

@@ -898,7 +898,7 @@ remedy, and nothing is tuned to pass without being shown.
 | R1. The record decimator | Sines at 1 / 5 / 10 kHz, −12 dBFS, through `npiq_tape_rec` (dub 0, input 100 %), after 0.5 s | the line, at Fs/2, band 20 Hz – 10 kHz |
 | R2. Its stopband (reported) | Sines at 12 / 15 / 19 kHz, −12 dBFS, the same path: what is left in the line (dBFS), folded to 22 059 − f | the line, at Fs/2 |
 | R3. The int16 clamp | Sines at 1 / 5 kHz driven 6 dB into the clamp (the tap at 2× full scale: a hard clip at Fs/2) | the line, at Fs/2, band 20 Hz – 10 kHz |
-| P1. The read | The line filled with a sine at 1 / 5 / 10 kHz, −12 dBFS (written as int16 at Fs/2, the full 131 072-sample line), played at 50 / 100 / 141 / 200 % and reversed (−100 %), the output at Fs, a frame away from the seam, after the glide | the TAPE's output, at Fs, band 20 Hz – 16 kHz; the harmonic is f·|v| |
+| P1. The read | The line filled with a sine at 1 / 5 / 10 kHz, −12 dBFS (written as int16 at Fs/2, the full 131 072-sample line of 06-01), played at 50 / 100 / 141 / 200 % and reversed (−100 %), the output at Fs, a frame away from the seam, after the glide | the TAPE's output, at Fs, band 20 Hz – 16 kHz; the harmonic is f·|v| |
 
 The causes to look for, classified before measuring (the skill's step 1):
 - **Varispeed folding (P1, v > 100 %).** The read resamples by v with no anti-alias filter of its own: line content
@@ -1150,3 +1150,26 @@ After the first run, two changes:
 
 These moved only the punch rows and the loop starts' row. The extra loop added two loop starts (11 → 13; worst 0.01042
 both times). The other J1 rows are the same as the first run's, to the digit.
+
+## Phase 7: the TAPE's USB source (plan 07-04)
+
+`/aliasing-auditor`, Task 1.
+
+**Classification (step 1).** No new nonlinear path:
+- The computer's audio enters as (L + R) × 2⁻²⁴, at most ±1.0, under `tape_san`'s ±4 clamp, so the clamp is never
+  reached by the input alone.
+- The input goes through a linear crossfade into the same half-band decimator and int16 clamp as the bus (R1, R2, R3).
+- The monitor adds it to TRACK 4's strip, a linear path.
+- The sample-rate conversion from the computer's rate to Fs is fm1-base's (a boundary of the plan, checked at [M0]).
+
+**Measurement (step 2).** The equivalence was measured, not the spectra:
+- For tones at 1, 5 and 10 kHz (passband, R1) and 12, 15 and 19 kHz (stopband, R2), at −12 dBFS, over 24 000 frames,
+  the line recorded from the USB input was compared with the line the bus path records from the same mono signal
+  (`npiq_tape_rec`, L = R).
+- They are equal **bit for bit** (`tests/test_start.c`, `test_alias_same_path`).
+- So 06-01's R1 numbers (SAR 73.6–79.8 dB, A2k ≤ −102.7 dBFS), R2's stopband leak (−41.2 dB re the input at 12 kHz,
+  under 1 LSB from 15 kHz) and R3's clamp hold unchanged for the USB source.
+
+**Verdict (step 3).** Nothing to propose. The 48 kHz content of a computer above Fs/4 (11 kHz) folds exactly as the
+bus's own does (R2); the half-band's transition band (11–12 kHz) is the only leak, as in 06-01.
+

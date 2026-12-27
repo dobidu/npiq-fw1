@@ -168,6 +168,26 @@ min(100, TRACK + instrument), other instruments' offsets untouched).
 Each TRACK has its own length and divisor. Tracks of 16 and 5 steps meet again at step 80 and not before
 (AC-07, from the event log).
 
+## Start at a tick (plan 07-04)
+
+`npiq_seq_restart_at(s, T)` starts at tick T (an SPP position: 96 ticks a sixteenth) as a run from 0 stands at T for
+what comes next:
+- the clock's tick T falls on this sample;
+- each TRACK's next step is the first whose grid is at or after T: k = ⌈T / its ticks a step⌉, next_grid k × tps, k
+  steps done, position k mod its length, loop k / its length.
+
+Its hashes (seed, TRACK, step, loop), conditions and polymeter are therefore those of the run from 0. One division a
+TRACK at a start, XIP.
+
+Not replayed:
+- RICOCHET balls thrown before T;
+- a step whose grid is before T but whose DRAG falls after it.
+
+TRACK 4's loop start waits for its next step 0. `tests/test_start.c` checks ticks 96, 480, 1 632, 6 144, 31 968 and
+100 (off the grid) against a run from 0, on a polymeter of 16, 12 (1/16T), 7 (1/8) and 5 (1/32) with JITTER and
+DRAG. Every step matched track, instrument, note, velocity, step and DEVIATION, its grid within one sample (the
+clock's sub-sample phase at T).
+
 ## RICOCHET
 
 A step with the RICOCHET flag throws a **ball** from its hit: the voice repeats with gaps that follow a body

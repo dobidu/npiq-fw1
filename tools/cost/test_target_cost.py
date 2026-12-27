@@ -111,6 +111,16 @@ class PerFrame(unittest.TestCase):
         with self.assertRaisesRegex(tc.CostError, "indirect"):
             tc.per_frame_cost(funcs_of(text), "render", {})
 
+    def test_fpu_second_half_is_not_a_call(self):
+        # plan 07-04: "3f e5" + "c0 00" is one FPU instruction; objdump decodes the second half as "call r0"
+        text = GOOD.replace("   50052:    80 00             \trts",
+                            "   50050:    3f e5              <unknown instruction>\n"
+                            "   50052:    c0 00             \tcall r0\n"
+                            "   50054:    80 00             \trts")
+        f = funcs_of(text)
+        self.assertIn((0x50052, tc.FPU_OP), f["leaf"])
+        tc.per_frame_cost(f, "render", {})   # no indirect call
+
     def test_loop_in_callee_needs_trips(self):
         text = GOOD.replace("   50052:    80 00             \trts",
                             "   50050:    04 ea ee ff       \tif (--r5 != 0) goto -8 <leaf+0x4 : 50044 >\n"

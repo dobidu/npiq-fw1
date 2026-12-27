@@ -141,6 +141,7 @@ void npiq_tape_begin(npiq_tape *t, uint32_t playing, uint32_t panicked, const np
 {
     uint32_t armed, v, d, in, was, wasp;
     float tgt;
+    npiq_tape_src_take(t);                 /* the source sounds through the monitor even with no line */
     if (!t->line)
         return;
     was = t->rec;                          /* the write as the last call left it (plan 06-06) */
@@ -773,7 +774,9 @@ NPIQ_INLINE void tape_ramp(npiq_tape *t, uint32_t n)
     t->inp = t->inp_tgt - t->inp_step * (float)t->r_left;
 }
 
-void npiq_tape_rec(npiq_tape *t, const float *mix, uint32_t m)
+/* st 2: mix is the stereo bus, (L + R) / 2 taken; st 1: mono (npiq_tape_rec_src's mix in t->out). Inlined with a
+ * constant st: the bus path's code and arithmetic are those of 06-06 */
+NPIQ_INLINE void tape_rec_body(npiq_tape *t, const float *mix, uint32_t m, uint32_t st)
 {
     uint32_t fr = t->frame, nh = (m + 1u - (fr & 1u)) >> 1, i, k = 0, nplan = t->nh, pl;
     int16_t *L = t->line;
@@ -789,7 +792,7 @@ void npiq_tape_rec(npiq_tape *t, const float *mix, uint32_t m)
     pl = t->pw_l0;   /* an erase mid-chunk resets the counters after this snapshot: harmless, len 0 then and no DUB or
                       * tail write follows in the chunk (a first pass's writes, W1, are never weighted) */
     for (i = 0; i < m; i++) {
-        float x = tape_san((mix[2u * i] + mix[2u * i + 1u]) * 0.5f), h;
+        float x = tape_san(st == 2u ? (mix[2u * i] + mix[2u * i + 1u]) * 0.5f : mix[i]), h;
         uint32_t wp;
         if ((fr + i) & 1u) {
             t->dec.s[NPIQ_HB_ODD] = x;
@@ -822,4 +825,71 @@ void npiq_tape_rec(npiq_tape *t, const float *mix, uint32_t m)
     for (i = 0; i < 6u; i++)
         if (t->dec.s[i] < TAPE_FLOOR && t->dec.s[i] > -TAPE_FLOOR)
             t->dec.s[i] = 0.0f;
+}
+
+void npiq_tape_rec(npiq_tape *t, const float *mix, uint32_t m)
+{
+    tape_rec_body(t, mix, m, 2u);
+}
+
+/* the crossfade's weight at each frame: a moves on after each frame while frames are left, landing on its target */
+NPIQ_INLINE float src_next(float *a, float tgt, float step, uint32_t *left)
+{
+    float w = *a;
+    if (*left) {
+        if (--*left == 0u)
+            *a = tgt;
+        else
+            *a = w + step;
+    }
+    return w;
+}
+
+void npiq_tape_src_take(npiq_tape *t)
+{
+    float tgt = t->src_req == NPIQ_TAPE_SRC_USB ? 1.0f : 0.0f;
+    if (tgt != t->src_tgt) {
+        t->src_tgt = tgt;
+        t->src_step = (tgt - t->src_a) * NPIQ_TAPE_SRC_XF_INV;
+        t->src_left = NPIQ_TAPE_SRC_XF;
+        t->src_switches = t->src_switches + 1u;
+    }
+    if ((t->src_a != 0.0f || t->src_left) && !t->ext)
+        t->ext_missing = t->ext_missing + 1u;
+}
+
+/* the monitor at full whenever a block is given, whatever the source: the platform gives one only to a render whose
+ * computer's audio it no longer plays after the app (plat.h, plat_usb_audio_in), so the two hand over in the same
+ * block, with no ramp and no race (an earlier ramp on the record's crossfade left a 64-frame dip, and a gap of two
+ * blocks going back; 07-04 AC-8). The record's input keeps its crossfade (npiq_tape_rec_src) */
+uint32_t npiq_tape_monitor(npiq_tape *t, uint32_t m, uint32_t play_on)
+{
+    const int32_t *x = t->ext;
+    float *o = t->out;
+    uint32_t i;
+    for (i = 0; i < m; i++) {
+        float v = (float)(x[2u * i] + x[2u * i + 1u]) * NPIQ_TAPE_EXT_SCALE;
+        o[i] = (play_on ? o[i] : 0.0f) + v;
+    }
+    return 1u;
+}
+
+/* the record's body on a mono input (the source usb or crossfading), out of line: its cost is the bus record's
+ * (tools/cost/render_cost.py tape_part models both the same way) */
+static NPIQ_NOINLINE void tape_rec_mono(npiq_tape *t, const float *o, uint32_t m)
+{
+    tape_rec_body(t, o, m, 1u);
+}
+
+void npiq_tape_rec_src(npiq_tape *t, const float *mix, uint32_t m)
+{
+    const int32_t *x = t->ext;
+    float *o = t->out;                     /* free here: the play pass's output is already in the mix */
+    uint32_t i;
+    for (i = 0; i < m; i++) {
+        float w = src_next(&t->src_a, t->src_tgt, t->src_step, &t->src_left);
+        float v = x ? (float)(x[2u * i] + x[2u * i + 1u]) * NPIQ_TAPE_EXT_SCALE : 0.0f;
+        o[i] = (1.0f - w) * ((mix[2u * i] + mix[2u * i + 1u]) * 0.5f) + w * v;
+    }
+    tape_rec_mono(t, o, m);
 }

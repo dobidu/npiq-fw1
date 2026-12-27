@@ -60,7 +60,9 @@ const unsigned char npiq_pump_size_probe[sizeof(npiq_pump)] = { 0 };
 /* plan 07-01: + 32 B, the pitch offset (a float) in each of the 8 voices' npiq_pmod (FM 6 slots, CLOUD 2): 24 564 of
  * 24 576, 12 left */
 /* plan 07-03: + 4 B, the MIDI tap's pointer (the tap and its entries are the app's): 24 568 of 24 576, 8 left */
-typedef char tape_fits[(sizeof(npiq_engine) <= 24464u + 4u + 52u + 4u + 8u + 32u + 4u) ? 1 : -1];
+/* plan 07-04: + 4 B, the start's tick (npiq_render_start_at; the TAPE's source lives in npiq_tape, the app's):
+ * 24 572 of 24 576, 4 left */
+typedef char tape_fits[(sizeof(npiq_engine) <= 24464u + 4u + 52u + 4u + 8u + 32u + 4u + 4u) ? 1 : -1];
 const unsigned char npiq_tape_size_probe[sizeof(npiq_tape)] = { 0 };
 const unsigned char npiq_scope_size_probe[sizeof(npiq_scope)] = { 0 };
 

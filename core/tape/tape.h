@@ -67,7 +67,8 @@
 
 struct npiq_event;                 /* core/seq/seq.h (it includes this header through pattern.h) */
 
-#define NPIQ_TAPE_LEN     131072u   /* half-rate samples: 5.94 s; x 2 B = NPIQ_RAM_TAPE (checked in core/budget.h) */
+#define NPIQ_TAPE_LEN     126976u   /* half-rate samples: 5.76 s; x 2 B = NPIQ_RAM_TAPE (checked in core/budget.h). 248 KiB
+                                     * since plan 07-04 (decision 7: 8 KiB freed for the USB audio route) */
 #define NPIQ_TAPE_CHUNK   256u      /* frames in a chunk at most (NPIQ_ENGINE_CHUNK, checked in core/engine.c) */
 #define NPIQ_TAPE_HCHUNK  (NPIQ_TAPE_CHUNK / 2u)   /* half-rate samples in a chunk at most */
 #define NPIQ_TAPE_SCALE   16384.0f  /* the line's scale: +-2.0 full range (NPIQ_FX_SCALE) */
@@ -125,6 +126,18 @@ struct npiq_event;                 /* core/seq/seq.h (it includes this header th
 enum npiq_glitch_mode { NPIQ_GLITCH_NONE, NPIQ_GLITCH_FREEZE, NPIQ_GLITCH_REPEAT };
 #define NPIQ_TAPE_FREEZE  1024u     /* freeze's window, half-rate samples (46 ms) */
 #define NPIQ_GLITCH_MIN   (2u * NPIQ_TAPE_XF)   /* the shortest window */
+
+/* the glitch word's 17-bit window holds any loop (plan 07-04: the length is no longer 2^17) */
+typedef char npiq_tape_glitch_win_fits[NPIQ_TAPE_LEN <= 0x1FFFFu ? 1 : -1];
+
+/* the outside source (plan 07-04, docs/TAPE.md "Source"): bus (the master after WEAR, as since 06-01) or the USB input
+ * (the computer's audio, fm1-base APP_USB_ROUTE), switched by a linear crossfade of NPIQ_TAPE_SRC_XF frames (1.45 ms,
+ * the input ramp's NPIQ_TAPE_RAMP half-rate samples) on both the record input and TRACK 4's input monitor */
+enum npiq_tape_src { NPIQ_TAPE_SRC_BUS, NPIQ_TAPE_SRC_USB };
+#define NPIQ_TAPE_SRC_XF   (2u * NPIQ_TAPE_RAMP)
+#define NPIQ_TAPE_SRC_XF_INV (1.0f / 64.0f)
+#define NPIQ_TAPE_EXT_SCALE (1.0f / 16777216.0f)   /* (L + R) x 2^-24: the mean of two 24-bit samples at full scale 1.0
+                                                   * (core/mix/out.h: 1.0 is 8 388 607) */
 
 typedef char npiq_tape_min_len[NPIQ_TAPE_MIN_LEN >= 2u * (NPIQ_TAPE_G + NPIQ_TAPE_GAP_W) &&
                                NPIQ_TAPE_MIN_LEN >= 2u * NPIQ_TAPE_SEAM_W ? 1 : -1];
@@ -209,6 +222,12 @@ typedef struct npiq_tape {
     uint32_t tail;               /* the tail's samples left (play plans their writes) */
     npiq_hb_dec dec;
     npiq_hb_int up;
+    /* the outside source (plan 07-04): the weight a of the USB input (0 bus .. 1 USB), its target and step, frames
+     * left; ext: the caller's block for the render running now (npiq_engine_tape_input), advanced a chunk at a time and
+     * cleared at the render's end, never read after it */
+    float src_a, src_tgt, src_step;
+    uint32_t src_left;
+    const int32_t *ext;
     uint32_t nh;                 /* this chunk's half-rate count (play -> rec) */
     uint32_t wplan[NPIQ_TAPE_HCHUNK];   /* this chunk's writes, one entry a half-rate sample */
     float out[NPIQ_TAPE_CHUNK];  /* this chunk's playback at Fs (mono), into the mix bus */
@@ -217,6 +236,7 @@ typedef struct npiq_tape {
     volatile uint32_t erase_req; /* erases asked for so far */
     volatile uint32_t key_req;   /* the last live key (plan 06-02): keys so far << 16 | vel << 8 | slice */
     volatile uint32_t glitch_req;   /* the gesture held (plan 06-03): NPIQ_GLITCH_WORD */
+    volatile uint32_t src_req;   /* enum npiq_tape_src (plan 07-04), a level taken at a call's start */
     /* written by the render only */
     volatile uint32_t erase_ack;
     volatile uint32_t clamps;    /* samples clamped to int16 at the record tap since attach */
@@ -232,6 +252,8 @@ typedef struct npiq_tape {
     volatile uint32_t glitch_late;  /* words held while a crossfade ran */
     volatile uint32_t glitch_wraps; /* window wraps */
     volatile uint32_t glitch_mode;  /* what sounds: 0 the flow, else 1 + mode | 4 reverse | 8 half (06-04's screens) */
+    volatile uint32_t src_switches; /* source changes taken (plan 07-04) */
+    volatile uint32_t ext_missing;  /* calls with the USB input weighted in but no block given: silence taken */
 } npiq_tape;
 
 /* Attach a line of n samples (n >= NPIQ_TAPE_LEN; only NPIQ_TAPE_LEN are used): zeroes t and the line (not the audio
@@ -250,6 +272,16 @@ uint32_t npiq_tape_play(npiq_tape *t, uint32_t m, uint32_t loop, const struct np
 
 /* the record pass of the same chunk: mix (2m floats, the master after WEAR). Moves the frame count on */
 void npiq_tape_rec(npiq_tape *t, const float *mix, uint32_t m);
+
+/* The outside source (plan 07-04), a chunk at a time. npiq_tape_monitor, whenever a block is given (t->ext not NULL),
+ * after npiq_tape_play: adds (L + R) x 2^-24 to t->out (written over it when play gave silence, play_on 0) and
+ * returns 1. npiq_tape_rec_src, while the input is weighted in (src_a or src_left nonzero), in place of
+ * npiq_tape_rec: records (1 - a) x the bus + a x the input (NULL: silence) and moves the crossfade on. Without a block
+ * and on the bus, neither is called */
+uint32_t npiq_tape_monitor(npiq_tape *t, uint32_t m, uint32_t play_on);
+void npiq_tape_rec_src(npiq_tape *t, const float *mix, uint32_t m);
+/* the source request at a call's start (called by npiq_tape_begin, before its "off" check) */
+void npiq_tape_src_take(npiq_tape *t);
 
 /* 4-point, 3rd-order Hermite (x-form): Niemitalo, "Polynomial Interpolators for High-Quality Resampling of
  * Oversampled Audio" (2001), section 6.2.2 (as code there). x at -1, 0, 1, 2; f in [0, 1) */
