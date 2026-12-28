@@ -417,9 +417,10 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-28
-Stopped at: 07-07 UNIFY (fase 7 fechada no host)
-Next action: /paul:plan fase 8 (endurecimento e 1.0) — ou Carlos abre o M0 (docs/M0-ROUNDTRIP.md) para o primeiro teste no aparelho
-Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-07-SUMMARY.md
+Stopped at: pausa após 07-07 UNIFY; Carlos segue no Claude Code do Windows (FM-1 no USB)
+Next action: no Windows: decisão de Carlos sobre abrir o M0, ida e volta do AC-01 (hello), instalar npiq.fwsc, testes 02-05/03-08/fase 7; de volta ao WSL: /paul:resume, registrar saídas, /paul:plan fase 8
+Resume file: .paul/HANDOFF-2026-12-28.md
+Git strategy: phase-1-recon (sem commits do Windows; saídas registradas no WSL)
 Resume context:
 - 07-06: SETUP (tela 5) no GLO: clean, tempo, clock auto/int, midi on/off, about; bits em settings_t.rsv[0] (SET_CLEAN 1, SET_CLK_INT 2, SET_MIDI_OFF 4), load mantém SET_BITS, grava parado e assentado, nova tentativa após falha (SU_FAILED); tempo_set(v, panel) no STAGE p2 KNOB 2 e na linha (1 BPM, 0,1 com SEL, gesto de undo, `ext` sob clock externo); midi off: midi_all_off + midi_take com tap vazio; clock int: RT/SPP contados; abertura ui/opening.[ch] (t por passada, 2 bandas/quadro, pulo mascarado; simulador só com `opening 1`); w = rot180 m; testes setup/opening/tempo/tempo_cmd.txt, check_app_sim same, mutate_setup 31/31
 - Margens após 07-06: SRAM livre 12 384 (reserva 8 192); .app_ram 46 064 de 46 080 (16 B); imagem 284 788 B; custo inalterado
