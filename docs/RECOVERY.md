@@ -64,7 +64,7 @@ If pip fails with `Permission denied` inside `AppData\Local\pip\cache`, an earli
 administrator run left files there: set `$env:PIP_NO_CACHE_DIR="1"` and repeat.
 `setup` and `python-rtmidi` need no administrator rights; only step 3 does.
 
-Done on Carlos's PC on 2026-12-12 (venv `C:\Users\carlo\npiq-private\venv`, Python 3.14.3,
+Done on Carlos's PC on 2026-12-12 (venv `$HOME\npiq-private\venv`, Python 3.14.3,
 python-rtmidi 1.5.8; `backup_unit.py check` exit 0).
 
 **Linux / WSL2** (alternative). On WSL2 the FM-1 must be attached with
@@ -110,7 +110,7 @@ powershell -ExecutionPolicy Bypass -File $HOME\npiq-private\scripts\backup_windo
 ```
 
 It passes `-Package` (default `$HOME\npiq-private\FM-1.fwsc`) when that file exists. Then go on with step 4.
-On Carlos's PC both files are already in `C:\Users\carlo\npiq-private\scripts\`.
+On Carlos's PC both files are already in `$HOME\npiq-private\scripts\`.
 
 ## 2. Enter ROM boot mode
 
@@ -230,7 +230,7 @@ serial ports; `fm1t.py` uses the one that answers `PONG`.
 
 `tools/recovery/pico_readonly.ps1` runs the steps below in order and stops on the stop
 rule by itself. It needs no administrator rights. On Carlos's PC everything is already
-in place in `C:\Users\carlo\npiq-private`:
+in place in `$HOME\npiq-private`:
 
 - `tools\FM-1-transporter` at the pinned commit (`fm1t.py` sha256 `89f7cf4e…`);
 - `pico\fm1_transporter_pico.uf2` (`91822ed2…`) and `pico\wl82loader.bin` (`d41da612…`);

@@ -1,8 +1,8 @@
 # Acceptance status after phase 7 (host)
 
 Plan 07-07. For each acceptance criterion phase 7 touches (`ACCEPTANCE.md`), this page gives what the host proves and
-what is left for the device. Rows marked **[M0]** wait for the M0 gate: nothing has been installed or written on the
-FM-1. Every check named here ran in 07-07's final run (`.paul/phases/07-persistencia-midi-e-acabamento/07-07-EVIDENCE.md`).
+what is left for the device. Rows marked **[M0]** were written before the M0 gate opened (2026-12-28); the device section below has what the
+first session proved. Every check named here ran in 07-07's final run (`.paul/phases/07-persistencia-midi-e-acabamento/07-07-EVIDENCE.md`).
 
 | AC | What the host proves | Check | Left for the device [M0] |
 |----|----------------------|-------|--------------------------|
@@ -16,6 +16,17 @@ FM-1. Every check named here ran in 07-07's final run (`.paul/phases/07-persiste
 | AC-23 Red reserved | No red pixel without REC or a step lock, on every scene including SETUP and the opening | `test_ui`, `check_app_sim.py` | — |
 | AC-24 Fixed pictograms | Status band pictograms sit at the same coordinates in every state, including the clock box (07-04) | `test_ui` | The same image on the device (AC-21) |
 | AC-25 English | Every visible string is lowercase English from `ui/strings.h` | `make ui-rules`, `test_ui` | — |
+
+## On the device (first session, 2026-12-28, plan 07-08)
+
+M0 opened by Carlos that day (`docs/M0-CHECKLIST.md`). Outputs: `.paul/phases/07-persistencia-midi-e-acabamento/07-08-EVIDENCE.md`.
+
+| Item | Result on the FM-1 |
+|------|--------------------|
+| AC-01 Install and way back | **PASS.** hello installed (`FM-1_479600`), booted, survived a power cycle; `full-restore` from the own dump: 148 sectors, head unchanged, read-back sha256 `c8d3d829…` = the factory dump |
+| 02-05 Test tone, keys, encoders, LEDs, screen | **PASS** (npiq 07-07 build), with finding M0-UI-01: the knob value leaves the screen too fast |
+| 03-08 M1 gate | **PASS by Carlos's ear** (DRAG, JITTER, RICOCHET audible, no dropout while moving them, swing convinces). **B1 to confirm:** 1 min of PLAY with no cut, not yet stated in words. The gate is not marked approved until then |
+| Phase 7 block C | Stopped on findings M0-UI-02 (navigation), M0-UI-03 (SETUP clean would not turn on), M0-UI-04 (SAVE changed the tempo). Not tested: SETUP over a power cycle, USB-MIDI with Ableton (AC-20), USB/TRS clock, CPU cost, legend legibility. Fixes and the next script: plan 07-08, `docs/DEVICE-TEST-07-08.md` |
 
 ## Open items carried out of phase 7
 

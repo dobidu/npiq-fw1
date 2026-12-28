@@ -41,6 +41,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-28: 07-08 checkpoint (Carlos, "faz o recomendado"): D1-a undo = SAVE segurado >= 1000 ms sem tecla, com sinal antes de soltar; 300-999 ms nada; D2-a EDIT_HOLD_MS 800 -> 1500, SAY_MS 1300 -> 2000; HANDOFF 5.5.3 emendado (0.9.1) | Phase 7 | 07-08 Task 2
 - 2026-12-28: Enterprise audit on 07-08-PLAN.md. Applied 3 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 7 | sem nome de usuário/caminhos privados no git, M1 = PASS de ouvido com B1 a confirmar (03-08 segue aberto), sinal visível do undo antes de soltar (D1-a), pacote 07-07 guardado para voltar, --info igual nos dois builds (prova por sha256), grep de ^= nos encoders, resolução de ms do simulador
 - 2026-12-28: M0 aberto por Carlos sem a chave Pico testada (#8), "sim"; AC-01 PASS no aparelho (hello e full-restore, leitura de volta c8d3d829 = fábrica); npiq 07-07 instalado (FM-1_479700); 02-05 bloco A PASS (M0-UI-01); M1 de ouvido PASS, B1 a confirmar; bloco C parado (M0-UI-02..04) | Phase 7 | notas privadas npiq-private/m0 → 07-08
 - 2026-12-28: 07-07 UNIFY: checkpoint aprovado (Carlos, "vamos seguir"); fase 7 fechada no host; RT-03 (07-02) corrigido no app (up_wait, retry no topo do quadro), D1 (`fail` na falha dos ajustes), revisão RT aprovada com S3: RT-01 [S2] (erase com nota MIDI segurada) e RT-02 corrigidos, RT-03/RT-04 [S3] → fase 8; 4 scripts de mutação desatualizados consertados, 22 scripts / 797 mutantes pegos; .bss +32 (linha), SRAM livre 12 352, .app_ram 46 064, imagem 285 172; docs/ACCEPTANCE-STATUS.md, make demo-phase7 | Phase 7 | 07-07-SUMMARY.md
@@ -183,7 +184,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 - Numeração PAUL 1–8 = HANDOFF 00–07 (ROADMAP.md)
 - Base fm1-base + felucca-bsp; MPL-2.0 admitida; bloco 256; DSP em float + regra mul64; Unbricker primário (CONTEXT.md fase 1)
 - Unidade de Carlos: flash 0xB36014, tela nova, softkey funciona, firmware de fábrica V15 (FM-1_015, 2026-12-12)
-- Ferramentas de leitura rodam no Windows nativo (venv em C:\Users\carlo\npiq-private); backup precisa de admin (UAC)
+- Ferramentas de leitura rodam no Windows nativo (venv em $HOME\npiq-private); backup precisa de admin (UAC)
 - 2026-12-12: Enterprise audit on 01-01-PLAN.md. Applied 3 must-have, 6 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 1 | Plan strengthened (varredura de tooling, .gitignore amplo, avisos MPL, EVIDENCE.md)
 
 - 2026-12-12: 01-01 APPLY: desvios D1 (hash GPL do audit errado), D2 (toolchain à mão em ~/.jieli, sem setup_toolchain.sh), D3 (basic.txt sem BLE) | Phase 1 | ver 01-01-SUMMARY.md

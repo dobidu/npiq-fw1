@@ -3,6 +3,10 @@
 > **Do not run any of this before Carlos opens the M0 gate** (`docs/M0-CHECKLIST.md`,
 > Decision table). Until then this is a plan on paper. Every step that writes to the
 > FM-1 is marked **WRITE**.
+>
+> **Done once, 2026-12-28:** M0 opened by Carlos, every step passed, AC-01 PASS
+> (`.paul/phases/07-persistencia-midi-e-acabamento/07-08-EVIDENCE.md`). Steps 4–6 stay the way back to
+> the factory firmware from any npiq build.
 
 Chosen by Carlos on 2026-12-12 (CONTEXT.md Q2): once, with Carlos present, install the
 test firmware `app/hello`, check that it boots, return to the factory firmware from the
@@ -14,12 +18,20 @@ any npiq code reaches the unit. It closes AC-01 (ACCEPTANCE.md).
 | Step | Tool | Writes | Never writes |
 |---|---|---|---|
 | Install hello | `fm1_install.py` (fm1-base) over USB-MIDI. Stock V15 reads the package and starts the **package's own** fm1-base update loader | the app area `0x4000`–`0x92FFF`; update records `0xE0000`–`0xFBFFF` (it clears old records there) | the boot head `0x0`–`0x3FFF` (`bsp/loader/ldr_core.c`: `LDR_APP_LO 0x4000`; `ldr_range.h`) |
-| hello running | its settings store | `0xFC000` (globals), `0xDC000`, `0xDE000` (template objects) | — |
+| hello running | its settings store | `0xFC000` (globals), `0xDC000`, `0xDE000` (template objects) — **expected; not seen on 2026-12-28** (below) | — |
 | Return | `fm1_unbrick.py full-restore --image <own dump>` in ROM mode | every 4 KiB sector that differs from the dump: firmware, the settings store, records, voices if touched | the boot head when it already matches (checked by `--plan-only`); Bluetooth data `0xE9000` and `key_mac` `0xFF000` (kept as on the unit) |
 
 The record scan covers `0xE0000`–`0xFBFFF`, which holds the factory voices
 (`0xEA000`–`0xFBFFF`). If it clears one of their sectors, the return puts it back from
 the dump. That is one more reason the return uses the dump and not the public package.
+
+**Seen on the unit (2026-12-28, plan 07-08).** A sector diff of the own dump against the hello state:
+148 sectors differ, head 0, firmware 143, data 5: `0x93000` and `0xE5000`–`0xE8FFF`. Bluetooth `0xE9000`,
+the factory voices `0xEA000`–`0xFBFFF`, globals `0xFC000` and `key_mac` `0xFF000` were all the same: hello
+did not touch `0xFC000` and the update cleared no voice sector. The Unbricker's plan said the same.
+
+The Unbricker also keeps its own backup before each write, in its own folder
+(`tools\MvaveFM1Unbricker\backups\`), apart from `npiq-private\backups\`. Those are private too.
 
 ## Before the day
 
@@ -27,7 +39,7 @@ the dump. That is one more reason the return uses the dump and not the public pa
 - [ ] The Pico key has passed its read-only test (row #8). It is the way back if USB
       recovery ever fails.
 - [ ] FM-1 fully charged; data cable on the port that worked for the backup.
-- [ ] Staged in `C:\Users\carlo\npiq-private\m0\` (done 2026-12-12, check the hashes):
+- [ ] Staged in `$HOME\npiq-private\m0\` (done 2026-12-12, check the hashes):
 
       | File | sha256 |
       |---|---|
@@ -97,10 +109,14 @@ Start-Sleep 20                          # cancel any "format disk" prompt
 ```
 
 Required in the output:
-- `boot head on the unit now: the stock V15 bootloader`;
-- `head      unchanged`;
-- `kept      this unit's Bluetooth data … and key_mac …`;
-- `PLAN ONLY: nothing written`.
+- `boot head on the unit now: the stock V15 bootloader` (sha256 verified);
+- `N sectors differ: head 0, firmware …, data …` (148 on 2026-12-28: firmware 143, data 5);
+- `PLAN ONLY: nothing written`;
+- no `kept as on the unit: … (the image's copy differs)` line: the image's Bluetooth data and `key_mac`
+  equal the unit's.
+
+`--plan-only` returns before the confirmation block, so `head      unchanged` and `kept      …` are
+**not** printed here; they appear at step 5 (corrected 2026-12-28, plan 07-08).
 
 Anything else: **stop**, switch off and on, and paste the output.
 Then **switch the FM-1 off and on**: one Unbricker command per ROM-boot session
@@ -116,8 +132,9 @@ Start-Sleep 20
 
 It backs up the flash twice first (the hello state, kept in its session folder), shows
 the same plan, asks for confirmation, writes sector by sector, and reads the whole flash
-back. Required: `read-back … equals the expected image byte for byte` and
-`head: unchanged`. Then: unplug USB, switch off, wait 5 s, switch on.
+back. Required in the confirmation block, before typing `FULL`: `head      unchanged` and
+`kept      this unit's Bluetooth data 0xE9000..0xE9FFF and key_mac 0xFF000..0xFFFFF`. Required at
+the end: `read-back … equals the expected image byte for byte` and `head: unchanged`. Then: unplug USB, switch off, wait 5 s, switch on.
 
 ### 6. Check V15 (read only)
 

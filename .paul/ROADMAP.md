@@ -41,9 +41,9 @@ Phases: 1 of 8 complete
 
 | Phase | Name | Plans | Status | Portão | Completed |
 |-------|------|-------|--------|--------|-----------|
-| 1 | Reconhecimento e segurança | 3 | ✅ Complete (M0 held) | **M0** | 2026-12-12 |
-| 2 | Esqueleto host-first | 5 (est.) | In progress (4/5; 02-05 [M0]) | — | - |
-| 3 | Relógio, sequenciador e KIT | 8 (est.) | In progress (7/8; 03-08 [M0]) | **M1** | - |
+| 1 | Reconhecimento e segurança | 3 | ✅ Complete (M0 aberto 2026-12-28) | **M0** | 2026-12-12 |
+| 2 | Esqueleto host-first | 5 | ✅ Complete (02-05 no aparelho 2026-12-28) | — | 2026-12-28 |
+| 3 | Relógio, sequenciador e KIT | 8 (est.) | In progress (7/8; 03-08: só B1) | **M1** | - |
 | 4 | FM, CLOUD e desvio de tom | 9 + [M0] | In progress (9/9 host; [M0]) | — | 2026-12-20 (host) |
 | 5 | Desvio de sinal | 7 + [M0] | In progress (7/7 host; [M0]) | — | 2026-12-23 (host) |
 | 6 | TAPE e glitch | 6 + [M0] | In progress (6/6 host; [M0]) | — | 2026-12-26 (host) |
@@ -56,7 +56,7 @@ Phases: 1 of 8 complete
 
 Aprovado por Carlos quando: base escolhida e justificada; toolchain no WSL2; tabela da HANDOFF §3 sem [VERIFICAR]; variantes de flash e de tela da unidade identificadas; dump completo de fábrica guardado em dois lugares e verificado; pacote oficial V15 guardado; rota de restauração pelo Unbricker pronta; chave de hardware (Pico RP2040 + FM-1 Transporter, ou plano B MicroPython com fiação sem VBUS) testada em leitura; pré-condições de AC-01 cumpridas.
 
-**Estado (2026-12-12): fechado.** 7 de 9 critérios cumpridos (`docs/M0-CHECKLIST.md`); faltam a chave testada em leitura e, por consequência, as pré-condições de AC-01. Mudança de regra (Carlos, 2026-12-12): Carlos pode abrir o M0 sem a chave testada, assumindo o risco, em decisão própria e explícita. Ato de abertura: `docs/M0-ROUNDTRIP.md`.
+**Estado (2026-12-28): ABERTO por Carlos, sem a chave testada (#8), "sim".** No mesmo dia: ida e volta do AC-01 PASS (hello, full-restore com leitura de volta = dump de fábrica), npiq 07-07 instalado. Histórico — **estado (2026-12-12): fechado.** 7 de 9 critérios cumpridos (`docs/M0-CHECKLIST.md`); faltam a chave testada em leitura e, por consequência, as pré-condições de AC-01. Mudança de regra (Carlos, 2026-12-12): Carlos pode abrir o M0 sem a chave testada, assumindo o risco, em decisão própria e explícita. Ato de abertura: `docs/M0-ROUNDTRIP.md`.
 
 ### M1 — libera o resto do escopo (fim da fase 3)
 
@@ -104,7 +104,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 02-02: orçamentos de CPU (teto 60 % = 4 896 ciclos/quadro) e RAM estimados no host (360 MHz); `APP_STORE_MAP` do npiq — concluído 2026-12-12 (packed; sonda 206 ciclos/quadro)
 - [x] 02-03: renderizador por banda, fonte npiq, STAGE estático no host com PNG (AC-13, AC-14, AC-18) — concluído 2026-12-12 (aprovado por Carlos)
 - [x] 02-04: app npiq no fm1-base ligando `core/`; mapa físico de controles no simulador/emulador; checagem mul64 no ELF — concluído 2026-12-12 (pacote construído, não instalado)
-- [ ] 02-05 **[M0]**: tom de teste, teclas, encoders, LEDs e tela no aparelho
+- [x] 02-05 **[M0]**: tom de teste, teclas, encoders, LEDs e tela no aparelho — PASS em 2026-12-28 (npiq 07-07), achado M0-UI-01 (07-08)
 
 ### Phase 3: Relógio, sequenciador e KIT (HANDOFF 02)
 
@@ -127,7 +127,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 03-05: modo KEYS (fila de notas ao vivo para o render, carimbo de posição); gravação em tempo real (fora da grade = passo mais próximo + trava de tempo) — concluído 2026-12-13 (replay ≤ 2 amostras)
 - [x] 03-06: tela TIME (ENV) página 1: KIT em 4 bandas (kick/snare/hats/rest), FM/CLOUD/TAPE em 4 páginas; knobs DRAG, JITTER, chance, RICOCHET do instrumento em foco (JITTER e chance por instrumento no core/) — concluído 2026-12-13
 - [x] 03-07: tela TIME página 2: figura do RICOCHET com régua (grav, bounce, count, decay) — concluído 2026-12-13
-- [ ] 03-08 **[M0]**: no aparelho; batida de 4 trilhas para o M1 (sons das TRACKS 1–3 decididos neste plano; velocity e pressão)
+- [ ] 03-08 **[M0]**: no aparelho; batida de 4 trilhas para o M1 — 2026-12-28: B2–B4 PASS de ouvido; **falta só B1** (1 min sem corte, confirmar em palavras); portão M1 não aprovado até lá (sons das TRACKS 1–3 decididos neste plano; velocity e pressão)
 
 ### Phase 4: FM, CLOUD e desvio de tom (HANDOFF 03)
 

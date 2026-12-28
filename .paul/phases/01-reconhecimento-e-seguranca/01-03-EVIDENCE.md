@@ -61,7 +61,7 @@ Pico; `fm1t.py` was not run (scope limit).
 
 | Step | Result |
 |---|---|
-| Transporter clone on Windows (`-c core.autocrlf=false`) | `C:\Users\carlo\npiq-private\tools\FM-1-transporter`, HEAD `14fd4dfe…`; `fm1t.py` sha256 `89f7cf4e…` = WSL copy |
+| Transporter clone on Windows (`-c core.autocrlf=false`) | `$HOME\npiq-private\tools\FM-1-transporter`, HEAD `14fd4dfe…`; `fm1t.py` sha256 `89f7cf4e…` = WSL copy |
 | UF2 + loader staged in `npiq-private\pico\` (Windows and WSL) | `91822ed2…` and `d41da612…`, both match |
 | `pyserial` in the Windows venv | 3.5 |
 | `tools/recovery/pico_readonly.ps1` | hash checks; port probe (VID 2E8A) with `status`; `info` with ID check (stop rule); `dump --compare`; `backup_unit.py compare` against the newest verified cable backup; only `status`/`info`/`dump`. Parser: 0 errors. Dry test against a fake `fm1t.py` in a scratch copy (random 1 MiB ref, `-Port COM99`, no serial port opened): normal path status → info → dump → compare `consistent`, exit 0; wrong flash ID → `STOPPED … no dump`. Scratch removed. **Not run against hardware** |

@@ -62,7 +62,7 @@ Termos em inglês, porque são os que aparecem na tela e no código. Usar com es
 |-----------|-------|
 | Type | Application (firmware embarcado + harness de host) |
 | Version | 0.0.0 |
-| Status | Phase 8 — Endurecimento e 1.0, a planejar (fases 2–7 fechadas no host com [M0] abertos; M0 held) |
+| Status | 07-08 (acabamento no aparelho) antes da fase 8; M0 aberto 2026-12-28, npiq 07-07 no FM-1; M1 falta B1 |
 | Last Updated | 2026-12-28 |
 
 ## Requirements
@@ -145,7 +145,10 @@ Milestone pós-1.0 (não planejar agora): FORM — automações lentas de minuto
 | m-bootloader reavaliado só depois do M0 | Área de boot, 320 MHz, quebra Return to V15 | 2026-12-12 | Active |
 | Recuperação: Unbricker primário; Pico só leitura | Transporter recusa flash 0xB36014; M-Flasher leu branco | 2026-12-12 | Active |
 | Volta ao oficial = `full-restore --image <dump próprio>` | Firmware de fábrica ≠ pacote V15 público (0/143 setores) | 2026-12-12 | Active |
-| M0 segurado; Carlos pode abrir sem a chave testada, assumindo o risco | Pico e adaptador ainda não chegaram; fase 2 é só host | 2026-12-12 | Active |
+| M0 segurado; Carlos pode abrir sem a chave testada, assumindo o risco | Pico e adaptador ainda não chegaram; fase 2 é só host | 2026-12-12 | Done (aberto 2026-12-28) |
+| M0 aberto sem a chave Pico (#8) | Decisão de Carlos ("sim"); AC-01 PASS no mesmo dia, volta por full-restore provada | 2026-12-28 | Active |
+| Undo = SAVE segurado ≥ 1000 ms com sinal antes de soltar; 300–999 ms nada (D1-a, M0-UI-04) | Toque lento desfazia o tempo no aparelho | 2026-12-28 | Active |
+| Valor do knob 1500 ms, mensagens 2000 ms (D2-a, M0-UI-01; HANDOFF 0.9.1) | 800 ms ilegível no painel real | 2026-12-28 | Active |
 | Ato de abertura do M0 = ida e volta do AC-01 (`docs/M0-ROUNDTRIP.md`) | Prova instalação e retorno antes de código npiq | 2026-12-12 | Active |
 | Efeito do clock na falha mul64 adiado para a fase 2 [M0] | Só mensurável no aparelho | 2026-12-12 | Active |
 | Ferramentas do aparelho rodam no Windows nativo | Sem usbipd; backup com 20 s de espera após o softkey | 2026-12-12 | Active |
@@ -175,8 +178,8 @@ Milestone pós-1.0 (não planejar agora): FORM — automações lentas de minuto
 
 | Metric | Target | Current | Status |
 |--------|--------|---------|--------|
-| Portão M0 | Base escolhida, toolchain WSL2, [VERIFICAR] da §3 resolvidos, backup de fábrica, recuperação testada (AC-01) | - | Not started |
-| Portão M1 | Batida de 4 trilhas com DRAG, JITTER e RICOCHET no aparelho, sem falha de áudio, balanço aprovado de ouvido por Carlos | - | Not started |
+| Portão M0 | Base escolhida, toolchain WSL2, [VERIFICAR] da §3 resolvidos, backup de fábrica, recuperação testada (AC-01) | Aberto 2026-12-28 sem #8; AC-01 PASS | Done |
+| Portão M1 | Batida de 4 trilhas com DRAG, JITTER e RICOCHET no aparelho, sem falha de áudio, balanço aprovado de ouvido por Carlos | B2–B4 PASS de ouvido; B1 a confirmar | In progress |
 | Critérios de aceite | AC-01 a AC-25 (`ACCEPTANCE.md`) | - | Not started |
 | Determinismo de render | WAV bit a bit idêntico com semente fixa (AC-02) | - | Not started |
 | CPU | Pior caso abaixo do teto da fase 2, sem underrun em 30 min (AC-09) | - | Not started |
