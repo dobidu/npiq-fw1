@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# RT-03 (found in 07-02, fixed in 07-07, docs/APP.md "KEYS key-ups wait"): a KEYS key-up core/'s full live queue refuses
+# is kept and pushed again every frame, before the keys, until the queue takes it; no FM or CLOUD note hangs. A taken
+# note-on of the same note clears its wait (the retrigger's). "midi_qblock 1" makes the live queue refuse every push.
+master 4096
+wait 1500
+# FM to keys (4) and CLOUD to warm (1), as fm.txt and cloud.txt do; then the focus back to FM
+press SEL
+turn SELECT 1
+release SEL
+expect focus 1
+press SEL
+turn ALGO -1
+release SEL
+wait 50
+expect fm_patch 4
+press SEL
+turn SELECT 1
+release SEL
+expect focus 2
+press SEL
+turn ALGO 1
+release SEL
+wait 50
+expect cloud_patch 1
+press SEL
+turn SELECT -1
+release SEL
+expect focus 1
+tap SEQ
+expect keysmode 1
+# ---- two keys held, the queue refusing: their key-ups wait, the voices hold
+key w0 down
+key w2 down
+wait 50
+expect fm_held 2
+midi_qblock 1
+key w0 up
+key w2 up
+wait 50
+expect keys_up_wait 2
+expect fm_held 2
+wait 200
+expect keys_up_wait 2
+# the queue takes again: both go out within a frame, nothing held
+midi_qblock 0
+wait 50
+expect keys_up_wait 0
+expect fm_held 0
+# ---- leaving KEYS with a key held and the queue refusing
+key w4 down
+wait 50
+expect fm_held 1
+midi_qblock 1
+tap SEQ
+wait 50
+expect keysmode 0
+expect keys_up_wait 1
+midi_qblock 0
+wait 50
+expect keys_up_wait 0
+expect fm_held 0
+tap SEQ
+expect keysmode 1
+# ---- the retrigger: a refused key-up, the same key again once the queue takes (its note-on goes, the wait clears)
+key w5 down
+wait 50
+midi_qblock 1
+key w5 up
+wait 50
+expect keys_up_wait 1
+midi_qblock 0
+key w5 down
+wait 50
+expect keys_up_wait 0
+expect fm_held 1
+key w5 up
+wait 50
+expect keys_up_wait 0
+expect fm_held 0
+# ---- a load drops the edits (edits_drop): the held key's key-up waits too
+key w7 down
+wait 50
+expect fm_held 1
+midi_qblock 1
+press SAVE
+tapkey w0
+release SAVE
+wait 100
+expect keys_up_wait 1
+midi_qblock 0
+wait 50
+expect keys_up_wait 0
+expect fm_held 0
+key w7 up
+wait 50
+expect fm_held 0
+# ---- CLOUD once
+press SEL
+tapkey b2
+release SEL
+expect focus 2
+key w1 down
+wait 50
+expect cloud_held 1
+midi_qblock 1
+key w1 up
+wait 50
+expect keys_up_wait 1
+expect cloud_held 1
+midi_qblock 0
+wait 50
+expect keys_up_wait 0
+expect cloud_held 0
+expect fm_held 0

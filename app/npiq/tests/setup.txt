@@ -417,3 +417,21 @@ wait 50
 tap GLO
 wait 700
 expect set_bits 0
+# ---- plan 07-07 (D1 of 07-06): a failed settings write is said (fail in the knob band, as a failed TUNINGs write) and
+# written again at the next leave. edit_unit 155 is UI_S_FAIL's index in ui/strings.h
+flash_fail 1
+tap GLO
+wait 50
+spin K1 1
+wait 50
+tap GLO
+wait 700
+expect save_rc -5
+expect edit_unit 155
+expect set_bits 0
+flash_fail 0
+tap GLO
+wait 50
+tap GLO
+wait 700
+expect set_bits 1

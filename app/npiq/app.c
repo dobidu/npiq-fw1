@@ -77,10 +77,11 @@ static volatile uint32_t midi_tape_req;  /* the main loop's: a panel TAPE key, (
 static uint32_t midi_tape_seen;          /* the render's */
 static uint32_t midi_tick_dropped, midi_rt_full;   /* the tick's */
 #ifdef PLAT_HOST
-static uint8_t midi_deaf, midi_qblock;   /* (the script's "midi_deaf 1", "midi_qblock 1": the live queue refuses) */
-#define MIDI_PUSH(n) (midi_qblock ? -1 : npiq_note_push(&eng, (n)))
+static uint8_t midi_deaf, midi_qblock;   /* (the script's "midi_deaf 1", "midi_qblock 1": the live queue refuses,
+                                          * MIDI in's and the panel's pushes alike: plan 07-07 audit M1) */
+#define LIVE_PUSH(n) (midi_qblock ? -1 : npiq_note_push(&eng, (n)))
 #else
-#define MIDI_PUSH(n) npiq_note_push(&eng, (n))
+#define LIVE_PUSH(n) npiq_note_push(&eng, (n))
 #endif
 static struct {
     uint32_t link;
@@ -232,7 +233,45 @@ static keys_state ks;
 typedef char fm_patch_names_fit[(UI_S_FMP_KEYS - UI_S_FMP_OFF + 1 == NPIQ_FM_FACTORY) ? 1 : -1];
 /* the CLOUD patch names follow enum npiq_cloud_factory (plan 04-06) */
 typedef char cloud_patch_names_fit[(UI_S_CLP_BREATH - UI_S_CLP_OFF + 1 == NPIQ_CLOUD_FACTORY) ? 1 : -1];
-static uint32_t notes_full;              /* pushes refused: core/'s queue was full (nothing waits: the note is dropped) */
+static uint32_t notes_full;              /* pushes refused: core/'s queue was full (a note-on is dropped; a key-up waits) */
+/* RT-03 (07-02), fixed in 07-07: the KEYS key-ups core/'s full queue refused, FM and CLOUD, one bit per note. Each is
+ * pushed again every frame until taken (core/ releases a live note by its note, so a fresh id is fine) */
+static uint32_t up_wait[2][4];
+
+/* a KEYS note into the live queue: a refused key-up waits in up_wait, a taken note-on clears its note's wait (the
+ * retrigger's, as for MIDI in); 0 if taken */
+static int keys_push(const npiq_note *n)
+{
+    uint32_t k = (uint32_t)n->track - 1u, w = n->note >> 5, bit = 1u << (n->note & 31u);
+    int rc = LIVE_PUSH(n);
+    if (rc != 0)
+        notes_full++;
+    if (k >= 2u)                         /* the KIT and the TAPE: no key-up kept (audit S1) */
+        return rc;
+    if (n->vel == 0u && rc != 0)
+        up_wait[k][w] |= bit;
+    else if (rc == 0)
+        up_wait[k][w] &= ~bit;
+    return rc;
+}
+
+/* once a frame, before the keys: the waiting key-ups again, in note order, until the queue refuses one */
+static void keys_up_retry(void)
+{
+    uint32_t k, i;
+    for (k = 0; k < 2u; k++)
+        for (i = 0; i < 128u; i++)
+            if (up_wait[k][i >> 5] >> (i & 31u) & 1u) {
+                npiq_note n;
+                n.track = (uint8_t)(k + 1u);
+                n.inst = 0;
+                n.note = (uint8_t)i;
+                n.vel = 0;
+                n.id = keys_id(&ks);     /* a panel id (bit 31 clear): MIDI OUT sends its note off */
+                if (keys_push(&n) != 0)
+                    return;
+            }
+}
 static npiq_note_stamp rec_last;         /* the last stamp recorded (host checks: rec_*) */
 
 /* the FX's delay lines (plan 05-03): attached once at init; within their RAM lines (core/budget.h) */
@@ -1098,8 +1137,7 @@ static void edits_drop(void)
     steps_cancel_hold(&st);
     n = keys_release(&ks, ups, STEPS_PAGE);
     for (i = 0; i < n; i++)
-        if (npiq_note_push(&eng, &ups[i]) != 0)
-            notes_full++;
+        (void)keys_push(&ups[i]);
     keys_sync(&ks, plat_keys());
     scn_dirty = 0;
     shown_ok = 0;
@@ -1319,6 +1357,7 @@ static void slots_frame(void)
         set.slot = sv.slot;
         if (plat_store_save(OBJ_SETTINGS, &set, sizeof set) != 0) {
             sv.save_rc = -5;             /* (not retried every frame: the next save or load writes it) */
+            slot_say(sv.slot, UI_S_FAIL);   /* said, as a failed TUNINGs write (plan 07-06 D1, fixed in 07-07) */
             ui.su_flags |= SU_FAILED;    /* and the next leave of SETUP (plan 07-06 audit S5); the bits stay in RAM */
         } else
             ui.su_flags &= (uint8_t)~SU_FAILED;
@@ -2271,13 +2310,15 @@ static void input(void)
         ui.m.rec = (uint8_t)rec_shown();
         ui.dirty |= 1u << 5;
     }
-    /* KEYS (keys.c): new presses play the focus TRACK; SEL + OP1-OP4 picks the focus. A full queue drops the note */
+    /* KEYS (keys.c): new presses play the focus TRACK; SEL + OP1-OP4 picks the focus. A full queue drops a note-on;
+     * a key-up waits and goes first next frame (RT-03, plan 07-07) */
+    keys_up_retry();
     if (st.mode == STEPS_MODE_KEYS) {
         npiq_note notes[STEPS_PAGE];
         uint32_t i, n = keys_press(&ks, keys, sel, &nf, notes, STEPS_PAGE);
         for (i = 0; i < n; i++)
-            if (npiq_note_push(&eng, &notes[i]) != 0)
-                notes_full++;
+            if (keys_push(&notes[i]) != 0)
+                continue;
             else if (notes[i].track == NPIQ_TRACK_TAPE && notes[i].vel)   /* MIDI out (plan 07-03): its note on */
                 midi_tape_req = ((midi_tape_req >> 16) + 1u) << 16 | (uint32_t)notes[i].vel << 8 |
                                 ((notes[i].note - KEYS_TAPE_BASE) & 7u);
@@ -2289,8 +2330,7 @@ static void input(void)
         npiq_note ups[STEPS_PAGE];       /* leaving KEYS: every held note gets its key-up (plan 04-03) */
         uint32_t i, n = keys_release(&ks, ups, STEPS_PAGE);
         for (i = 0; i < n; i++)
-            if (npiq_note_push(&eng, &ups[i]) != 0)
-                notes_full++;
+            (void)keys_push(&ups[i]);
         keys_sync(&ks, keys);            /* back in KEYS, a key still held from STEPS plays nothing */
     }
     /* STEPS (steps.c): the keys, OCT-/OCT+ and the black keys */
@@ -2657,7 +2697,7 @@ static int midi_off_push(uint32_t k, uint32_t note)
     n.note = (uint8_t)note;
     n.vel = 0;
     n.id = keys_id(&ks) | NPIQ_MIDI_ID_EXT;
-    if (MIDI_PUSH(&n) != 0) {
+    if (LIVE_PUSH(&n) != 0) {
         mid.off_wait[k][note >> 5] |= 1u << (note & 31u);   /* kept, again next frame (AC-9) */
         return 0;
     }
@@ -2706,7 +2746,7 @@ static void midi_note_in(const midi_in_msg *m)
         n.note = (uint8_t)(KEYS_TAPE_BASE + (m->a - MIDI_TAPE_NOTE0));
     }
     n.id = keys_id(&ks) | NPIQ_MIDI_ID_EXT;
-    if (MIDI_PUSH(&n) != 0) {
+    if (LIVE_PUSH(&n) != 0) {
         mid.refused++;
         notes_full++;
         return;
@@ -3683,6 +3723,7 @@ void app_host_reboot(void)
     shown_ok = 0;
     full_seen = full_until = 0;
     notes_full = 0;
+    memset(up_wait, 0, sizeof up_wait);
     tape_erases = 0;
     render_hold = 0;
     fixture_voice = -1;
@@ -4341,6 +4382,14 @@ int app_expect(const char *what, int *got)
         *got = f;
     else if (!strcmp(what, "edit"))
         *got = ui.m.edit;
+    else if (!strcmp(what, "edit_unit"))   /* the knob band's word (its ui/strings.h index): plan 07-07 */
+        *got = ui.m.edit_unit;
+    else if (!strcmp(what, "keys_up_wait")) {   /* the KEYS key-ups waiting for the live queue (RT-03, plan 07-07) */
+        uint32_t k, c = 0;
+        for (k = 0; k < 8u; k++)
+            c += (uint32_t)__builtin_popcount(up_wait[k >> 2][k & 3u]);
+        *got = (int)c;
+    }
     else if (!strcmp(what, "bands_max"))
         *got = ui.bands_max;
     /* SETUP and the opening (plan 07-06): screen (above; SETUP is 5), setup_row (the cursor, 0..4), setup_top, setup_val
