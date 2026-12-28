@@ -9,6 +9,7 @@
 #include "../../../ui/font.c"
 #include "../../../ui/stage.c"
 #include "../../../ui/wear.c"
+#include "../../../ui/opening.c"        /* the opening (plan 07-06): const tables, XIP */
 #include "../live.c"
 #include "../steps.c"
 #include "../keys.c"

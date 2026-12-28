@@ -211,7 +211,12 @@
     X(SIGNAL, "signal")                    \
     X(STEPS, "steps")                      \
     X(PLAY, "play")                        \
-    X(INST, "inst")
+    X(INST, "inst")                        \
+    /* the opening (plan 07-06): drawn turned, never retyped mid-turn */ \
+    X(OPN_BIDU, "bidu")                    \
+    X(OPN_NPIQ, "npiq")                    \
+    X(OPN_FM1,  "fm-1")                    \
+    X(OPN_FW1,  "fw-1")
 
 #define UI_STR_ENUM_(id, text) UI_S_##id,
 enum ui_str_id { UI_STRING_TABLE(UI_STR_ENUM_) UI_S_COUNT };

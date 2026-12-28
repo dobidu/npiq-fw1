@@ -24,13 +24,14 @@ CORE_SRC := core/engine.c core/voice/probe.c core/mix/out.c core/mix/mix.c core/
             core/tape/tape.c core/seq/scene.c core/seq/sanitize.c
 CORE_HDR := $(wildcard core/*.h core/*/*.h)
 HOST_SRC := host/wav.c
-UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c ui/wear.c
+UI_SRC   := ui/draw.c ui/font.c ui/stage.c ui/strings.c ui/wear.c ui/opening.c
 UI_HDR   := $(wildcard ui/*.h)
 UI_HOST  := host/png.c host/ui_fixtures.c
 UI_HOST_HDR := host/png.h host/ui_fixtures.h
 UI_SCENES := basic drag20 states editing rec stage2-morph stage-scenes time-kit time-fm time2-kit time2-fm pitch-fm pitch-cloud pitch2-cloud pitch-kit sound-fm sound2-fm sound-cloud sound2-cloud sound-kit signal-p1 signal-p1-wear signal-p1-sel signal-p2 signal-p2-sel signal-off stage-wear50 stage-wear100 time-wear100 pitch-wear100 signal-p1-wear100 stage-clean sound-tape sound-tape-glitch stage-tape time-tape stage-clk-usb stage-clk-trs stage-clk-lost stage-clk-ext sound2-tape-usb \
   legend-arp legend-save legend-copy legend-fx legend-rec-keys legend-rec-steps legend-sel-keys legend-sel-steps \
-  help-stage help-stage2 help-time help-time2 help-pitch help-pitch2 help-sound help-sound2 help-signal help-signal2
+  help-stage help-stage2 help-time help-time2 help-pitch help-pitch2 help-sound help-sound2 help-signal help-signal2 \
+  opening-0 opening-bidu-half opening-npiq opening-fm-half opening-end
 UI_GOLDEN := tests/golden/ui
 FONT_SRC := ui/font/label.txt ui/font/digits.txt
 

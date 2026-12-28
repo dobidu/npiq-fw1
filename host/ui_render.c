@@ -44,6 +44,7 @@
 #include "../app/npiq/live.h"
 #include "../app/npiq/layers.h"
 #include "../ui/strings.h"
+#include "../ui/opening.h"
 #include "../core/npiq.h"
 
 static npiq_engine pe;
@@ -534,10 +535,32 @@ static void bench(const char *scene, ui_stage *m, ui_band *band, int n)
     (void)sink;
 }
 
+/* the opening's scenes (plan 07-06): the frame time of each; "opening" alone takes --t */
+static const struct { const char *name; uint32_t t; } open_scenes[] = {
+    { "opening-0", 0 },
+    { "opening-bidu-half", UI_OPEN_T_A + 5u * UI_OPEN_STEP_A },          /* step 6: 90 degrees */
+    { "opening-npiq", UI_OPEN_T_A + 12u * UI_OPEN_STEP_A },              /* the hold: "npiq" drawn plainly */
+    { "opening-fm-half", UI_OPEN_T_B + 5u * UI_OPEN_STEP_B },            /* the m at 90 degrees */
+    { "opening-end", UI_OPEN_LEN },
+};
+
+/* -1: not an opening scene; else the frame time */
+static long open_scene_t(const char *scene, long t_arg)
+{
+    int k;
+    if (!strcmp(scene, "opening"))
+        return t_arg < 0 ? 0 : t_arg;
+    for (k = 0; k < (int)(sizeof open_scenes / sizeof open_scenes[0]); k++)
+        if (!strcmp(scene, open_scenes[k].name))
+            return (long)open_scenes[k].t;
+    return -1;
+}
+
 int main(int argc, char **argv)
 {
     const char *scene = NULL, *out = NULL, *text = NULL;
     int scale = 1, i, k, oi = -1, wear = -1, tick = -1, clean = -1, sweep = 0, nbench = 0;
+    long t_arg = -1, topen;
     double visible = 0;
     const char *wname = NULL;
     static uint16_t screen[UI_W * UI_BAND_H * UI_BANDS];
@@ -572,15 +595,33 @@ int main(int argc, char **argv)
             return knob_step(&band) ? 1 : 0;
         else if (!strcmp(argv[i], "--bench") && i + 1 < argc)
             nbench = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--t") && i + 1 < argc)
+            t_arg = atol(argv[++i]);
         else {
             fprintf(stderr, "usage: ui_render --scene NAME --out FILE.png [--scale N] [--text FILE.txt] [--wear W] "
-                            "[--tick T] [--clean C] [--sweep [--visible P]] [--bench N]\n");
+                            "[--tick T] [--clean C] [--sweep [--visible P]] [--bench N] [--t MS]\n");
             return 2;
         }
     }
     if (!scene || (!out && !sweep && !nbench) || scale < 1 || scale > 8 || wear > 100 || tick > 255 || clean > 1) {
         fprintf(stderr, "ui_render: --scene and --out (or --sweep) are required; --scale 1..8, --wear 0..100\n");
         return 2;
+    }
+    if ((topen = open_scene_t(scene, t_arg)) >= 0) {   /* the opening: its own renderer, no wear, no text */
+        if (sweep || nbench)
+            return 0;                      /* the opening is never worn: nothing to sweep */
+        for (i = 0; i < UI_BANDS; i++) {
+            band.y0 = i * UI_BAND_H;
+            ui_opening_band(&band, (uint32_t)topen);
+            memcpy(screen + i * UI_BAND_PX, band.px, sizeof band_px);
+        }
+        if (text && (tf = fopen(text, "w")) != NULL)
+            fclose(tf);                    /* an empty sidecar: no text boxes */
+        if (png_write_rgb565(out, screen, UI_W, UI_BAND_H * UI_BANDS, scale) != 0) {
+            fprintf(stderr, "ui_render: cannot write %s\n", out);
+            return 1;
+        }
+        return 0;
     }
     for (k = 0; k < (int)(sizeof wear_scenes / sizeof wear_scenes[0]); k++)
         if (!strcmp(scene, wear_scenes[k].name)) {

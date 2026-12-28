@@ -15,6 +15,7 @@
 #include "../ui/palette.h"
 #include "../ui/stage.h"
 #include "../ui/strings.h"
+#include "../ui/opening.h"
 #include "../host/png.h"
 #include "../host/ui_fixtures.h"
 #include "../app/npiq/layers.h"
@@ -130,7 +131,7 @@ static int is_rot180(const unsigned char *a, const unsigned char *b)
 static void test_font(void)
 {
     static const char xh[] = "xno";
-    static const char pairs[][2] = { { 'b', 'q' }, { 'd', 'p' }, { 'n', 'u' } };
+    static const char pairs[][2] = { { 'b', 'q' }, { 'd', 'p' }, { 'n', 'u' }, { 'm', 'w' } };   /* m/w: 07-06 */
     int k, top, bot;
     T_CHECK(ui_text_height(UI_TEXT_LABEL) == 12, "label height %d", ui_text_height(UI_TEXT_LABEL));
     T_CHECK(ui_text_height(UI_TEXT_BIG) == 24, "big height %d", ui_text_height(UI_TEXT_BIG));
@@ -142,7 +143,7 @@ static void test_font(void)
         ink_rows(g, &top, &bot);
         T_CHECK(top == UI_LABEL_XTOP && bot - top + 1 == UI_LABEL_XHEIGHT, "x-height of %c: rows %d..%d", xh[k], top, bot);
     }
-    for (k = 0; k < 3; k++) {
+    for (k = 0; k < 4; k++) {
         const unsigned char *a = ui_font_glyph(UI_TEXT_LABEL, (unsigned char)pairs[k][0]);
         const unsigned char *b = ui_font_glyph(UI_TEXT_LABEL, (unsigned char)pairs[k][1]);
         T_CHECK(a && b && is_rot180(a, b) && is_rot180(b, a), "%c/%c are not 180-degree rotations", pairs[k][0], pairs[k][1]);
@@ -772,6 +773,152 @@ static void test_breath(void)
     T_CHECK(bad == 0, "the breath's index");
 }
 
+/* the opening (plan 07-06): the whole screen at time t, band by band (y0 = 0, 40, ...) or at the offset bands
+ * y0 = off, off + 40, ... (a band's drawing must not depend on where the band starts) */
+static void open_frame(uint32_t t, int off, uint16_t *scr)
+{
+    static uint16_t px[UI_BAND_PX];
+    ui_band b;
+    int y0, i;
+    memset(&b, 0, sizeof b);
+    b.px = px;
+    for (y0 = off - (off ? UI_BAND_H : 0); y0 < UI_W; y0 += UI_BAND_H) {
+        b.y0 = y0;
+        ui_opening_band(&b, t);
+        for (i = 0; i < UI_BAND_PX; i++)
+            if (y0 + i / UI_W >= 0 && y0 + i / UI_W < UI_W)
+                scr[(y0 + i / UI_W) * UI_W + i % UI_W] = px[i];
+    }
+}
+
+/* the glyphs of s plainly at 4x from (x0, y0), the test's own drawing */
+static void open_plain(uint16_t *scr, const char *s, int x0, int y0)
+{
+    int k, r, i, a, c;
+    for (k = 0; s[k]; k++) {
+        const unsigned char *g = ui_font_glyph(UI_TEXT_LABEL, (unsigned char)s[k]);
+        for (r = 0; g && r < 12; r++)
+            for (i = 0; i < 7; i++)
+                if (g[r] & (0x40u >> i))
+                    for (a = 0; a < 4; a++)
+                        for (c = 0; c < 4; c++)
+                            scr[(y0 + r * 4 + a) * UI_W + x0 + (k * 8 + i) * 4 + c] = UI_C_TEXT;
+    }
+}
+
+static void test_opening(void)
+{
+    static uint16_t a[UI_W * UI_W], b[UI_W * UI_W], ref[UI_W * UI_W];
+    const int ya = UI_OPEN_Y_A, yb = UI_OPEN_Y_B, x0 = UI_OPEN_X;
+    const uint32_t t12a = UI_OPEN_T_A + 11u * UI_OPEN_STEP_A, t12b = UI_OPEN_T_B + 11u * UI_OPEN_STEP_B;
+    int i, x, y, k, ka, pa, kb, pb, lka = 0, lkb = 0, lpa = 0, lpb = 0, mono = 1, dots = 0, other = 0, bad = 0;
+    int big = 0, outside = 0, seams = 0;
+    uint32_t t;
+    T_CHECK(ui_opening_len() == UI_OPEN_LEN && UI_OPEN_LEN >= 1800u && UI_OPEN_LEN <= 2600u, "length %u ms",
+            (unsigned)ui_opening_len());
+    /* the time: steps never go back, and past the end is the end */
+    for (t = 0; t <= UI_OPEN_LEN + 2000u; t++) {
+        ui_opening_steps(t, &ka, &pa, &kb, &pb);
+        if (ka < lka || kb < lkb || pa < lpa || pb < lpb || ka > UI_OPEN_STEPS || kb > UI_OPEN_STEPS)
+            mono = 0;
+        lka = ka, lkb = kb, lpa = pa, lpb = pb;
+    }
+    T_CHECK(mono, "the steps go back or past 12");
+    ui_opening_steps(UI_OPEN_LEN, &ka, &pa, &kb, &pb);
+    T_CHECK(ka == 12 && pa && kb == 12 && pb, "the end is not both words held plainly");
+    ui_opening_steps(t12a, &ka, &pa, &kb, &pb);
+    T_CHECK(ka == 12 && !pa, "t12a: step %d plain %d", ka, pa);
+    open_frame(UI_OPEN_LEN, 0, a);
+    open_frame(UI_OPEN_LEN + 5000u, 0, b);
+    T_CHECK(!memcmp(a, b, sizeof a), "a time past the end draws differently from the end");
+    /* frame 0: both words drawn plainly (step 0 of the turn is the word itself) */
+    open_frame(0, 0, a);
+    memset(ref, 0, sizeof ref);
+    open_plain(ref, ui_str(UI_S_OPN_BIDU), x0, ya);
+    open_plain(ref, ui_str(UI_S_OPN_FM1), x0, yb);
+    T_CHECK(!memcmp(a, ref, sizeof a), "frame 0 is not bidu / fm-1 drawn plainly");
+    /* the bidu turn's last step: "bidu" turned 180 degrees exactly (about its centre) */
+    open_frame(t12a, 0, b);
+    for (y = 0; y < yb - 8; y++)
+        for (x = 0; x < UI_W; x++) {
+            int my = 2 * ya + UI_OPEN_WORD_H - 1 - y, mx = 2 * x0 + UI_OPEN_WORD_W - 1 - x;
+            uint16_t want = (my >= 0 && my < UI_W && mx >= 0 && mx < UI_W) ? ref[my * UI_W + mx] : 0;
+            if (b[y * UI_W + x] != want)
+                bad++;
+        }
+    T_CHECK(bad == 0, "the last step is not bidu turned exactly: %d px", bad);
+    /* the hold: "npiq" drawn plainly; it differs from the turned drawing in the i's dot only (above / below) */
+    open_frame(t12a + UI_OPEN_STEP_A, 0, a);
+    memset(ref, 0, sizeof ref);
+    open_plain(ref, ui_str(UI_S_OPN_NPIQ), x0, ya);
+    open_plain(ref, ui_str(UI_S_OPN_FM1), x0, yb);
+    T_CHECK(!memcmp(a, ref, sizeof a), "the hold is not npiq drawn plainly");
+    {
+        int ix0 = x0 + (2 * 8 + 3) * 4;    /* the i (index 2) column 3: its stem and dot */
+        for (y = 0; y < yb - 8; y++)
+            for (x = 0; x < UI_W; x++)
+                if (a[y * UI_W + x] != b[y * UI_W + x]) {
+                    if (x >= ix0 && x < ix0 + 4 && ((y >= ya && y < ya + 4) || (y >= ya + 44 && y < ya + 48)))
+                        dots++;
+                    else
+                        other++;
+                }
+    }
+    T_CHECK(dots == 32 && other == 0, "turned vs plain npiq: %d px in the i's dots (want 32), %d elsewhere", dots, other);
+    /* the m's last step: "fw-1" exactly (w is m turned), the same pixels as the end's "fw-1" drawn plainly */
+    open_frame(t12b, 0, a);
+    open_frame(UI_OPEN_LEN, 0, b);
+    T_CHECK(!memcmp(a, b, sizeof a), "the m's last step differs from fw-1 drawn plainly");
+    memset(ref, 0, sizeof ref);
+    open_plain(ref, ui_str(UI_S_OPN_NPIQ), x0, ya);
+    open_plain(ref, ui_str(UI_S_OPN_FW1), x0, yb);
+    T_CHECK(!memcmp(b, ref, sizeof b), "the end is not npiq / fw-1 drawn plainly");
+    /* every frame (each 10 ms): black and white only; band by band = the offset bands; the words' places never
+     * meet (bidu's turning circle and fm-1's row with its m's circle); no change larger than a band a frame */
+    {
+        const int acx2 = 2 * x0 + UI_OPEN_WORD_W, acy2 = 2 * ya + UI_OPEN_WORD_H;
+        const int mcx2 = 2 * (x0 + 32) + 28, mcy2 = 2 * yb + UI_OPEN_WORD_H;
+        const int ra2 = UI_OPEN_WORD_W * UI_OPEN_WORD_W + UI_OPEN_WORD_H * UI_OPEN_WORD_H;   /* (2r)^2 */
+        const int rm2 = 28 * 28 + UI_OPEN_WORD_H * UI_OPEN_WORD_H;
+        int black_white = 1;
+        T_CHECK(acy2 / 2 + 67 < mcy2 / 2 - 28 && acy2 / 2 + 67 < yb, "the words' places meet");
+        T_CHECK(acy2 / 2 - 67 >= 0 && mcy2 / 2 + 28 < UI_W, "a word's turn leaves the screen");
+        open_frame(0, 0, b);
+        for (t = 0; t <= UI_OPEN_LEN; t += 10u) {
+            int changed = 0;
+            open_frame(t, 0, a);
+            if (t % 50u == 0u) {
+                open_frame(t, 20, ref);
+                if (memcmp(a, ref, sizeof a))
+                    seams++;
+            }
+            for (i = 0; i < UI_W * UI_W; i++) {
+                int dxa, dya, dxm, dym;
+                if (a[i] != UI_C_BLACK && a[i] != UI_C_TEXT)
+                    black_white = 0;
+                if (a[i] != b[i])
+                    changed++;
+                if (a[i] != UI_C_TEXT)
+                    continue;
+                x = i % UI_W, y = i / UI_W;
+                dxa = 2 * x + 1 - acx2, dya = 2 * y + 1 - acy2, dxm = 2 * x + 1 - mcx2, dym = 2 * y + 1 - mcy2;
+                if (!(dxa * dxa + dya * dya <= ra2 + 8 || dxm * dxm + dym * dym <= rm2 + 8 ||
+                      (y >= yb && y < yb + UI_OPEN_WORD_H && x >= x0 && x < x0 + UI_OPEN_WORD_W)))
+                    outside++;
+            }
+            if (changed > UI_BAND_PX)
+                big++;
+            memcpy(b, a, sizeof b);
+        }
+        T_CHECK(black_white, "a colour other than black and white (no red, no grey)");
+        T_CHECK(seams == 0, "%d frames differ drawn on offset bands", seams);
+        T_CHECK(outside == 0, "%d lit px outside the words' places", outside);
+        T_CHECK(big == 0, "%d frames change more than a band's area", big);
+    }
+    for (k = 0; k < 4; k++)
+        T_CHECK(strlen(ui_str((enum ui_str_id)(UI_S_OPN_BIDU + k))) == 4, "opening word %d not 4 glyphs", k);
+}
+
 int main(void)
 {
     T_RUN(test_clip);
@@ -789,5 +936,6 @@ int main(void)
     T_RUN(test_signal_screen);
     T_RUN(test_overlay);
     T_RUN(test_breath);
+    T_RUN(test_opening);
     return T_EXIT();
 }
