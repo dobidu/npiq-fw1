@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 
 Milestone: v0.1 Initial Release
 Phase: 7 of 8 (Persistência, MIDI e acabamento) — fechada no host, 7 de 7, [M0] aberto (próxima: fase 8; fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-07 complete (UNIFY)
-Status: Fase 7 fechada no host; pronto para /paul:plan da fase 8 ou para Carlos abrir o M0
-Last activity: 2026-12-28 — 07-07 UNIFY e transição da fase 7
+Plan: 07-08 created + audited, awaiting approval (registro da 1.ª sessão no aparelho + armadilhas do painel M0-UI-01/03/04)
+Status: PLAN created; M0 aberto por Carlos em 2026-12-28 (AC-01 PASS, npiq no aparelho)
+Last activity: 2026-12-28 — Audit of 07-08 (3 must-have, 5 strongly recommended applied; 4 deferred)
 
 Progress:
 - Milestone: [██████░░░░] 62% (fases 2–7 fechadas no host; [M0] abertos)
@@ -35,12 +35,14 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [07-07 loop complete - fase 7 fechada no host]
+  ✓        ○        ○     [07-08 plan created, awaiting approval]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-28: Enterprise audit on 07-08-PLAN.md. Applied 3 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 7 | sem nome de usuário/caminhos privados no git, M1 = PASS de ouvido com B1 a confirmar (03-08 segue aberto), sinal visível do undo antes de soltar (D1-a), pacote 07-07 guardado para voltar, --info igual nos dois builds (prova por sha256), grep de ^= nos encoders, resolução de ms do simulador
+- 2026-12-28: M0 aberto por Carlos sem a chave Pico testada (#8), "sim"; AC-01 PASS no aparelho (hello e full-restore, leitura de volta c8d3d829 = fábrica); npiq 07-07 instalado (FM-1_479700); 02-05 bloco A PASS (M0-UI-01); M1 de ouvido PASS, B1 a confirmar; bloco C parado (M0-UI-02..04) | Phase 7 | notas privadas npiq-private/m0 → 07-08
 - 2026-12-28: 07-07 UNIFY: checkpoint aprovado (Carlos, "vamos seguir"); fase 7 fechada no host; RT-03 (07-02) corrigido no app (up_wait, retry no topo do quadro), D1 (`fail` na falha dos ajustes), revisão RT aprovada com S3: RT-01 [S2] (erase com nota MIDI segurada) e RT-02 corrigidos, RT-03/RT-04 [S3] → fase 8; 4 scripts de mutação desatualizados consertados, 22 scripts / 797 mutantes pegos; .bss +32 (linha), SRAM livre 12 352, .app_ram 46 064, imagem 285 172; docs/ACCEPTANCE-STATUS.md, make demo-phase7 | Phase 7 | 07-07-SUMMARY.md
 - 2026-12-28: 07-07 PLAN: rascunho aprovado (Carlos, "aprovado"): RT-03 (a) solturas pendentes no app, D1 (a) `fail` ao falhar ajustes, SEL+PRESETS → fase 8, sem medição de aliasing nova, nenhuma linha muda (.bss ≤ 32 B); Carlos quer MVP para testar → aparelho só após M0 | Phase 7 | 07-07-PLAN.md
 - 2026-12-28: 07-06 UNIFY: checkpoint aprovado e linha de .bss da 07-06 = 48 B (Carlos, "(a)": vão +48, símbolos +29, resto alinhamento; reserva 8 192 com 4 192 de folga); 7 ACs pass; desvios: abertura desligada no simulador, GLO no lugar de MASTER na ajuda, `ext` enquanto lidera, versão em strings.h, BPM inteiro na coluna, midi religado sem FA, emu-smoke a 3,5 s, sem marca de não salvo; adiados: aviso de falha de gravação, legibilidade e tempo da abertura no aparelho [M0], RT do ramo midi off no app_render → 07-07 | Phase 7 | 07-06-SUMMARY.md
@@ -417,9 +419,9 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-28
-Stopped at: pausa após 07-07 UNIFY; Carlos segue no Claude Code do Windows (FM-1 no USB)
-Next action: no Windows: decisão de Carlos sobre abrir o M0, ida e volta do AC-01 (hello), instalar npiq.fwsc, testes 02-05/03-08/fase 7; de volta ao WSL: /paul:resume, registrar saídas, /paul:plan fase 8
-Resume file: .paul/HANDOFF-2026-12-28.md
+Stopped at: Plan 07-08 created (sessão do Windows registrada nas notas privadas notes-2026-12-28.md; handoff arquivado)
+Next action: Carlos aprova o plano auditado; /paul:apply; checkpoint D1 (undo) e D2 (tempo do valor) no início do APPLY
+Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-08-PLAN.md
 Git strategy: phase-1-recon (sem commits do Windows; saídas registradas no WSL)
 Resume context:
 - 07-06: SETUP (tela 5) no GLO: clean, tempo, clock auto/int, midi on/off, about; bits em settings_t.rsv[0] (SET_CLEAN 1, SET_CLK_INT 2, SET_MIDI_OFF 4), load mantém SET_BITS, grava parado e assentado, nova tentativa após falha (SU_FAILED); tempo_set(v, panel) no STAGE p2 KNOB 2 e na linha (1 BPM, 0,1 com SEL, gesto de undo, `ext` sob clock externo); midi off: midi_all_off + midi_take com tap vazio; clock int: RT/SPP contados; abertura ui/opening.[ch] (t por passada, 2 bandas/quadro, pulo mascarado; simulador só com `opening 1`); w = rot180 m; testes setup/opening/tempo/tempo_cmd.txt, check_app_sim same, mutate_setup 31/31
