@@ -355,13 +355,14 @@ static struct {
     uint8_t su_flags;                    /* SU_CHANGED, SU_FAILED */
     /* the opening (plan 07-06) */
     uint8_t open_state, open_band;       /* OPEN_TODO (0: as a boot finds it), OPEN_RUN, OPEN_DONE; the pass's next band */
-    uint32_t open_t0, open_t;            /* the first frame's time; the time the current screen pass draws (audit M4) */
+    uint16_t open_t;                     /* the time the current screen pass draws, ms (< ui_opening_len: audit M4) */
+    uint32_t open_t0;                    /* the first frame's time */
 } ui;
 enum { OPEN_TODO, OPEN_RUN, OPEN_DONE };
 static void setup_bits_apply(void);
 static void opening_input(void);
 #ifdef PLAT_HOST
-static uint32_t su_ro, tempo_refused, clk_int_drops, open_skips, msent_snap;   /* host checks (expects) */
+static uint32_t su_ro, tempo_refused, clk_int_drops, open_skips, msent_snap, ccout_snap;   /* host checks (expects) */
 static uint8_t open_host;                /* "opening 1": the simulator runs the opening (kept by reboot; docs/APP.md) */
 #define HOST_COUNT(x) ((x)++)
 #else
@@ -3076,12 +3077,13 @@ static int opening_draw(uint32_t now)
     if (ui.open_state != OPEN_RUN)
         return 0;
     if (ui.open_band == 0u) {            /* a screen pass starts: its time, for its six bands */
-        ui.open_t = now - ui.open_t0;
-        if (ui.open_t >= ui_opening_len()) {
+        uint32_t t = now - ui.open_t0;
+        if (t >= ui_opening_len()) {
             ui.open_state = OPEN_DONE;
             ui.dirty |= 0x3Fu;
             return 0;
         }
+        ui.open_t = (uint16_t)t;         /* (the length is under 65 536 ms) */
     }
     b.px = cv_px;
     b.text_hook = 0;
@@ -4379,9 +4381,12 @@ int app_expect(const char *what, int *got)
         *got = (int)open_skips;
     else if (!strcmp(what, "msent_snap")) {     /* keep the MIDI packets sent so far (always 0) */
         msent_snap = mo.sent_pkts;
+        ccout_snap = mid.cc_out;
         *got = 0;
     } else if (!strcmp(what, "msent_since"))    /* packets sent since the snapshot */
         *got = (int)(mo.sent_pkts - msent_snap);
+    else if (!strcmp(what, "cc_since"))         /* CC sent since the snapshot */
+        *got = (int)(mid.cc_out - ccout_snap);
     else if (!strcmp(what, "lit_glo"))
         *got = (int)(ui.lit >> B_GLO & 1u);
     else if (!strcmp(what, "k2_label"))         /* KNOB 2's label: 1 tempo, 2 ext, 0 anything else */

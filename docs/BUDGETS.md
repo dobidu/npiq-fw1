@@ -1129,3 +1129,20 @@ identical.
 and over the 20 s of `leds.txt` 331 (`expect dim_calls`). A legend redraws bands 1-4 as one edit does: two bands
 per UI cycle, at most (`legend.txt`: `bands_max 2` while playing).
 
+
+## Plan 07-06 (SETUP, the tempo control, the opening)
+
+Nothing installed; `make app-device` builds only. `core/` and `platform/` unchanged, so `make cost` is identical.
+
+**RAM:**
+- `.app_ram` **46 064** of 46 080 (unchanged: SETUP, the tempo, the opening and the new MIDI checks run from the main
+  loop or the render's existing XIP paths, in flash).
+- SRAM free **12 384 B** (was 12 432; 8 192 kept spare): the `.data` + `.bss` span grew **48 B**. The symbols grew
+  29 B: `ui` + 24 (SETUP's cursor, top, origin and flags, 4 B; the opening's state, band, pass time (16 bits) and
+  first-frame time, 8 B; `ui_stage.setup`, 12 B), `midi_off_rt` + 1, the merged statics + 4. The other 19 B are
+  alignment between the sections. **The plan's line was 32 B: crossed by the span (48), not by the symbols (29);
+  waiting for Carlos.**
+- The opening's tables (Q14 cos / sin, 26 B), SETUP's row table and the new help block are const, in flash.
+
+**The main loop:** the opening draws two bands a frame and nothing else on the screen meanwhile (`bands_max 2`);
+inputs are polled every frame. SETUP redraws only the rows that changed.

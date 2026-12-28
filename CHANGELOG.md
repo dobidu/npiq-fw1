@@ -7,6 +7,18 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 7 — persistence, MIDI and finish (host, before M0)
 
+- **07-06** SETUP, the tempo control, the opening (docs/APP.md "SETUP and the opening", docs/UI.md "SETUP"):
+  - **SETUP on GLO.** Rows `clean`, `tempo`, `clock` (auto / int), `midi` (on / off), `about`. SELECT moves the
+    cursor, KNOB 1 or OCT+ changes the row, OCT− or GLO goes back where you were. Kept across power-off in the
+    settings record (same 8 bytes, same version: older records read as before), written once stopped.
+  - **Tempo** on the STAGE's page 2, KNOB 2: 1 BPM a detent, 0.1 with SEL; undoable; refused (label `ext`) while an
+    outside MIDI clock leads.
+  - **clock int** ignores an outside clock; **midi off** sends the owed note-offs and Stop, then nothing.
+  - **The opening.** "bidu" turns into "npiq", then fm-1's m turns into a w: about 2.2 s at boot, any key skips it.
+  - **Font.** w is now m turned 180 degrees (m redrawn with symmetric arches); every screen's `fm` moved a few
+    pixels. GLO's help block replaces MASTER's.
+  - 8 new screen goldens; moved goldens logged in four groups (tests/golden/README.md). Tests:
+    `app/npiq/tests/setup.txt`, `opening.txt`, `tempo.txt` / `tempo_cmd.txt`, `tests/mutate_setup.py`.
 - **07-05** LAYER legends, HOME help, breathing lights (docs/APP.md "Legends and help", docs/UI.md "Lights"):
   - **Legends.** Hold ARP, SAVE (SAVE + REC: the copy), FX, REC or SEL for 300 ms. Bands 1-4 then show which keys do
     what in that LAYER, the ones in use drawn strong, until the button is let go. Every redraw draws them; they are

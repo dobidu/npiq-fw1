@@ -1150,7 +1150,9 @@ app-device:
 # fm1-emu (docs/EMULATOR.md): boot npiq.fwsc in the emulator, PLAY for 10 s, compare the screen with
 # ui_render's STAGE and the sound with the host render. A hint: no other target calls it, and it
 # never fetches or builds the emulator (tools/emu/fm1emu.sh fetch / build do, by hand).
-EMU_KEYS := 2000:PLAY,2150:PLAY^,12150:PLAY,12300:PLAY^
+# (plan 07-06: the opening runs on the device, 2.2 s from the first main-loop frame (about 0.7 s in the emulator),
+# so PLAY waits for its end: a key pressed during it only skips it)
+EMU_KEYS := 3500:PLAY,3650:PLAY^,13650:PLAY,13800:PLAY^
 emu-smoke:
 	@tools/emu/fm1emu.sh bin >/dev/null
 	@$(MAKE) --no-print-directory build/gcc/ui_render build/gcc/npiq_render HCC=gcc
@@ -1158,10 +1160,10 @@ emu-smoke:
 	@mkdir -p build/emu build/app
 	build/gcc/ui_render --scene demo --out build/app/ref_demo.png
 	build/gcc/npiq_render --instrument --seconds 10 --out build/emu/host_instrument.wav
-	@rc=0; tools/emu/fm1emu.sh run $(APP_DIR)/build/npiq.fwsc build/emu/npiq 13000 '$(EMU_KEYS)' || rc=$$?; \
+	@rc=0; tools/emu/fm1emu.sh run $(APP_DIR)/build/npiq.fwsc build/emu/npiq 14500 '$(EMU_KEYS)' || rc=$$?; \
 	 if [ $$rc -eq 124 ]; then echo "emu-smoke: timeout"; exit 3; fi; \
 	 if [ $$rc -ne 0 ]; then echo "emu-smoke: fm1-live exit $$rc (build/emu/npiq/log.txt)"; exit 1; fi
-	$(PYTHON) tools/emu/check_emu_run.py build/emu/npiq build/app/ref_demo.png build/emu/host_instrument.wav --pre-ms 1900 --play-ms 2000
+	$(PYTHON) tools/emu/check_emu_run.py build/emu/npiq build/app/ref_demo.png build/emu/host_instrument.wav --pre-ms 3400 --play-ms 3500
 
 font:
 	$(PYTHON) tools/font/gen_font.py $(FONT_SRC) > ui/font_npiq.h

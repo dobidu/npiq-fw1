@@ -509,6 +509,46 @@ Checked by `legend.txt`, `help.txt` and the self-check `tests/gen_layers_check.p
   `app-legend-save` and `app-help-stage` pixel for pixel.
 - `tests/mutate_layers.py` checks the checks.
 
+## SETUP and the opening (plan 07-06)
+
+**SETUP.** GLO opens it from any screen (`UI_SCREEN_SETUP`, 5). Five rows, one a band, the fifth scrolled to:
+
+| Row | Values | What it does |
+|---|---|---|
+| `clean` | `off` / `on` | CLEAN SCREEN (plan 05-06): the wear visual off. The host's `clean 0|1` sets the same bit |
+| `tempo` | 20.0–300.0 | the tempo, as STAGE page 2 KNOB 2: 1 BPM a detent, 0.1 with SEL |
+| `clock` | `auto` / `int` | `int`: incoming F8 / FA / FB / FC / SPP are ignored (counted); the status band shows `int`; PLAY always works |
+| `midi` | `on` / `off` | `off`: the owed note-offs (and Stop, if running) leave first, then nothing new goes out (notes, clock, CC); MIDI in still plays. Back `on`: the clock and notes go out from the next block (no FA mid-pattern) |
+| `about` | the version | read only (a turn is counted, changes nothing) |
+
+- **Keys.** SELECT moves the cursor (it wraps); KNOB 1 or OCT+ changes the row at once. OCT− or GLO goes back to
+  the screen and the page SETUP came from (`ui.su_from`). HOME held: SETUP's help; a LAYER held: its legend.
+  Everything else acts as on the STAGE (PLAY, the keys, the encoders' DEVIATIONS).
+- **The settings.** `settings_t` stays 8 bytes and `SET_VERSION` 1: the three toggles are bits of `rsv[0]`
+  (`SET_CLEAN` 1, `SET_CLK_INT` 2, `SET_MIDI_OFF` 4); 0 is the behaviour before 07-06, so an older record reads as
+  it did. At load the unknown bits and `rsv[1]` are cleared (audit M1).
+- **The write.** Leaving SETUP with a change asks the settings write that the slot uses (`sv.set_dirty`): it is
+  taken stopped and settled (RT-01), at once (no browsing wait). A failed write keeps the bits in RAM and sets
+  `SU_FAILED`; the next leave, or the next slot change, writes again (audit S5).
+- **The tempo** (`tempo_set(v, panel)`): the panel's path (KNOB 2, SETUP's row) is refused while an outside clock
+  leads (`clock_leads`: clock `auto` and a source other than internal), and the KNOB 2 label then reads `ext`. A
+  turn opens an undo gesture before the change (`slots_gesture`), so SAVE held undoes it with the edits of that
+  second. The value reaches the render through `npiq_set_bpm` at its next block, as the host's `bpm N` does; the
+  two recordings are equal sample for sample (`tempo.txt`, `tempo_cmd.txt`, `check_app_sim.py same`).
+
+**The opening.** On the device it runs at every boot (`ui/opening.c`, docs/UI.md "The opening"): about 2.2 s. The
+first main-loop frame is its time 0. Two bands a frame; the time is latched at each screen pass (audit M4). Any
+button or key skips it, and that press (or one held since boot) is masked until let go, so it does nothing else.
+The audio, the MIDI and the clock run meanwhile as after it; only the screen waits. When it ends or is skipped, the
+six bands are drawn again.
+
+**Simulator.** The opening is off unless a script says `opening 1` (kept by `power`; `opening 0` turns it off), so
+every script before 07-06 boots as it did. `set_raw N` writes a settings record with `rsv[0]` N (a later firmware's
+bits) for the next boot. Probes: `setup_row`, `setup_top`, `setup_val` (the cursor row: a toggle 0/1, the tempo in
+hundredths), `settings_bits`, `set_bits` (the stored record's, −1 none), `su_flags`, `su_ro`, `tempo_refused`,
+`clk_int_drops`, `midi_off`, `k2_label` (1 tempo, 2 ext), `page_now`, `lit_glo`, `msent_snap` / `msent_since`;
+`opening`, `opening_ms`, `open_t`, `open_band`, `open_skips`.
+
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and

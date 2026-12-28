@@ -264,6 +264,10 @@ wait 10
 expect tempo_refused 1
 expect bpm100 >11850
 expect bpm100 <11960
+# the host's "bpm" is not the panel: taken even then (as before 07-06)
+bpm 13000
+expect bpm100 13000
+expect tempo_refused 1
 wait 2000
 expect clk_src 0
 expect k2_label 1
@@ -316,6 +320,38 @@ tap GLO
 wait 600
 expect settings_bits 0
 expect set_bits 0
+# ---- AC-4 (audit M2): clock int while an outside clock leads and plays: its loss path (the transport runs on at the
+# last tempo, nothing stops, FC ignored); back to auto, the next F8 is followed again
+clock 48 21
+midi USB FA
+clock 100 21
+expect play 1
+expect clk_src 1
+tap GLO
+wait 50
+expect setup_row 2
+spin K1 1
+wait 50
+expect settings_bits 2
+clock 20 21
+midi USB FC
+wait 2000
+expect play 1
+expect clk_state 3
+expect status_clock 0
+spin K1 1
+wait 50
+expect settings_bits 0
+clock 48 21
+expect clk_src 1
+tap GLO
+wait 50
+midi USB FC
+clock 4 21
+wait 100
+expect play 0
+wait 2000
+expect clk_src 0
 # ---- AC-4: midi off while the beat plays: the owed note-offs and Stop leave first, then nothing new (notes, clock,
 # CC); MIDI in still plays; back on, the clock goes out again
 tap PLAY
@@ -339,7 +375,8 @@ wait 1000
 expect msent_since 0
 spin ALGO 20
 wait 100
-expect midi_cc_out 0
+expect msent_since 0
+expect cc_since 0
 midi USB 91 40 64
 wait 50
 expect midi_in_notes 1

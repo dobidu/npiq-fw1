@@ -26,7 +26,8 @@ canvas budget `NPIQ_RAM_CANVAS` (23 040 B, docs/BUDGETS.md).
 ## STAGE, page 2, and the SCENES (07-01)
 
 - **Page 2.** HOME on the STAGE turns its page (`ui_stage.page` 2). The LANES and the status band are the same as on
-  page 1; the knob row has `morph` over KNOB 1 and nothing over KNOB 2–4. Under the label is a bar, 52 × 4 px at
+  page 1; the knob row has `morph` over KNOB 1, `tempo` over KNOB 2 (plan 07-06; `ext` while an outside clock
+  leads), nothing over KNOB 3–4. Under the label is a bar, 52 × 4 px at
   (`UI_MORPH_X`, `UI_MORPH_Y`), filled 1 px per 2 % of `ui_stage.morph`. While KNOB 1 turns, the value shows in big
   digits with `%`. The bar is drawn only on the STAGE's page 2, so a zeroed model draws the STAGE as before.
 - **Status band.** The SCENE box shows `a` under 50 % and `b` from 50 % (`scene_b`). The four mute squares are
@@ -398,6 +399,35 @@ Bands 0 and 5 (status, knobs) are drawn as always.
   `legend-sel-keys`, `legend-sel-steps`. Then `help-stage`, `help-stage2`, and both pages of TIME, PITCH, SOUND and
   SIGNAL. What triggers each one, and the rules, are in docs/APP.md "Legends and help" and docs/CONTROLS.md.
 
+## SETUP (07-06)
+
+`UI_SCREEN_SETUP` (5), opened by GLO. `ui_stage.setup` holds what bands 1-4 show: a row's name (`name[4]`), its
+value (`val[4]`: a string id, or `UI_SETUP_NUM` for the tempo), the tempo in tenths of a BPM (`num`) and the cursor's
+band (`cursor`, 0-3). The app fills it from its row table and scrolls it (five rows, four bands).
+
+- **A row a band.** The name at x 10 in the label font, the value right-aligned at x 230: a word, or the tempo in big
+  digits with its tenth (`118.0`). Words are clipped to their half of the band, never wrapped, never overlapping.
+- **The cursor's row** has a white frame (1 px, inset 2 px) and white text; the others are muted grey
+  (`UI_C_MUTED`). The status band and the knob row are drawn as on every screen; KNOB 1's label is the cursor's row.
+- **Never worn.** `ui_stage_band` returns from SETUP's branch before the wear pass, as for the overlay. No LANE.
+- **Goldens.** `setup` (cursor on clean), `setup-cursor2` (cursor on clock) and `help-setup` (its help).
+
+## The opening (07-06)
+
+`ui/opening.[ch]`: at boot "bidu" turns 180 degrees into "npiq", then the m of "fm-1" turns into a w ("fw-1").
+`ui_opening_band(b, t)` draws one band of the frame at time `t` (ms); `ui_opening_steps` gives the two words' steps.
+
+- **The turn.** 12 steps of 15 degrees, from a Q14 cos / sin table (cos 0 = 16384, cos 180 = −16384 exactly). Each
+  pixel of the word's box is mapped back into the source glyphs, in half-pixel units, nearest neighbour: step 12 is
+  the source turned exactly, nothing scaled. "bidu" at 4× (124 × 48 px at x 58, y 56), "fm-1" below at y 170.
+- **Timeline.** bidu turns from 200 ms, 80 ms a step; "npiq" is then drawn plainly (the only difference from bidu
+  turned is the i's dot, 32 px). The m turns from 1 320 ms, 50 ms a step, then "fw-1" is drawn plainly. 2 200 ms in
+  all. White on black, no other colour.
+- **In the app** two bands a frame; the time is taken once a screen pass, so every band of a pass shows the same
+  frame. Any button or key skips it; that press is masked until let go. The simulator runs it only after
+  `opening 1` (docs/APP.md).
+- **Goldens.** `opening-0`, `opening-bidu-half` (step 6), `opening-npiq`, `opening-fm-half`, `opening-end`.
+
 ## Lights (07-05)
 
 The LEDs have three states and a dim layer that breathes:
@@ -435,8 +465,9 @@ The font is original work, GPL-3.0-only with the project. Its sources are ASCII 
   stays on the line). Covers a–z, 0–9, and `. , - + % / :`, space and ± (byte 0xB1, `UI_STR_PM`).
 - **Big digits** (`ui/font/digits.txt`): drawn on 7 × 12 and doubled to 14 × 24 with 2 px strokes, advance 15.
   The longest value, `-999`, fits a 60 px knob column.
-- **Rotation pairs:** q, p and u are declared as `rot180` of b, d and n, so each pair is the same bitmap turned
-  180 degrees and cannot drift apart. A test checks this.
+- **Rotation pairs:** q, p, u and w are declared as `rot180` of b, d, n and m, so each pair is the same bitmap
+  turned 180 degrees and cannot drift apart. A test checks this. The m was redrawn with symmetric arches for it
+  (plan 07-06 decision 4), so "fm-1" turned in place reads "fw-1".
 - **The opening:** "bidu" turned 180 degrees is "npiq". b, d and u land exactly on q, p and n. The i keeps its
   stem but its dot lands below, so the opening animation moves the dot. That is the one non-exact letter, by
   design.
