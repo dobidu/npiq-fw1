@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 
 Milestone: v0.1 Initial Release
 Phase: 7 of 8 (Persistência, MIDI e acabamento) — 07-05 fechado, 5 de 7 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-06 created, decisions 1–5 taken (all (a))
+Plan: 07-06 created + audited, decisions 1–5 taken (all (a)), awaiting APPLY
 Status: PLAN created, ready for AUDIT / APPLY
-Last activity: 2026-12-27 — Created 07-06-PLAN.md
+Last activity: 2026-12-28 — Enterprise audit on 07-06-PLAN.md
 
 Progress:
 - Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
@@ -35,12 +35,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [07-06 plan created, awaiting decisions]
+  ✓        ○        ○     [07-06 plan created + audited, ready for APPLY]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-28: Enterprise audit on 07-06-PLAN.md. Applied 5 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 7 | settings_load mantém rsv[0] & SET_BITS (hoje zera), midi off manda offs antes, clock int = caminho de perda, i não é simétrico (último passo = rot180 exato, depois npiq plano), t travado por passada de tela, goldens movidos em 4 grupos com REASON, tempo_set(from_panel) abre gesto e comando bpm inalterado
 - 2026-12-27 (Carlos, decisões 07-06: todas (a), "aceito todas as recomendadas"): andamento no STAGE p2 KNOB 2 (1 BPM, 0,1 com SEL; recusado com clock externo); SETUP = clean, tempo, clock auto/int, midi on/off, about; linha por banda, SELECT cursor, KNOB 1/OCT+ muda na hora, OCT−/GLO sai e grava; w = rot180 m (goldens com w/m movem com REASON); abertura bidu→npiq, fm-1→fw-1, ~2 s, pulável | Phase 7 | 07-06-PLAN.md
 - 2026-12-27: 07-05 UNIFY: checkpoint aprovado (Carlos, "aprovado"); 6 ACs pass; legenda de LAYER e ajuda no HOME por overlay de blocos (gate único), luzes REC/SEL = tabela, respiração 4 s, SAVE 1 Hz; desvios aceitos (giro esconde legenda, preset fora da SEL, HOME na soltura, log no stdout); adiados: RT-03 → 07-07, legibilidade/respiração no aparelho [M0], SEL+PRESETS | Phase 7 | 07-05-SUMMARY.md
 - 2026-12-27: 07-05 APPLY Tasks 1–3: overlay de blocos (gate único em ui_stage_band, nunca gasto nem vermelho), tabelas layers.c (8 estados), legenda aos 300 ms, ajuda no HOME (tap na soltura), LEDs de REC/SEL = lista, respiração 800–3 200 ns/4 s (plat_dim_ns só na troca), SAVE pendente 1 Hz; self-check 697/0, mutantes 38/38, check_leds + 2 negativos; 18 goldens novos, antigos idênticos; .app_ram 46 064, SRAM livre 12 432 (−32 B); desvios: giro esconde a legenda, preset fora da SEL, 4 goldens extras, HOME na soltura, log de LED no stdout | Phase 7 | 07-05-EVIDENCE.md
@@ -412,8 +413,8 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-27
-Stopped at: 07-06 PLAN criado (decisões 1–5 tomadas, todas (a))
-Next action: /paul:audit 07-06, depois /paul:apply 07-06
+Stopped at: 07-06 PLAN auditado (5 must-have + 5 recomendados aplicados, 3 adiados)
+Next action: /paul:apply 07-06
 Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-06-PLAN.md
 Resume context:
 - 07-05: overlay ui_stage (ovl/hi/blk, ui_block 4x4, gate em ui_stage_band); app/npiq/layers.[ch] (8 tabelas LAYER, help[5][2], respiração 64 passos); legenda 300 ms, giro esconde; HOME tap na soltura, ajuda segurado; REC/SEL acendem a tabela; SAVE 1 Hz; testes legend/help/leds.txt, gen_layers_check (697), check_leds (+2 negativos), mutate_layers 38/38
