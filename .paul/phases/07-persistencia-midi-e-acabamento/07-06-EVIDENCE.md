@@ -77,5 +77,5 @@ w = rot180 m (`ui/font/label.txt`); turned pairs exact (`test_ui`). Golden group
 - `make test` (gcc, clang), `sanitize`, `ui-rules`, `cost` (unchanged), `app-test` (every old script, the LAYERS'
   self-check 697), `app-device`: pass.
 - `.app_ram` 46 064 (unchanged). SRAM free 12 384 (8 192 spare holds). **`.bss` span +48 B over the plan's 32 B
-  line** (symbols +29 B): docs/BUDGETS.md "Plan 07-06", for Carlos.
+  line** (symbols +29 B): docs/BUDGETS.md "Plan 07-06"; Carlos 2026-12-28 (a): the line is 48 B.
 - `tests/mutate_setup.py`: **31 of 31 caught** (the plan's list and the audit's additions; "clock int: FC stops the transport" first missed: the script then lacked the case of an outside clock leading, now in setup.txt).

@@ -11,15 +11,15 @@ about: "npiq FW-1"
 See: .paul/PROJECT.md (updated 2026-12-26)
 
 **Core value:** Um instrumento em que o que se toca é o afastamento da grade — DRAG, JITTER, RICOCHET, TUNING, DRIFT, WEAR — medido, visível e tocável.
-**Current focus:** Fase 7 (Persistência, MIDI e acabamento): 07-01 SCENES, 07-02 save/load, 07-03 MIDI USB e 07-04 clock externo + entrada USB na TAPE fechados (4/7); 07-05 (legenda de LAYER, ajuda, LEDs) planejado; 07-06 SETUP + abertura; 07-07 fechamento; fases 4–6 fechadas no host ([M0] abertos); 03-08 e 02-05 [M0] esperam o M0
+**Current focus:** Fase 7 (Persistência, MIDI e acabamento): 07-01 SCENES, 07-02 save/load, 07-03 MIDI USB e 07-04 clock externo + entrada USB na TAPE, 07-05 legenda/ajuda/LEDs e 07-06 SETUP + abertura fechados (6/7); 07-07 fechamento; fases 4–6 fechadas no host ([M0] abertos); 03-08 e 02-05 [M0] esperam o M0
 
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 7 of 8 (Persistência, MIDI e acabamento) — 07-05 fechado, 5 de 7 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-06 APPLY Tasks 1–3 done; Task 4 checkpoint (human-verify) waiting, plus Carlos on the .bss line (+48 B span vs 32)
-Status: APPLY at checkpoint
-Last activity: 2026-12-28 — 07-06 APPLY Tasks 1–3
+Phase: 7 of 8 (Persistência, MIDI e acabamento) — 07-06 fechado, 6 de 7 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 07-06 complete (UNIFY)
+Status: Ready for next PLAN (07-07, fechamento da fase 7)
+Last activity: 2026-12-28 — 07-06 UNIFY
 
 Progress:
 - Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
@@ -28,19 +28,20 @@ Progress:
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
 - Phase 5: [██████████] 7 de 7 planos de host (05-01 a 05-07); [M0] pior caso de CPU e tela no aparelho
 - Phase 6: [██████████] 6 de 6 planos de host (06-01 a 06-06); [M0] pressão das teclas e RAM real no aparelho
-- Phase 7: [███████░░░] 71% (5 de 7)
+- Phase 7: [█████████░] 86% (6 de 7)
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ◐        ○     [07-06 APPLY at Task 4 checkpoint]
+  ✓        ✓        ✓     [07-06 loop complete - ready for 07-07 PLAN]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-28: 07-06 UNIFY: checkpoint aprovado e linha de .bss da 07-06 = 48 B (Carlos, "(a)": vão +48, símbolos +29, resto alinhamento; reserva 8 192 com 4 192 de folga); 7 ACs pass; desvios: abertura desligada no simulador, GLO no lugar de MASTER na ajuda, `ext` enquanto lidera, versão em strings.h, BPM inteiro na coluna, midi religado sem FA, emu-smoke a 3,5 s, sem marca de não salvo; adiados: aviso de falha de gravação, legibilidade e tempo da abertura no aparelho [M0], RT do ramo midi off no app_render → 07-07 | Phase 7 | 07-06-SUMMARY.md
 - 2026-12-28: 07-06 APPLY Tasks 1–3: SETUP no GLO (5 linhas, cursor, OCT−/GLO volta à tela e página), bits em rsv[0] (load mantém SET_BITS), gravação parada e assentada + nova tentativa após falha; andamento STAGE p2 KNOB 2 (1 BPM, 0,1 com SEL, gesto de undo, recusado sob clock externo com `ext`; knob = comando amostra a amostra); clock int (perda), midi off (offs e Stop antes); abertura bidu→npiq, fm-1→fw-1 (t por passada, tecla pula mascarada); goldens em 4 grupos; mutantes 31/31; .app_ram 46 064; SRAM livre 12 384: vão .bss +48 B (símbolos +29) > linha 32 → Carlos; desvios: abertura desligada no simulador (`opening 1`), GLO no lugar de MASTER na ajuda, `ext` enquanto o clock lidera, versão em strings.h, coluna do knob em BPM inteiro, midi religado tocando segue sem FA, emu-smoke 1,5 s depois (abertura) | Phase 7 | 07-06-EVIDENCE.md
 - 2026-12-28: Enterprise audit on 07-06-PLAN.md. Applied 5 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 7 | settings_load mantém rsv[0] & SET_BITS (hoje zera), midi off manda offs antes, clock int = caminho de perda, i não é simétrico (último passo = rot180 exato, depois npiq plano), t travado por passada de tela, goldens movidos em 4 grupos com REASON, tempo_set(from_panel) abre gesto e comando bpm inalterado
 - 2026-12-27 (Carlos, decisões 07-06: todas (a), "aceito todas as recomendadas"): andamento no STAGE p2 KNOB 2 (1 BPM, 0,1 com SEL; recusado com clock externo); SETUP = clean, tempo, clock auto/int, midi on/off, about; linha por banda, SELECT cursor, KNOB 1/OCT+ muda na hora, OCT−/GLO sai e grava; w = rot180 m (goldens com w/m movem com REASON); abertura bidu→npiq, fm-1→fw-1, ~2 s, pulável | Phase 7 | 07-06-PLAN.md
@@ -413,11 +414,13 @@ Feature branches merged: none
 
 ## Session Continuity
 
-Last session: 2026-12-27
-Stopped at: 07-06 PLAN auditado (5 must-have + 5 recomendados aplicados, 3 adiados)
-Next action: /paul:apply 07-06
-Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-06-PLAN.md
+Last session: 2026-12-28
+Stopped at: 07-06 UNIFY (loop fechado)
+Next action: /paul:plan 07-07 (fechamento da fase 7)
+Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-06-SUMMARY.md
 Resume context:
+- 07-06: SETUP (tela 5) no GLO: clean, tempo, clock auto/int, midi on/off, about; bits em settings_t.rsv[0] (SET_CLEAN 1, SET_CLK_INT 2, SET_MIDI_OFF 4), load mantém SET_BITS, grava parado e assentado, nova tentativa após falha (SU_FAILED); tempo_set(v, panel) no STAGE p2 KNOB 2 e na linha (1 BPM, 0,1 com SEL, gesto de undo, `ext` sob clock externo); midi off: midi_all_off + midi_take com tap vazio; clock int: RT/SPP contados; abertura ui/opening.[ch] (t por passada, 2 bandas/quadro, pulo mascarado; simulador só com `opening 1`); w = rot180 m; testes setup/opening/tempo/tempo_cmd.txt, check_app_sim same, mutate_setup 31/31
+- Margens após 07-06: SRAM livre 12 384 (reserva 8 192); .app_ram 46 064 de 46 080 (16 B); imagem 284 788 B; custo inalterado
 - 07-05: overlay ui_stage (ovl/hi/blk, ui_block 4x4, gate em ui_stage_band); app/npiq/layers.[ch] (8 tabelas LAYER, help[5][2], respiração 64 passos); legenda 300 ms, giro esconde; HOME tap na soltura, ajuda segurado; REC/SEL acendem a tabela; SAVE 1 Hz; testes legend/help/leds.txt, gen_layers_check (697), check_leds (+2 negativos), mutate_layers 38/38
 - Margens após 07-05: SRAM livre 12 432 (reserva 8 192); .app_ram 46 064 de 46 080 (16 B); motor 24 572; custo inalterado; imagem 281 180 B
 - 07-04: clock in (clockin.c: reta de 48 F8, lock P Kp 16, ±4 %/±0,5 %, zona 0,25 ms; start em stamp + D = 3 blocos; lost após 3 pulsos); npiq_render_start_at/npiq_seq_restart_at; fonte TAPE bus|usb (SOUND p2 KNOB 1), monitor TRACK 4 segue o bloco; SPP só via USB; TAPE 248 KiB

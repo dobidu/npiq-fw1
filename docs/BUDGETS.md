@@ -1140,8 +1140,8 @@ Nothing installed; `make app-device` builds only. `core/` and `platform/` unchan
 - SRAM free **12 384 B** (was 12 432; 8 192 kept spare): the `.data` + `.bss` span grew **48 B**. The symbols grew
   29 B: `ui` + 24 (SETUP's cursor, top, origin and flags, 4 B; the opening's state, band, pass time (16 bits) and
   first-frame time, 8 B; `ui_stage.setup`, 12 B), `midi_off_rt` + 1, the merged statics + 4. The other 19 B are
-  alignment between the sections. **The plan's line was 32 B: crossed by the span (48), not by the symbols (29);
-  waiting for Carlos.**
+  alignment between the sections. The plan's line was 32 B, crossed by the span (48), not by the symbols (29):
+  **Carlos (2026-12-28, (a)): the 07-06 line is 48 B**; the 8 192 B spare holds with 4 192 B to spare.
 - The opening's tables (Q14 cos / sin, 26 B), SETUP's row table and the new help block are const, in flash.
 
 **The main loop:** the opening draws two bands a frame and nothing else on the screen meanwhile (`bands_max 2`);
