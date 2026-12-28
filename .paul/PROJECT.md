@@ -62,8 +62,8 @@ Termos em inglês, porque são os que aparecem na tela e no código. Usar com es
 |-----------|-------|
 | Type | Application (firmware embarcado + harness de host) |
 | Version | 0.0.0 |
-| Status | Phase 7 — Persistência, MIDI e acabamento, a planejar (fases 2–6 fechadas no host com [M0] abertos; M0 held) |
-| Last Updated | 2026-12-26 |
+| Status | Phase 8 — Endurecimento e 1.0, a planejar (fases 2–7 fechadas no host com [M0] abertos; M0 held) |
+| Last Updated | 2026-12-28 |
 
 ## Requirements
 
@@ -85,9 +85,11 @@ Termos em inglês, porque são os que aparecem na tela e no código. Usar com es
 - ✓ (host) TAPE e glitch: linha int16 de 256 KiB a Fs/2 regravando o master depois do WEAR com dub, varispeed 25–200 %, reverso, 8 fatias no sequenciador, LAYER de glitch (freeze, repeat 1/4–1/64, reverso, meia velocidade), telas da TAPE, punch-in/out com fade; aliasing e RT auditados — Phase 6
 - ✓ (host) Desvio de PITCH: TUNING (16 tabelas, MTS via SysEx nas 8 de usuário), DRIFT, glide, vibrato; FM próprio de 4 operadores e CLOUD; telas PITCH e SOUND; aliasing auditado e aceito — Phase 4
 
+- ✓ (host) Persistência, MIDI e acabamento: SCENES A/B com morph, save/load versionado (8 slots, CRC, corte no meio), USB-MIDI IN/OUT com microtiming, clock externo USB/TRS, entrada USB na TAPE, legendas de LAYER e ajuda, SETUP e abertura; RT aprovado com S3 — Phase 7
+
 ### Active (In Progress)
-- [ ] Persistência, MIDI e acabamento (legendas de LAYER, SCENES A/B, save/load, clock externo, MIDI OUT, entrada USB na TAPE) — Phase 7
-- [ ] [M0] no aparelho: 02-05, 03-08 (M1), custo e escuta das fases 4 e 5, pressão das teclas e RAM real da fase 6
+- [ ] Endurecimento e 1.0 — Phase 8
+- [ ] [M0] no aparelho: 02-05, 03-08 (M1), custo e escuta das fases 4 e 5, pressão das teclas e RAM real da fase 6, flash real / USB-MIDI / clock / áudio USB da fase 7
 
 ### Planned (Next)
 Fases em `.paul/ROADMAP.md` (numeração PAUL 1–8 = HANDOFF 00–07). Passos que tocam o aparelho marcados **[M0]**.
@@ -215,4 +217,4 @@ Quick Reference:
 
 ---
 *Created: 2026-12-12*
-*Last updated: 2026-12-26 after Phase 6 (host)*
+*Last updated: 2026-12-28 after Phase 7 (host)*

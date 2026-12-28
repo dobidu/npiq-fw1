@@ -16,31 +16,32 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 7 of 8 (Persistência, MIDI e acabamento) — 07-06 fechado, 6 de 7 (fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-07 audited, APPLY in progress
-Status: PLAN created (rascunho aprovado por Carlos, todas as recomendações)
-Last activity: 2026-12-28 — Created .paul/phases/07-persistencia-midi-e-acabamento/07-07-PLAN.md
+Phase: 7 of 8 (Persistência, MIDI e acabamento) — fechada no host, 7 de 7, [M0] aberto (próxima: fase 8; fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
+Plan: 07-07 complete (UNIFY)
+Status: Fase 7 fechada no host; pronto para /paul:plan da fase 8 ou para Carlos abrir o M0
+Last activity: 2026-12-28 — 07-07 UNIFY e transição da fase 7
 
 Progress:
-- Milestone: [█████░░░░░] 50% (fases 2–6 fechadas no host; [M0] abertos)
+- Milestone: [██████░░░░] 62% (fases 2–7 fechadas no host; [M0] abertos)
 - Phase 2: [████████░░] 80% (02-05 [M0])
 - Phase 3: [█████████░] 88% (7 de 8)
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
 - Phase 5: [██████████] 7 de 7 planos de host (05-01 a 05-07); [M0] pior caso de CPU e tela no aparelho
 - Phase 6: [██████████] 6 de 6 planos de host (06-01 a 06-06); [M0] pressão das teclas e RAM real no aparelho
-- Phase 7: [█████████░] 86% (6 de 7)
+- Phase 7: [██████████] 7 de 7 planos de host (07-01 a 07-07); [M0] flash real, USB-MIDI com Ableton, clock USB/TRS, rota de áudio USB, legibilidade
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [07-07 plan created]
+  ✓        ✓        ✓     [07-07 loop complete - fase 7 fechada no host]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-28: 07-07 UNIFY: checkpoint aprovado (Carlos, "vamos seguir"); fase 7 fechada no host; RT-03 (07-02) corrigido no app (up_wait, retry no topo do quadro), D1 (`fail` na falha dos ajustes), revisão RT aprovada com S3: RT-01 [S2] (erase com nota MIDI segurada) e RT-02 corrigidos, RT-03/RT-04 [S3] → fase 8; 4 scripts de mutação desatualizados consertados, 22 scripts / 797 mutantes pegos; .bss +32 (linha), SRAM livre 12 352, .app_ram 46 064, imagem 285 172; docs/ACCEPTANCE-STATUS.md, make demo-phase7 | Phase 7 | 07-07-SUMMARY.md
 - 2026-12-28: 07-07 PLAN: rascunho aprovado (Carlos, "aprovado"): RT-03 (a) solturas pendentes no app, D1 (a) `fail` ao falhar ajustes, SEL+PRESETS → fase 8, sem medição de aliasing nova, nenhuma linha muda (.bss ≤ 32 B); Carlos quer MVP para testar → aparelho só após M0 | Phase 7 | 07-07-PLAN.md
 - 2026-12-28: 07-06 UNIFY: checkpoint aprovado e linha de .bss da 07-06 = 48 B (Carlos, "(a)": vão +48, símbolos +29, resto alinhamento; reserva 8 192 com 4 192 de folga); 7 ACs pass; desvios: abertura desligada no simulador, GLO no lugar de MASTER na ajuda, `ext` enquanto lidera, versão em strings.h, BPM inteiro na coluna, midi religado sem FA, emu-smoke a 3,5 s, sem marca de não salvo; adiados: aviso de falha de gravação, legibilidade e tempo da abertura no aparelho [M0], RT do ramo midi off no app_render → 07-07 | Phase 7 | 07-06-SUMMARY.md
 - 2026-12-28: 07-06 APPLY Tasks 1–3: SETUP no GLO (5 linhas, cursor, OCT−/GLO volta à tela e página), bits em rsv[0] (load mantém SET_BITS), gravação parada e assentada + nova tentativa após falha; andamento STAGE p2 KNOB 2 (1 BPM, 0,1 com SEL, gesto de undo, recusado sob clock externo com `ext`; knob = comando amostra a amostra); clock int (perda), midi off (offs e Stop antes); abertura bidu→npiq, fm-1→fw-1 (t por passada, tecla pula mascarada); goldens em 4 grupos; mutantes 31/31; .app_ram 46 064; SRAM livre 12 384: vão .bss +48 B (símbolos +29) > linha 32 → Carlos; desvios: abertura desligada no simulador (`opening 1`), GLO no lugar de MASTER na ajuda, `ext` enquanto o clock lidera, versão em strings.h, coluna do knob em BPM inteiro, midi religado tocando segue sem FA, emu-smoke 1,5 s depois (abertura) | Phase 7 | 07-06-EVIDENCE.md
@@ -416,9 +417,9 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-28
-Stopped at: 07-07 PLAN criado
-Next action: /paul:apply 07-07 (em curso)
-Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-07-PLAN.md
+Stopped at: 07-07 UNIFY (fase 7 fechada no host)
+Next action: /paul:plan fase 8 (endurecimento e 1.0) — ou Carlos abre o M0 (docs/M0-ROUNDTRIP.md) para o primeiro teste no aparelho
+Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-07-SUMMARY.md
 Resume context:
 - 07-06: SETUP (tela 5) no GLO: clean, tempo, clock auto/int, midi on/off, about; bits em settings_t.rsv[0] (SET_CLEAN 1, SET_CLK_INT 2, SET_MIDI_OFF 4), load mantém SET_BITS, grava parado e assentado, nova tentativa após falha (SU_FAILED); tempo_set(v, panel) no STAGE p2 KNOB 2 e na linha (1 BPM, 0,1 com SEL, gesto de undo, `ext` sob clock externo); midi off: midi_all_off + midi_take com tap vazio; clock int: RT/SPP contados; abertura ui/opening.[ch] (t por passada, 2 bandas/quadro, pulo mascarado; simulador só com `opening 1`); w = rot180 m; testes setup/opening/tempo/tempo_cmd.txt, check_app_sim same, mutate_setup 31/31
 - Margens após 07-06: SRAM livre 12 384 (reserva 8 192); .app_ram 46 064 de 46 080 (16 B); imagem 284 788 B; custo inalterado

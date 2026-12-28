@@ -164,4 +164,4 @@ The final tree passed every check, each with rc 0:
 | AC-3 | pass | approved with S3; the S2 fixed |
 | AC-4 | pass | 22 scripts, all caught; every check rc 0 |
 | AC-5 | pass | docs/ACCEPTANCE-STATUS.md |
-| AC-6 | pending | the checkpoint |
+| AC-6 | pass | build/demo-phase7; checkpoint approved (Carlos, "vamos seguir") |
