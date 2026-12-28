@@ -435,3 +435,19 @@ wait 50
 tap GLO
 wait 700
 expect set_bits 1
+# ---- plan 07-07 review RT-01: no erase while a MIDI in note is held (stopped): the write waits for its note off
+midi USB 91 40 64
+wait 50
+expect midi_held 1
+tap GLO
+wait 50
+spin K1 1
+wait 50
+tap GLO
+wait 1500
+expect set_bits 1
+midi USB 81 40 00
+wait 50
+expect midi_held 0
+wait 700
+expect set_bits 0

@@ -76,8 +76,8 @@ M = [
     ("wear_take never copies", "    if (d != 0u) {\n        for (i = 0; i < WEAR_WORDS; i++)",
      "    if (0) {\n        for (i = 0; i < WEAR_WORDS; i++)", E),
     ("WEAR after the limiter",
-     "    npiq_wear_run(&e->wear, mix, m);\n    if (e->tape)\n        NPIQ_FAR(npiq_tape_rec)(e->tape, mix, m);\n    npiq_limit(&e->lim, mix, m);",
-     "    npiq_limit(&e->lim, mix, m);\n    if (e->tape)\n        NPIQ_FAR(npiq_tape_rec)(e->tape, mix, m);\n    npiq_wear_run(&e->wear, mix, m);", E),
+     "    npiq_wear_run(&e->wear, mix, m);\n    if (src)\n        NPIQ_FAR(npiq_tape_rec_src)(e->tape, mix, m);\n    else if (e->tape)\n        NPIQ_FAR(npiq_tape_rec)(e->tape, mix, m);\n    if (e->tape && e->tape->ext)           /* the next chunk's frames of the outside block */\n        e->tape->ext += 2u * m;\n    npiq_limit(&e->lim, mix, m);",
+     "    npiq_limit(&e->lim, mix, m);\n    if (src)\n        NPIQ_FAR(npiq_tape_rec_src)(e->tape, mix, m);\n    else if (e->tape)\n        NPIQ_FAR(npiq_tape_rec)(e->tape, mix, m);\n    if (e->tape && e->tape->ext)           /* the next chunk's frames of the outside block */\n        e->tape->ext += 2u * m;\n    npiq_wear_run(&e->wear, mix, m);", E),   # (pattern after 07-04)
     ("setter: FOLLOW not kept", "(b->stage[k] == NPIQ_WEAR_FOLLOW ? NPIQ_WEAR_FOLLOW",
      "(b->stage[k] == 0xFEu ? NPIQ_WEAR_FOLLOW", Q),
     ("pattern default: stages held at 0", "        p->master.stage[i] = NPIQ_WEAR_FOLLOW;",

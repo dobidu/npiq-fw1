@@ -1,0 +1,145 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The phase 7 demo (plan 07-07, make demo-phase7): one recording of the demo beat through the SCENES morph, a mute,
+# a save and a load back. B is A with the FM dragged late, more cents and WEAR 60 %; the morph sweeps A to B in 4 s and
+# back; REC + OP3 mutes the CLOUD for 2 s; stopped at morph 40, a SAVE tap saves slot 1, the morph goes back to 0, and a
+# load of slot 1 (SAVE held, white key 1) brings morph 40 back: the last 4 s sound as the 2 s before the stop.
+master 4096
+wait 1500
+tapkey b1
+wait 50
+expect focus 1
+tap HOME
+wait 50
+expect stpage 2
+spin K1 100
+wait 50
+expect morph 100
+expect scene_b 1
+spin SELECT 8
+spin PRESET 30
+spin ALGO 60
+wait 50
+spin K1 -100
+wait 50
+expect morph 0
+tap PLAY
+wav demo7.wav
+wait 2000
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+spin K1 5
+wait 200
+expect morph 100
+wait 1000
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+spin K1 -5
+wait 200
+expect morph 0
+press REC
+wait 50
+tapkey b2
+wait 50
+release REC
+wait 2000
+press REC
+wait 50
+tapkey b2
+wait 50
+release REC
+wait 1000
+expect mute_mask 0
+spin K1 40
+wait 2000
+tap PLAY
+wait 1500
+expect play 0
+tap SAVE
+wait 300
+expect saves 1
+expect save_rc 0
+spin K1 -40
+wait 50
+expect morph 0
+press SAVE
+tapkey w0
+release SAVE
+wait 300
+expect slot 1
+expect morph 40
+tap PLAY
+wait 4000
+wavstop
+expect dropped 0

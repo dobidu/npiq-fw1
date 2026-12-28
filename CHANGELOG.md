@@ -7,6 +7,18 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 7 — persistence, MIDI and finish (host, before M0)
 
+- **07-07** The phase 7 close (docs/APP.md "KEYS key-ups wait", docs/ACCEPTANCE-STATUS.md):
+  - **No hanging KEYS note.** When the live queue is full, a key-up is now kept and pushed again every frame until
+    the queue takes it. This fixes RT-03, found in 07-02.
+  - **A failed settings write says `fail`**, as a failed TUNINGs write does. It is retried at the next leave of
+    SETUP.
+  - **No flash erase while a MIDI in note is held** while stopped. This was RT-01 [S2] of the phase review: the
+    erase could cut a held note. A note-on taken by MIDI in also ends any KEYS key-up still waiting on that note.
+  - **Phase review.** The RT review of the 07-05 and 07-06 paths gave "approved with S3"; RT-03 and RT-04 are
+    open for phase 8.
+  - **Mutation scripts.** Four scripts with stale patterns were brought up to date, and all 22 now catch every
+    mutant.
+  - **`make demo-phase7`** and the phase's acceptance table.
 - **07-06** SETUP, the tempo control, the opening (docs/APP.md "SETUP and the opening", docs/UI.md "SETUP"):
   - **SETUP on GLO.** Rows `clean`, `tempo`, `clock` (auto / int), `midi` (on / off), `about`. SELECT moves the
     cursor, KNOB 1 or OCT+ changes the row, OCT− or GLO goes back where you were. Kept across power-off in the

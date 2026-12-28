@@ -1173,3 +1173,10 @@ both times). The other J1 rows are the same as the first run's, to the digit.
 **Verdict (step 3).** Nothing to propose. The 48 kHz content of a computer above Fs/4 (11 kHz) folds exactly as the
 bus's own does (R2); the half-band's transition band (11–12 kHz) is the only leak, as in 06-01.
 
+### Phase 7 close (plan 07-07)
+
+Phase 7 added no other nonlinear path. The SCENES morph, save/load, MIDI, the clock, the legends, SETUP and the
+opening touch no signal. The USB source (above) is the only new audio input, so nothing new was measured. Carlos
+decided this on 2026-12-28 (decision 4).
+
+

@@ -30,6 +30,8 @@ M = [
     ("D1: failed write not said", "            slot_say(sv.slot, UI_S_FAIL);   /* said, as a failed TUNINGs write",
      "            (void)0;   /* said, as a failed TUNINGs write"),
     ("D1: failed write not retried", "            ui.su_flags |= SU_FAILED;", "            (void)0;"),
+    ("erase gate blind to owed notes (review RT-01)", "    if (playing_now() || ks.sounding || notes_owed()) {",
+     "    if (playing_now() || ks.sounding) {"),
     ("key-up pushed with a note-on's velocity", "                n.vel = 0;\n                n.id = keys_id(&ks);",
      "                n.vel = 1;\n                n.id = keys_id(&ks);"),
 ]

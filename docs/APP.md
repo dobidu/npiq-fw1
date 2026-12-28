@@ -549,6 +549,26 @@ hundredths), `settings_bits`, `set_bits` (the stored record's, −1 none), `su_f
 `clk_int_drops`, `midi_off`, `k2_label` (1 tempo, 2 ext), `page_now`, `lit_glo`, `msent_snap` / `msent_since`;
 `opening`, `opening_ms`, `open_t`, `open_band`, `open_skips`.
 
+## KEYS key-ups wait (plan 07-07)
+
+A KEYS note goes into core/'s live queue (`npiq_note_push`, 16 entries). When the queue is full, a note-on is dropped
+(`notes_full`), which hangs nothing.
+
+A key-up used to be dropped too, leaving its FM or CLOUD note held (RT-03, found in 07-02). It is now kept in
+`up_wait`: FM and CLOUD, one bit per note, 32 B. `keys_up_retry` pushes it again at the head of every frame, before
+the keys, and stops at the first refusal.
+
+Every key-up path goes through `keys_push`: the keys, leaving KEYS, and a load's or an undo's `edits_drop`. A note-on
+that the queue takes clears its note's wait; this is the retrigger rule MIDI in already uses (`mid.off_wait`). The
+retried key-up carries a fresh panel id. core/ releases a live note by its note (`live_own`), so the id does not
+matter for the release.
+
+The simulator's `midi_qblock 1` refuses the panel's pushes as well as MIDI in's. `keysup.txt` covers the paths above,
+and `keys_up_wait` reads the set.
+
+A failed settings write (D1 of 07-06) now says `fail` in the knob band, as a failed TUNINGs write does. It is written
+again at the next leave of SETUP (`setup.txt`).
+
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and

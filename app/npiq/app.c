@@ -1319,6 +1319,16 @@ static void save_write(uint32_t k)
     slot_say(k, rc ? UI_S_FAIL : UI_S_SAVED);
 }
 
+/* a live FM or CLOUD note still sounds through the queue: one MIDI in holds, an off it owes, or a KEYS key-up waiting.
+ * No erase then (RT-01 of plan 07-07's review: a pad held on a MIDI keyboard while SETUP is left) */
+static int notes_owed(void)
+{
+    uint32_t i, any = 0;
+    for (i = 0; i < 8u; i++)
+        any |= mid.held[i >> 2][i & 3u] | mid.off_wait[i >> 2][i & 3u] | up_wait[i >> 2][i & 3u];
+    return any != 0u;
+}
+
 /* once a frame, after the handover: a pending save once stopped and settled; the current slot once stopped */
 static void slots_frame(void)
 {
@@ -1328,7 +1338,7 @@ static void slots_frame(void)
         factories_of(view());
         npiq_set_bpm(&eng, bpm100);
     }
-    if (playing_now() || ks.sounding) {
+    if (playing_now() || ks.sounding || notes_owed()) {
         sv.quiet = 0;                    /* nothing is written while playing (audit M6), nor while a KEYS note sounds */
         return;
     }
@@ -2752,8 +2762,12 @@ static void midi_note_in(const midi_in_msg *m)
         return;
     }
     mid.notes++;
-    if (t == NPIQ_TRACK_FM || t == NPIQ_TRACK_CLOUD)
+    if (t == NPIQ_TRACK_FM || t == NPIQ_TRACK_CLOUD) {
         mid.held[t - 1u][m->a >> 5] |= 1u << (m->a & 31u);
+        up_wait[t - 1u][m->a >> 5] &= ~(1u << (m->a & 31u));   /* a KEYS key-up waiting would end MIDI in's note
+                                                                 * (core/ releases by note): MIDI in owns it now
+                                                                 * (RT-02 of 07-07's review) */
+    }
 }
 
 /* CC 123 on a TRACK's channel: the notes MIDI in holds on it, off */

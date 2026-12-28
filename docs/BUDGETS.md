@@ -1146,3 +1146,18 @@ Nothing installed; `make app-device` builds only. `core/` and `platform/` unchan
 
 **The main loop:** the opening draws two bands a frame and nothing else on the screen meanwhile (`bands_max 2`);
 inputs are polled every frame. SETUP redraws only the rows that changed.
+
+## Plan 07-07 (the phase 7 close)
+
+Nothing was installed; `make app-device` only builds. `core/` and `platform/` are unchanged, so `make cost` is
+identical.
+
+**RAM:**
+- `.app_ram` is **46 064** of 46 080, unchanged: the retry runs from the main loop, in flash.
+- SRAM free is **12 352 B**, down from 12 384, with 8 192 kept spare. The `.data` + `.bss` span grew by **32 B**:
+  `up_wait`, the waiting KEYS key-ups (FM and CLOUD × 128 notes, 1 bit each). This is within the plan's 32 B line.
+- The image grew from 284 788 to 285 172 B: +384 B of main-loop code (the retry, and the erase gate after the
+  review).
+
+**The main loop:** at most 256 bit tests per frame, and the retry stops at the first refusal.
+

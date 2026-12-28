@@ -31,7 +31,7 @@ CORE = ["core/engine.c", "core/voice/probe.c", "core/mix/out.c", "core/mix/mix.c
         "core/voice/kit.c", "core/voice/fm.c", "core/voice/fm_sine.c", "core/voice/fm_patches.c", "core/pitch/tuning.c",
         "core/pitch/pmod.c", "core/pitch/mts.c", "core/voice/cloud.c", "core/voice/cloud_saw.c",
         "core/voice/cloud_patches.c", "core/tape/tape.c"]
-UI = ["ui/draw.c", "ui/font.c", "ui/stage.c", "ui/strings.c", "ui/wear.c"]
+UI = ["ui/draw.c", "ui/font.c", "ui/stage.c", "ui/strings.c", "ui/wear.c", "ui/opening.c"]   # (opening: 07-06)
 SCENES = ["legend-arp", "legend-save", "legend-copy", "legend-fx", "legend-rec-keys", "legend-rec-steps",
           "legend-sel-keys", "legend-sel-steps", "help-stage", "help-stage2", "help-time", "help-time2", "help-pitch",
           "help-pitch2", "help-sound", "help-sound2", "help-signal", "help-signal2"]

@@ -87,7 +87,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat golden-wear-beat golden-fx-beat golden-pump-beat golden-scene-beat golden-tape-beat golden-tape-slices golden-tape-glitch demo-tape alias-tape alias-phase6 demo-phase6 demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix alias-wear demo-wear alias-fx demo-fx demo-pump alias-pump alias-phase5 demo-close emu-smoke
+.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat golden-wear-beat golden-fx-beat golden-pump-beat golden-scene-beat golden-tape-beat golden-tape-slices golden-tape-glitch demo-tape alias-tape alias-phase6 demo-phase6 demo-phase7 demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix alias-wear demo-wear alias-fx demo-fx demo-pump alias-pump alias-phase5 demo-close emu-smoke
 
 all: test
 
@@ -637,6 +637,28 @@ demo-phase6: demo-tape ui-views
 	  "stage-tape-x3.png  the STAGE with LANE 4 as the loop's wave on the steps' axis; time-tape-x3.png  the TIME view of TRACK 4" \
 	  > build/demo-phase6/README.txt
 	@echo "build/demo-phase6/: README.txt says what each file shows"
+
+# plan 07-07: the phase 7 demo. demo7.txt's recording (SCENES morph, a mute, a save and a load back), the USB TAPE
+# and tempo knob recordings from app-test, and the phase's screens at x3 (host/ui_render)
+DEMO7_SCENES := app-legend-arp app-help-stage setup opening-bidu-half opening-npiq opening-fm-half stage-clk-usb
+demo-phase7: app-test
+	@mkdir -p build/demo-phase7
+	$(APP_SIM) $(APP_DIR)/tests/demo7.txt build/demo-phase7 > build/demo-phase7/demo7.log 2>&1 \
+	  || { cat build/demo-phase7/demo7.log; echo "FAIL simulator script demo7"; exit 1; }
+	cp build/app/usbtape.wav build/app/tempo_knob.wav build/demo-phase7/
+	@for s in $(DEMO7_SCENES); do build/gcc/ui_render --scene $$s --scale 3 --out build/demo-phase7/$$s-x3.png || exit 1; done
+	@printf '%s\n' \
+	  "npiq FW-1 phase 7 (persistence, MIDI and finish), plan 07-07: what each file shows" "" \
+	  "demo7.wav  the demo beat. 0-2 s SCENE A; 2-6 s the morph sweeps A to B (B: FM dragged late, more cents, WEAR 60 %); about 7-11 s back to A; about 11-13 s the CLOUD muted (REC + OP3); then morph 40 until the stop near 16 s; stopped, a SAVE tap saves slot 1, the morph is put back to 0, and a load of slot 1 brings morph 40 back: the last 4 s must sound as the 2 s before the stop" \
+	  "usbtape.wav  the TAPE recording the computer's USB audio (SOUND p2 source usb), then played back (plan 07-04)" \
+	  "tempo_knob.wav  the tempo moved by the STAGE p2 KNOB 2 (2 BPM, then 0.5 with SEL), sample-equal to the bpm command (plan 07-06)" \
+	  "app-legend-arp-x3.png  ARP held 300 ms: the LAYER legend lists only the keys that act (AC-17)" \
+	  "app-help-stage-x3.png  HOME held on the STAGE: the help block (plan 07-05)" \
+	  "setup-x3.png  SETUP on GLO: clean, tempo, clock, midi, about (plan 07-06)" \
+	  "opening-bidu-half-x3.png, opening-npiq-x3.png, opening-fm-half-x3.png  the opening: bidu turning into npiq, npiq held, the m of fm-1 turning into the w" \
+	  "stage-clk-usb-x3.png  the status band following a USB clock (plan 07-04)" \
+	  > build/demo-phase7/README.txt
+	@echo "build/demo-phase7/: README.txt says what each file shows"
 
 demo-tape:
 	$(MAKE) --no-print-directory build/gcc/npiq_render HCC=gcc
