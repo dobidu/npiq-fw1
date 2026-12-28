@@ -133,16 +133,20 @@ uint32_t layers_breath(uint32_t ms)
 /* ---- help (HOME held) ------------------------------------------------------------------------------------------
  * Row 1: what bands 1-4 of the screen and page show; row 2: the buttons to the screens (HOME: the STAGE's page there,
  * else the STAGE); row 3: FX, SEQ, SAVE, REC; row 4: the three left encoders (the focus TRACK's TIME, PITCH, SIGNAL
- * DEVIATIONS) and MASTER */
+ * DEVIATIONS) and GLO, SETUP (plan 07-06: GLO took MASTER's block, MASTER being the panel's volume). SETUP's help: row
+ * 1 its own controls (SELECT the row, KNOB 1 and OCT+ change it, OCT- back), row 4 GLO back */
 #define H(top, bot) B(top, 0, 0, bot, 0, LACT_NONE, 0, 0u)
 #define HB(n, bot) B(UI_S_BANDN, n, 0, bot, 0, LACT_NONE, 0, 0u)
 #define ROW_BANDS(a, b, c, d) HB(1, a), HB(2, b), HB(3, c), HB(4, d)
 #define ROW_GO(home) H(UI_S_HOME, home), H(UI_S_ENV, UI_S_TIME), H(UI_S_LFO, UI_S_PITCH), H(UI_S_EDIT, UI_S_SOUND)
 #define ROW_BTN H(UI_S_FX, UI_S_SIGNAL), H(UI_S_SEQ, UI_S_KEYMODE), H(UI_S_SAVE, UI_S_SAVE), H(UI_S_REC, UI_S_ARM)
 #define ROW_ENC H(UI_S_SELECT, UI_S_TIME), H(UI_S_PRESET, UI_S_PITCH), H(UI_S_ALGO, UI_S_SIGNAL),                    \
-                H(UI_S_MASTER, UI_S_VOLUME)
+                H(UI_S_GLO, UI_S_SETUP)
+#define ROW_SETUP H(UI_S_SELECT, UI_S_ROW), B(UI_S_KNOB, 1, 0, UI_S_CHANGE, 0, LACT_NONE, 0, 0u),                     \
+                  H(UI_S_OCTUP, UI_S_CHANGE), H(UI_S_OCTDN, UI_S_BACK)
+#define ROW_ENC_SETUP NO, H(UI_S_PRESET, UI_S_PITCH), H(UI_S_ALGO, UI_S_SIGNAL), H(UI_S_GLO, UI_S_BACK)
 
-static const ui_block help_tab[5][2][UI_BLOCKS] = {
+static const ui_block help_tab[LAYERS_HELP_SCREENS][2][UI_BLOCKS] = {
     { { ROW_BANDS(UI_S_KIT, UI_S_FM, UI_S_CLOUD, UI_S_TAPE), ROW_GO(UI_S_PAGE), ROW_BTN, ROW_ENC },
       { ROW_BANDS(UI_S_KIT, UI_S_FM, UI_S_CLOUD, UI_S_TAPE), ROW_GO(UI_S_PAGE), ROW_BTN, ROW_ENC } },
     { { ROW_BANDS(UI_S_LANE, UI_S_LANE, UI_S_LANE, UI_S_LANE), ROW_GO(UI_S_STAGE), ROW_BTN, ROW_ENC },
@@ -153,9 +157,11 @@ static const ui_block help_tab[5][2][UI_BLOCKS] = {
       { ROW_BANDS(UI_S_ENV, UI_S_ENV, UI_S_VALUES, UI_S_VALUES), ROW_GO(UI_S_STAGE), ROW_BTN, ROW_ENC } },
     { { ROW_BANDS(UI_S_WEAR, UI_S_WEAR, UI_S_PUMP, UI_S_VALUES), ROW_GO(UI_S_STAGE), ROW_BTN, ROW_ENC },
       { ROW_BANDS(UI_S_PUMP, UI_S_PUMP, UI_S_PUMP, UI_S_VALUES), ROW_GO(UI_S_STAGE), ROW_BTN, ROW_ENC } },
+    { { ROW_SETUP, ROW_GO(UI_S_STAGE), ROW_BTN, ROW_ENC_SETUP },      /* SETUP (plan 07-06): one page */
+      { ROW_SETUP, ROW_GO(UI_S_STAGE), ROW_BTN, ROW_ENC_SETUP } },
 };
 
 const ui_block *layers_help(uint32_t screen, uint32_t page)
 {
-    return help_tab[screen < 5u ? screen : 0u][page == 2u ? 1 : 0];
+    return help_tab[screen < LAYERS_HELP_SCREENS ? screen : 0u][page == 2u ? 1 : 0];
 }

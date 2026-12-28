@@ -17,7 +17,8 @@ enum ui_lens { UI_LENS_10, UI_LENS_25, UI_LENS_50, UI_LENS_HALF_STEP };
 /* the status band's clock (plan 07-04, docs/MIDI.md "Clock in"): the source's name, underlined when locked; LOST (a
  * clock that stopped sending F8, the tempo held) and EXT (a clock the panel's STOP set aside until FA / FB) by name */
 enum ui_clock { UI_CLOCK_INT, UI_CLOCK_USB, UI_CLOCK_TRS, UI_CLOCK_EXT, UI_CLOCK_LOST, UI_CLOCKS };
-enum ui_screen { UI_SCREEN_STAGE, UI_SCREEN_TIME, UI_SCREEN_PITCH, UI_SCREEN_SOUND, UI_SCREEN_SIGNAL };
+enum ui_screen { UI_SCREEN_STAGE, UI_SCREEN_TIME, UI_SCREEN_PITCH, UI_SCREEN_SOUND, UI_SCREEN_SIGNAL,
+                 UI_SCREEN_SETUP };   /* SETUP: GLO (plan 07-06) */
 
 #define UI_NOTES_MAX   128   /* a KIT page: 16 steps x 8 instruments */
 #define UI_PAGE_STEPS  16
@@ -288,6 +289,17 @@ typedef struct ui_block {
     uint32_t keys;
 } ui_block;
 
+/* SETUP (plan 07-06, docs/UI.md "SETUP"): bands 1-4 are rows of a list, a name left (label glyphs) and its value
+ * right (a word in label glyphs, or the number in big digits); the cursor row framed and white, the others grey.
+ * Never red, never worn */
+#define UI_SETUP_NUM 0xFEu            /* a row's val: the number num instead of a word */
+typedef struct ui_setup {
+    uint8_t name[4];                  /* enum ui_str_id; UI_KNOB_BLANK: no row in that band */
+    uint8_t val[4];                   /* enum ui_str_id, UI_SETUP_NUM (num), UI_KNOB_BLANK (nothing) */
+    uint16_t num;                     /* the number row's value in tenths (the tempo: 1205 is 120.5) */
+    uint8_t cursor;                   /* the band (0..3) of the cursor row */
+} ui_setup;
+
 typedef struct ui_stage {
     ui_lane lane[UI_TRACKS];
     uint8_t focus;            /* enum ui_track */
@@ -331,6 +343,8 @@ typedef struct ui_stage {
     uint8_t ovl;
     uint16_t hi;
     const ui_block *blk;
+    /* SETUP (screen = UI_SCREEN_SETUP; plan 07-06) */
+    ui_setup setup;
 } ui_stage;
 
 #define UI_KNOB_BLANK 0xFFu       /* a knob with no meaning now: its column is left empty; as edit_unit: no unit */

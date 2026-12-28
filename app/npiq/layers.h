@@ -84,6 +84,7 @@ uint32_t layers_breath(uint32_t ms);
 extern const uint16_t layers_breath_tab[LAYERS_BREATH_N];
 
 /* HOME held (plan 07-05 AC-4): the help's UI_BLOCKS blocks for screen (enum ui_screen) and page (1, 2; 0 = 1) */
+#define LAYERS_HELP_SCREENS 6u   /* STAGE, TIME, PITCH, SOUND, SIGNAL, SETUP (plan 07-06) */
 const ui_block *layers_help(uint32_t screen, uint32_t page);
 
 #endif

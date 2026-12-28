@@ -571,8 +571,35 @@ def tape(d):
           f"none otherwise; the figure {fig} px and the wave {wave} px in the TAPE's colour")
 
 
+def same(a_path, b_path, min_s="5.5", differ=None):
+    """plan 07-06 AC-3: two recordings of the simulator, each from its first non-zero sample (the recordings may start
+    a block apart), equal sample for sample over their common length, at least min_s seconds of it. With differ: a
+    third recording (another tempo) that must NOT be equal: the comparison bites."""
+    def from_sound(p):
+        ch, bits, s = read_wav(p)
+        i = next((k for k, v in enumerate(s) if v), len(s))
+        return ch, s[i - i % ch:]
+    ca, a = from_sound(a_path)
+    cb, b = from_sound(b_path)
+    n = min(len(a), len(b))
+    if ca != cb or n < float(min_s) * 44100 * ca:
+        sys.exit(f"FAIL same: {n // max(ca, 1)} common frames (want {min_s} s) or channels {ca} / {cb}")
+    if a[:n] != b[:n]:
+        k = next(i for i in range(n) if a[i] != b[i])
+        sys.exit(f"FAIL same: {a_path} and {b_path} differ at sample {k} of {n}")
+    if differ:
+        cc, c = from_sound(differ)
+        m = min(n, len(c))
+        if c[:m] == a[:m]:
+            sys.exit(f"FAIL same: {differ} equals {a_path}: the comparison does not tell tempos apart")
+    print(f"same ok: {a_path} = {b_path} over {n // ca} frames from the first sound" +
+          (f"; {differ} differs" if differ else ""))
+
+
 def main():
-    if len(sys.argv) == 3 and sys.argv[1] == "tape":
+    if len(sys.argv) in (4, 5) and sys.argv[1] == "same":
+        same(sys.argv[2], sys.argv[3], differ=sys.argv[4] if len(sys.argv) == 5 else None)
+    elif len(sys.argv) == 3 and sys.argv[1] == "tape":
         tape(sys.argv[2])
     elif len(sys.argv) == 4 and sys.argv[1] == "png":
         png(sys.argv[2], sys.argv[3])
@@ -597,7 +624,7 @@ def main():
     elif len(sys.argv) == 3 and sys.argv[1] == "wear_ui":
         wear_ui(sys.argv[2])
     else:
-        sys.exit("usage: check_app_sim.py png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR | keys DIR | time DIR | time2 DIR | pitch DIR REF.png | sound DIR REF.png | signal DIR | wear_ui DIR | tape DIR")
+        sys.exit("usage: check_app_sim.py same A.wav B.wav [OTHER.wav] | png SIM REF | audio SIM.wav CORE.wav | controls DIR | steps DIR | keys DIR | time DIR | time2 DIR | pitch DIR REF.png | sound DIR REF.png | signal DIR | wear_ui DIR | tape DIR")
 
 
 if __name__ == "__main__":

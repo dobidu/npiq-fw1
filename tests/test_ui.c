@@ -715,7 +715,7 @@ static void ovl_check(const char *name, const ui_block *t, uint16_t hi)
 static void test_overlay(void)
 {
     static const uint8_t screens[] = { UI_SCREEN_STAGE, UI_SCREEN_TIME, UI_SCREEN_PITCH, UI_SCREEN_SOUND,
-                                       UI_SCREEN_SIGNAL };
+                                       UI_SCREEN_SIGNAL, UI_SCREEN_SETUP };
     char name[32];
     uint32_t s, k, arg, all_w = layers_whites(0, STEPS_PAGE);
     T_CHECK(UI_S_COUNT < UI_KNOB_BLANK, "%d strings: an id must stay below UI_KNOB_BLANK", (int)UI_S_COUNT);

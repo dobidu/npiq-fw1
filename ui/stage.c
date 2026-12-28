@@ -42,12 +42,12 @@ int ui_lens_tenths(const ui_stage *m)
 
 /* ---- band 0: knobs ------------------------------------------------------------------------------------ */
 
-/* +20, -7, 0: at most 4 characters (sign and three digits) */
-static void format_value(int v, char out[5])
+/* +20, -7, 0: at most 4 characters (sign and three digits); unsigned (the tempo, plan 07-06): no + */
+static void format_value(int v, char out[5], int plus)
 {
     int n = 0, d = 100, started = 0;
     v = stage_clamp(v, -999, 999);
-    if (v > 0)
+    if (v > 0 && plus)
         out[n++] = '+';
     else if (v < 0) {
         out[n++] = '-';
@@ -72,7 +72,7 @@ static void knob_band(const ui_stage *m, ui_band *b)
         uint16_t c = m->held && i < 2 ? UI_C_RED : UI_C_TEXT;   /* a held step's lock and chance: red */
         if (m->edit == i) {
             char v[5];
-            format_value(m->edit_value, v);
+            format_value(m->edit_value, v, m->edit_unit != UI_S_BPM);
             ui_text(b, x + 1, b->y0 + 2, UI_TEXT_BIG, v, c, UI_C_BLACK, x1);
             if (m->edit_unit < UI_S_COUNT)   /* a count (rico) has no unit */
                 ui_text(b, x + 1, b->y0 + 27, UI_TEXT_LABEL, ui_str((enum ui_str_id)m->edit_unit), c, UI_C_BLACK, x1);
@@ -85,6 +85,43 @@ static void knob_band(const ui_stage *m, ui_band *b)
         ui_rect(b, UI_MORPH_X, b->y0 + UI_MORPH_Y, UI_MORPH_W, UI_MORPH_H, UI_C_GRID);
         if (w)
             ui_fill(b, UI_MORPH_X + 1, b->y0 + UI_MORPH_Y + 1, w, UI_MORPH_H - 2, UI_C_TEXT);
+    }
+}
+
+/* ---- bands 1-4: SETUP's rows (plan 07-06) ----------------------------------------------------------------- */
+
+/* tenths as 120.5 (0..9999) */
+static void format_tenths(unsigned v, char out[7])
+{
+    int n = 0;
+    v = v > 9999u ? 9999u : v;
+    if (v >= 1000u)
+        out[n++] = (char)('0' + v / 1000u);
+    if (v >= 100u)
+        out[n++] = (char)('0' + v / 100u % 10u);
+    out[n++] = (char)('0' + v / 10u % 10u);
+    out[n++] = '.';
+    out[n++] = (char)('0' + v % 10u);
+    out[n] = '\0';
+}
+
+static void setup_band(const ui_stage *m, int band, ui_band *b)
+{
+    const ui_setup *s = &m->setup;
+    int r = band - 1, cur = r == s->cursor;
+    uint16_t c = cur ? UI_C_TEXT : UI_C_MUTED;
+    if (s->name[r] >= UI_S_COUNT)
+        return;
+    if (cur)
+        ui_rect(b, 2, b->y0 + 2, UI_W - 4, UI_BAND_H - 4, UI_C_TEXT);
+    ui_text(b, 10, b->y0 + 14, UI_TEXT_LABEL, ui_str((enum ui_str_id)s->name[r]), c, UI_C_BLACK, UI_W / 2 - 1);
+    if (s->val[r] == UI_SETUP_NUM) {
+        char v[7];
+        format_tenths(s->num, v);
+        ui_text(b, UI_W - 10 - ui_text_width(UI_TEXT_BIG, v), b->y0 + 8, UI_TEXT_BIG, v, c, UI_C_BLACK, UI_W - 6);
+    } else if (s->val[r] < UI_S_COUNT) {
+        const char *w = ui_str((enum ui_str_id)s->val[r]);
+        ui_text(b, UI_W - 10 - ui_text_width(UI_TEXT_LABEL, w), b->y0 + 14, UI_TEXT_LABEL, w, c, UI_C_BLACK, UI_W - 6);
     }
 }
 
@@ -399,7 +436,7 @@ static void pitch_value(const ui_pitch *pt, int i, ui_band *b, int x, int y, int
     int v = pt->kval[i];
     switch (pt->kfmt[i]) {
     case UI_KF_INT:
-        format_value(v, num);
+        format_value(v, num, 1);
         if (num[0] == '+')   /* a setting, not a DEVIATION: no plus */
             num[0] = ' ';
         ui_text(b, x, y, UI_TEXT_LABEL, num[0] == ' ' ? num + 1 : num, c, UI_C_BLACK, x1);
@@ -1376,7 +1413,7 @@ static void status_band(const ui_stage *m, ui_band *b)
     char bpm[5];
     uint16_t lit = UI_C_TEXT, off = UI_C_GRID;
 
-    format_value(m->bpm, bpm);   /* bpm > 0: no sign */
+    format_value(m->bpm, bpm, 1);   /* bpm > 0: no sign */
     ui_text(b, 2, b->y0 + 2, UI_TEXT_BIG, bpm[0] == '+' ? bpm + 1 : bpm, UI_C_TEXT, UI_C_BLACK, 49);
     ui_text(b, 2, b->y0 + 27, UI_TEXT_LABEL, ui_str(UI_S_BPM), UI_C_TEXT, UI_C_BLACK, 49);
 
@@ -1483,6 +1520,10 @@ void ui_stage_band(const ui_stage *m, int band, ui_band *out)
     else if (band >= 1 && band <= 4 && m->ovl != UI_OVL_NONE && m->blk) {
         ovl_band(m, band, out);          /* the one gate (07-05 audit M2): every source of a redraw draws this */
         return;                          /* text: never worn (AC-15) */
+    }
+    else if (band >= 1 && band <= 4 && m->screen == UI_SCREEN_SETUP) {
+        setup_band(m, band, out);
+        return;                          /* text: never worn */
     }
     else if (band >= 1 && band <= 4 && m->screen == UI_SCREEN_SIGNAL)
         signal_band(m, band, out);

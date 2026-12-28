@@ -1,0 +1,382 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SETUP (plan 07-06, docs/APP.md "SETUP and the opening"): GLO opens a list of the settings, one row a band; SELECT
+# moves the cursor (it wraps, a fifth row scrolls), KNOB 1 or OCT+ changes the row at once, OCT- or GLO goes back to
+# the screen and page it was opened from. The settings are bits of settings_t.rsv[0] (0: the behaviour before 07-06),
+# written at the leave, stopped and settled (RT-01); "power" brings them back. The tempo: STAGE page 2 KNOB 2 (1 BPM a
+# detent, 0.1 with SEL) and SETUP's row, one undo gesture, refused while an external clock leads.
+master 4096
+wait 1500
+expect screen 0
+expect settings_bits 0
+expect lit_glo 0
+expect bpm100 12400
+# ---- AC-1: GLO opens SETUP: the rows, the cursor on clean, GLO lit, two bands a frame
+tap GLO
+wait 100
+expect screen 5
+expect setup_row 0
+expect setup_top 0
+expect setup_val 0
+expect lit_glo 1
+expect bands_max 2
+expect dirty 0
+shot setup.png
+# SELECT: the cursor moves, scrolls at the fifth row, wraps both ways
+spin SELECT 2
+wait 50
+expect setup_row 2
+expect setup_top 0
+expect dirty 0
+shot setup-cursor2.png
+spin SELECT 2
+wait 50
+expect setup_row 4
+expect setup_top 1
+spin SELECT 1
+wait 50
+expect setup_row 0
+expect setup_top 0
+spin SELECT -1
+wait 50
+expect setup_row 4
+expect setup_top 1
+# about: read only (KNOB 1 and OCT+ do nothing, counted)
+spin K1 1
+wait 50
+tap OCT+
+wait 50
+expect su_ro 2
+expect setup_val 0
+expect su_flags 0
+expect settings_bits 0
+# OCT- back: the STAGE, page 1; GLO no longer lit; nothing written (no change)
+tap OCT-
+wait 100
+expect screen 0
+expect stpage 1
+expect lit_glo 0
+wait 700
+expect set_bits -1
+# from TIME's page 2: GLO opens, GLO goes back to TIME page 2; OCT- / OCT+ do not move the octave or the page there
+tap ENV
+wait 50
+tap ENV
+wait 50
+expect screen 1
+expect page_now 2
+tap GLO
+wait 50
+expect screen 5
+tap GLO
+wait 100
+expect screen 1
+expect page_now 2
+tap HOME
+wait 100
+expect screen 0
+# the STAGE's page 2: back there too
+tap HOME
+wait 50
+expect stpage 2
+tap GLO
+wait 50
+tap OCT-
+wait 100
+expect screen 0
+expect stpage 2
+tap HOME
+wait 100
+expect stpage 1
+# ---- HOME held on SETUP: its help; a LAYER held: its legend, as on any screen
+tap GLO
+wait 50
+press HOME
+wait 400
+expect legend 2
+release HOME
+wait 100
+expect legend 0
+expect screen 5
+press ARP
+wait 400
+expect legend 1
+release ARP
+wait 100
+expect legend 0
+expect screen 5
+# ---- AC-2: CLEAN SCREEN through the row (the same as "clean 1"), written at the leave, kept by power
+spin SELECT 1
+wait 50
+expect setup_row 0
+spin K1 1
+wait 50
+expect clean 1
+expect settings_bits 1
+expect setup_val 1
+expect su_flags 1
+expect set_bits -1
+tap GLO
+wait 100
+expect screen 0
+wait 600
+expect set_bits 1
+spin ALGO 100
+wait 300
+expect wear_ui 100
+shot setup-clean-row.png
+power
+wait 1500
+expect settings_bits 1
+expect clean 1
+expect set_bits 1
+# the same picture through the host command: the row off, then "clean 1"
+tap GLO
+wait 50
+spin K1 1
+wait 50
+expect clean 0
+tap GLO
+wait 600
+expect set_bits 0
+clean 1
+spin ALGO 100
+wait 300
+expect wear_ui 100
+shot setup-clean-cmd.png
+clean 0
+spin ALGO -100
+wait 300
+# a record from a later firmware: unknown bits and rsv[1] read as 0, the known ones kept
+set_raw 255
+power
+wait 1500
+expect settings_bits 7
+expect clean 1
+expect midi_off 1
+expect status_clock 0
+set_raw 0
+power
+wait 1500
+expect settings_bits 0
+expect clean 0
+expect midi_off 0
+# a failed write: the bits stay in RAM, the next leave writes them
+flash_fail 1
+tap GLO
+wait 50
+spin K1 1
+wait 50
+tap GLO
+wait 600
+expect su_flags 3
+expect set_bits 0
+expect clean 1
+flash_fail 0
+tap GLO
+wait 50
+tap GLO
+wait 600
+expect su_flags 0
+expect set_bits 1
+tap GLO
+wait 50
+spin K1 1
+wait 50
+tap GLO
+wait 600
+expect set_bits 0
+expect clean 0
+# ---- AC-3: the tempo on the STAGE's page 2, KNOB 2: 1 BPM a detent, 0.1 with SEL; the label; SETUP shows it
+tap HOME
+wait 50
+expect stpage 2
+expect k2_label 1
+spin K2 2
+wait 50
+expect bpm100 12600
+expect edit 1
+press SEL
+wait 20
+spin K2 5
+wait 50
+release SEL
+wait 50
+expect bpm100 12650
+expect morph 0
+spin K2 1000
+wait 50
+expect bpm100 30000
+spin K2 -1000
+wait 50
+expect bpm100 2000
+spin K2 1000
+wait 50
+spin K2 -180
+wait 50
+expect bpm100 12000
+tap GLO
+wait 50
+spin SELECT 1
+wait 50
+expect setup_row 1
+expect setup_val 12000
+spin K1 -1
+wait 50
+expect bpm100 11900
+tap OCT+
+wait 50
+expect bpm100 12000
+expect su_flags 0
+tap GLO
+wait 1200
+# one gesture: the turns within 1 s are one undo (SAVE held, no key), back to the tempo before
+spin K2 3
+wait 200
+spin K2 3
+wait 1200
+expect bpm100 12600
+press SAVE
+wait 400
+release SAVE
+wait 100
+expect bpm100 12000
+press SAVE
+wait 400
+release SAVE
+wait 100
+expect bpm100 12600
+# saved with the project, back with power
+tap SAVE
+wait 1000
+expect save_rc 0
+power
+wait 1500
+expect bpm100 12600
+# ---- refused while an external clock leads: the label says ext, the measured tempo kept
+tap HOME
+wait 50
+expect stpage 2
+clock 48 21
+expect clk_src 1
+expect k2_label 2
+spin K2 5
+wait 10
+expect tempo_refused 1
+expect bpm100 >11850
+expect bpm100 <11960
+wait 2000
+expect clk_src 0
+expect k2_label 1
+tap HOME
+wait 100
+# ---- AC-4: clock int: F8 / FA / FC counted and ignored, the status band says int, PLAY works, the tempo control too
+tap GLO
+wait 50
+spin SELECT 2
+wait 50
+expect setup_row 2
+spin K1 1
+wait 50
+expect settings_bits 2
+expect status_clock 0
+tap GLO
+wait 600
+expect set_bits 2
+clock 48 21
+expect clk_int_drops 48
+expect clk_src 0
+expect status_clock 0
+midi USB FA
+clock 4 21
+wait 50
+expect play 0
+expect clk_int_drops 53
+tap PLAY
+wait 100
+expect play 1
+midi USB FC
+wait 50
+expect play 1
+tap PLAY
+wait 100
+expect play 0
+power
+wait 1500
+expect settings_bits 2
+clock 10 21
+expect clk_int_drops 10
+expect clk_src 0
+tap GLO
+wait 50
+spin SELECT 2
+wait 50
+spin K1 1
+wait 50
+tap GLO
+wait 600
+expect settings_bits 0
+expect set_bits 0
+# ---- AC-4: midi off while the beat plays: the owed note-offs and Stop leave first, then nothing new (notes, clock,
+# CC); MIDI in still plays; back on, the clock goes out again
+tap PLAY
+wait 1000
+expect play 1
+expect midi_sent >20
+tap GLO
+wait 50
+spin SELECT 1
+wait 50
+expect setup_row 3
+expect setup_val 0
+spin K1 1
+wait 100
+expect midi_off 1
+expect setup_val 1
+expect midi_owed 0
+expect midi_waiting 0
+expect msent_snap 0
+wait 1000
+expect msent_since 0
+spin ALGO 20
+wait 100
+expect midi_cc_out 0
+midi USB 91 40 64
+wait 50
+expect midi_in_notes 1
+midi USB 81 40 00
+wait 100
+expect msent_since 0
+spin K1 1
+wait 1000
+expect midi_off 0
+expect msent_since >20
+spin ALGO -20
+tap PLAY
+wait 200
+expect play 0
+# ---- RT-01: a change left while playing is written only once stopped and settled
+tap PLAY
+wait 200
+expect play 1
+spin SELECT -3
+wait 50
+expect setup_row 0
+spin K1 1
+wait 50
+expect clean 1
+tap GLO
+wait 1000
+expect set_bits 0
+tap PLAY
+wait 200
+expect play 0
+expect set_bits 0
+wait 700
+expect set_bits 1
+tap GLO
+wait 50
+spin K1 1
+wait 50
+tap GLO
+wait 700
+expect set_bits 0

@@ -22,6 +22,7 @@
 #include "../../ui/stage.h"
 #include "../../ui/strings.h"
 #include "../../ui/wear.h"
+#include "../../ui/opening.h"
 #include "live.h"
 #include "steps.h"
 #include "keys.h"
@@ -71,6 +72,7 @@ static int render_hold;
 static midi_out mo;
 static npiq_midi_ent mtap_e[MIDI_TAP_CAP];
 static volatile uint32_t midi_listen;    /* the main loop's: someone listens on USB (plat_midi_out_room) */
+static volatile uint8_t midi_off_rt;     /* the main loop's: SETUP's midi off (plan 07-06), read by the render */
 static volatile uint32_t midi_tape_req;  /* the main loop's: a panel TAPE key, (count << 16 | vel << 8 | slice) */
 static uint32_t midi_tape_seen;          /* the render's */
 static uint32_t midi_tick_dropped, midi_rt_full;   /* the tick's */
@@ -347,7 +349,24 @@ static struct {
     uint32_t mask_b, mask_k;             /* pressed while HOME is held: ignored until let go */
     uint32_t keys;                       /* the keys input() last saw (the masked ones out) */
     uint32_t dim_ns;                     /* the breath's pulse last set (plat_dim_ns only when it changes: audit S1) */
+    /* SETUP (plan 07-06) */
+    uint8_t su_row, su_top;              /* the cursor's row (0..SU_ROWS - 1); the row band 1 shows */
+    uint8_t su_from;                     /* the screen SETUP was opened from; bit 4: it was on its page 2 */
+    uint8_t su_flags;                    /* SU_CHANGED, SU_FAILED */
+    /* the opening (plan 07-06) */
+    uint8_t open_state, open_band;       /* OPEN_TODO (0: as a boot finds it), OPEN_RUN, OPEN_DONE; the pass's next band */
+    uint32_t open_t0, open_t;            /* the first frame's time; the time the current screen pass draws (audit M4) */
 } ui;
+enum { OPEN_TODO, OPEN_RUN, OPEN_DONE };
+static void setup_bits_apply(void);
+static void opening_input(void);
+#ifdef PLAT_HOST
+static uint32_t su_ro, tempo_refused, clk_int_drops, open_skips, msent_snap;   /* host checks (expects) */
+static uint8_t open_host;                /* "opening 1": the simulator runs the opening (kept by reboot; docs/APP.md) */
+#define HOST_COUNT(x) ((x)++)
+#else
+#define HOST_COUNT(x) ((void)0)
+#endif
 #define LAY_NONE 0u
 #define HOLD_MS KEYS_REC_TAP_MS          /* a LAYER button or HOME held this long shows its legend or the help */
 enum { HOME_UP, HOME_HELD, HOME_IGN };
@@ -921,6 +940,14 @@ typedef struct {
     uint8_t rsv[2];
 } settings_t;
 typedef char settings_size_kept[sizeof(settings_t) == 8u ? 1 : -1];
+/* SETUP's settings (plan 07-06), bits of rsv[0]: 0 is the behaviour before 07-06 (a record from before reads so);
+ * unknown bits and rsv[1] are read as 0 */
+#define SET_CLEAN    0x01u               /* CLEAN SCREEN: the wear visual off */
+#define SET_CLK_INT  0x02u               /* clock int: incoming F8 / FA / FB / FC / SPP ignored (counted) */
+#define SET_MIDI_OFF 0x04u               /* midi out off: nothing new goes out; MIDI in still plays */
+#define SET_BITS     (SET_CLEAN | SET_CLK_INT | SET_MIDI_OFF)
+#define SU_CHANGED   1u                  /* ui.su_flags: a setting changed since SETUP opened */
+#define SU_FAILED    2u                  /* the last settings write failed: the next leave writes again */
 static settings_t set;
 #define TUN_MAGIC 0x5451504Eu            /* "NPQT": OBJ_TUNING, the user TUNINGs (8 tables) */
 #define TUN_VERSION 1u
@@ -994,11 +1021,13 @@ static void settings_load(void)
     if (plat_store_load(OBJ_SETTINGS, &set, sizeof set) != (int)sizeof set || set.magic != SET_MAGIC) {
         set.magic = SET_MAGIC;
         set.slot = 0;
+        set.rsv[0] = 0;
     }
     if (set.slot >= APP_PROJECTS)
         set.slot = 0;
     set.version = SET_VERSION;
-    set.rsv[0] = set.rsv[1] = 0;
+    set.rsv[0] &= (uint8_t)SET_BITS;     /* plan 07-06 (audit M1): the known bits kept, the rest cleared */
+    set.rsv[1] = 0;
 }
 
 /* OBJ_TUNING: taken whole if its size and version are this build's, each offset held in range; else 12-TET */
@@ -1287,8 +1316,11 @@ static void slots_frame(void)
     }
     if (sv.set_dirty && now - sv.slot_at >= SLOT_HOLD_MS) {   /* browsing the slots writes once, at the end */
         set.slot = sv.slot;
-        if (plat_store_save(OBJ_SETTINGS, &set, sizeof set) != 0)
+        if (plat_store_save(OBJ_SETTINGS, &set, sizeof set) != 0) {
             sv.save_rc = -5;             /* (not retried every frame: the next save or load writes it) */
+            ui.su_flags |= SU_FAILED;    /* and the next leave of SETUP (plan 07-06 audit S5); the bits stay in RAM */
+        } else
+            ui.su_flags &= (uint8_t)~SU_FAILED;
         sv.set_dirty = 0;
     }
 }
@@ -1483,6 +1515,7 @@ void app_init(void)
     /* plan 07-02: the settings (the current slot), the user TUNINGs, then the current slot's project; an empty or
      * refused slot boots the demo beat as before */
     settings_load();
+    setup_bits_apply();                  /* plan 07-06: CLEAN SCREEN, midi off as saved, before the first frame */
     tuning_load();
     slots_scan();
     sv.slot = set.slot;
@@ -1607,8 +1640,11 @@ static void time_knob(int k, int f, int i, int e)
 /* ENV opens TIME for the focus TRACK on page 1, HOME brings the STAGE back (plan 03-06); ENV in TIME turns the page,
  * 1 <-> 2 (plan 03-07). LFO opens PITCH on page 1, LFO again turns its page (plan 04-07). Every band is redrawn, two
  * a frame */
+static void setup_left(void);
 static void set_screen(int screen)
 {
+    if (ui.m.screen == UI_SCREEN_SETUP && screen != UI_SCREEN_SETUP)
+        setup_left();                    /* plan 07-06: leaving SETUP, by any button */
     if (ui.m.screen == (uint8_t)screen) {
         if (screen == UI_SCREEN_TIME) {  /* ENV again: the other page */
             ui.tpage = (uint8_t)(ui.tpage == 2u ? 1u : 2u);
@@ -1649,6 +1685,147 @@ static void set_screen(int screen)
     ui.m.step_ms10 = live_step_ms10(view(), ui.m.focus, bpm100);
     ui.m.edit = -1;
     ui.dirty |= 0x3Fu;
+}
+
+/* ------------------------------------------------------------------ SETUP --- */
+/* plan 07-06 (docs/APP.md "SETUP and the opening"): GLO opens a list of the settings, one row a band (a fifth row
+ * scrolls). SELECT moves the cursor (it wraps); KNOB 1 or OCT+ changes the row at once (a toggle flips, the tempo
+ * steps 1 BPM, 0.1 with SEL); OCT- or GLO goes back to the screen and page SETUP was opened from. Leaving with a
+ * change (or after a failed write) asks the settings write: slots_frame takes it stopped and settled (RT-01) */
+enum { SU_CLEAN, SU_TEMPO, SU_CLOCK, SU_MIDI, SU_ABOUT, SU_ROWS };
+enum { SU_TOGGLE, SU_NUMBER, SU_READ };
+static const struct { uint8_t name, kind, bit, on, off; } su_rows[SU_ROWS] = {
+    { UI_S_CLEAN, SU_TOGGLE, SET_CLEAN, UI_S_ON, UI_S_OFF },
+    { UI_S_TEMPO, SU_NUMBER, 0, 0, 0 },
+    { UI_S_CLOCK, SU_TOGGLE, SET_CLK_INT, UI_S_CLK_INT, UI_S_AUTO },
+    { UI_S_MIDI, SU_TOGGLE, SET_MIDI_OFF, UI_S_OFF, UI_S_ON },   /* the bit set: out off */
+    { UI_S_ABOUT, SU_READ, 0, UI_S_VERSION, UI_S_VERSION },
+};
+
+static int clock_int(void)
+{
+    return (set.rsv[0] & SET_CLK_INT) != 0u;
+}
+
+/* an external clock leads the tempo: the tempo control is refused and its column says ext */
+static int clock_leads(void)
+{
+    return !clock_int() && clockin_source(&cin) != CI_SRC_INT;
+}
+
+/* the bits into the app's state (at boot, and at each change) */
+static void setup_bits_apply(void)
+{
+    ui.clean = (uint8_t)((set.rsv[0] & SET_CLEAN) != 0u);
+    midi_off_rt = (uint8_t)((set.rsv[0] & SET_MIDI_OFF) != 0u);
+}
+
+/* the tempo, hundredths (decision 1). The panel's (STAGE page 2 KNOB 2, SETUP's tempo row): refused while an
+ * external clock leads; a turn's first detent opens a gesture of the undo (slots_gesture's rule, before the change:
+ * audit S1); the LANES follow the step's new length. The host's "bpm N" (panel 0): as before 07-06. Both write the
+ * render's word now (npiq_set_bpm): it takes it at its next block start */
+static int tempo_set(int32_t v, int panel)
+{
+    if (panel && clock_leads()) {
+        HOST_COUNT(tempo_refused);
+        return 0;
+    }
+    v = clampi(v, (int)NPIQ_BPM100_MIN, (int)NPIQ_BPM100_MAX);
+    if (panel) {
+        if ((uint32_t)v == bpm100)
+            return 0;
+        slots_gesture(view());           /* the undo's snapshot holds the tempo before this turn */
+    }
+    bpm100 = (uint32_t)v;
+    npiq_set_bpm(&eng, bpm100);
+    if (panel) {
+        ui.m.step_ms10 = live_step_ms10(view(), ui.m.focus, bpm100);
+        lanes_all();
+    }
+    return 1;
+}
+
+/* the rows bands 1-4 show, from su_top; the changed bands redrawn */
+static void setup_rows(void)
+{
+    ui_setup n;
+    uint32_t i;
+    for (i = 0; i < 4u; i++) {
+        uint32_t r = ui.su_top + i;
+        n.name[i] = n.val[i] = UI_KNOB_BLANK;
+        if (r >= SU_ROWS)
+            continue;
+        n.name[i] = su_rows[r].name;
+        n.val[i] = su_rows[r].kind == SU_NUMBER ? (uint8_t)UI_SETUP_NUM
+                   : (set.rsv[0] & su_rows[r].bit) ? su_rows[r].on : su_rows[r].off;
+    }
+    n.num = (uint16_t)((bpm100 + 5u) / 10u);
+    n.cursor = (uint8_t)(ui.su_row - ui.su_top);
+    for (i = 0; i < 4u; i++)
+        if (n.name[i] != ui.m.setup.name[i] || n.val[i] != ui.m.setup.val[i] || (n.val[i] == UI_SETUP_NUM &&
+            n.num != ui.m.setup.num) || ((i == n.cursor) != (i == ui.m.setup.cursor)))
+            ui.dirty |= (uint8_t)(1u << (i + 1u));
+    ui.m.setup = n;
+}
+
+static void setup_open(void)
+{
+    uint32_t s = ui.m.screen;
+    uint32_t pg = s == UI_SCREEN_TIME ? ui.tpage : s == UI_SCREEN_PITCH ? ui.ppage : s == UI_SCREEN_SOUND ? ui.spage :
+                  s == UI_SCREEN_SIGNAL ? ui.gpage : ui.stpage;
+    ui.su_from = (uint8_t)(s | (pg == 2u ? 0x10u : 0u));
+    ui.su_flags &= (uint8_t)~SU_CHANGED;
+    set_screen(UI_SCREEN_SETUP);
+    setup_rows();
+}
+
+/* leaving SETUP (set_screen): a change, or a failed write before, asks the settings write */
+static void setup_left(void)
+{
+    if (ui.su_flags) {
+        sv.set_dirty = 1;
+        sv.slot_at = plat_ms() - SLOT_HOLD_MS;   /* no browsing wait: as soon as stopped and settled */
+    }
+}
+
+/* OCT- or GLO: back to the screen and the page SETUP was opened from */
+static void setup_back(void)
+{
+    int from = ui.su_from & 0x0F;
+    set_screen(from);
+    if (ui.su_from & 0x10u)
+        set_screen(from);                /* that screen again: its page 2, as its button does */
+}
+
+static void setup_cursor(int e)
+{
+    ui.su_row = (uint8_t)((ui.su_row + e % (int)SU_ROWS + (int)SU_ROWS) % (int)SU_ROWS);
+    if (ui.su_row < ui.su_top)
+        ui.su_top = ui.su_row;
+    else if (ui.su_row >= ui.su_top + 4u)
+        ui.su_top = (uint8_t)(ui.su_row - 3u);
+    setup_rows();
+    ui.dirty |= 1u;                      /* KNOB 1's label: the row */
+}
+
+/* KNOB 1 turned e detents, or OCT+ (e = 1): the cursor's row changes at once */
+static void setup_change(int e, int sel)
+{
+    uint32_t r = ui.su_row;
+    if (su_rows[r].kind == SU_TOGGLE) {
+        set.rsv[0] ^= su_rows[r].bit;
+        ui.su_flags |= SU_CHANGED;
+        setup_bits_apply();
+        if (su_rows[r].bit == SET_MIDI_OFF && midi_off_rt)
+            midi_all_off(&mo);           /* audit M2: the owed offs leave first (the render: midi_take) */
+        if (su_rows[r].bit == SET_CLK_INT)
+            ui.dirty |= 1u << 5;         /* the status band's clock */
+    } else if (su_rows[r].kind == SU_NUMBER) {
+        if (tempo_set((int32_t)bpm100 + e * (sel ? 10 : 100), 1))
+            show_edit(0, (int)((bpm100 + 50u) / 100u), UI_S_BPM);
+    } else
+        HOST_COUNT(su_ro);               /* about: read only */
+    setup_rows();
 }
 
 static void set_focus(int f)
@@ -1694,6 +1871,11 @@ static void labels(void)
     want_l[3] = (uint8_t)(held ? UI_KNOB_BLANK : time ? UI_S_RICO : UI_S_DIV);
     if (ui.m.screen == UI_SCREEN_STAGE && ui.stpage == 2u && !held) {   /* page 2: the morph (plan 07-01) */
         want_l[0] = UI_S_MORPH;
+        want_l[1] = (uint8_t)(clock_leads() ? UI_S_CLK_EXT : UI_S_TEMPO);   /* the tempo (plan 07-06) */
+        want_l[2] = want_l[3] = UI_KNOB_BLANK;
+    }
+    if (ui.m.screen == UI_SCREEN_SETUP && !held) {   /* SETUP (plan 07-06): KNOB 1 changes the cursor's row */
+        want_l[0] = su_rows[ui.su_row].name;
         want_l[1] = want_l[2] = want_l[3] = UI_KNOB_BLANK;
     }
     if (time && ui.tpage == 2u && !held) {   /* page 2: the ball (plan 03-07) */
@@ -1743,7 +1925,8 @@ static void lights(uint32_t btn)
                  (rec_shown() ? 1u << B_REC : 0u) | (ui.m.screen == UI_SCREEN_TIME ? 1u << B_ENV : 0u) |
                  (ui.m.screen == UI_SCREEN_PITCH ? 1u << B_LFO : 0u) |
                  (ui.m.screen == UI_SCREEN_SOUND ? 1u << B_EDIT : 0u) |
-                 (ui.m.screen == UI_SCREEN_SIGNAL ? 1u << B_FX : 0u);
+                 (ui.m.screen == UI_SCREEN_SIGNAL ? 1u << B_FX : 0u) |
+                 (ui.m.screen == UI_SCREEN_SETUP ? 1u << B_GLO : 0u);
     if (st.mode == STEPS_MODE_STEPS)
         steps_leds(&st, shown(), ui.m.focus, eng.playhead[ui.m.focus], &ui.led_bright, &ui.led_mid, &ui.led_dim);
     else
@@ -1915,9 +2098,10 @@ static void arp_button(uint32_t btn, uint32_t keys, int sel)
  * ignored until let go (the knobs and encoders still work). Returns 1 for a tap */
 static int home_frame(uint32_t raw, uint32_t rawk, uint32_t now)
 {
-    int hd = (int)(raw >> B_HOME & 1u), tap = 0;
+    int hd, tap = 0;
     ui.mask_b &= raw;                    /* let go: heard again */
     ui.mask_k &= rawk;
+    hd = (int)((raw & ~ui.mask_b) >> B_HOME & 1u);   /* (plan 07-06: HOME masked by the opening's skip) */
     if (hd && ui.home == HOME_UP) {
         if (ui.lay_btn != LAY_NONE)
             ui.home = HOME_IGN;
@@ -2022,8 +2206,15 @@ static void input(void)
         if (eng.play_req) {
             clockin_panel_stop(&cin);
             npiq_transport(&eng, 0);
-        } else if (clockin_panel_play(&cin, midi_now()))
+        } else if (clock_int() || clockin_panel_play(&cin, midi_now()))
             npiq_transport(&eng, 1);
+    }
+    /* GLO: SETUP, or back from it (plan 07-06) */
+    if (down >> B_GLO & 1u) {
+        if (ui.m.screen == UI_SCREEN_SETUP)
+            setup_back();
+        else
+            setup_open();
     }
     /* ENV: TIME; HOME: the STAGE (plan 03-06) */
     if (down >> B_ENV & 1u)
@@ -2089,7 +2280,7 @@ static void input(void)
             else if (notes[i].track == NPIQ_TRACK_TAPE && notes[i].vel)   /* MIDI out (plan 07-03): its note on */
                 midi_tape_req = ((midi_tape_req >> 16) + 1u) << 16 | (uint32_t)notes[i].vel << 8 |
                                 ((notes[i].note - KEYS_TAPE_BASE) & 7u);
-        if ((down >> B_OCTDN & 1u) || (down >> B_OCTUP & 1u)) {
+        if (ui.m.screen != UI_SCREEN_SETUP && ((down >> B_OCTDN & 1u) || (down >> B_OCTUP & 1u))) {
             (void)keys_octave(&ks, (down >> B_OCTUP & 1u) ? 1 : -1);
             show_edit(2, ks.octave, UI_S_OCT);
         }
@@ -2119,7 +2310,12 @@ static void input(void)
     }
     if (nf != f)
         set_focus(f = nf);
-    if (st.mode == STEPS_MODE_STEPS && ((down >> B_OCTDN & 1u) || (down >> B_OCTUP & 1u)))
+    if (ui.m.screen == UI_SCREEN_SETUP) {   /* plan 07-06: OCT- back, OCT+ the row changes (HANDOFF 5.5.5) */
+        if (down >> B_OCTDN & 1u)
+            setup_back();
+        else if (down >> B_OCTUP & 1u)
+            setup_change(1, sel);
+    } else if (st.mode == STEPS_MODE_STEPS && ((down >> B_OCTDN & 1u) || (down >> B_OCTUP & 1u)))
         if (steps_page(&st, (down >> B_OCTUP & 1u) ? 1 : -1, len[f]))
             steps_changed();
     {
@@ -2134,7 +2330,9 @@ static void input(void)
      * a held step takes SELECT as its time lock */
     if ((e = plat_enc(EN_SELECT)) != 0) {
         ui.lay_turned = 1, turned = 1;
-        if (sel)
+        if (ui.m.screen == UI_SCREEN_SETUP)
+            setup_cursor(e);             /* plan 07-06: the cursor */
+        else if (sel)
             set_focus(f = (f + e % UI_TRACKS + UI_TRACKS) % UI_TRACKS);
         else if (!(holding && held_turn(STEPS_KNOB_LOCK, e)))
             knob(0, f, e);
@@ -2185,6 +2383,11 @@ static void input(void)
         if ((e = plat_enc(EN_K1 + k)) == 0)
             continue;
         ui.lay_turned = 1, turned = 1;
+        if (ui.m.screen == UI_SCREEN_SETUP) {   /* plan 07-06: KNOB 1 the row; KNOB 2-4 nothing */
+            if (k == 0)
+                setup_change(e, sel);
+            continue;
+        }
         if (holding) {
             if (held_turn(k == 0 ? STEPS_KNOB_LOCK : k == 1 ? STEPS_KNOB_CHANCE : -1, e))
                 continue;
@@ -2204,6 +2407,9 @@ static void input(void)
                 morph = (uint8_t)clampi((int)morph + e, 0, (int)NPIQ_SCENE_MORPH_MAX);
                 scn_changed();
                 show_edit(0, morph, UI_S_PCT);
+            } else if (k == 1) {         /* KNOB 2 the tempo (plan 07-06 decision 1): 1 BPM a detent, 0.1 with SEL */
+                if (tempo_set((int32_t)bpm100 + e * (sel ? 10 : 100), 1))
+                    show_edit(1, (int)((bpm100 + 50u) / 100u), UI_S_BPM);
             }
         } else
             knob(k, ui.m.focus, e);
@@ -2318,7 +2524,12 @@ static void midi_after_render(uint32_t t24, uint32_t n)
             mtap.n++;
         }
     }
-    midi_take(&mo, &mtap, t24, n, (int)eng.playing);
+    if (midi_off_rt) {                   /* SETUP's midi off (plan 07-06, audit M2): an empty tap and the transport */
+        npiq_midi_tap none = mtap;       /* seen as stopped, so what is owed (offs, Stop) leaves and nothing new */
+        none.n = 0;
+        midi_take(&mo, &none, t24, n, 0);
+    } else
+        midi_take(&mo, &mtap, t24, n, (int)eng.playing);
 }
 
 void app_tick_fast(void)
@@ -2578,6 +2789,8 @@ static void status_clock_frame(void)
     uint32_t st = clockin_state(&cin), src = clockin_source(&cin), c, lk, b = (bpm100 + 50u) / 100u;
     c = st == CI_ST_LOST ? UI_CLOCK_LOST : st == CI_ST_IGNORED ? UI_CLOCK_EXT
         : src == CI_SRC_TRS ? UI_CLOCK_TRS : src == CI_SRC_USB ? UI_CLOCK_USB : UI_CLOCK_INT;
+    if (clock_int())
+        c = UI_CLOCK_INT;                /* SETUP's clock int (plan 07-06) */
     lk = c == UI_CLOCK_INT || st == CI_ST_LOCK;
     if (c != ui.m.clock || lk != ui.m.clock_locked || b != ui.m.bpm) {
         ui.m.clock = (uint8_t)c;
@@ -2591,11 +2804,11 @@ static void status_clock_frame(void)
 static void clock_frame(void)
 {
     uint32_t todo = clockin_take(&cin), b;
-    if (todo & (1u << CI_DO_STOP))       /* FC, or FA while playing (its start follows at its F8); midi_take sends */
-        npiq_transport(&eng, 0);         /* the offs and Stop at the transport's stop, as for the panel's (07-03 S1) */
+    if ((todo & (1u << CI_DO_STOP)) && !clock_int())   /* FC, or FA while playing (its start follows at its F8) */
+        npiq_transport(&eng, 0);         /* (midi_take sends the offs and Stop); clock int: the clock moves nothing */         /* the offs and Stop at the transport's stop, as for the panel's (07-03 S1) */
     usb_frame();
     b = clockin_frame(&cin, midi_now(), playing_now());
-    if (b) {
+    if (b && !clock_int()) {             /* clock int (plan 07-06): no tempo from F8 (they are not fed in either) */
         npiq_set_bpm(&eng, b);
         bpm100 = cin.bpm_meas;           /* what the screen and a save see: the measured tempo (audit S5) */
     }
@@ -2648,9 +2861,17 @@ static void midi_in_frame(void)
             break;
         case MIDI_IN_RT:
             mid.rt++;
+            if (clock_int()) {           /* SETUP's clock int (plan 07-06): counted, ignored */
+                HOST_COUNT(clk_int_drops);
+                break;
+            }
             clockin_rt(&cin, m.a, clock_stamp(), port == PORT_TRS ? CI_SRC_TRS : CI_SRC_USB);
             break;
         case MIDI_IN_SPP:
+            if (clock_int()) {
+                HOST_COUNT(clk_int_drops);
+                break;
+            }
             clockin_spp(&cin, (uint32_t)m.a | (uint32_t)m.b << 7, port == PORT_TRS ? CI_SRC_TRS : CI_SRC_USB);
             break;
         default:
@@ -2676,7 +2897,7 @@ static void midi_cc_frame(void)
         midi_cc_target t;
         if (v == mid.cc_sent[i])
             continue;
-        if (mid.resync || !mid.listen) {   /* after a load, or nobody listening: in step, nothing sent */
+        if (mid.resync || !mid.listen || midi_off_rt) {   /* after a load, nobody listening, midi off: in step */
             mid.cc_sent[i] = (uint8_t)v;
             continue;
         }
@@ -2744,6 +2965,7 @@ int app_sysex(const uint8_t *p, uint32_t n)
 
 void app_input_only(void)
 {
+    opening_input();
     input();
     midi_in_frame();
     clock_frame();
@@ -2776,10 +2998,10 @@ void app_say(const char *a, const char *b)    /* the platform's messages, in the
 static uint32_t band_hash[UI_BANDS], band_snap[UI_BANDS];   /* the last drawn bands' hashes; a snapshot of them */
 #endif
 
+static void band_out(int k, ui_band *bp);
 static void draw_band(int k)
 {
     ui_band b;
-    uint32_t i;
     if (k >= 1 && k <= UI_TRACKS)
         lane_build(k - 1);               /* from the pattern, at the playhead the render last published */
     b.px = cv_px;                        /* fm1-base's canvas (APP_CANVAS_PX 240 x 48): no buffer of our own */
@@ -2792,7 +3014,14 @@ static void draw_band(int k)
     }
     if (b.wover && k >= 1 && k <= UI_TRACKS && !ui.m.clean && ui.m.wear >= UI_WEAR_CLEAN)
         ui.wear_skipped++;
-    strobe_note(&ui.sb, k, ui_lum_band(&b));   /* AC-19: the band's luminance as the panel will show it */
+    band_out(k, &b);
+}
+
+/* a band drawn into the canvas, to the panel: the meter, the host's hash, then the blit */
+static void band_out(int k, ui_band *bp)
+{
+    uint32_t i;
+    strobe_note(&ui.sb, k, ui_lum_band(bp));   /* AC-19: the band's luminance as the panel will show it */
 #ifdef PLAT_HOST
     {                                    /* host checks (expect band_snap / bands_moved): each band's pixels, hashed */
         uint32_t h = 2166136261u;
@@ -2804,6 +3033,87 @@ static void draw_band(int k)
     for (i = 0; i < UI_BAND_PX; i++)     /* fm1-base's lcd_blit sends the bytes as they are: the panel's order */
         cv_px[i] = swap16(cv_px[i]);
     lcd_blit(0, (uint32_t)(k * UI_BAND_H), UI_W, UI_BAND_H, cv_px);
+}
+
+/* ---------------------------------------------------------------- opening --- */
+/* plan 07-06 decision 5 (docs/APP.md "SETUP and the opening"): the first frames draw ui/opening.c's frames instead of
+ * the screen, two bands a frame. The time is taken once a screen pass (audit M4: a word 48 px tall spans two bands,
+ * never torn); t = 0 at the first frame, not at the splash. Any button or key skips it, masked until let go (that
+ * press does nothing else). Meanwhile everything else runs as ever: input, the handover, the audio (silent until
+ * PLAY). At the end every band is drawn again: the screen any boot shows */
+static void opening_input(void)
+{
+    uint32_t raw, rawk;
+    if (ui.open_state == OPEN_TODO) {
+#ifdef PLAT_HOST
+        if (!open_host) {                /* the simulator: off unless a script says "opening 1" (docs/APP.md) */
+            ui.open_state = OPEN_DONE;
+            return;
+        }
+#endif
+        ui.open_state = OPEN_RUN;
+        ui.open_t0 = plat_ms();
+        ui.open_band = 0;
+    }
+    if (ui.open_state != OPEN_RUN)
+        return;
+    raw = plat_buttons();
+    rawk = plat_keys();
+    if (raw | rawk) {                    /* skipped: the press is masked until let go (home_frame lets it go) */
+        ui.mask_b |= raw;
+        ui.mask_k |= rawk;
+        ui.open_state = OPEN_DONE;
+        ui.dirty |= 0x3Fu;
+        HOST_COUNT(open_skips);
+    }
+}
+
+/* the opening's two bands this frame: 2 if drawn (the screen's bands wait), 0 once it is over */
+static int opening_draw(uint32_t now)
+{
+    ui_band b;
+    int i;
+    if (ui.open_state != OPEN_RUN)
+        return 0;
+    if (ui.open_band == 0u) {            /* a screen pass starts: its time, for its six bands */
+        ui.open_t = now - ui.open_t0;
+        if (ui.open_t >= ui_opening_len()) {
+            ui.open_state = OPEN_DONE;
+            ui.dirty |= 0x3Fu;
+            return 0;
+        }
+    }
+    b.px = cv_px;
+    b.text_hook = 0;
+    b.hook_ctx = 0;
+    for (i = 0; i < 2; i++) {
+        int k = ui.open_band++;
+        b.y0 = k * UI_BAND_H;
+        ui_opening_band(&b, ui.open_t);
+        band_out(k, &b);
+    }
+    if (ui.open_band >= UI_BANDS)
+        ui.open_band = 0;
+    return 2;
+}
+
+/* APP_SPLASH (plan 07-06): the boot's first screen is the opening's frame 0, whole, before app_init (fm1-base's canvas
+ * and lcd_blit only); the "NPIQ" name screen is not shown */
+void app_splash(void)
+{
+    ui_band b;
+    int k;
+    uint32_t i;
+    b.px = cv_px;
+    b.text_hook = 0;
+    b.hook_ctx = 0;
+    for (k = 0; k < UI_BANDS; k++) {
+        b.y0 = k * UI_BAND_H;
+        ui_opening_band(&b, 0);
+        for (i = 0; i < UI_BAND_PX; i++)
+            cv_px[i] = swap16(cv_px[i]);
+        lcd_blit(0, (uint32_t)(k * UI_BAND_H), UI_W, UI_BAND_H, cv_px);
+    }
 }
 
 void app_ui_init(void)
@@ -2902,8 +3212,8 @@ static void follow_render(void)
         uint8_t ph = (uint8_t)eng.playhead[t];
         if (ph != ui.seen_ph[t]) {
             ui.seen_ph[t] = ph;
-            if (ui.m.screen == UI_SCREEN_SOUND || ui.m.screen == UI_SCREEN_SIGNAL)
-                ;                        /* SOUND, SIGNAL: no LANE */
+            if (ui.m.screen == UI_SCREEN_SOUND || ui.m.screen == UI_SCREEN_SIGNAL || ui.m.screen == UI_SCREEN_SETUP)
+                ;                        /* SOUND, SIGNAL, SETUP: no LANE */
             else if (ui.m.screen != UI_SCREEN_TIME)
                 ui.dirty |= (uint8_t)(1u << (t + 1));
             else if (t == ui.m.focus)
@@ -3016,9 +3326,11 @@ static int strobe_go(int k, uint32_t now)
 
 void app_frame(void)
 {
-    int k, drawn = 0;
-    uint8_t before = ui.dirty, edits, anim;
+    int k, drawn;
+    uint8_t before, edits, anim;
     uint32_t now;
+    opening_input();                     /* plan 07-06: a press skips the opening, masked */
+    before = ui.dirty;
     input();
     midi_in_frame();                     /* plan 07-03: MIDI in, as the controls */
     clock_frame();                       /* plan 07-04: the clock in's transport and tempo */
@@ -3046,6 +3358,7 @@ void app_frame(void)
     ui.dirty |= edits | anim;
     ui.anim = (uint8_t)((ui.anim | anim) & ~edits & ui.dirty);
     now = plat_ms();
+    drawn = opening_draw(now);           /* plan 07-06: the opening's two bands (2: the screen's wait) */
     /* HANDOFF 5.5.8: at most two bands a UI cycle. Edits and screen changes first (band order), then animated bands
      * (band order) as the strobe guard lets them (plan 05-06 AC-4) */
     for (k = 0; k < UI_BANDS && drawn < 2; k++)
@@ -3284,7 +3597,21 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         return 1;
     }
     if (!strcmp(cmd, "clean") && (a[0] == '0' || a[0] == '1') && !a[1]) {
-        ui.clean = (uint8_t)(a[0] - '0');
+        ui.clean = (uint8_t)(a[0] - '0');   /* plan 07-06: SETUP's bit too (not written: SETUP's leave writes) */
+        set.rsv[0] = (uint8_t)((set.rsv[0] & ~SET_CLEAN) | (ui.clean ? SET_CLEAN : 0u));
+        return 1;
+    }
+    if (!strcmp(cmd, "set_raw") && a[0]) {   /* plan 07-06: a settings record with rsv[0] = N, rsv[1] = 0xA5 (a later
+                                              * firmware's bits); the RAM copy untouched until the next boot */
+        settings_t r = set;
+        r.rsv[0] = (uint8_t)atoi(a);
+        r.rsv[1] = 0xA5u;
+        if (plat_store_save(OBJ_SETTINGS, &r, sizeof r) != 0)
+            printf("FAIL set_raw\n");
+        return 1;
+    }
+    if (!strcmp(cmd, "opening") && (a[0] == '0' || a[0] == '1') && !a[1]) {   /* plan 07-06: the opening at boot */
+        open_host = (uint8_t)(a[0] - '0');   /* (kept by reboot; it acts at the next boot, or now if no frame ran) */
         return 1;
     }
     /* plan 07-02: "save_cut N": the next save's power goes after N bytes of its project (no commit; "power" after);
@@ -3294,9 +3621,8 @@ int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, c
         sv.cut = atoi(a);
         return 1;
     }
-    if (!strcmp(cmd, "bpm") && a[0]) {   /* "bpm N": the tempo, hundredths (no control sets it before 07-05) */
-        bpm100 = (uint32_t)clampi(atoi(a), (int)NPIQ_BPM100_MIN, (int)NPIQ_BPM100_MAX);
-        npiq_set_bpm(&eng, bpm100);
+    if (!strcmp(cmd, "bpm") && a[0]) {   /* "bpm N": the tempo, hundredths; the panel's setter, as before 07-06 */
+        (void)tempo_set(atoi(a), 0);
         return 1;
     }
     if (!strcmp(cmd, "tun_bad")) {       /* "tun_bad": OBJ_TUNING of another version, as a later firmware's */
@@ -3362,6 +3688,8 @@ void app_host_reboot(void)
     midi_tape_req = midi_tape_seen = 0;
     midi_tick_dropped = midi_rt_full = 0;
     midi_deaf = midi_qblock = 0;
+    midi_off_rt = 0;
+    su_ro = tempo_refused = clk_int_drops = open_skips = 0;
 }
 
 static uint32_t mark_snap;
@@ -4013,6 +4341,56 @@ int app_expect(const char *what, int *got)
         *got = ui.m.edit;
     else if (!strcmp(what, "bands_max"))
         *got = ui.bands_max;
+    /* SETUP and the opening (plan 07-06): screen (above; SETUP is 5), setup_row (the cursor, 0..4), setup_top, setup_val
+     * (the cursor row's value: a toggle 0/1, the tempo in hundredths, about 0), settings_bits (rsv[0] in RAM),
+     * set_bits (rsv[0] as written in the store; -1 none), su_flags, su_ro, tempo_refused, clk_int_drops, midi_off,
+     * opening (1 while drawn), opening_ms (its time; 0 when not running), open_t (the pass's), open_skips */
+    else if (!strcmp(what, "setup_row"))
+        *got = ui.su_row;
+    else if (!strcmp(what, "setup_top"))
+        *got = ui.su_top;
+    else if (!strcmp(what, "setup_val"))
+        *got = su_rows[ui.su_row].kind == SU_TOGGLE ? (set.rsv[0] & su_rows[ui.su_row].bit) != 0u
+               : su_rows[ui.su_row].kind == SU_NUMBER ? (int)bpm100 : 0;
+    else if (!strcmp(what, "settings_bits"))
+        *got = set.rsv[0];
+    else if (!strcmp(what, "set_bits")) {
+        settings_t r;
+        *got = plat_store_load(OBJ_SETTINGS, &r, sizeof r) == (int)sizeof r ? r.rsv[0] : -1;
+    } else if (!strcmp(what, "su_flags"))
+        *got = ui.su_flags;
+    else if (!strcmp(what, "su_ro"))
+        *got = (int)su_ro;
+    else if (!strcmp(what, "tempo_refused"))
+        *got = (int)tempo_refused;
+    else if (!strcmp(what, "clk_int_drops"))
+        *got = (int)clk_int_drops;
+    else if (!strcmp(what, "midi_off"))
+        *got = midi_off_rt;
+    else if (!strcmp(what, "opening"))
+        *got = ui.open_state == OPEN_RUN;
+    else if (!strcmp(what, "opening_ms"))
+        *got = ui.open_state == OPEN_RUN ? (int)(plat_ms() - ui.open_t0) : 0;
+    else if (!strcmp(what, "open_t"))
+        *got = (int)ui.open_t;
+    else if (!strcmp(what, "open_band"))        /* the next band of the opening's screen pass (0: a pass is whole) */
+        *got = ui.open_band;
+    else if (!strcmp(what, "open_skips"))
+        *got = (int)open_skips;
+    else if (!strcmp(what, "msent_snap")) {     /* keep the MIDI packets sent so far (always 0) */
+        msent_snap = mo.sent_pkts;
+        *got = 0;
+    } else if (!strcmp(what, "msent_since"))    /* packets sent since the snapshot */
+        *got = (int)(mo.sent_pkts - msent_snap);
+    else if (!strcmp(what, "lit_glo"))
+        *got = (int)(ui.lit >> B_GLO & 1u);
+    else if (!strcmp(what, "k2_label"))         /* KNOB 2's label: 1 tempo, 2 ext, 0 anything else */
+        *got = ui.m.knob_label[1] == UI_S_TEMPO ? 1 : ui.m.knob_label[1] == UI_S_CLK_EXT ? 2 : 0;
+    else if (!strcmp(what, "page_now")) {       /* the page of the screen shown (SETUP: 1) */
+        uint32_t sc = ui.m.screen;
+        *got = (int)(sc == UI_SCREEN_TIME ? ui.tpage : sc == UI_SCREEN_PITCH ? ui.ppage : sc == UI_SCREEN_SOUND ?
+                     ui.spage : sc == UI_SCREEN_SIGNAL ? ui.gpage : sc == UI_SCREEN_STAGE ? ui.stpage : 1u);
+    }
     else if (!strcmp(what, "clean"))            /* the wear visual (plan 05-06): CLEAN SCREEN */
         *got = ui.clean;
     else if (!strcmp(what, "wear_ui"))          /* the model's WEAR as the screen draws it */

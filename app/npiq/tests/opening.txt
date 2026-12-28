@@ -1,0 +1,92 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The opening (plan 07-06 decision 5, docs/APP.md "SETUP and the opening"): at boot "bidu" turns 180 degrees into
+# "npiq", then the m of "fm-1" turns into a w, two bands a frame; the time is taken once a screen pass (every band
+# of a pass from the same t), so a shot taken when a pass is whole is ui/opening.c's frame at that t. app-test
+# compares the shots with tests/golden/ui/opening-*.png and the STAGE after it with the boot screen (ui_render demo).
+# The simulator runs it only after "opening 1" (kept by power; the device runs it at every boot).
+master 4096
+opening 1
+power
+wait 49
+expect opening 1
+expect open_band 0
+expect open_t 8
+expect dirty 63
+expect bands_max 2
+shot opening-0.png
+# bidu at 90 degrees (step 6: 600 <= t < 680); a pass is whole every 48 ms here
+wait 620
+expect open_band 0
+expect open_t 632
+shot opening-bidu-half.png
+# the hold: npiq drawn plainly
+wait 530
+expect open_band 0
+expect open_t 1160
+shot opening-npiq.png
+# the m at 90 degrees (step 6: 1570 <= t < 1620)
+wait 430
+expect open_band 0
+expect open_t 1592
+shot opening-fm-half.png
+# the end: npiq / fw-1
+wait 340
+expect open_band 0
+expect open_t 1928
+shot opening-end.png
+expect play 0
+# over at 2200 ms: every band again, the boot screen
+wait 400
+expect opening 0
+expect open_skips 0
+expect dirty 0
+expect bands_max 2
+shot opening-stage.png
+# ---- a press skips it, and that press does nothing else, masked until let go: HOME (a tap would turn the STAGE's
+# page), then a key (a STEPS toggle). One control a skip: a second press after the skip is the user's own
+power
+wait 300
+expect opening 1
+expect proj_snap0 0
+press HOME
+wait 30
+expect opening 0
+expect open_skips 1
+release HOME
+wait 100
+expect screen 0
+expect stpage 1
+expect dirty 0
+shot opening-skip.png
+power
+wait 300
+expect opening 1
+key w1 down
+wait 30
+expect opening 0
+expect open_skips 1
+key w1 up
+wait 100
+expect proj_same0 1
+# after the release the buttons act again
+tap GLO
+wait 100
+expect screen 5
+tap GLO
+wait 100
+expect screen 0
+# ---- a button already down at the first frame skips it too, masked
+press GLO
+power
+wait 100
+expect opening 0
+expect open_skips 1
+release GLO
+wait 100
+expect screen 0
+# ---- turned off: the boot as before 07-06
+opening 0
+power
+wait 40
+expect opening 0
+expect open_skips 0

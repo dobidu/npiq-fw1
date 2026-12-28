@@ -31,7 +31,7 @@ UI_HOST_HDR := host/png.h host/ui_fixtures.h
 UI_SCENES := basic drag20 states editing rec stage2-morph stage-scenes time-kit time-fm time2-kit time2-fm pitch-fm pitch-cloud pitch2-cloud pitch-kit sound-fm sound2-fm sound-cloud sound2-cloud sound-kit signal-p1 signal-p1-wear signal-p1-sel signal-p2 signal-p2-sel signal-off stage-wear50 stage-wear100 time-wear100 pitch-wear100 signal-p1-wear100 stage-clean sound-tape sound-tape-glitch stage-tape time-tape stage-clk-usb stage-clk-trs stage-clk-lost stage-clk-ext sound2-tape-usb \
   legend-arp legend-save legend-copy legend-fx legend-rec-keys legend-rec-steps legend-sel-keys legend-sel-steps \
   help-stage help-stage2 help-time help-time2 help-pitch help-pitch2 help-sound help-sound2 help-signal help-signal2 \
-  opening-0 opening-bidu-half opening-npiq opening-fm-half opening-end
+  opening-0 opening-bidu-half opening-npiq opening-fm-half opening-end setup setup-cursor2 help-setup
 UI_GOLDEN := tests/golden/ui
 FONT_SRC := ui/font/label.txt ui/font/digits.txt
 
@@ -1106,8 +1106,8 @@ app-test:
 	build/gcc/ui_render --scene pitch-fm --out build/app/ref_pitch_fm.png
 	build/gcc/ui_render --scene sound-keys --out build/app/ref_sound_keys.png
 	$(PYTHON) tests/check_usb_route.py sine build/app
-	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut midi clockin usbtape usbroute legend help leds; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
-	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut midi clockin usbtape usbroute legend help leds"
+	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut midi clockin usbtape usbroute legend help leds setup tempo tempo_cmd opening; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
+	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut midi clockin usbtape usbroute legend help leds setup tempo tempo_cmd opening"
 	$(PYTHON) tests/check_usb_route.py check build/app
 	$(PYTHON) tests/check_leds.py build/app/leds.log
 	$(PYTHON) tests/check_leds.py --negative build/app/leds.log
@@ -1115,7 +1115,15 @@ app-test:
 	@$(APP_SIM) build/app/layers_check.txt build/app > build/app/layers_check.log 2>&1 \
 	   || { grep FAIL build/app/layers_check.log; echo "FAIL the LAYERS' self-check (plan 07-05 AC-2)"; exit 1; }; \
 	 echo "LAYERS' self-check ok: $$(grep -c '  ok' build/app/layers_check.log) checks, 8 states x 27 keys"
-	@for s in app-legend-arp app-legend-save app-help-stage; do build/gcc/ui_render --scene $$s --out build/app/ref_$$s.png || exit 1; done
+	@for s in app-legend-arp app-legend-save app-help-stage app-setup; do build/gcc/ui_render --scene $$s --out build/app/ref_$$s.png || exit 1; done
+	$(PYTHON) tests/check_app_sim.py png build/app/setup.png build/app/ref_app-setup.png
+	$(PYTHON) tests/check_app_sim.py png build/app/setup-clean-row.png build/app/setup-clean-cmd.png
+	@for s in 0 bidu-half npiq fm-half end; do $(PYTHON) tests/check_app_sim.py png build/app/opening-$$s.png tests/golden/ui/opening-$$s.png || exit 1; done
+	$(PYTHON) tests/check_app_sim.py png build/app/opening-stage.png build/app/ref_demo.png
+	$(PYTHON) tests/check_app_sim.py png build/app/opening-skip.png build/app/ref_demo.png
+	sed -e 's/^bpm 12650$$/bpm 12600/' -e 's/^expect bpm100 12650$$/expect bpm100 12600/' -e 's/tempo_cmd.wav/tempo_other.wav/' $(APP_DIR)/tests/tempo_cmd.txt > build/app/tempo_other.txt
+	@$(APP_SIM) build/app/tempo_other.txt build/app > build/app/tempo_other.log 2>&1 || { cat build/app/tempo_other.log; exit 1; }
+	$(PYTHON) tests/check_app_sim.py same build/app/tempo_knob.wav build/app/tempo_cmd.wav build/app/tempo_other.wav
 	$(PYTHON) tests/check_app_sim.py png build/app/legend-arp.png build/app/ref_app-legend-arp.png
 	$(PYTHON) tests/check_app_sim.py png build/app/legend-save.png build/app/ref_app-legend-save.png
 	$(PYTHON) tests/check_app_sim.py png build/app/help-stage.png build/app/ref_app-help-stage.png

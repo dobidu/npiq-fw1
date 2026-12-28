@@ -216,7 +216,23 @@
     X(OPN_BIDU, "bidu")                    \
     X(OPN_NPIQ, "npiq")                    \
     X(OPN_FM1,  "fm-1")                    \
-    X(OPN_FW1,  "fw-1")
+    X(OPN_FW1,  "fw-1")                    \
+    /* SETUP (plan 07-06): its rows, values and help */ \
+    X(GLO,      "glo")                     \
+    X(SETUP,    "setup")                   \
+    X(CLEAN,    "clean")                   \
+    X(TEMPO,    "tempo")                   \
+    X(CLOCK,    "clock")                   \
+    X(AUTO,     "auto")                    \
+    X(MIDI,     "midi")                    \
+    X(ABOUT,    "about")                   \
+    X(VERSION,  "0.1")                     \
+    X(ROW,      "row")                     \
+    X(CHANGE,   "change")                  \
+    X(BACK,     "back")                    \
+    X(KNOB,     "knob")                    \
+    X(OCTDN,    "oct-")                    \
+    X(OCTUP,    "oct+")
 
 #define UI_STR_ENUM_(id, text) UI_S_##id,
 enum ui_str_id { UI_STRING_TABLE(UI_STR_ENUM_) UI_S_COUNT };

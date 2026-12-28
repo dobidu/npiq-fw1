@@ -401,6 +401,7 @@ static const struct {
     { "help-sound2", "sound2-fm", 1, 0, 0, 0, 0, 0 },
     { "help-signal", "signal-p1", 1, 0, 0, 0, 0, 0 },
     { "help-signal2", "signal-p2", 1, 0, 0, 0, 0, 0 },
+    { "help-setup", "setup", 1, 0, 0, 0, 0, 0 },                  /* plan 07-06 */
     /* app-test's references (not in the golden): the app's boot screen under the overlay, as the simulator shows it */
     { "app-legend-arp", "demo", 0, LAYER_ARP, 0, 0, 0, 0 },
     { "app-legend-save", "demo", 0, LAYER_SAVE, 0, 0, 0, 0 },
@@ -649,7 +650,8 @@ int main(int argc, char **argv)
             m.page = 2;
             m.morph = 30;
             m.knob_label[0] = UI_S_MORPH;
-            m.knob_label[1] = m.knob_label[2] = m.knob_label[3] = UI_KNOB_BLANK;
+            m.knob_label[1] = UI_S_TEMPO;   /* KNOB 2 the tempo (plan 07-06 decision 1) */
+            m.knob_label[2] = m.knob_label[3] = UI_KNOB_BLANK;
         } else {
             m.scene_b = 1;
             m.mute_mask = 1u << UI_TRK_FM | 1u << UI_TRK_TAPE;
@@ -670,6 +672,33 @@ int main(int argc, char **argv)
             m.clock = UI_CLOCK_LOST, m.clock_locked = 0;
         else
             m.clock = UI_CLOCK_EXT, m.clock_locked = 0;
+        k = 0;
+    } else if (!strcmp(scene, "setup") || !strcmp(scene, "setup-cursor2") || !strcmp(scene, "app-setup")) {
+        /* SETUP (plan 07-06): the rows as a first boot has them (clean off, the tempo, clock auto, midi on; about
+         * below, scrolled to), the cursor on clean, or on clock (setup-cursor2). basic's status band; app-setup:
+         * the app's boot screen's (app-test's reference, not in the golden) */
+        static const uint8_t names[4] = { UI_S_CLEAN, UI_S_TEMPO, UI_S_CLOCK, UI_S_MIDI };
+        static const uint8_t vals[4] = { UI_S_OFF, UI_SETUP_NUM, UI_S_AUTO, UI_S_ON };
+        uint32_t bpm100x;
+        if (!strcmp(scene, "app-setup")) {
+            static npiq_pattern p;
+            bpm100x = npiq_pattern_demo_beat(&p);
+            npiq_pattern_tape_clear(&p);
+            live_stage_init(&m, &p, bpm100x);
+        } else {
+            (void)ui_fixture(0, &m);
+            bpm100x = (uint32_t)m.bpm * 100u;
+        }
+        m.screen = UI_SCREEN_SETUP;
+        for (i = 0; i < 4; i++) {
+            m.setup.name[i] = names[i];
+            m.setup.val[i] = vals[i];
+        }
+        m.setup.num = (uint16_t)((bpm100x + 5u) / 10u);
+        m.setup.cursor = (uint8_t)(!strcmp(scene, "setup-cursor2") ? 2 : 0);
+        m.knob_label[0] = names[m.setup.cursor];
+        m.knob_label[1] = m.knob_label[2] = m.knob_label[3] = UI_KNOB_BLANK;
+        m.edit = -1;
         k = 0;
     } else if (!strcmp(scene, "demo")) {
         static npiq_pattern p;

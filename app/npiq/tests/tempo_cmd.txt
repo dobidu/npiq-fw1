@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The tempo by the host command (plan 07-06 AC-3): the same steps and times as tempo.txt, "bpm 12650" in place of
+# the knob turns (each wait kept, so every frame falls at the same time); app-test compares the recordings.
+master 4096
+wait 1500
+tap HOME
+wait 50
+bpm 12650
+wait 50
+press SEL
+wait 20
+# (no turn)
+wait 50
+release SEL
+wait 50
+expect bpm100 12650
+wait 400
+wav tempo_cmd.wav
+tap PLAY
+wait 6000
+wavstop
+expect play 1
+expect dropped 0
