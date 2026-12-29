@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 
 Milestone: v0.1 Initial Release
 Phase: 7 of 8 (Persistência, MIDI e acabamento) — fechada no host, 7 de 7, [M0] aberto (próxima: fase 8; fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-08 APPLY complete (registro da 1.ª sessão no aparelho + armadilhas do painel M0-UI-01..05)
-Status: APPLY complete, aguardando /paul:unify e a sessão no aparelho (docs/DEVICE-TEST-07-08.md); M0 aberto por Carlos em 2026-12-28 (AC-01 PASS, npiq no aparelho)
-Last activity: 2026-12-28 — 07-08 Tasks 2-3 (M0-UI-01..05 corrigidos no host, caminhada de navegação, make emu-nav 23/23, roteiro do aparelho)
+Plan: 07-08 complete (unify 2026-12-28); fase 7: 8 de 8 planos
+Status: Loop fechado; próxima: sessão no aparelho (docs/DEVICE-TEST-07-08.md), depois fase 8; M0 aberto por Carlos em 2026-12-28 (AC-01 PASS, npiq no aparelho)
+Last activity: 2026-12-28 — 07-08 UNIFY (SUMMARY; M0-UI-01..05 corrigidos no host, caminhada de navegação, emu-nav 23/23)
 
 Progress:
 - Milestone: [██████░░░░] 62% (fases 2–7 fechadas no host; [M0] abertos)
@@ -28,14 +28,14 @@ Progress:
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
 - Phase 5: [██████████] 7 de 7 planos de host (05-01 a 05-07); [M0] pior caso de CPU e tela no aparelho
 - Phase 6: [██████████] 6 de 6 planos de host (06-01 a 06-06); [M0] pressão das teclas e RAM real no aparelho
-- Phase 7: [██████████] 7 de 7 planos de host (07-01 a 07-07); [M0] flash real, USB-MIDI com Ableton, clock USB/TRS, rota de áudio USB, legibilidade
+- Phase 7: [██████████] 8 de 8 planos (07-01 a 07-08; 07-08 = 1.ª sessão no aparelho); [M0] flash real, USB-MIDI com Ableton, clock USB/TRS, rota de áudio USB, legibilidade
 
 ## Loop Position
 
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ○     [07-08 apply complete, unify pending]
+  ✓        ✓        ✓     [Loop complete - 07-08 closed; next: device session, then phase 8]
 ```
 
 ## Accumulated Context
@@ -423,9 +423,9 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-28
-Stopped at: 07-08 APPLY complete; pacote 07-08 fa16c89f… construído, NÃO instalado
-Next action: /paul:unify 07-08; depois sessão no aparelho no Windows (docs/DEVICE-TEST-07-08.md; instalar só com confirmação de Carlos)
-Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-08-PLAN.md
+Stopped at: 07-08 UNIFY complete; pacote 07-08 fa16c89f… construído, NÃO instalado
+Next action: sessão no aparelho no Windows (docs/DEVICE-TEST-07-08.md; instalar só com confirmação de Carlos); depois /paul:resume no WSL com as notas e /paul:plan (fase 8 ou correções do aparelho)
+Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-08-SUMMARY.md
 Git strategy: phase-1-recon (sem commits do Windows; saídas registradas no WSL)
 Resume context:
 - 07-06: SETUP (tela 5) no GLO: clean, tempo, clock auto/int, midi on/off, about; bits em settings_t.rsv[0] (SET_CLEAN 1, SET_CLK_INT 2, SET_MIDI_OFF 4), load mantém SET_BITS, grava parado e assentado, nova tentativa após falha (SU_FAILED); tempo_set(v, panel) no STAGE p2 KNOB 2 e na linha (1 BPM, 0,1 com SEL, gesto de undo, `ext` sob clock externo); midi off: midi_all_off + midi_take com tap vazio; clock int: RT/SPP contados; abertura ui/opening.[ch] (t por passada, 2 bandas/quadro, pulo mascarado; simulador só com `opening 1`); w = rot180 m; testes setup/opening/tempo/tempo_cmd.txt, check_app_sim same, mutate_setup 31/31

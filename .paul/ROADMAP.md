@@ -47,7 +47,7 @@ Phases: 1 of 8 complete
 | 4 | FM, CLOUD e desvio de tom | 9 + [M0] | In progress (9/9 host; [M0]) | — | 2026-12-20 (host) |
 | 5 | Desvio de sinal | 7 + [M0] | In progress (7/7 host; [M0]) | — | 2026-12-23 (host) |
 | 6 | TAPE e glitch | 6 + [M0] | In progress (6/6 host; [M0]) | — | 2026-12-26 (host) |
-| 7 | Persistência, MIDI e acabamento | 7 + [M0] | In progress (7/7 host; [M0]) | — | 2026-12-28 (host) |
+| 7 | Persistência, MIDI e acabamento | 8 + [M0] | In progress (8/8; [M0] parte no aparelho) | — | 2026-12-28 (host) |
 | 8 | Endurecimento e 1.0 | TBD | Not started | 1.0 | - |
 
 ## Gates
@@ -222,7 +222,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 07-05: o painel se explica: legenda de LAYER (AC-17), ajuda no HOME, LEDs em três estados com respiração (divisão aprovada por Carlos, 2026-12-27) — fechado 2026-12-27, 07-05-SUMMARY.md
 - [x] 07-06: SETUP no GLO (CLEAN SCREEN, andamento, ajustes) e abertura — fechado 2026-12-28, 07-06-SUMMARY.md
 - [x] 07-07: fechamento: RT-03 corrigido, D1, revisão RT (RT-01 S2 corrigido; RT-03/RT-04 S3 → fase 8), 22 scripts / 797 mutantes, docs/ACCEPTANCE-STATUS.md, demo-phase7 — concluído 2026-12-28
-- [ ] 07-08: registro da 1.ª sessão no aparelho (M0 aberto, AC-01 PASS, 02-05, M1 de ouvido) e armadilhas do painel M0-UI-01..05; caminhada de navegação; roteiro DEVICE-TEST-07-08 — APPLY completo, unify pendente
+- [x] 07-08: registro da 1.ª sessão no aparelho (M0 aberto, AC-01 PASS, 02-05, M1 de ouvido) e armadilhas do painel M0-UI-01..05; caminhada de navegação; roteiro DEVICE-TEST-07-08 — fechado 2026-12-28 (07-08-SUMMARY.md)
 - **[M0]** escrita real em flash, USB-MIDI com o Ableton, clock USB/TRS no aparelho
 
 **Fase fechada no host em 2026-12-28** (como as fases 2–6: o passo [M0] fica aberto e marcado; a fase 8 começa no host). Lista [M0] da fase 7: primeira escrita real nas duas variantes de flash e o travamento do erase em cauda longa; USB-MIDI com o Ableton (AC-20 ≤ 1 ms); clock USB/TRS com DAW; rota de áudio USB na TAPE; legibilidade de legendas, ajuda, SETUP e abertura, e o instante da abertura no aparelho.
