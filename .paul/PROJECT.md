@@ -62,7 +62,7 @@ Termos em inglês, porque são os que aparecem na tela e no código. Usar com es
 |-----------|-------|
 | Type | Application (firmware embarcado + harness de host) |
 | Version | 0.0.0 |
-| Status | 07-08 (acabamento no aparelho) antes da fase 8; M0 aberto 2026-12-28, npiq 07-07 no FM-1; M1 falta B1 |
+| Status | 07-08 (acabamento no aparelho) antes da fase 8; M0 aberto 2026-12-28, npiq 07-07 no FM-1; M1 aprovado; 2.ª sessão (pacote 07-08) tudo ok |
 | Last Updated | 2026-12-28 |
 
 ## Requirements
@@ -181,7 +181,7 @@ Milestone pós-1.0 (não planejar agora): FORM — automações lentas de minuto
 | Metric | Target | Current | Status |
 |--------|--------|---------|--------|
 | Portão M0 | Base escolhida, toolchain WSL2, [VERIFICAR] da §3 resolvidos, backup de fábrica, recuperação testada (AC-01) | Aberto 2026-12-28 sem #8; AC-01 PASS | Done |
-| Portão M1 | Batida de 4 trilhas com DRAG, JITTER e RICOCHET no aparelho, sem falha de áudio, balanço aprovado de ouvido por Carlos | B2–B4 PASS de ouvido; B1 a confirmar | In progress |
+| Portão M1 | Batida de 4 trilhas com DRAG, JITTER e RICOCHET no aparelho, sem falha de áudio, balanço aprovado de ouvido por Carlos | Aprovado 2026-12-28 (B1: "1min tocando sem corte") | Done |
 | Critérios de aceite | AC-01 a AC-25 (`ACCEPTANCE.md`) | - | Not started |
 | Determinismo de render | WAV bit a bit idêntico com semente fixa (AC-02) | - | Not started |
 | CPU | Pior caso abaixo do teto da fase 2, sem underrun em 30 min (AC-09) | - | Not started |

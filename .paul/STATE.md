@@ -24,7 +24,7 @@ Last activity: 2026-12-28 — 07-08 UNIFY (SUMMARY; M0-UI-01..05 corrigidos no h
 Progress:
 - Milestone: [██████░░░░] 62% (fases 2–7 fechadas no host; [M0] abertos)
 - Phase 2: [████████░░] 80% (02-05 [M0])
-- Phase 3: [█████████░] 88% (7 de 8)
+- Phase 3: [██████████] 8 de 8 (03-08 no aparelho; M1 aprovado 2026-12-28)
 - Phase 4: [██████████] 9 de 9 planos de host (04-01 a 04-09); [M0] custo e escuta no aparelho
 - Phase 5: [██████████] 7 de 7 planos de host (05-01 a 05-07); [M0] pior caso de CPU e tela no aparelho
 - Phase 6: [██████████] 6 de 6 planos de host (06-01 a 06-06); [M0] pressão das teclas e RAM real no aparelho
@@ -41,6 +41,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-28: 2.ª sessão no aparelho (pacote 07-08 fa16c89f instalado): correções 2.1–2.10 ok, navegação ok (LFO/EDIT `none` com foco KIT = previsto), bloco C ok (SETUP e save após desligar, Ableton, clock, legendas); B1 "1min tocando sem corte" → **M1 aprovado**, 03-08 fechado | Phase 3/7 | notas privadas npiq-private/m0
 - 2026-12-28: M0-UI-05 (duas linhas de tempo embaixo) = canvas escrito durante o DMA do lcd_blit anterior; canvas_take() chama lcd_sync antes de desenhar (como o gfx.c do fm1-base) | Phase 7 | 07-08 Task 2
 - 2026-12-28: M0-UI-02 (navegação) recomendação de Claude na ausência de Carlos ("fazendo o recomendado"): HOME e FX navegam soltos em < 600 ms (NAV_TAP_MS) sem uso; segurados mais = espiada (AC-17 mantido); páginas começam em 1; a confirmar no aparelho (DEVICE-TEST-07-08 §2.9, §4) | Phase 7 | 07-08 Task 2
 - 2026-12-28: HANDOFF emendado para 0.9.2 (já estava em 0.9.1 desde 12-12; o plano dizia 0.9.1) | Phase 7 | 07-08 Task 2
@@ -423,8 +424,8 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-28
-Stopped at: 07-08 UNIFY complete; pacote 07-08 fa16c89f… construído, NÃO instalado
-Next action: sessão no aparelho no Windows (docs/DEVICE-TEST-07-08.md; instalar só com confirmação de Carlos); depois /paul:resume no WSL com as notas e /paul:plan (fase 8 ou correções do aparelho)
+Stopped at: 2.ª sessão no aparelho tudo ok; pacote 07-08 fa16c89f no FM-1; M1 aprovado
+Next action: /paul:plan da fase 8 (medições no aparelho: CPU, AC-20 ≤ 1 ms, RAM real; release)
 Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-08-SUMMARY.md
 Git strategy: phase-1-recon (sem commits do Windows; saídas registradas no WSL)
 Resume context:

@@ -25,8 +25,8 @@ M0 opened by Carlos that day (`docs/M0-CHECKLIST.md`). Outputs: `.paul/phases/07
 |------|--------------------|
 | AC-01 Install and way back | **PASS.** hello installed (`FM-1_479600`), booted, survived a power cycle; `full-restore` from the own dump: 148 sectors, head unchanged, read-back sha256 `c8d3d829…` = the factory dump |
 | 02-05 Test tone, keys, encoders, LEDs, screen | **PASS** (npiq 07-07 build), with finding M0-UI-01: the knob value leaves the screen too fast |
-| 03-08 M1 gate | **PASS by Carlos's ear** (DRAG, JITTER, RICOCHET audible, no dropout while moving them, swing convinces). **B1 to confirm:** 1 min of PLAY with no cut, not yet stated in words. The gate is not marked approved until then |
-| Phase 7 block C | Stopped on findings M0-UI-02 (navigation), M0-UI-03 (SETUP clean would not turn on), M0-UI-04 (SAVE changed the tempo). Not tested: SETUP over a power cycle, USB-MIDI with Ableton (AC-20), USB/TRS clock, CPU cost, legend legibility. Fixes and the next script: plan 07-08, `docs/DEVICE-TEST-07-08.md` |
+| 03-08 M1 gate | **PASS, approved** (DRAG, JITTER, RICOCHET audible, no dropout while moving them, swing convinces; B1 confirmed at the second session, 07-08 build: "1min tocando sem corte") |
+| Phase 7 block C | First session stopped on M0-UI-02..04. Second session (07-08 build `fa16c89f…`, `docs/DEVICE-TEST-07-08.md`): the 07-08 fixes (2.1–2.10, incl. M0-UI-05), the navigation table, SETUP over a power cycle, save / power cycle / load, USB-MIDI with Ableton, USB clock follow and `int`, legend and help legibility: **all ok** by Carlos. Not measured here: AC-20's ≤ 1 ms timing and the CPU cost (phase 8) |
 
 ## Open items carried out of phase 7
 

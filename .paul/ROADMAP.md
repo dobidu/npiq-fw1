@@ -43,7 +43,7 @@ Phases: 1 of 8 complete
 |-------|------|-------|--------|--------|-----------|
 | 1 | Reconhecimento e segurança | 3 | ✅ Complete (M0 aberto 2026-12-28) | **M0** | 2026-12-12 |
 | 2 | Esqueleto host-first | 5 | ✅ Complete (02-05 no aparelho 2026-12-28) | — | 2026-12-28 |
-| 3 | Relógio, sequenciador e KIT | 8 (est.) | In progress (7/8; 03-08: só B1) | **M1** | - |
+| 3 | Relógio, sequenciador e KIT | 8 | Complete | **M1** aprovado | 2026-12-28 |
 | 4 | FM, CLOUD e desvio de tom | 9 + [M0] | In progress (9/9 host; [M0]) | — | 2026-12-20 (host) |
 | 5 | Desvio de sinal | 7 + [M0] | In progress (7/7 host; [M0]) | — | 2026-12-23 (host) |
 | 6 | TAPE e glitch | 6 + [M0] | In progress (6/6 host; [M0]) | — | 2026-12-26 (host) |
@@ -61,6 +61,8 @@ Aprovado por Carlos quando: base escolhida e justificada; toolchain no WSL2; tab
 ### M1 — libera o resto do escopo (fim da fase 3)
 
 Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha de áudio, e Carlos julga de ouvido que o balanço está certo. Se o hardware não sustentar isso, o projeto é repensado antes de gastar em motores e efeitos (fases 4–8).
+
+**Aprovado em 2026-12-28** (Carlos: B2–B4 de ouvido na 1.ª sessão; B1 "1min tocando sem corte" na 2.ª).
 
 ## Phase Details
 
@@ -127,7 +129,7 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - [x] 03-05: modo KEYS (fila de notas ao vivo para o render, carimbo de posição); gravação em tempo real (fora da grade = passo mais próximo + trava de tempo) — concluído 2026-12-13 (replay ≤ 2 amostras)
 - [x] 03-06: tela TIME (ENV) página 1: KIT em 4 bandas (kick/snare/hats/rest), FM/CLOUD/TAPE em 4 páginas; knobs DRAG, JITTER, chance, RICOCHET do instrumento em foco (JITTER e chance por instrumento no core/) — concluído 2026-12-13
 - [x] 03-07: tela TIME página 2: figura do RICOCHET com régua (grav, bounce, count, decay) — concluído 2026-12-13
-- [ ] 03-08 **[M0]**: no aparelho; batida de 4 trilhas para o M1 — 2026-12-28: B2–B4 PASS de ouvido; **falta só B1** (1 min sem corte, confirmar em palavras); portão M1 não aprovado até lá (sons das TRACKS 1–3 decididos neste plano; velocity e pressão)
+- [x] 03-08 **[M0]**: no aparelho; batida de 4 trilhas para o M1 — 2026-12-28: B2–B4 PASS de ouvido; B1 confirmado na 2.ª sessão ("1min tocando sem corte"); **portão M1 aprovado** (sons das TRACKS 1–3 decididos neste plano; velocity e pressão)
 
 ### Phase 4: FM, CLOUD e desvio de tom (HANDOFF 03)
 

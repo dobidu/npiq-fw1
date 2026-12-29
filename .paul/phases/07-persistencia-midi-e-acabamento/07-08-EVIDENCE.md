@@ -152,3 +152,14 @@ No STOP line crossed.
 | `app/npiq/build/npiq.fwsc` (07-08) | `fa16c89f66ea40073283304b474d8aa6268906ca338a1510f220fcdd3d9f9be4` | 616 895 |
 
 Not installed. The install is step 1 of `docs/DEVICE-TEST-07-08.md` (WRITE, Carlos confirms).
+
+## Second device session (2026-12-28, after UNIFY)
+
+Carlos ran `docs/DEVICE-TEST-07-08.md` on Windows with the 07-08 package (`fa16c89f…`) installed:
+
+- the 07-08 fixes 2.1–2.10, incl. M0-UI-05 (one tempo line) and the HOME/FX slow taps: ok;
+- navigation table: ok. LFO and EDIT showed `none`: expected with focus KIT at boot (PITCH and SOUND have nothing for KIT and TAPE; docs/CONTROLS.md); FM or CLOUD in focus shows them;
+- B1: "1min tocando sem corte". The M1 gate is approved; 03-08 closed;
+- block C (SETUP and save over a power cycle, Ableton USB-MIDI, USB clock and `int`, legends and help): "tudo ok".
+
+AC-20's ≤ 1 ms timing and the CPU cost on the unit were not measured here (phase 8).
