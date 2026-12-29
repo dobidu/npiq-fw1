@@ -69,7 +69,7 @@ expect pitch_ref 0
 spin K2 25
 spin K3 12
 spin K4 5
-wait 1000
+wait 1600
 expect pitch_depth 40
 expect pitch_glide 60
 expect pitch_spread 0
@@ -140,7 +140,7 @@ shot pitch2_cloud.png
 press SEL
 turn SELECT -2
 release SEL
-wait 100
+wait 1600
 expect focus 0
 spin K1 3
 wait 100

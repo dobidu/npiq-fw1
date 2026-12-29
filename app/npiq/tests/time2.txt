@@ -57,7 +57,7 @@ expect edit 2
 spin K4 -10
 expect idecay 20
 expect edit 3
-wait 900
+wait 1600
 expect edit -1
 expect fig_n 6
 # the ranges: grav 1..100, bounce 1..95, decay 0..100, count 1..16

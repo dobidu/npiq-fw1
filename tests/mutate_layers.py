@@ -76,7 +76,8 @@ M = [
     ("REC: the mode ignored", APP, "(st.mode == STEPS_MODE_KEYS ? LAYER_REC_KEYS : LAYER_REC_STEPS)", "LAYER_REC_STEPS"),
     ("a turn keeps the legend", APP, "now - ui.lay_t0 >= HOLD_MS && !ui.lay_turned", "now - ui.lay_t0 >= HOLD_MS"),
     # HOME
-    ("HOME: a hold is a tap", APP, "        tap = ui.home == HOME_HELD && now - ui.home_t0 < HOLD_MS;", "        tap = ui.home == HOME_HELD;"),
+    ("HOME: a hold is a tap", APP, "        tap = ui.home == HOME_HELD && !ui.home_turned && now - ui.home_t0 < NAV_TAP_MS;",
+     "        tap = ui.home == HOME_HELD && !ui.home_turned;"),
     ("HOME: under a LAYER heard", APP, "        if (ui.lay_btn != LAY_NONE)\n            ui.home = HOME_IGN;",
      "        if (0)\n            ui.home = HOME_IGN;"),
     ("help: keys heard", APP, "        ui.mask_k |= rawk & ~ui.home_k0;", "        (void)ui.home_k0;"),

@@ -12,6 +12,10 @@ fm1-base's own `lcd_blit` (device/lcd.c), which the app uses, sends the bytes as
 pixel's bytes in place (the panel's big-endian order) just before the blit (app/npiq/app.c, `draw_band`). One band fits in the
 canvas budget `NPIQ_RAM_CANVAS` (23 040 B, docs/BUDGETS.md).
 
+The blit is a DMA that runs on after `lcd_blit` returns, reading the canvas as it goes: the app waits for it
+(`lcd_sync`, in `canvas_take`) before it writes the canvas for the next band (plan 07-08, M0-UI-05: without the wait a
+band reached the panel with the next band's top in it).
+
 - Every primitive clips to the band, and inputs are clamped to ±32 767. Lines are Bresenham over the whole line,
   so a shape that crosses bands comes out pixel-identical.
 - Integer arithmetic only, so host and target write the same pixels.

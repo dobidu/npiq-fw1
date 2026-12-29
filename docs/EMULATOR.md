@@ -61,6 +61,15 @@ fm1-live or the package is missing, exit 3 on a timeout. It never fetches or bui
 
 Details, commands and hashes: `.paul/phases/04-fm-cloud-e-desvio-de-tom/04-05-EVIDENCE.md`.
 
+## make emu-nav (plan 07-08)
+
+`tools/emu/emu_nav.py` drives 23 button steps (taps of every screen button, pages, GLO and OCTDN in SETUP, slow
+taps of HOME and FX) on the package after its opening, and the same steps in the host simulator with a shot after
+each; each emulator frame 550 ms after a press is compared with the shot as RGB565 (the two round the expansion to
+8 bits differently). 2026-12-28: 23 of 23 identical. A hint like emu-smoke: it says the binary navigates as the
+host does; it cannot show a band torn by the canvas written during its DMA (M0-UI-05: the emulator reads a DMA's
+bytes when it starts), nor the panel's timing.
+
 ## What it cannot tell
 
 - **Cycles.** The emulator's cycle model, flash cache and XIP latency are reverse-engineered and not

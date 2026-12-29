@@ -33,8 +33,9 @@
 #include "layers.h"
 
 #define KIT_SEED 0x6B697431u             /* the KIT golden's seed (tests/golden/kit_beat.sha256): the simulator plays it */
-#define EDIT_HOLD_MS 800u                /* a knob column shows its value this long after the last turn (HANDOFF 5.5.3) */
-#define SAY_MS 1300u
+#define EDIT_HOLD_MS 1500u               /* a knob column shows its value this long after the last turn (HANDOFF 5.5.3, 0.9.1:
+                                          * 800 ms could not be read on the panel, M0-UI-01, plan 07-08) */
+#define SAY_MS 2000u                     /* a said word stays this long (M0-UI-01) */
 #define JITTER_MAX 100                   /* % of half a step */
 #define LENGTH_MAX 64
 
@@ -295,6 +296,9 @@ static uint8_t scn_dirty;                /* a SCENE or the morph changed: the ha
 /* the SIGNAL screen's scope (plan 05-05): attached once at init, on while SIGNAL page 1 is shown */
 static npiq_scope scope;
 #define FX_HOLD_MS KEYS_REC_TAP_MS       /* FX held this long (or with a key) is its LAYER, as REC */
+#define NAV_TAP_MS 600u                  /* HOME or FX let go sooner, nothing used: their screen (plan 07-08, M0-UI-02: a
+                                          * press of 300-600 ms on the panel went nowhere); held longer: a peek at the
+                                          * legend or the help, the screen kept (07-05) */
 static const uint8_t fx_white[STEPS_PAGE] = STEPS_WHITE_KEYS;
 #define FX_HIT_KEY (1u << fx_white[0])   /* FX's LAYER: white key 1 fires a PUMP hit (AC-12) */
 /* ARP's LAYER (plan 06-03): white keys 1-8 are the TAPE's glitch: 1 freeze, 2-6 repeat 1/4 .. 1/64, 7 reverse, 8 half */
@@ -346,7 +350,8 @@ static struct {
     uint8_t gpage;                       /* SIGNAL's page: 1 the residual, 2 the PUMP figure */
     uint8_t gsel;                        /* SIGNAL: SEL as the knob row last showed it */
     uint8_t gtick;                       /* SIGNAL: the live bands' turn (residual, then curve) */
-    uint8_t fx_down, fx_used;            /* FX held; its LAYER used (a key, or held FX_HOLD_MS): no screen at release */
+    uint8_t fx_down, fx_used;            /* FX held; its LAYER used (a key, a button, or a turn): no screen at release */
+    uint32_t fx_b0;                      /* the buttons down when FX went down */
     uint32_t fx_t0, fx_keys;             /* when FX went down; the keys as FX's LAYER last saw them */
     uint32_t res_at;                     /* when the residual was last taken */
     uint32_t lens_since;                 /* when the LENS last changed */
@@ -383,6 +388,7 @@ static struct {
     uint8_t lay_turned;                  /* a knob or an encoder turned while it holds: no legend until let go (the
                                           * knob edits what bands 1-4 show: SEL's rows on SOUND, PITCH, SIGNAL) */
     uint8_t home;                        /* HOME_UP, HOME_HELD (a tap or the help), HOME_IGN (pressed under a LAYER) */
+    uint8_t home_turned;                 /* a knob or encoder turned while HOME held: no STAGE at the release (07-08) */
     uint32_t lay_t0, home_t0;            /* when each went down */
     uint32_t home_b0, home_k0;           /* the buttons and keys already down when HOME went down */
     uint32_t mask_b, mask_k;             /* pressed while HOME is held: ignored until let go */
@@ -402,6 +408,8 @@ static void setup_bits_apply(void);
 static void opening_input(void);
 #ifdef PLAT_HOST
 static uint32_t su_ro, tempo_refused, clk_int_drops, open_skips, msent_snap, ccout_snap;   /* host checks (expects) */
+static uint32_t save_idle, canvas_raced;   /* plan 07-08: SAVE let go between the limits; a blit without lcd_sync */
+static uint8_t canvas_ok;                /* canvas_take since the last blit (host check of M0-UI-05) */
 static uint8_t open_host;                /* "opening 1": the simulator runs the opening (kept by reboot; docs/APP.md) */
 #define HOST_COUNT(x) ((x)++)
 #else
@@ -967,8 +975,9 @@ static int fixture_voice = -1;
 /* ------------------------------------------------------------ projects --- */
 /* Plan 07-02 (docs/APP.md "Projects", docs/CONTROLS.md SAVE, docs/PROJECT-FORMAT.md): 8 slots, each an fm1-base A/B
  * file holding a project (the pattern, SCENES A/B, the morph, the tempo). SAVE tapped saves into the current slot;
- * held it is a LAYER: white key k loads slot k, REC + white key k copies the project into k; let go with no key after
- * SAVE_TAP_MS it undoes. Nothing is written while the transport plays: a save waits (PENDING, the SAVE light blinks)
+ * held it is a LAYER: white key k loads slot k, REC + white key k copies the project into k; let go with no key at
+ * SAVE_UNDO_MS or later it undoes, and from then on the knob band says so before the release; let go between
+ * SAVE_TAP_MS and SAVE_UNDO_MS it does nothing (plan 07-08, M0-UI-04: a slow tap undid the tempo on the panel). Nothing is written while the transport plays: a save waits (PENDING, the SAVE light blinks)
  * and STOP writes it, then the settings (the current slot) and the user TUNINGs. A slot whose file is there but
  * refused (a newer major, a broken file) is locked: never loaded, never saved over */
 #define SET_MAGIC 0x4E505131u            /* "NPQ1" */
@@ -991,7 +1000,8 @@ typedef char settings_size_kept[sizeof(settings_t) == 8u ? 1 : -1];
 static settings_t set;
 #define TUN_MAGIC 0x5451504Eu            /* "NPQT": OBJ_TUNING, the user TUNINGs (8 tables) */
 #define TUN_VERSION 1u
-#define SAVE_TAP_MS 300u                 /* SAVE let go sooner, no key: save; later: undo (audit M5) */
+#define SAVE_TAP_MS 300u                 /* SAVE let go sooner, no key: save (audit M5) */
+#define SAVE_UNDO_MS 1000u               /* SAVE held this long, no key: the release undoes (plan 07-08 D1-a) */
 #define GESTURE_MS 1000u                 /* edits closer than this are one gesture (one undo) */
 #define SETTLE_MS 500u                   /* RT-01: stopped this long, no KEYS note sounding, before an erase */
 #define SLOT_HOLD_MS 2000u               /* RT-01: the current slot is written this long after it last changed */
@@ -1001,6 +1011,7 @@ static struct {
     uint8_t state, pend_slot;            /* SV_PENDING: a save into pend_slot waits for STOP */
     uint8_t locked;                      /* a bit per slot: its file refused (audit M7) */
     uint8_t down, used, ign;             /* SAVE held (its LAYER); a key or REC used it; pressed under another LAYER */
+    uint8_t armed;                       /* held SAVE_UNDO_MS with no key: the release undoes (said before it) */
     uint8_t load_req;                    /* 1 + the slot to load at the next handover; 0 none */
     uint8_t undo_req;                    /* undo at the next handover */
     uint8_t set_dirty, tun_unsaved;      /* the current slot / the TUNINGs changed since written */
@@ -1240,9 +1251,12 @@ static void save_button(uint32_t btn, uint32_t keys, int sel)
             if (!sv.used) {
                 if (now - sv.t0 < SAVE_TAP_MS)
                     save_ask(sv.slot);
-                else
+                else if (now - sv.t0 >= SAVE_UNDO_MS)
                     sv.undo_req = 1;
+                else
+                    HOST_COUNT(save_idle);   /* between the two: nothing (M0-UI-04) */
             }
+            sv.armed = 0;
         }
         return;
     }
@@ -1253,6 +1267,7 @@ static void save_button(uint32_t btn, uint32_t keys, int sel)
         }
         sv.down = 1;
         sv.used = 0;
+        sv.armed = 0;
         sv.t0 = now;
         sv.keys = keys;                  /* keys already down are not the LAYER's */
         return;
@@ -1260,6 +1275,19 @@ static void save_button(uint32_t btn, uint32_t keys, int sel)
     pressed = keys & ~sv.keys;
     if (pressed || rec)
         sv.used = 1;                     /* any key, or REC: neither a save nor an undo at the release */
+    if (sv.used) {
+        if (sv.armed && ui.m.edit == 0 && ui.m.edit_unit == UI_S_UNDO) {
+            ui.m.edit = -1;              /* the cue taken back: a key or REC cancelled the undo */
+            ui.dirty |= 1u;
+        }
+        sv.armed = 0;
+    } else if (now - sv.t0 >= SAVE_UNDO_MS) {
+        if (!sv.armed) {
+            sv.armed = 1;                /* the cue (audit M3): the knob band says undo while the release would */
+            slot_say(sv.slot, UI_S_UNDO);
+        } else
+            ui.edit_at = now;            /* held on: the cue stays (no redraw) */
+    }
     for (i = 0; i < APP_PROJECTS; i++)
         if (pressed >> fx_white[i] & 1u) {
             if (rec)
@@ -1858,12 +1886,24 @@ static void setup_cursor(int e)
     ui.dirty |= 1u;                      /* KNOB 1's label: the row */
 }
 
-/* KNOB 1 turned e detents, or OCT+ (e = 1): the cursor's row changes at once */
-static void setup_change(int e, int sel)
+/* KNOB 1 turned e detents, or OCT+ (flip): the cursor's row changes at once. A toggle follows the turn's direction
+ * (clockwise: the row's on word; counter-clockwise: its off word), as the other knob toggles do: a turn spread over
+ * frames flipped clean on and back off on the panel (M0-UI-03, plan 07-08). OCT+ still flips, once a press */
+static void setup_change(int e, int sel, int flip)
 {
     uint32_t r = ui.su_row;
     if (su_rows[r].kind == SU_TOGGLE) {
-        set.rsv[0] ^= su_rows[r].bit;
+        uint8_t was = set.rsv[0], on_set = su_rows[r].bit == SET_MIDI_OFF ? 0u : 1u;   /* midi: on = the bit clear */
+        if (flip)
+            set.rsv[0] ^= su_rows[r].bit;
+        else if ((e > 0) == (on_set != 0u))
+            set.rsv[0] |= su_rows[r].bit;
+        else
+            set.rsv[0] &= (uint8_t)~su_rows[r].bit;
+        if (set.rsv[0] == was) {
+            setup_rows();
+            return;                      /* already so: no change, nothing to write */
+        }
         ui.su_flags |= SU_CHANGED;
         setup_bits_apply();
         if (su_rows[r].bit == SET_MIDI_OFF && midi_off_rt)
@@ -2026,9 +2066,12 @@ static void lights(uint32_t btn)
     }
 }
 
-/* FX (plan 05-05): a tap (released within FX_HOLD_MS, no key meanwhile) opens SIGNAL, or turns its page; held, it is
- * FX's LAYER on every screen: white key 1 fires a PUMP hit (AC-12: from the STAGE too), and no key plays, presses a
- * step, picks a focus or a type (keys.c, steps.c fx_down). A hold or a key opens nothing at the release */
+/* FX (plan 05-05): let go with no key pressed and no knob turned meanwhile, it opens SIGNAL, or turns its page; held, it
+ * is FX's LAYER on every screen: white key 1 fires a PUMP hit (AC-12: from the STAGE too), and no key plays, presses a
+ * step, picks a focus or a type (keys.c, steps.c fx_down). A key or a turn opens nothing at the release. Plan 07-08
+ * (M0-UI-02): a hold past FX_HOLD_MS with nothing used opened nothing either, so a slow press did nothing on the
+ * panel; now a release within NAV_TAP_MS with nothing used opens SIGNAL (the legend may have flashed up from
+ * FX_HOLD_MS); held longer it is a peek at the legend and the screen stays */
 static void fx_button(uint32_t btn, uint32_t keys)
 {
     int down = (int)(btn >> B_FX & 1u);
@@ -2044,20 +2087,19 @@ static void fx_button(uint32_t btn, uint32_t keys)
         ui.fx_used = 0;
         ui.fx_t0 = now;
         ui.fx_keys = keys;
+        ui.fx_b0 = btn;
     } else if (down) {
         uint32_t pressed = keys & ~ui.fx_keys;
-        if (pressed)
-            ui.fx_used = 1;
+        if (pressed || (btn & ~ui.fx_b0))
+            ui.fx_used = 1;              /* a key, or another button (plan 07-08) */
         if (pressed & FX_HIT_KEY) {
             npiq_engine_pump_hit(&eng);
             ui.hits_asked++;
         }
-        if (now - ui.fx_t0 >= FX_HOLD_MS)
-            ui.fx_used = 1;
         ui.fx_keys = keys;
     } else if (!down && ui.fx_down) {
         ui.fx_down = 0;
-        if (!ui.fx_used && now - ui.fx_t0 < FX_HOLD_MS)
+        if (!ui.fx_used && now - ui.fx_t0 < NAV_TAP_MS)
             set_screen(UI_SCREEN_SIGNAL);
     }
     ks.fx_down = ui.fx_down || ui.arp_down || sv.down;
@@ -2143,7 +2185,9 @@ static void arp_button(uint32_t btn, uint32_t keys, int sel)
     arp_word(pressed);
 }
 
-/* HOME (plan 07-05 AC-4): a tap (let go within HOLD_MS) is today's HOME, at the release; held, the help (layer_frame).
+/* HOME (plan 07-05 AC-4): at the release it goes to the STAGE; held HOLD_MS, the help shows meanwhile (layer_frame).
+ * Plan 07-08 (M0-UI-02): a release after HOLD_MS went nowhere, so a slow press on the panel did nothing; now a release
+ * within NAV_TAP_MS goes to the STAGE (the help may have flashed up), unless a knob or encoder was turned meanwhile.
  * Pressed while a LAYER holds, it is ignored until let go. While it is held, every other button and key pressed is
  * ignored until let go (the knobs and encoders still work). Returns 1 for a tap */
 static int home_frame(uint32_t raw, uint32_t rawk, uint32_t now)
@@ -2157,12 +2201,13 @@ static int home_frame(uint32_t raw, uint32_t rawk, uint32_t now)
             ui.home = HOME_IGN;
         else {
             ui.home = HOME_HELD;
+            ui.home_turned = 0;
             ui.home_t0 = now;
             ui.home_b0 = raw;
             ui.home_k0 = rawk;
         }
     } else if (!hd && ui.home != HOME_UP) {
-        tap = ui.home == HOME_HELD && now - ui.home_t0 < HOLD_MS;
+        tap = ui.home == HOME_HELD && !ui.home_turned && now - ui.home_t0 < NAV_TAP_MS;
         ui.home = HOME_UP;
     }
     if (ui.home == HOME_HELD) {
@@ -2365,7 +2410,7 @@ static void input(void)
         if (down >> B_OCTDN & 1u)
             setup_back();
         else if (down >> B_OCTUP & 1u)
-            setup_change(1, sel);
+            setup_change(1, sel, 1);
     } else if (st.mode == STEPS_MODE_STEPS && ((down >> B_OCTDN & 1u) || (down >> B_OCTUP & 1u)))
         if (steps_page(&st, (down >> B_OCTUP & 1u) ? 1 : -1, len[f]))
             steps_changed();
@@ -2436,7 +2481,7 @@ static void input(void)
         ui.lay_turned = 1, turned = 1;
         if (ui.m.screen == UI_SCREEN_SETUP) {   /* plan 07-06: KNOB 1 the row; KNOB 2-4 nothing */
             if (k == 0)
-                setup_change(e, sel);
+                setup_change(e, sel, 0);
             continue;
         }
         if (holding) {
@@ -2478,6 +2523,12 @@ static void input(void)
 #else
     (void)turned;
 #endif
+    if (turned) {                        /* plan 07-08: a turn under HOME or FX keeps the screen at their release */
+        if (ui.home == HOME_HELD)
+            ui.home_turned = 1;
+        if (ui.fx_down)
+            ui.fx_used = 1;
+    }
     layer_frame(btn, keys, sel, now);
     ui.btn = btn;
     ui.keys = keys;
@@ -3053,20 +3104,38 @@ void app_say(const char *a, const char *b)    /* the platform's messages, in the
 static uint32_t band_hash[UI_BANDS], band_snap[UI_BANDS];   /* the last drawn bands' hashes; a snapshot of them */
 #endif
 
+/* M0-UI-05 (plan 07-08): the device's lcd_blit starts a DMA from the canvas and returns; the next band drawn into the
+ * same canvas meanwhile reached the panel inside the band before it (two tempo lines at the bottom). As fm1-base's
+ * gfx.c does, wait for the last transfer before writing the canvas again. Main loop only: never on the audio path */
+static void canvas_take(void)
+{
+    lcd_sync();
+#ifdef PLAT_HOST
+    canvas_ok = 1;
+#endif
+}
+
 static void band_out(int k, ui_band *bp);
+/* band k from the state into the canvas (draw_band; the host's stale check paints the same) */
+static void band_paint(int k, ui_band *bp)
+{
+    if (k >= 1 && k <= UI_TRACKS)
+        lane_build(k - 1);               /* from the pattern, at the playhead the render last published */
+    bp->px = cv_px;                      /* fm1-base's canvas (APP_CANVAS_PX 240 x 48): no buffer of our own */
+    bp->text_hook = 0;
+    bp->hook_ctx = 0;
+    ui_stage_band(&ui.m, k, bp);
+    if (k == 0 && ui.say[0] && plat_ms() < ui.say_until) {
+        ui_fill(bp, 0, 0, UI_W, UI_BAND_H, UI_C_BLACK);
+        ui_text(bp, 4, 14, UI_TEXT_LABEL, ui.say, UI_C_TEXT, UI_C_BLACK, UI_W - 1);
+    }
+}
+
 static void draw_band(int k)
 {
     ui_band b;
-    if (k >= 1 && k <= UI_TRACKS)
-        lane_build(k - 1);               /* from the pattern, at the playhead the render last published */
-    b.px = cv_px;                        /* fm1-base's canvas (APP_CANVAS_PX 240 x 48): no buffer of our own */
-    b.text_hook = 0;
-    b.hook_ctx = 0;
-    ui_stage_band(&ui.m, k, &b);
-    if (k == 0 && ui.say[0] && plat_ms() < ui.say_until) {
-        ui_fill(&b, 0, 0, UI_W, UI_BAND_H, UI_C_BLACK);
-        ui_text(&b, 4, 14, UI_TEXT_LABEL, ui.say, UI_C_TEXT, UI_C_BLACK, UI_W - 1);
-    }
+    canvas_take();
+    band_paint(k, &b);
     if (b.wover && k >= 1 && k <= UI_TRACKS && !ui.m.clean && ui.m.wear >= UI_WEAR_CLEAN)
         ui.wear_skipped++;
     band_out(k, &b);
@@ -3078,6 +3147,9 @@ static void band_out(int k, ui_band *bp)
     uint32_t i;
     strobe_note(&ui.sb, k, ui_lum_band(bp));   /* AC-19: the band's luminance as the panel will show it */
 #ifdef PLAT_HOST
+    if (!canvas_ok)
+        canvas_raced++;                  /* drawn without canvas_take (M0-UI-05) */
+    canvas_ok = 0;
     {                                    /* host checks (expect band_snap / bands_moved): each band's pixels, hashed */
         uint32_t h = 2166136261u;
         for (i = 0; i < UI_BAND_PX; i++)
@@ -3145,6 +3217,7 @@ static int opening_draw(uint32_t now)
     for (i = 0; i < 2; i++) {
         int k = ui.open_band++;
         b.y0 = k * UI_BAND_H;
+        canvas_take();
         ui_opening_band(&b, ui.open_t);
         band_out(k, &b);
     }
@@ -3165,6 +3238,7 @@ void app_splash(void)
     b.hook_ctx = 0;
     for (k = 0; k < UI_BANDS; k++) {
         b.y0 = k * UI_BAND_H;
+        canvas_take();
         ui_opening_band(&b, 0);
         for (i = 0; i < UI_BAND_PX; i++)
             cv_px[i] = swap16(cv_px[i]);
@@ -3180,6 +3254,7 @@ void app_ui_init(void)
         for (t = 0; t < UI_TRACKS; t++)
             ui.seen_ph[t] = NPIQ_PLAYHEAD_NONE;
     }
+    ui.tpage = ui.ppage = ui.spage = ui.gpage = ui.stpage = 1;   /* every screen on page 1 (07-08: was 0 at boot) */
     ui.dirty = 0x3Fu;
     strobe_init(&ui.sb);
 }
@@ -3747,6 +3822,7 @@ void app_host_reboot(void)
     midi_deaf = midi_qblock = 0;
     midi_off_rt = 0;
     su_ro = tempo_refused = clk_int_drops = open_skips = 0;
+    save_idle = canvas_raced = 0;
 }
 
 static uint32_t mark_snap;
@@ -4164,6 +4240,23 @@ int app_expect(const char *what, int *got)
         for (k = 0; k < UI_BANDS; k++)
             band_snap[k] = band_hash[k];
         *got = 0;
+    } else if (!strcmp(what, "stale")) {   /* plan 07-08: bands on the panel that differ from a fresh paint of the
+                                            * state (bit per band); -1 while a redraw is owed (dirty) or the opening runs */
+        int k;
+        *got = 0;
+        if (ui.dirty || ui.open_state == OPEN_RUN)
+            *got = -1;
+        else
+            for (k = 0; k < UI_BANDS; k++) {
+                ui_band b;
+                uint32_t h = 2166136261u, i;
+                lcd_sync();
+                band_paint(k, &b);
+                for (i = 0; i < UI_BAND_PX; i++)
+                    h = (h ^ cv_px[i]) * 16777619u;
+                if (h != band_hash[k])
+                    *got |= 1 << k;
+            }
     } else if (!strcmp(what, "bands_moved")) {   /* bands 1-4 changed since the snapshot (bit per band) */
         int k;
         *got = 0;
@@ -4406,6 +4499,14 @@ int app_expect(const char *what, int *got)
     }
     else if (!strcmp(what, "bands_max"))
         *got = ui.bands_max;
+    /* plan 07-08: save_idle (SAVE let go between SAVE_TAP_MS and SAVE_UNDO_MS), save_armed (the undo cue up),
+     * canvas_raced (a band blitted without canvas_take: M0-UI-05) */
+    else if (!strcmp(what, "save_idle"))
+        *got = (int)save_idle;
+    else if (!strcmp(what, "save_armed"))
+        *got = sv.armed;
+    else if (!strcmp(what, "canvas_raced"))
+        *got = (int)canvas_raced;
     /* SETUP and the opening (plan 07-06): screen (above; SETUP is 5), setup_row (the cursor, 0..4), setup_top, setup_val
      * (the cursor row's value: a toggle 0/1, the tempo in hundredths, about 0), settings_bits (rsv[0] in RAM),
      * set_bits (rsv[0] as written in the store; -1 none), su_flags, su_ro, tempo_refused, clk_int_drops, midi_off,

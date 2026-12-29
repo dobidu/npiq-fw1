@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 
 Milestone: v0.1 Initial Release
 Phase: 7 of 8 (Persistência, MIDI e acabamento) — fechada no host, 7 de 7, [M0] aberto (próxima: fase 8; fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-08 created + audited, awaiting approval (registro da 1.ª sessão no aparelho + armadilhas do painel M0-UI-01/03/04)
-Status: PLAN created; M0 aberto por Carlos em 2026-12-28 (AC-01 PASS, npiq no aparelho)
-Last activity: 2026-12-28 — Audit of 07-08 (3 must-have, 5 strongly recommended applied; 4 deferred)
+Plan: 07-08 APPLY complete (registro da 1.ª sessão no aparelho + armadilhas do painel M0-UI-01..05)
+Status: APPLY complete, aguardando /paul:unify e a sessão no aparelho (docs/DEVICE-TEST-07-08.md); M0 aberto por Carlos em 2026-12-28 (AC-01 PASS, npiq no aparelho)
+Last activity: 2026-12-28 — 07-08 Tasks 2-3 (M0-UI-01..05 corrigidos no host, caminhada de navegação, make emu-nav 23/23, roteiro do aparelho)
 
 Progress:
 - Milestone: [██████░░░░] 62% (fases 2–7 fechadas no host; [M0] abertos)
@@ -35,12 +35,15 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ○        ○     [07-08 plan created, awaiting approval]
+  ✓        ✓        ○     [07-08 apply complete, unify pending]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-28: M0-UI-05 (duas linhas de tempo embaixo) = canvas escrito durante o DMA do lcd_blit anterior; canvas_take() chama lcd_sync antes de desenhar (como o gfx.c do fm1-base) | Phase 7 | 07-08 Task 2
+- 2026-12-28: M0-UI-02 (navegação) recomendação de Claude na ausência de Carlos ("fazendo o recomendado"): HOME e FX navegam soltos em < 600 ms (NAV_TAP_MS) sem uso; segurados mais = espiada (AC-17 mantido); páginas começam em 1; a confirmar no aparelho (DEVICE-TEST-07-08 §2.9, §4) | Phase 7 | 07-08 Task 2
+- 2026-12-28: HANDOFF emendado para 0.9.2 (já estava em 0.9.1 desde 12-12; o plano dizia 0.9.1) | Phase 7 | 07-08 Task 2
 - 2026-12-28: 07-08 checkpoint (Carlos, "faz o recomendado"): D1-a undo = SAVE segurado >= 1000 ms sem tecla, com sinal antes de soltar; 300-999 ms nada; D2-a EDIT_HOLD_MS 800 -> 1500, SAY_MS 1300 -> 2000; HANDOFF 5.5.3 emendado (0.9.1) | Phase 7 | 07-08 Task 2
 - 2026-12-28: Enterprise audit on 07-08-PLAN.md. Applied 3 must-have, 5 strongly-recommended. Deferred 4. Verdict: conditionally acceptable → ready | Phase 7 | sem nome de usuário/caminhos privados no git, M1 = PASS de ouvido com B1 a confirmar (03-08 segue aberto), sinal visível do undo antes de soltar (D1-a), pacote 07-07 guardado para voltar, --info igual nos dois builds (prova por sha256), grep de ^= nos encoders, resolução de ms do simulador
 - 2026-12-28: M0 aberto por Carlos sem a chave Pico testada (#8), "sim"; AC-01 PASS no aparelho (hello e full-restore, leitura de volta c8d3d829 = fábrica); npiq 07-07 instalado (FM-1_479700); 02-05 bloco A PASS (M0-UI-01); M1 de ouvido PASS, B1 a confirmar; bloco C parado (M0-UI-02..04) | Phase 7 | notas privadas npiq-private/m0 → 07-08
@@ -420,8 +423,8 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-28
-Stopped at: Plan 07-08 created (sessão do Windows registrada nas notas privadas notes-2026-12-28.md; handoff arquivado)
-Next action: Carlos aprova o plano auditado; /paul:apply; checkpoint D1 (undo) e D2 (tempo do valor) no início do APPLY
+Stopped at: 07-08 APPLY complete; pacote 07-08 fa16c89f… construído, NÃO instalado
+Next action: /paul:unify 07-08; depois sessão no aparelho no Windows (docs/DEVICE-TEST-07-08.md; instalar só com confirmação de Carlos)
 Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-08-PLAN.md
 Git strategy: phase-1-recon (sem commits do Windows; saídas registradas no WSL)
 Resume context:

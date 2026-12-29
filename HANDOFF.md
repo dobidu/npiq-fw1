@@ -1,6 +1,6 @@
 # HANDOFF — npiq FW-1 (firmware autoral para M-VAVE FM-1)
 
-Versão 0.9.1 · 2026-12-12 · insumo para `/paul:init` e para a primeira rodada de `/paul:discuss` + `/paul:research`. Mudanças da 0.9 na seção 13; evidências em `.paul/phases/01-reconhecimento-e-seguranca/RESEARCH.md`.
+Versão 0.9.2 · 2026-12-28 · insumo para `/paul:init` e para a primeira rodada de `/paul:discuss` + `/paul:research`. Mudanças da 0.9 na seção 13; evidências em `.paul/phases/01-reconhecimento-e-seguranca/RESEARCH.md`.
 Nome: **npiq FW-1** — o FM-1 com o M de cabeça para baixo (e FW de firmware), assinado por npiq. O título de trabalho anterior foi abandonado. **Interface, operação, manual e código em inglês**; este handoff e o planejamento continuam em português, com os termos do vocabulário em inglês.
 
 Convenção deste documento: **[FATO]** = levantado em fonte pública (seção 10); **[VERIFICAR]** = não confirmado, a Fase 0 resolve; **[DECISÃO]** = escolha de projeto, pode ser revista por Carlos.
@@ -197,7 +197,7 @@ Seis bandas horizontais de 240×40 px, sempre nas mesmas posições:
 - A banda de knobs fica no topo porque KNOB 1–4 estão em fileira à direita da tela, na altura do topo dela: rótulo e knob ficam na mesma linha de visão, na mesma ordem.
 - Banda de status (base): BPM em algarismo grande e uma fileira de **pictogramas fixos**, cada um sempre no mesmo lugar, que só acendem ou apagam como segmentos de LCD: tocando, gravando (vermelho), SCENE A/B, clock (int/usb/trs) travado, mute de cada TRACK, trava por passo ativa, TAPE gravando, bateria baixa. Nada nessa banda muda de posição, nunca.
 - Bandas 1–4: uma LANE por TRACK. Em todas, a nota aparece na posição horizontal real. Na LANE em foco a LENS amplia o desvio no eixo vertical (±18 px úteis) e um fio de 1 px liga o ponto à ZERO-LINE. JITTER é a largura de um halo; RICOCHET é a série de pontos decrescentes; probabilidade é o preenchimento do ponto (cheio, meio, vazado); nota muda = contorno.
-- Banda de knobs (topo): quatro colunas, na mesma ordem de KNOB 1–4. Rótulo sempre visível; ao girar, a coluna troca para o valor em algarismo grande com unidade e volta ao rótulo 800 ms depois de parar.
+- Banda de knobs (topo): quatro colunas, na mesma ordem de KNOB 1–4. Rótulo sempre visível; ao girar, a coluna troca para o valor em algarismo grande com unidade e volta ao rótulo 1500 ms depois de parar (0.9.2; era 800 ms, ilegível no painel real).
 - O cursor de reprodução anda por passo (não desliza) e é repetido nos LEDs das teclas brancas, que são o indicador de tempo real.
 
 #### 5.5.4 Telas (no máximo dois níveis)
@@ -220,7 +220,7 @@ ENV, LFO, FX e EDIT funcionam como as quatro teclas de módulo do OP-1: quatro v
 - **Os três encoders da esquerda são sempre os três desvios da TRACK em foco**, em ordem de leitura: SELECT (em cima) = TIME, PRESETS (embaixo, à esquerda) = PITCH, ALGORITHM (embaixo, à direita) = SIGNAL. MASTER, ao lado de SELECT, é o volume. Com **SEL pressionado**, voltam a valer as legendas impressas: SELECT escolhe a TRACK, PRESETS o padrão, ALGORITHM o som. Sem SEL é o sentido npiq; com SEL, o sentido de fábrica.
 - Encoders são sem fim: não há salto de valor nem soft-takeover. Um detente = uma unidade (1 ms, 1 cent, 1 %), com aceleração por velocidade de giro. A pesquisa sobre groove indica que o efeito bom mora nos desvios pequenos e piora quando exagerado, então a resolução fina fica perto do zero.
 - MASTER = volume final, depois do limitador.
-- PLAY, REC, SAVE, HOME, SEQ, FX e EDIT fazem o que está impresso. SAVE segurado = desfazer um passo. OCT−/OCT+ = oitava ao tocar, página anterior/seguinte em STEPS, voltar/confirmar em SETUP.
+- PLAY, REC, SAVE, HOME, SEQ, FX e EDIT fazem o que está impresso. SAVE segurado = desfazer um passo (0.9.2: segurado 1 s ou mais, sem tecla, com o aviso `undo` na tela antes de soltar; soltar entre 300 ms e 1 s não faz nada). OCT−/OCT+ = oitava ao tocar, página anterior/seguinte em STEPS, voltar/confirmar em SETUP.
 - **Teclado em dois modos, alternados por SEQ:**
   - KEYS — as teclas tocam a TRACK em foco, com velocity; a pressão das 20 teclas graves vai para um destino por TRACK (padrão: profundidade da DRIFT).
   - STEPS — as 16 teclas brancas são os 16 passos da página; LED aceso = passo com nota, LED forte = cursor. Como os pontos impressos não marcam os tempos, os LEDs das brancas 1, 5, 9 e 13 ficam em brilho fraco como guia. As pretas seguem a legenda impressa onde ela ajuda: OP1–OP4 escolhem a TRACK 1–4 (kit, fm, cloud, tape); OP5 e OP6 escolhem a SCENE a e b; MONO = passo normal, POLY = passo de acorde, a última (sem legenda) = passo RICOCHET; PIT e GLO ficam reservadas. As páginas de 16 passos trocam em OCT−/OCT+.
@@ -426,6 +426,11 @@ Tudo que roda no computador pode avançar: a fase de reconhecimento, a fase do e
 10. m-bootloader depois do M0: instalar ou não.
 
 ## 13. Histórico de versões
+
+**0.9.2 (2026-12-28)** — decisões de Carlos após a primeira sessão no aparelho (plano 07-08; "faz o recomendado").
+- §5.5.3: o valor do knob fica 1500 ms na coluna (era 800 ms; M0-UI-01); mensagens 2000 ms.
+- §5.5.4: SAVE segurado desfaz só a partir de 1 s, com aviso antes de soltar; entre 300 ms e 1 s nada (M0-UI-04: um toque lento desfazia o tempo).
+- HOME e FX: soltos em até 600 ms sem uso da LAYER navegam; segurados mais, só espiam a ajuda ou a legenda (M0-UI-02).
 
 **0.9.1 (2026-12-12)** — correção aprovada por Carlos após pesquisa sobre o m-bootloader.
 - §3 (clock) e §4.1, §11 camada 3: o m-bootloader atual mantém 360 MHz (só a 1.2 baixava para 320 MHz) e funciona na flash 0xB36014; registrados o risco da instalação (escrita única na área de boot) e que ele não dispensa a Pico.

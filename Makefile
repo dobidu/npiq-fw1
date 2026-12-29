@@ -87,7 +87,7 @@ TARGET_OBJDUMP := $(JIELI)/objdump
 TARGET_LD  := $(JIELI)/ld
 CFLAGS_TARGET := -target pi32v2 -mcpu=r3 -mfprev1 -ffp-contract=off -O2 -std=c99 -Wall -Wextra -Werror
 
-.PHONY: all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat golden-wear-beat golden-fx-beat golden-pump-beat golden-scene-beat golden-tape-beat golden-tape-slices golden-tape-glitch demo-tape alias-tape alias-phase6 demo-phase6 demo-phase7 demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix alias-wear demo-wear alias-fx demo-fx demo-pump alias-pump alias-phase5 demo-close emu-smoke
+.PHONY: emu-nav all test sanitize target cost golden golden-ui golden-kit golden-fm golden-cloud golden-cloud-beat golden-pitch-beat golden-sound-beat golden-mix-beat golden-wear-beat golden-fx-beat golden-pump-beat golden-scene-beat golden-tape-beat golden-tape-slices golden-tape-glitch demo-tape alias-tape alias-phase6 demo-phase6 demo-phase7 demo-kit demo-app demo-steps demo-keys demo-time demo-rico demo-pitch demo-fm demo-cloud font ui-views ui-rules app-host app-test app-device clean check-one sanitize-one alias-fm alias-cloud alias-audit alias-limiter demo-mix alias-wear demo-wear alias-fx demo-fx demo-pump alias-pump alias-phase5 demo-close emu-smoke
 
 all: test
 
@@ -1128,8 +1128,8 @@ app-test:
 	build/gcc/ui_render --scene pitch-fm --out build/app/ref_pitch_fm.png
 	build/gcc/ui_render --scene sound-keys --out build/app/ref_sound_keys.png
 	$(PYTHON) tests/check_usb_route.py sine build/app
-	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut midi clockin usbtape usbroute legend help leds setup tempo tempo_cmd opening keysup; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
-	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut midi clockin usbtape usbroute legend help leds setup tempo tempo_cmd opening keysup"
+	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut midi clockin usbtape usbroute legend help leds setup tempo tempo_cmd opening keysup save_hold knob_hold; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
+	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut midi clockin usbtape usbroute legend help leds setup tempo tempo_cmd opening keysup save_hold knob_hold"
 	$(PYTHON) tests/check_usb_route.py check build/app
 	$(PYTHON) tests/check_leds.py build/app/leds.log
 	$(PYTHON) tests/check_leds.py --negative build/app/leds.log
@@ -1137,6 +1137,10 @@ app-test:
 	@$(APP_SIM) build/app/layers_check.txt build/app > build/app/layers_check.log 2>&1 \
 	   || { grep FAIL build/app/layers_check.log; echo "FAIL the LAYERS' self-check (plan 07-05 AC-2)"; exit 1; }; \
 	 echo "LAYERS' self-check ok: $$(grep -c '  ok' build/app/layers_check.log) checks, 8 states x 27 keys"
+	$(PYTHON) tests/gen_nav_check.py build/app/nav_check.txt 400 708
+	@$(APP_SIM) build/app/nav_check.txt build/app > build/app/nav_check.log 2>&1 \
+	   || { grep FAIL build/app/nav_check.log; echo "FAIL the navigation walk (plan 07-08)"; exit 1; }; \
+	 echo "navigation walk ok: $$(grep -c '  ok' build/app/nav_check.log) checks, 400 steps (screen, page, no stale band)"
 	@for s in app-legend-arp app-legend-save app-help-stage app-setup; do build/gcc/ui_render --scene $$s --out build/app/ref_$$s.png || exit 1; done
 	$(PYTHON) tests/check_app_sim.py png build/app/setup.png build/app/ref_app-setup.png
 	$(PYTHON) tests/check_app_sim.py png build/app/setup-clean-row.png build/app/setup-clean-cmd.png
@@ -1175,6 +1179,13 @@ app-device:
 # (plan 07-06: the opening runs on the device, 2.2 s from the first main-loop frame (about 0.7 s in the emulator),
 # so PLAY waits for its end: a key pressed during it only skips it)
 EMU_KEYS := 3500:PLAY,3650:PLAY^,13650:PLAY,13800:PLAY^
+# plan 07-08: the navigation walk on the real binary in fm1-emu against the simulator's shots (a hint, docs/EMULATOR.md)
+emu-nav:
+	@tools/emu/fm1emu.sh bin >/dev/null
+	@test -f $(APP_DIR)/build/npiq.fwsc || { echo "no $(APP_DIR)/build/npiq.fwsc: make app-device"; exit 2; }
+	$(MAKE) --no-print-directory app-host
+	$(PYTHON) tools/emu/emu_nav.py $(APP_SIM) $(APP_DIR) build/emu/nav
+
 emu-smoke:
 	@tools/emu/fm1emu.sh bin >/dev/null
 	@$(MAKE) --no-print-directory build/gcc/ui_render build/gcc/npiq_render HCC=gcc

@@ -83,3 +83,72 @@ form (deviation: rewriting history is out of scope).
 Carlos: "faz o recomendado".
 - D1-a: undo = SAVE held ≥ 1000 ms with no key, with a cue before the release; a release at 300–999 ms does nothing.
 - D2-a: EDIT_HOLD_MS 800 → 1500, SAY_MS 1300 → 2000; HANDOFF 5.5.3 amended (0.9.1).
+
+## Task 2 — the panel fixes (host)
+
+### Causes found in the code
+
+| Finding | Cause | Fix |
+|---|---|---|
+| M0-UI-05 two tempo lines at the bottom | `lcd_blit` (fm1-base device/lcd.c) starts a DMA and returns; `draw_band` wrote the canvas for the next band while it ran (fm1-base's own gfx.c calls `lcd_sync` first: "the last blit may still read cv_px"). LANE 4's transfer then carried the status band's top: the tempo digits | `canvas_take()` (lcd_sync) before draw_band, the opening and app_splash write the canvas; host counter `canvas_raced` |
+| M0-UI-03 clean would not turn on | `setup_change` XORed the bit on every call with e ≠ 0: a turn over several frames flipped it on and off | the direction sets the row (clockwise on); OCT+ flips; no change, no flag |
+| M0-UI-04 SAVE changed the tempo | released ≥ 300 ms with no key = undo, and undo swaps `bpm100` | `SAVE_UNDO_MS` 1000; 300–999 nothing (`save_idle`); the cue `undo` from 1 s, kept up, taken back by a key or REC |
+| M0-UI-01 knob value too fast | `EDIT_HOLD_MS` 800 (HANDOFF 5.5.3) | 1500; `SAY_MS` 2000; HANDOFF 0.9.2 |
+| M0-UI-02 navigation "bugada" | HOME and FX navigated only when let go within 300 ms; longer: the help or the legend and nothing at the release. A deliberate press on the panel (or a frame that sees the release late) went nowhere. Also: every page was 0 at boot (read as 1) | `NAV_TAP_MS` 600 for HOME and FX (a turn, a key, or for FX another button meanwhile keeps the screen); held longer: the 07-05 peek kept; pages start at 1 |
+
+Decision on M0-UI-02 (Carlos away: "fazendo o recomendado quando necessário"): first tried "any release navigates";
+that broke 07-05's peek (AC-17: a held LAYER shows the legend and the release returns to the same screen, tested
+by legend.txt and help.txt), so the window is 600 ms instead. REC and SAVE keep their own rules (arming and undo have
+effects).
+
+Encoder-path `^=` grep (audit S2): what remains is `set.rsv[0] ^=` on OCT+'s flip path only (a button, once a
+press), `ks.armed ^= 1u` (REC's tap), the SCENE mutes from REC + OP1–OP4 (keys, once a press) and `ui.gtick ^= 1u`
+(the wear animation's tick); no knob or encoder flips a state per call. The other knob toggles (FM mono, bandlimit, CLOUD wave,
+TAPE reverse) already set by direction.
+
+Simulator time (audit S3): the app's frame runs every 16 ms in the simulator (plat_host.c `ui_due = now_ms + 16`),
+so a press or release is seen at the next frame; the limit tests keep a frame or more away from each limit (250,
+400, 950, 1100 ms; 1400 / 1600 ms for the 1500 ms hold).
+
+### Scripts
+
+- Timing: `controls.txt`, `time2.txt`, `pitch.txt` wait past 1500 ms where they waited past 800 ms;
+  `save.txt` and `setup.txt` hold SAVE 1100 ms for an undo.
+- Toggles: `setup.txt` turns counter-clockwise where it turned a row off; new block (multi-frame turns both ways,
+  a turn into the current state writes nothing, midi by direction, OCT+ flips).
+- FX and HOME: `signal.txt` (450 ms opens, 700 ms peeks, a turn or ARP under FX keeps the screen); `legend.txt`,
+  `help.txt` and `setup.txt` peeks held 650 ms.
+- New: `save_hold.txt`, `knob_hold.txt`; `canvas_raced 0` in them and after each opening run in `opening.txt`.
+- No golden or reference PNG changed.
+
+### The navigation walk
+
+`tests/gen_nav_check.py` (in `make app-test`, seed 708, 400 steps): 1212 checks pass. Seeds 1, 2, 3 also pass. With a
+mutant that redraws only band 0 on a new screen, the walk alone fails at once (`stale` 30: bands 1–4).
+
+### fm1-emu (`make emu-nav`, a hint)
+
+23 steps on the 07-08 package: 23 of 23 screens identical to the host simulator as RGB565. Every first-run
+difference was 1 in 255 (the two expand RGB565 to 8 bits differently). OCT− is `OCTDN` in fm1-emu's scripts.
+The emulator reads a DMA's bytes when it starts (fm1-soc lib.rs, SPI1 CNT), so M0-UI-05's tear cannot show there.
+
+### Verification (2026-12-28)
+
+| Check | Result |
+|---|---|
+| make HCC=gcc test / HCC=clang test / sanitize / cost / ui-rules | rc 0 each |
+| make app-test | rc 0 (all scripts incl. save_hold, knob_hold; navigation walk 1212 checks) |
+| make app-device | rc 0; .app_ram 46 064 B (line 46 080, unchanged); image 285 428 B; SRAM free 12 368 B (8 192 spare kept) |
+| make emu-nav (hint) | 23 of 23 identical |
+| git diff core/ platform/ | empty |
+| mutation scripts (23) | every mutant caught; mutate_m0ui 20/20; mutate_layers' HOME tap pattern brought up to NAV_TAP_MS (38/38) |
+
+No STOP line crossed.
+
+## Package
+
+| File | sha256 | Size |
+|---|---|---|
+| `app/npiq/build/npiq.fwsc` (07-08) | `fa16c89f66ea40073283304b474d8aa6268906ca338a1510f220fcdd3d9f9be4` | 616 895 |
+
+Not installed. The install is step 1 of `docs/DEVICE-TEST-07-08.md` (WRITE, Carlos confirms).

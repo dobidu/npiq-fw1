@@ -76,20 +76,20 @@ spin K1 -1
 wait 1100
 expect morph 37
 press SAVE
-wait 400
+wait 1100
 release SAVE
 wait 100
 expect undos 1
 expect morph 40
 expect proj_same1 1
 press SAVE
-wait 400
+wait 1100
 release SAVE
 wait 100
 expect undos 2
 expect morph 37
 press SAVE
-wait 400
+wait 1100
 release SAVE
 wait 100
 expect morph 40
@@ -100,7 +100,7 @@ spin K1 1
 wait 100
 expect morph 42
 press SAVE
-wait 400
+wait 1100
 release SAVE
 wait 100
 expect morph 41
@@ -131,7 +131,7 @@ expect slot 5
 expect proj_same0 1
 expect bpm 12400
 press SAVE
-wait 400
+wait 1100
 release SAVE
 wait 100
 expect slot 3

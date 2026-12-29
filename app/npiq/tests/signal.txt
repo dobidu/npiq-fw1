@@ -424,9 +424,36 @@ wait 100
 expect notes_pushed 0
 expect sig_asked 3
 expect screen 0
-# a held FX (no key) opens nothing either; a tap opens SIGNAL
+# plan 07-08 (M0-UI-02): FX let go within NAV_TAP_MS (600) with nothing used opens SIGNAL (a slow press did nothing on
+# the panel); held longer it is a peek at the legend, the screen kept; a knob turned while FX holds keeps it too
+press FX
+wait 450
+release FX
+wait 100
+expect screen 4
+tap HOME
+wait 100
+expect screen 0
+press FX
+wait 700
+release FX
+wait 100
+expect screen 0
 press FX
 wait 400
+spin K1 1
+wait 50
+release FX
+wait 100
+expect screen 0
+wait 1600
+# another button pressed while FX holds (ARP: ignored under FX's LAYER) keeps the screen too
+press FX
+wait 100
+press ARP
+wait 50
+release ARP
+wait 50
 release FX
 wait 100
 expect screen 0

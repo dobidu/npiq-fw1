@@ -29,8 +29,8 @@ spin SELECT 10
 wait 100
 expect drag 20
 shot drag.png
-# back to the labels 800 ms after the last turn
-wait 900
+# back to the labels EDIT_HOLD_MS (1500 ms; 800 before plan 07-08, M0-UI-01) after the last turn
+wait 1600
 expect edit -1
 shot labels.png
 # KNOB 1 is DRAG too; ten detents in ten frames all arrive (none lost while a publish is pending)

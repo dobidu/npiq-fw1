@@ -148,7 +148,9 @@ Milestone pós-1.0 (não planejar agora): FORM — automações lentas de minuto
 | M0 segurado; Carlos pode abrir sem a chave testada, assumindo o risco | Pico e adaptador ainda não chegaram; fase 2 é só host | 2026-12-12 | Done (aberto 2026-12-28) |
 | M0 aberto sem a chave Pico (#8) | Decisão de Carlos ("sim"); AC-01 PASS no mesmo dia, volta por full-restore provada | 2026-12-28 | Active |
 | Undo = SAVE segurado ≥ 1000 ms com sinal antes de soltar; 300–999 ms nada (D1-a, M0-UI-04) | Toque lento desfazia o tempo no aparelho | 2026-12-28 | Active |
-| Valor do knob 1500 ms, mensagens 2000 ms (D2-a, M0-UI-01; HANDOFF 0.9.1) | 800 ms ilegível no painel real | 2026-12-28 | Active |
+| Valor do knob 1500 ms, mensagens 2000 ms (D2-a, M0-UI-01; HANDOFF 0.9.2) | 800 ms ilegível no painel real | 2026-12-28 | Active |
+| HOME e FX navegam soltos em até 600 ms sem uso da LAYER; segurados mais = espiada (M0-UI-02) | Toque de 300–600 ms não navegava no painel; "qualquer duração" quebrava a espiada da 07-05 (AC-17). Recomendação de Claude na ausência de Carlos ("fazendo o recomendado") | 2026-12-28 | Active (a confirmar no aparelho) |
+| Desenho de banda espera o DMA anterior (lcd_sync antes do canvas; M0-UI-05) | Banda rasgada no aparelho: duas linhas de tempo; o gfx.c do fm1-base já faz assim | 2026-12-28 | Active |
 | Ato de abertura do M0 = ida e volta do AC-01 (`docs/M0-ROUNDTRIP.md`) | Prova instalação e retorno antes de código npiq | 2026-12-12 | Active |
 | Efeito do clock na falha mul64 adiado para a fase 2 [M0] | Só mensurável no aparelho | 2026-12-12 | Active |
 | Ferramentas do aparelho rodam no Windows nativo | Sem usbipd; backup com 20 s de espera após o softkey | 2026-12-12 | Active |

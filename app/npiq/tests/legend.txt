@@ -195,6 +195,7 @@ wait 280
 expect legend 0
 wait 50
 expect legend 1
+wait 300
 release FX
 wait 150
 expect legend 0
@@ -265,6 +266,7 @@ wait 280
 expect legend 0
 wait 50
 expect legend 1
+wait 300
 release FX
 wait 150
 expect legend 0

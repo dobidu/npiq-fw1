@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-only
-# HOME held is help (plan 07-05 AC-4, docs/APP.md "Legends and help"): from 300 ms held, bands 1-4 say what the
+# HOME held is help (plan 07-05 AC-4; plan 07-08: a release within NAV_TAP_MS = 600 ms is a tap, so a peek holds 650, docs/APP.md "Legends and help"): from 300 ms held, bands 1-4 say what the
 # screen's bands show, what the buttons open and what the three left encoders and MASTER do, until the release. A tap
 # keeps HOME's meaning (the STAGE's page; back to the STAGE), at its release; a hold turns no page. HOME under a LAYER
 # is ignored; a LAYER button, any button or key pressed while HOME is held is ignored until let go; the knobs and the
@@ -19,6 +19,7 @@ wait 100
 expect dirty 0
 expect bands_max 2
 shot help-stage.png
+wait 220
 release HOME
 wait 100
 expect legend 0
@@ -32,6 +33,7 @@ expect stpage 2
 press HOME
 wait 350
 expect legend 2
+wait 300
 release HOME
 wait 50
 expect stpage 2
@@ -45,6 +47,7 @@ expect screen 1
 press HOME
 wait 350
 expect legend 2
+wait 300
 release HOME
 wait 50
 expect screen 1
@@ -55,6 +58,7 @@ expect tpage 2
 press HOME
 wait 350
 expect legend 2
+wait 300
 release HOME
 wait 50
 expect tpage 2
@@ -64,6 +68,7 @@ expect screen 2
 press HOME
 wait 350
 expect legend 2
+wait 300
 release HOME
 wait 50
 tap LFO
@@ -72,6 +77,7 @@ expect ppage 2
 press HOME
 wait 350
 expect legend 2
+wait 300
 release HOME
 wait 50
 expect screen 2
@@ -81,6 +87,7 @@ expect screen 3
 press HOME
 wait 350
 expect legend 2
+wait 300
 release HOME
 wait 50
 tap EDIT
@@ -88,6 +95,7 @@ wait 50
 press HOME
 wait 350
 expect legend 2
+wait 300
 release HOME
 wait 50
 expect screen 3
@@ -97,6 +105,7 @@ expect screen 4
 press HOME
 wait 350
 expect legend 2
+wait 300
 release HOME
 wait 50
 tap FX
@@ -104,6 +113,7 @@ wait 50
 press HOME
 wait 350
 expect legend 2
+wait 300
 release HOME
 wait 50
 expect screen 4
@@ -135,6 +145,7 @@ expect home_ign 1
 wait 400
 expect legend 1
 expect legend_state 4
+wait 200
 release HOME
 wait 50
 release FX
@@ -156,6 +167,7 @@ spin ALGO 5
 wait 50
 expect drag 3
 expect wear 5
+wait 198
 release HOME
 wait 50
 expect mode 1

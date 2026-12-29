@@ -569,6 +569,34 @@ and `keys_up_wait` reads the set.
 A failed settings write (D1 of 07-06) now says `fail` in the knob band, as a failed TUNINGs write does. It is written
 again at the next leave of SETUP (`setup.txt`).
 
+## The panel after the first device session (plan 07-08)
+
+The first install on the FM-1 (2026-12-28) found five traps the host could not show. Their fixes, all in the main
+loop (nothing on the audio path):
+
+- **M0-UI-05, a torn band.** fm1-base's `lcd_blit` starts a DMA from the canvas and returns; the next band drawn into
+  the same canvas meanwhile reached the panel inside the band before it (two tempo lines at the bottom: LANE 4's
+  transfer still running while the status band was drawn). `canvas_take()` waits for the last transfer (`lcd_sync`,
+  as fm1-base's `gfx.c` does) before `draw_band`, the opening and the splash write the canvas. The host counts a
+  band blitted without it (`canvas_raced`, expected 0). fm1-emu copies a DMA's bytes when it starts, so it never
+  shows this tear.
+- **M0-UI-01, the knob value.** `EDIT_HOLD_MS` 800 → 1500 ms, `SAY_MS` 1300 → 2000 ms (HANDOFF 0.9.2).
+- **M0-UI-03, SETUP's toggles.** KNOB 1 sets a toggle row by its direction (clockwise: `clean` on, `clock` `int`,
+  `midi` on), so a turn spread over frames no longer flips the row on and back off; OCT+ still flips once a press;
+  a turn into the state the row already has changes nothing and writes nothing.
+- **M0-UI-04, SAVE's undo.** Let go before 300 ms: save. Between 300 ms and `SAVE_UNDO_MS` (1000): nothing. From 1 s
+  held with no key, KNOB 1's column says the slot over `undo`, kept up while held; the release undoes. A key or REC
+  meanwhile cancels and takes the word back.
+- **M0-UI-02, navigation.** HOME and FX act at the release when let go within `NAV_TAP_MS` (600 ms) with nothing
+  used (a key, another button for FX, a knob or encoder turn): before, a press of 300–600 ms went nowhere. Held
+  longer they are a peek (help, legend) and keep the screen. Every page starts at 1 at boot (was 0, read as 1).
+
+**The navigation walk** (`tests/gen_nav_check.py`, run by `make app-test`): a model of the documented navigation
+drives 400 seeded steps (taps, slow taps, peeks, FX with a turn, GLO and OCT- in SETUP, knob, focus and WEAR turns);
+after each step the app's screen and page must be the model's, and `stale` must be 0: every band on the panel equals
+a fresh paint of the state, so a redraw the app forgot fails the walk. `make emu-nav` (a hint) plays 23 steps on the
+real binary in fm1-emu and compares each screen with the simulator's, as RGB565: 23 of 23 identical on 2026-12-28.
+
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and

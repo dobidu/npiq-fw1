@@ -7,6 +7,23 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ### Phase 7 — persistence, MIDI and finish (host, before M0)
 
+- **07-08** The first device session and its panel fixes (docs/APP.md "The panel after the first device session"):
+  - **On the FM-1 (2026-12-28).** M0 opened by Carlos; AC-01 passed (install, then the way back to the factory flash,
+    byte for byte); npiq installed; 02-05 passed; M1 passed by ear, one item (B1) to confirm.
+  - **No torn band** (M0-UI-05): the app waits for the last LCD transfer before it draws the next band into the
+    canvas. Two tempo lines at the bottom of the screen were the status band drawn into a band still being sent.
+  - **SETUP toggles follow the knob's direction** (M0-UI-03): `clean` could not be turned on, because a turn spread
+    over frames flipped it on and back off.
+  - **SAVE undoes only from 1 s held**, with `undo` on the screen before the release; 300 ms to 1 s does nothing
+    (M0-UI-04: a slow tap undid the tempo).
+  - **Knob values stay 1500 ms** on screen, messages 2000 ms (M0-UI-01; HANDOFF 0.9.2).
+  - **HOME and FX navigate when let go within 600 ms** (M0-UI-02: a press of 300–600 ms went nowhere); held longer
+    they keep the 07-05 peek at the help or the legend.
+  - **Navigation tests.** A 400-step model walk in `make app-test` checks the screen, the page and that no band on
+    the panel is stale after every step. `make emu-nav` plays 23 steps on the real binary in fm1-emu: 23 of 23
+    screens identical to the host (a hint). New: `save_hold.txt`, `knob_hold.txt`, `tests/mutate_m0ui.py`.
+  - **Docs.** M0-ROUNDTRIP step 4 now lists what `--plan-only` prints; private Windows paths are written `$HOME`.
+
 - **07-07** The phase 7 close (docs/APP.md "KEYS key-ups wait", docs/ACCEPTANCE-STATUS.md):
   - **No hanging KEYS note.** When the live queue is full, a key-up is now kept and pushed again every frame until
     the queue takes it. This fixes RT-03, found in 07-02.

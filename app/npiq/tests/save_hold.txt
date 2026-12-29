@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# SAVE's hold (plan 07-08, M0-UI-04, decision D1-a): let go before SAVE_TAP_MS (300) with no key it saves; let go
+# between SAVE_TAP_MS and SAVE_UNDO_MS (1000) it does nothing; held SAVE_UNDO_MS or more it undoes, and the knob band
+# says undo (slot, undo) from the moment the release would, before it. A key or REC meanwhile cancels the undo and takes
+# the cue back. On the panel a slow tap (300-999 ms) undid the last tempo change.
+# Time: the simulator runs the app's frame every 16 ms, so a press or release is seen at the next frame; the holds below
+# keep a frame or more away from each limit (250, 400, 950, 1100).
+master 4096
+wait 1500
+expect bpm100 12400
+expect undos 0
+# a tempo gesture: STAGE page 2, KNOB 2, +2 BPM
+tap HOME
+wait 50
+expect stpage 2
+spin K2 2
+wait 1100
+expect bpm100 12600
+# ---- a tap: save, the tempo kept
+press SAVE
+wait 250
+release SAVE
+wait 100
+expect save_idle 0
+expect undos 0
+expect save_armed 0
+expect bpm100 12600
+wait 1000
+expect saves 1
+# ---- let go at 400 ms and at 950 ms: nothing at all
+press SAVE
+wait 400
+release SAVE
+wait 100
+expect save_idle 1
+expect undos 0
+expect saves 1
+expect bpm100 12600
+press SAVE
+wait 950
+expect save_armed 0
+release SAVE
+wait 100
+expect save_idle 2
+expect undos 0
+expect saves 1
+expect bpm100 12600
+expect proj_snap0 0
+# ---- held 1100 ms: the cue before the release, then the undo
+press SAVE
+wait 1100
+expect save_armed 1
+expect edit 0
+expect edit_unit 159
+shot save-undo-cue.png
+release SAVE
+wait 100
+expect save_armed 0
+expect undos 1
+expect bpm100 12400
+expect save_idle 2
+# ---- the cue taken back: REC while armed cancels, the release does nothing
+press SAVE
+wait 1100
+expect save_armed 1
+press REC
+wait 50
+expect save_armed 0
+expect edit -1
+release REC
+wait 50
+release SAVE
+wait 100
+expect undos 1
+expect bpm100 12400
+expect save_idle 2
+# ---- a long hold keeps the cue up past EDIT_HOLD_MS
+press SAVE
+wait 2500
+expect save_armed 1
+expect edit 0
+expect edit_unit 159
+release SAVE
+wait 100
+expect undos 2
+expect bpm100 12600
+# M0-UI-05: every band went to the panel after canvas_take
+expect canvas_raced 0

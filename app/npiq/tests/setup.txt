@@ -93,6 +93,7 @@ wait 50
 press HOME
 wait 400
 expect legend 2
+wait 250
 release HOME
 wait 100
 expect legend 0
@@ -132,7 +133,7 @@ expect set_bits 1
 # the same picture through the host command: the row off, then "clean 1"
 tap GLO
 wait 50
-spin K1 1
+spin K1 -1
 wait 50
 expect clean 0
 tap GLO
@@ -180,12 +181,71 @@ expect su_flags 0
 expect set_bits 1
 tap GLO
 wait 50
-spin K1 1
+spin K1 -1
 wait 50
 tap GLO
 wait 600
 expect set_bits 0
 expect clean 0
+# ---- plan 07-08 (M0-UI-03): a toggle follows the turn's direction. On the panel a turn spread over frames flipped
+# clean on and back off. Clockwise: on (clean on, clock int, midi on); counter-clockwise: off. A turn into the state
+# the row already has changes nothing and writes nothing; OCT+ still flips once a press
+tap GLO
+wait 50
+expect setup_row 0
+expect clean 0
+turn K1 3 20
+wait 50
+expect clean 1
+expect su_flags 1
+turn K1 4 30
+wait 50
+expect clean 1
+turn K1 -3 20
+wait 50
+expect clean 0
+turn K1 -2 40
+wait 50
+expect clean 0
+expect su_flags 1
+tap OCT+
+wait 50
+expect clean 1
+tap OCT+
+wait 50
+expect clean 0
+tap GLO
+wait 600
+expect set_bits 0
+# a turn into the state it already has: no change flag, nothing to write
+tap GLO
+wait 50
+turn K1 -3 20
+wait 50
+expect clean 0
+expect su_flags 0
+tap GLO
+wait 600
+expect set_bits 0
+# midi: on is the bit clear; counter-clockwise turns it off, clockwise back on
+tap GLO
+wait 50
+spin SELECT 3
+wait 50
+expect setup_row 3
+turn K1 -2 20
+wait 50
+expect midi_off 1
+expect settings_bits 4
+turn K1 2 20
+wait 50
+expect midi_off 0
+expect settings_bits 0
+spin SELECT -3
+wait 50
+tap GLO
+wait 600
+expect set_bits 0
 # ---- AC-3: the tempo on the STAGE's page 2, KNOB 2: 1 BPM a detent, 0.1 with SEL; the label; SETUP shows it
 tap HOME
 wait 50
@@ -236,12 +296,12 @@ spin K2 3
 wait 1200
 expect bpm100 12600
 press SAVE
-wait 400
+wait 1100
 release SAVE
 wait 100
 expect bpm100 12000
 press SAVE
-wait 400
+wait 1100
 release SAVE
 wait 100
 expect bpm100 12600
@@ -314,7 +374,7 @@ tap GLO
 wait 50
 spin SELECT 2
 wait 50
-spin K1 1
+spin K1 -1
 wait 50
 tap GLO
 wait 600
@@ -339,7 +399,7 @@ wait 2000
 expect play 1
 expect clk_state 3
 expect status_clock 0
-spin K1 1
+spin K1 -1
 wait 50
 expect settings_bits 0
 clock 48 21
@@ -364,7 +424,7 @@ spin SELECT 1
 wait 50
 expect setup_row 3
 expect setup_val 0
-spin K1 1
+spin K1 -1
 wait 100
 expect midi_off 1
 expect setup_val 1
@@ -412,7 +472,7 @@ wait 700
 expect set_bits 1
 tap GLO
 wait 50
-spin K1 1
+spin K1 -1
 wait 50
 tap GLO
 wait 700
@@ -441,7 +501,7 @@ wait 50
 expect midi_held 1
 tap GLO
 wait 50
-spin K1 1
+spin K1 -1
 wait 50
 tap GLO
 wait 1500

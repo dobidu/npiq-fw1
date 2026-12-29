@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The knob column's value hold (plan 07-08, M0-UI-01, decision D2-a; HANDOFF 5.5.3 as of 0.9.1): a turned knob's column
+# shows its value EDIT_HOLD_MS = 1500 ms after the last turn (800 before), then its label again. A turn meanwhile starts
+# the hold again. Time: the app's frame is every 16 ms in the simulator, so the checks keep a frame away from the limit.
+master 4096
+wait 1500
+expect edit -1
+spin K1 1
+wait 50
+expect edit 0
+wait 1400
+expect edit 0
+wait 100
+expect edit -1
+# a second turn before the end starts the hold again
+spin K2 1
+wait 1000
+expect edit 1
+spin K2 -1
+wait 1000
+expect edit 1
+wait 600
+expect edit -1
+expect canvas_raced 0
