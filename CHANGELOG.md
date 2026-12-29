@@ -5,6 +5,19 @@ Until then, entries are by plan (see `.paul/phases/`).
 
 ## [Unreleased]
 
+### Phase 8 — hardening and 1.0
+
+- **08-01** The measuring build (docs/APP.md "Measuring build"):
+  - **The render times itself** with the 24 MHz timer: mean, max, 8 bins up to the deadline, and a count of the
+    ticks nested in it.
+  - **A readout over USB-MIDI** (fm1-base's log ask) gives these, together with the audio CPU, xruns, stacks, the UI's
+    longest pass, its bands a frame, and MIDI packets sent late.
+  - **NP SysEx commands** set the worst case's four levels, the demo, and the AC-20 MIDI pattern. A measuring state
+    is never saved.
+  - **Crash history on** (`crash_history = true`).
+  - **Device tools** in `tools/device/`: `npiq_perf.py`, `midi_expect.py` and `midi_timing.py`. The session is in
+    `docs/DEVICE-TEST-08-01.md`.
+
 ### Phase 7 — persistence, MIDI and finish (host, before M0)
 
 - **07-08** The first device session and its panel fixes (docs/APP.md "The panel after the first device session"):

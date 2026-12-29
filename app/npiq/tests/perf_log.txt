@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The measuring readout (plan 08-01) in each state, printed for tests/check_perf_log.py (make app-test): its form only.
+master 4096
+wait 1500
+perf log
+perf worst 1
+wait 300
+perf log
+perf worst 4
+wait 500
+perf feed 139328
+perf feed 16000 odd
+perf log
+perf midi
+wait 300
+perf log
+perf demo
+wait 300
+perf log

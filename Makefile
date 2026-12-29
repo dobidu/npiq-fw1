@@ -1128,8 +1128,8 @@ app-test:
 	build/gcc/ui_render --scene pitch-fm --out build/app/ref_pitch_fm.png
 	build/gcc/ui_render --scene sound-keys --out build/app/ref_sound_keys.png
 	$(PYTHON) tests/check_usb_route.py sine build/app
-	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut midi clockin usbtape usbroute legend help leds setup tempo tempo_cmd opening keysup save_hold knob_hold; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
-	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut midi clockin usbtape usbroute legend help leds setup tempo tempo_cmd opening keysup save_hold knob_hold"
+	@for s in stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut midi clockin usbtape usbroute legend help leds setup tempo tempo_cmd opening keysup save_hold knob_hold perf; do $(APP_SIM) $(APP_DIR)/tests/$$s.txt build/app > build/app/$$s.log 2>&1 \
+	   || { cat build/app/$$s.log; echo "FAIL simulator script $$s"; exit 1; }; done; echo "simulator scripts ok: stage audio controls steps keys time time2 fm cloud pitch sound mts signal wear_ui tape scenes save save_cut midi clockin usbtape usbroute legend help leds setup tempo tempo_cmd opening keysup save_hold knob_hold perf"
 	$(PYTHON) tests/check_usb_route.py check build/app
 	$(PYTHON) tests/check_leds.py build/app/leds.log
 	$(PYTHON) tests/check_leds.py --negative build/app/leds.log
@@ -1137,6 +1137,9 @@ app-test:
 	@$(APP_SIM) build/app/layers_check.txt build/app > build/app/layers_check.log 2>&1 \
 	   || { grep FAIL build/app/layers_check.log; echo "FAIL the LAYERS' self-check (plan 07-05 AC-2)"; exit 1; }; \
 	 echo "LAYERS' self-check ok: $$(grep -c '  ok' build/app/layers_check.log) checks, 8 states x 27 keys"
+	@$(APP_SIM) $(APP_DIR)/tests/perf_log.txt build/app > build/app/perf_log.log 2>&1 \
+	   || { cat build/app/perf_log.log; echo "FAIL simulator script perf_log"; exit 1; }
+	$(PYTHON) tests/check_perf_log.py build/app/perf_log.log
 	$(PYTHON) tests/gen_nav_check.py build/app/nav_check.txt 400 708
 	@$(APP_SIM) build/app/nav_check.txt build/app > build/app/nav_check.log 2>&1 \
 	   || { grep FAIL build/app/nav_check.log; echo "FAIL the navigation walk (plan 07-08)"; exit 1; }; \
@@ -1180,6 +1183,21 @@ app-device:
 # so PLAY waits for its end: a key pressed during it only skips it)
 EMU_KEYS := 3500:PLAY,3650:PLAY^,13650:PLAY,13800:PLAY^
 # plan 07-08: the navigation walk on the real binary in fm1-emu against the simulator's shots (a hint, docs/EMULATOR.md)
+# plan 08-01: the AC-20 list (the note-ons npiq's M pattern should send, from the host render) and the device tools'
+# self-tests (no FM-1): the list asked by NP SysEx equals the one asked by the simulator's command, the comparison
+# passes a copy and fails a late, a lost note; npiq_perf parses the simulator's readouts
+.PHONY: midi-expect test-tools
+midi-expect: app-host
+	@mkdir -p build/device
+	$(PYTHON) tools/device/midi_expect.py $(APP_SIM) build/device/midi_expect.csv 16
+
+test-tools: midi-expect app-test
+	$(PYTHON) tools/device/midi_expect.py $(APP_SIM) build/device/midi_expect_sx.csv 16 sysex
+	cmp build/device/midi_expect.csv build/device/midi_expect_sx.csv
+	$(PYTHON) tools/device/midi_timing.py selftest
+	$(PYTHON) tools/device/npiq_perf.py selftest build/app/perf_log.log
+	@echo "device tools ok"
+
 emu-nav:
 	@tools/emu/fm1emu.sh bin >/dev/null
 	@test -f $(APP_DIR)/build/npiq.fwsc || { echo "no $(APP_DIR)/build/npiq.fwsc: make app-device"; exit 2; }

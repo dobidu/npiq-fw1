@@ -1161,3 +1161,30 @@ identical.
 
 **The main loop:** at most 256 bit tests per frame, and the retry stops at the first refusal.
 
+### Measuring on the FM-1 (plan 08-01, 2026-12-28)
+
+The measuring build gives the render's real cost a frame (docs/APP.md "Measuring build"). This plan only builds the
+measurement; 08-02 records it and decides the calibration. No budget line moves here.
+
+The figures to compare with come from `make cost`'s static model. They are x2: the model's figure with its
+uncertainty factor, cycles a frame. The model counts the render's own code; the platform's share (NPIQ_CYC_PLATFORM,
+400) is outside the probe.
+
+| State | What the model sums | Model x2 | Model x1 | Against the deadline (8 160) |
+|-------|---------------------|----------|----------|------------------------------|
+| idle (stopped) | probe mode: the loops at their minimum | 209.1 | ~105 | 2.6 % |
+| W1 | KIT + SEQ 3 069.1, MIX + LIMITER 455.9 | 3 525.0 | ~1 763 | 43 % |
+| W2 | W1 + FM 972.0 | 4 497.0 | ~2 249 | 55 % |
+| W3 | W2 + CLOUD 1 001.1 | 5 498.1 | ~2 749 | 67 % |
+| W4 | W3 + WEAR 1 135.0, FX 1 068.5, PUMP 669.5, TAPE 1 304.8, SCOPE 135.2 | 9 811.2 | ~4 906 | 120 % |
+| demo | no figure of its own: it lies between idle and W3 (no WEAR, FX or TAPE at full) | — | — | — |
+
+How to read it:
+
+- **W4 over the deadline at x2.** The model says the level may not be playable. The device session climbs the levels
+  and stops at the first one with late halves (`xruns`).
+- **The calibration factor** is measured / model x1, per state. It holds for this build only, since the XIP layout
+  moves with every build.
+- **The ceiling** (4 896, NPIQ_CPU_CEILING_PCT 60 %) is the line the budget keeps. The deadline (8 160) is where
+  audio breaks.
+

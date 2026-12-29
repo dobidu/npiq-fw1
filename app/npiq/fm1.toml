@@ -18,6 +18,9 @@ ble_central = false
 midi_stamp = true              # plan 07-04: USB and TRS MIDI in stamped on arrival (the clock in follows F8 stamps)
 companion = true               # plat_file_* for the projects (docs/FLASH-MAP.md)
 lcd_slow_newer = true          # newer panel (flash 0xB36014) at M-VAVE's 12 MHz
+crash_history = true           # plan 08-01 D1 (Carlos, d1-a): the stacks painted (plat_stack_left); a crash's record in
+                               # fm1-base's own sector 0xE2000-0xE3FFF, written only at a crash; read with fm1_remote.py
+                               # crashes (never --clear)
 # stack_check: needs an fm1.toml "ir" pass in this fm1-base (build.py emits *.opt.ll only then); deferred (docs/APP.md)
 tagline = "the grid is only the reference"
 repo = "https://github.com/dobidu/npiq-fw1"

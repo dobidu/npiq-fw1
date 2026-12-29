@@ -199,6 +199,27 @@ refused while a save waits for STOP, and a slot from a newer firmware is locked.
   `app/npiq/tests/midi.txt` checks the app end to end in the simulator, and `build/app/midi_out.txt` lists what it
   sent. `tests/mutate_midi.py` runs the mutation tests.
 
+## AC-20 on the FM-1: notes within 1 ms (plan 08-01)
+
+The host render places each outgoing note at its sample. The 10 kHz tick sends it at that time, with no more than
+0.1 ms of queuing. On the FM-1 this is checked against the host. `M` (`F0 7D 4E 50 4D F7`) plays a fixed pattern:
+
+- the demo beat at 120 BPM;
+- a DRAG on each sounding TRACK;
+- JITTER with its seed fixed.
+
+`tools/device/midi_expect.py` takes, from the simulator, the time each note-on should leave, in ms from the Start
+(FA). `tools/device/midi_timing.py` captures the FM-1's notes on the computer (or reads Ableton's recording as a
+`.mid`) and compares them:
+
+1. It pairs the notes in order within each channel and note. A count that differs is a FAIL, with the notes listed.
+2. It takes out one offset and one linear drift: the two crystals.
+3. PASS when every note is within 1 ms. It also prints the capture's own resolution; a figure below it means
+   nothing.
+
+The app also counts, on the device, packets sent more than 1 ms after their time (`late` in the readout,
+docs/APP.md "Measuring build").
+
 ## Clock in (plan 07-04)
 
 An outside sequencer, over USB or the TRS jack, sets npiq's tempo and starts and stops it. Code:

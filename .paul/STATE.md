@@ -17,7 +17,7 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 
 Milestone: v0.1 Initial Release
 Phase: 8 of 8 (Endurecimento e 1.0) — Planning (fases 2–7 fechadas; M0 aberto, M1 aprovado 2026-12-28)
-Plan: 08-01 created + audited, awaiting approval (build de medição: sonda, leitura APP_LOG, estado de pior caso, ferramentas Windows, DEVICE-TEST-08-01)
+Plan: 08-01 APPLY tasks 1-2 feitas, task 3 parcial (mutações 11 de 24 scripts); sessão no aparelho parcial: idle + demo lidos, W1 travou a ferramenta no PC (pausa 2026-12-28)
 Status: PLAN created, ready for AUDIT/APPLY; checkpoint D1 (crash_history para medir pilhas) no início do APPLY
 Last activity: 2026-12-28 — Audit of 08-01 (3 must-have, 5 strongly recommended applied; 3 deferred)
 
@@ -41,6 +41,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-28: 08-01 D1 (Carlos): d1-a — crash_history = true no build de medição (pilhas pintadas, plat_stack_left; registro de crash na flash da plataforma 0xE2000–0xE3FFF só em crash; leitura só com fm1_remote crashes, nunca --clear) | Phase 8 | 08-01 Task 1
 - 2026-12-28: Enterprise audit on 08-01-PLAN.md. Applied 3 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 8 | W em níveis 1..4, cifra do modelo por estado, comando M para o AC-20 com contagem de notas, contadores saturam, sonda ≤ 40 instr., check_perf_log, SAVE recusado em estado de medição, hashes das ferramentas
 - 2026-12-28: fase 8 dividida (Carlos, recomendado): 08-01 build de medição no host + roteiro; sessão no aparelho; 08-02 registro, fator de calibração e decisões de orçamento; 08-03 auditorias finais + SEL+PRESETS; 08-04 instalador/retorno, AC-21, 1.0. Leitura pelo APP_LOG ao vivo (sem flash) | Phase 8 | 08-01
 - 2026-12-28: 2.ª sessão no aparelho (pacote 07-08 fa16c89f instalado): correções 2.1–2.10 ok, navegação ok (LFO/EDIT `none` com foco KIT = previsto), bloco C ok (SETUP e save após desligar, Ableton, clock, legendas); B1 "1min tocando sem corte" → **M1 aprovado**, 03-08 fechado | Phase 3/7 | notas privadas npiq-private/m0
@@ -426,9 +427,9 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-28
-Stopped at: Plan 08-01 created
-Next action: /paul:audit do 08-01 (auditoria ligada), depois /paul:apply
-Resume file: .paul/phases/08-endurecimento-e-1-0/08-01-PLAN.md
+Stopped at: 08-01 APPLY — sessão no aparelho parcial (idle/demo ok; W1 travou npiq_perf.py no PC)
+Next action: /paul:resume no MacBook (ver .paul/HANDOFF-2026-12-28-mac.md): retomar DEVICE-TEST-08-01 no passo 3 com npiq_perf.py corrigido; decidir se W precisa do MIDI out desligado; rodar mutações restantes (live_tape em diante) no WSL
+Resume file: .paul/HANDOFF-2026-12-28-mac.md
 Git strategy: phase-1-recon (sem commits do Windows; saídas registradas no WSL)
 Resume context:
 - 07-06: SETUP (tela 5) no GLO: clean, tempo, clock auto/int, midi on/off, about; bits em settings_t.rsv[0] (SET_CLEAN 1, SET_CLK_INT 2, SET_MIDI_OFF 4), load mantém SET_BITS, grava parado e assentado, nova tentativa após falha (SU_FAILED); tempo_set(v, panel) no STAGE p2 KNOB 2 e na linha (1 BPM, 0,1 com SEL, gesto de undo, `ext` sob clock externo); midi off: midi_all_off + midi_take com tap vazio; clock int: RT/SPP contados; abertura ui/opening.[ch] (t por passada, 2 bandas/quadro, pulo mascarado; simulador só com `opening 1`); w = rot180 m; testes setup/opening/tempo/tempo_cmd.txt, check_app_sim same, mutate_setup 31/31

@@ -141,9 +141,80 @@ static uint32_t render_start(int32_t *lr, uint32_t n, uint32_t master_q12, uint3
     return 0;
 }
 
+/* ------------------------------------------------------- measuring (plan 08-01) --- */
+/* The render's time, measured on the device (docs/APP.md "Measuring build", docs/BUDGETS.md "Measuring on the FM-1").
+ * Each render call is timed with the 24 MHz TIMER4 the MIDI path already reads (midi_now: 15 CPU cycles a tick at
+ * 360 MHz), not with the core's cycle counter: fm1_perf.h says starting that counter (DBG_CON) may also arm fault
+ * exceptions, which is not known to be safe while the app runs. The block's time is kept in sixteenths of a tick a
+ * frame (tpf16 = ticks >> 4 for 256 frames): the main loop turns it into cycles a frame for the readout. The audio
+ * side alone writes perf (between two increments of seq); the main loop alone asks for a reset (perf_reset_req) and
+ * reads a snapshot (perf_snap). The host's clock stands still inside a render: its numbers are zeros, the logic is
+ * tested with "perf_feed". */
+#define PERF_BINS      8u
+#define PERF_TPF16_MAX 0x3FFFFFu         /* the clamp before the bin's multiply (8704 is the budget) */
+#define PERF_SUM_MAX   0x7FFFFFFFu       /* the window's sum stops here: "sat" (audit S1) */
+typedef struct {
+    volatile uint32_t seq;               /* odd while the audio side writes */
+    uint32_t blocks, sum, max, odd, sat; /* blocks timed; their tpf16 summed; the most; calls not of APP_BLOCK frames */
+    uint32_t bins[PERF_BINS];            /* tpf16 in 7 equal bins up to the budget (8 160 cycles a frame, 8 704
+                                          * sixteenths of a tick), bin 7 over it */
+} perf_t;
+static perf_t perf;
+static volatile uint32_t perf_reset_req; /* the main loop's: counted, the audio side zeroes at its next call */
+static uint32_t perf_reset_done;         /* the audio side's */
+static volatile uint32_t perf_nested;    /* the 10 kHz ticks taken inside a render (the tick's; reset with perf) */
+static volatile uint8_t perf_in_render;  /* the render's: 1 while it runs */
+/* the measuring states (NP SysEx or the simulator's "perf"): set in RAM only, never saved (audit S4) */
+enum { PERF_USER, PERF_W1, PERF_W2, PERF_W3, PERF_W4, PERF_DEMO, PERF_MIDI };
+static uint8_t perf_state;               /* PERF_USER or the measuring state in force (W1..W4, MIDI); D ends it */
+static uint8_t perf_req;                 /* a state asked for, taken at the next handover */
+static uint8_t perf_play;                /* after its publish: start the transport (and W4's screen and TAPE) */
+static uint32_t perf_np_taken, perf_np_refused;
+static uint32_t perf_bands_over;         /* UI frames that sent more than two bands (AC-16: never) */
+static uint32_t perf_pass_max;           /* the longest main-loop pass since the reset, 24 MHz ticks */
+static volatile uint32_t perf_midi_late; /* MIDI out packets sent more than 1 ms after their time (the tick's) */
+static uint32_t perf_reset_seen;         /* the main loop's copy of perf_reset_req, for its own counters */
+#ifdef PLAT_HOST
+static int perf_mlog;                    /* the simulator's "perf mlog 1": each MIDI out packet with its due time */
+#endif
+
+static void perf_block(uint32_t dt, uint32_t n)
+{
+    uint32_t t, b, i;
+    perf.seq = perf.seq + 1u;
+    NPIQ_BARRIER();                      /* (review RT-01) the fields after seq turns odd, before it turns even */
+    if (perf_reset_req != perf_reset_done) {
+        perf_reset_done = perf_reset_req;
+        perf.blocks = perf.sum = perf.max = perf.odd = perf.sat = 0;
+        for (i = 0; i < PERF_BINS; i++)
+            perf.bins[i] = 0;
+        perf_nested = 0;
+    }
+    if (n != APP_BLOCK)
+        perf.odd++;
+    else if (!perf.sat) {
+        t = dt >> 4;                     /* 256 frames: ticks x 16 / 256 */
+        if (t > PERF_TPF16_MAX)
+            t = PERF_TPF16_MAX;
+        if (perf.sum > PERF_SUM_MAX - t)
+            perf.sat = 1;
+        else {
+            perf.sum += t;
+            perf.blocks++;
+            if (t > perf.max)
+                perf.max = t;
+            b = (t * 843u) >> 20;        /* 2^20 / (8704 / 7): bin 6 ends at the budget */
+            perf.bins[b < PERF_BINS - 1u ? b : PERF_BINS - 1u]++;
+        }
+    }
+    NPIQ_BARRIER();
+    perf.seq = perf.seq + 1u;
+}
+
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     uint32_t t24 = midi_now(), t0 = clockin_call(&cin, t24), f = 0, started;
+    perf_in_render = 1;
     mtap.n = 0;
     mtap.pos = 0;
 #ifdef PLAT_HOST
@@ -179,6 +250,8 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     started = render_start(lr, n, master_q12, t0, &f);
     clock_after_render(t0, n, (int)started, f);
     midi_after_render(t24, n);
+    perf_in_render = 0;
+    perf_block(midi_now() - t24, n);     /* plan 08-01: the call's time, the MIDI work after it included */
 }
 
 /* ------------------------------------------------------------------ state --- */
@@ -1206,6 +1279,11 @@ static int playing_now(void)
 /* a save asked for (a tap: the current slot; a copy: slot k). Waits for STOP while playing (decision 4 (a)) */
 static void save_ask(uint32_t k)
 {
+    if (perf_state != PERF_USER) {       /* plan 08-01 (audit S4): a measuring state never reaches a slot */
+        sv.refused++;
+        slot_say(k, UI_S_BUSY);
+        return;
+    }
     if (sv.locked >> k & 1u) {
         sv.refused++;
         slot_say(k, UI_S_LOCKED);
@@ -1417,6 +1495,7 @@ static int slots_handover(npiq_pattern *w)
         }
         edits_drop();
         undo_take(w);                    /* a load is a gesture of its own */
+        perf_state = PERF_USER;          /* plan 08-01: a load ends a measuring state */
         if (s == 0 || project_read(k, w) != 0)
             project_boot(w);             /* an empty slot: the boot pattern */
         sv.after_load = 1;               /* its tempo and factory patches: after the publish (RT-02) */
@@ -1461,13 +1540,157 @@ static void slots_gesture(const npiq_pattern *w)
 }
 
 /* the handover, once a frame: bring a taken pattern up to date, then publish what the controls asked for */
+/* ------------------------------------------- measuring states (plan 08-01) --- */
+/* W1..W4 (AC-4, docs/BUDGETS.md "Measuring on the FM-1"): the KIT, then + FM, + CLOUD, + the TAPE and the SIGNAL chain
+ * at their most; the levels below a level are on at it. 300 BPM, 1/32, every step, RICOCHET at its most on every
+ * step, JITTER 100 % live (as tests/test_engine.c's worst case); FM algorithm 7 and feedback 7, CLOUD pulse at its
+ * most oscillators, DRIFT and vibrato at their most (docs/BUDGETS.md's worst cases) */
+static void perf_track_worst(npiq_pattern *w, uint32_t t)
+{
+    static const npiq_rico r = { NPIQ_RICO_GRAV_MAX, NPIQ_RICO_BOUNCE_MAX, NPIQ_RICO_COUNT_MAX, 0u, 0, NPIQ_RICO_NORMAL,
+                                 0 };
+    npiq_track_cfg *c = &w->trk[t];
+    uint32_t k;
+    c->length = 16;
+    c->div = NPIQ_DIV_32;
+    c->jitter = 100;
+    c->live = 1;
+    c->drop = 0;
+    for (k = 0; k < 16u; k++) {
+        c->step[k].on = 1;
+        c->step[k].kit = 0xFF;
+        c->step[k].vel = 127;
+        c->step[k].prob = 100;
+        c->step[k].cond_b = 0;
+        c->step[k].flags = NPIQ_STEP_RICOCHET;
+        if (t == NPIQ_TRACK_TAPE)
+            c->step[k].note = (uint8_t)(k & 7u);   /* the TAPE's slices */
+    }
+    (void)npiq_pattern_rico_set(w, t, 0, &r);
+    if (t == NPIQ_TRACK_KIT)
+        for (k = 0; k < NPIQ_KIT_INSTR; k++) {
+            (void)npiq_pattern_rico_set(w, t, k, &r);
+            w->kit_drop[k] = 0;
+        }
+    if (t == 1u || t == 2u) {
+        npiq_track_pitch b = c->slot.pitch;
+        b.own = 1;
+        b.drift_depth = 100;
+        b.drift_rate = 1000;
+        b.vib_depth = 100;
+        b.vib_rate = 1200;
+        b.spread = 100;
+        (void)npiq_pattern_pitch_set(w, t, &b);
+    }
+}
+
+static void perf_worst(npiq_pattern *w, uint32_t level)
+{
+    uint32_t t;
+    bpm100 = npiq_pattern_demo_beat(w);
+    npiq_pattern_tape_clear(w);
+    for (t = 0; t < NPIQ_TRACKS; t++)
+        if (t < level)
+            perf_track_worst(w, t);
+        else {
+            uint32_t k;
+            for (k = 0; k < NPIQ_STEPS_MAX; k++)
+                w->trk[t].step[k].on = 0;
+        }
+    if (level >= 2u) {
+        npiq_fm_sound f = w->fm_sound;
+        f.own = 1;
+        f.patch = npiq_fm_factory[f.factory % NPIQ_FM_FACTORY];
+        f.patch.alg = 7;
+        f.patch.fb = 7;
+        (void)npiq_pattern_fm_sound_set(w, &f);
+    }
+    if (level >= 3u) {
+        npiq_cloud_sound c = w->cloud_sound;
+        c.own = 1;
+        c.patch = npiq_cloud_factory[c.factory % NPIQ_CLOUD_FACTORY];
+        c.patch.wave = NPIQ_CLOUD_PULSE;
+        c.patch.osc = NPIQ_CLOUD_OSC_MAX;
+        (void)npiq_pattern_cloud_sound_set(w, &c);
+    }
+    if (level >= 4u) {
+        npiq_master_signal m = w->master;
+        npiq_fx_signal x = w->fx;
+        npiq_pump_signal pu = w->pump;
+        m.wear = NPIQ_WEAR_MAX;
+        (void)npiq_pattern_master_set(w, &m);
+        x.echo_fb = NPIQ_FX_FB_MAX;
+        x.echo_ret = NPIQ_FX_PCT_MAX;
+        x.rev_decay = NPIQ_FX_PCT_MAX;
+        x.rev_ret = NPIQ_FX_PCT_MAX;
+        (void)npiq_pattern_fx_set(w, &x);
+        pu.key = 0;
+        pu.depth = NPIQ_PUMP_PCT_MAX;
+        (void)npiq_pattern_pump_set(w, &pu);
+        for (t = 0; t < NPIQ_TRACKS; t++) {
+            npiq_track_signal g = w->signal[t];
+            g.echo = NPIQ_SIGNAL_SEND_MAX;
+            g.reverb = NPIQ_SIGNAL_SEND_MAX;
+            g.pump = NPIQ_SIGNAL_PUMP_MAX;
+            g.mute = 0;
+            (void)npiq_pattern_signal_set(w, t, &g);
+        }
+    }
+    bpm100 = NPIQ_BPM100_MAX;
+}
+
+/* M (AC-20): the demo beat at 120 BPM, its TAPE empty, a DRAG on each sounding TRACK and JITTER with its seed fixed,
+ * so every loop repeats: tools/device/midi_expect.py renders the same in the simulator */
+static void perf_midi_pattern(npiq_pattern *w)
+{
+    static const int16_t drag10[3] = { 50, -30, 80 };   /* +5 ms, -3 ms, +8 ms */
+    uint32_t t;
+    (void)npiq_pattern_demo_beat(w);
+    npiq_pattern_tape_clear(w);
+    for (t = 0; t < 3u; t++) {
+        w->trk[t].drag10 = drag10[t];
+        w->trk[t].jitter = 40;
+        w->trk[t].live = 0;
+        w->trk[t].seed = 0x08010000u + t;
+    }
+    bpm100 = 12000;
+}
+
+/* in the handover: the state asked for into w (alone in its publish, as a load). 1 = w changed */
+static int perf_handover(npiq_pattern *w)
+{
+    uint32_t r = perf_req;
+    perf_req = 0;
+    edits_drop();
+    undo_take(w);
+    if (r == PERF_DEMO) {
+        project_boot(w);
+        perf_state = PERF_USER;          /* D ends a measuring state: the demo is any project */
+    } else {
+        if (r == PERF_MIDI)
+            perf_midi_pattern(w);
+        else
+            perf_worst(w, r);
+        npiq_scene_take(&scn[0], w);     /* A = B = it, morph 0, as project_boot */
+        npiq_scene_take(&scn[1], w);
+        morph = 0;
+        perf_state = (uint8_t)r;
+    }
+    sv.after_load = 1;                   /* its tempo and factory patches: after the publish (RT-02) */
+    midi_all_off(&mo);
+    mid.resync = 1;
+    sv.next_new = 1;
+    perf_play = (uint8_t)r;
+    return 1;
+}
+
 static void handover(void)
 {
     npiq_pattern *w;
     int t;
     if (npiq_edit_state(&eng) == NPIQ_EDIT_STALE)
         (void)npiq_edit_sync(&eng);
-    if (!want.any && !st.count && !sv.load_req && !sv.undo_req)
+    if (!want.any && !st.count && !sv.load_req && !sv.undo_req && !perf_req)
         return;
     if ((w = npiq_edit_begin(&eng)) == 0) {
         if (st.count)
@@ -1476,8 +1699,9 @@ static void handover(void)
             ui.want_waits++;             /* PENDING: the knob deltas wait in want, none is lost */
         return;                          /* (a load or an undo waits too: never dropped, audit M4) */
     }
-    if (sv.load_req || sv.undo_req) {    /* plan 07-02: a load or an undo, alone in its publish */
-        if (slots_handover(w)) {
+    if (sv.load_req || sv.undo_req || perf_req) {   /* plan 07-02: a load or an undo, alone in its publish (08-01:
+                                                     * a measuring state too) */
+        if (sv.load_req || sv.undo_req ? slots_handover(w) : perf_handover(w)) {
             if (npiq_edit_publish(&eng) == 0)
                 ui.publishes++;
             scn_published();
@@ -2637,7 +2861,16 @@ static void midi_after_render(uint32_t t24, uint32_t n)
 void app_tick_fast(void)
 {
     uint32_t pkt, k, now = midi_now();
+    if (perf_in_render)
+        perf_nested = perf_nested + 1u;  /* plan 08-01: a tick inside the render's time */
     for (k = 0; k < MIDI_TICK_MAX && midi_peek(&mo, now, &pkt); k++) {
+        uint32_t due = mo.ring[mo.r & (MIDI_RING - 1u)].due;
+        if (now - due > MIDI_TICKS_PER_MS)
+            perf_midi_late++;            /* plan 08-01: out over 1 ms after its time */
+#ifdef PLAT_HOST
+        if (perf_mlog)
+            printf("mo %u %08X\n", (unsigned)due, (unsigned)pkt);
+#endif
         if (!midi_listen)
             midi_tick_dropped++;         /* nobody listens: due packets go (AC-9) */
         else if (!plat_midi_rt(pkt)) {
@@ -3042,11 +3275,209 @@ static void tuning_handover(void)
     ui.bank_publishes++;
 }
 
+/* ------------------------------------------------ measuring, main loop (plan 08-01) --- */
+/* after the handover: a measuring state's transport, and W4's TAPE and screen (the SIGNAL scope is the most UI work) */
+static void perf_frame(void)
+{
+    uint32_t r = perf_play;
+    if (!r || sv.after_load)
+        return;                          /* (its tempo first: slots_frame, after the publish) */
+    if (r == PERF_MIDI && playing_now()) {   /* M starts from its first step (AC-20: the host's list does): stop */
+        if (eng.play_req) {
+            clockin_panel_stop(&cin);
+            npiq_transport(&eng, 0);
+        }
+        return;                          /* (again next frame, until the render has stopped) */
+    }
+    perf_play = 0;
+    if (r == PERF_W4) {
+        if (!tape.rec_req)
+            npiq_engine_tape_arm(&eng, 1);
+        set_screen(UI_SCREEN_SIGNAL);
+    } else if (tape.rec_req)
+        npiq_engine_tape_arm(&eng, 0);
+    if (!eng.play_req && (clock_int() || clockin_panel_play(&cin, midi_now())))
+        npiq_transport(&eng, 1);
+}
+
+/* the counters asked to start again: the audio side's at its next render, the main loop's now */
+static void perf_reset(void)
+{
+    perf_reset_req = perf_reset_req + 1u;
+    perf_reset_seen = perf_reset_req;
+    perf_bands_over = 0;
+    perf_pass_max = 0;
+    perf_midi_late = 0;
+    ui.bands_max = 0;
+}
+
+/* a consistent copy of the audio side's counters (audit: one writer each; the copy retried while it was written) */
+static void perf_snap(perf_t *o)
+{
+    uint32_t s0, i, tries = 0;
+    do {
+        s0 = perf.seq;
+        NPIQ_BARRIER();                  /* (review RT-01) the copy between the two reads of seq */
+        o->blocks = perf.blocks;
+        o->sum = perf.sum;
+        o->max = perf.max;
+        o->odd = perf.odd;
+        o->sat = perf.sat;
+        for (i = 0; i < PERF_BINS; i++)
+            o->bins[i] = perf.bins[i];
+        NPIQ_BARRIER();
+    } while (((s0 & 1u) || s0 != perf.seq) && ++tries < 8u);
+    o->seq = s0;
+}
+
+/* sixteenths of a tick a frame -> CPU cycles a frame at the clock in force (360 MHz: x 15 / 16) */
+static uint32_t perf_cyc(uint32_t tpf16)
+{
+    uint32_t mhz = plat_cpu_khz() / 1000u;
+    if (!mhz)
+        mhz = 360u;                      /* (the host, or a clock the start could not read) */
+    return tpf16 * mhz / 384u;           /* 24 MHz x 16 = 384 */
+}
+
+/* the readout's text: a word, a number (no libc in the device's formatting) */
+static char *perf_s(char *q, const char *t)
+{
+    while (*t)
+        *q++ = *t++;
+    return q;
+}
+static char *perf_u(char *q, uint32_t v)
+{
+    char d[10];
+    int n = 0;
+    do {
+        d[n++] = (char)('0' + v % 10u);
+        v /= 10u;
+    } while (v && n < 10);
+    while (n)
+        *q++ = d[--n];
+    return q;
+}
+static char *perf_i(char *q, int32_t v)
+{
+    if (v < 0) {
+        *q++ = '-';
+        return perf_u(q, (uint32_t)-v);
+    }
+    return perf_u(q, (uint32_t)v);
+}
+static char *perf_kv(char *q, const char *k, uint32_t v)
+{
+    q = perf_s(q, k);
+    *q++ = ' ';
+    return perf_u(q, v);
+}
+
+/* the development readout (fm1-base's LG, F0 7D 4C 47 F7; docs/APP.md "Measuring build"): fixed "key value" lines,
+ * 40 characters at most, in this order. Development output, not UI: it stays out of ui/strings.h as fm1-base's own
+ * LG lines do */
+static void perf_lines(void (*line)(const char *t))
+{
+    static const char *const st[] = { "user", "w1", "w2", "w3", "w4", "demo", "midi" };
+    char b[48], *q;
+    perf_t p;
+    uint32_t i, mean;
+    perf_snap(&p);
+    mean = p.blocks ? p.sum / p.blocks : 0u;
+    q = perf_s(b, "npiq perf 1 build ");
+#ifdef FM1B_BUILD
+    for (i = 0; i < 8u; i++)             /* hex, as fm1-base's readouts give FM1B_BUILD */
+        *q++ = "0123456789abcdef"[(FM1B_BUILD >> (28u - 4u * i)) & 15u];
+#else
+    *q++ = '0';
+#endif
+    *q = 0;
+    line(b);
+    q = perf_s(b, "state ");
+    q = perf_s(q, st[perf_state < 7u ? perf_state : 0u]);
+    q = perf_kv(q, " khz", plat_cpu_khz());
+    *q = 0;
+    line(b);
+    q = perf_kv(b, "render n", p.blocks);
+    q = perf_kv(q, " mean", perf_cyc(mean));
+    q = perf_kv(q, " max", perf_cyc(p.max));
+    *q = 0;
+    line(b);
+    for (i = 0; i < PERF_BINS; i += 4u) {    /* per mille of the blocks, 1/7 of the budget a bin, the last over */
+        uint32_t j;
+        q = perf_s(b, i ? "bins4" : "bins0");
+        for (j = i; j < i + 4u; j++)
+            q = perf_u(perf_s(q, " "), !p.blocks ? 0u : p.bins[j] <= 4294967u ? p.bins[j] * 1000u / p.blocks
+                                                       : p.bins[j] / (p.blocks / 1000u));   /* (no 64-bit division) */
+        *q = 0;
+        line(b);
+    }
+    q = perf_kv(b, "nested", perf_nested);
+    q = perf_kv(q, " odd", p.odd);
+    q = perf_kv(q, " sat", p.sat);
+    *q = 0;
+    line(b);
+    q = perf_kv(b, "audio cpu", plat_cpu_pct());
+    q = perf_kv(q, " xruns", plat_xruns());
+    *q = 0;
+    line(b);
+    q = perf_kv(b, "ui bands", ui.bands_max);
+    q = perf_kv(q, " over", perf_bands_over);
+    q = perf_kv(q, " pass", perf_pass_max / 24u);   /* us */
+    *q = 0;
+    line(b);
+    q = perf_s(b, "stack main ");
+    q = perf_i(q, plat_stack_left(0));
+    q = perf_s(q, " irq ");
+    q = perf_i(q, plat_stack_left(1));
+    *q = 0;
+    line(b);
+    q = perf_kv(b, "midi sent", mo.sent_pkts);
+    q = perf_kv(q, " late", perf_midi_late);
+    *q = 0;
+    line(b);
+    q = perf_kv(b, "np taken", perf_np_taken);
+    q = perf_kv(q, " refused", perf_np_refused);
+    *q = 0;
+    line(b);
+}
+
+/* npiq's own SysEx (F0 7D 4E 50 cmd [level] F7, "NP"): R reset, W level 1..4, D demo, M the AC-20 pattern. 1 = an NP
+ * frame (taken or refused), 0 = not one */
+static int perf_np(const uint8_t *p, uint32_t n)
+{
+    if (n < 3u || p[0] != 0x7Du || p[1] != 0x4Eu || p[2] != 0x50u)
+        return 0;
+    if (n == 4u && p[3] == 'R')
+        perf_reset();
+    else if (n == 5u && p[3] == 'W' && p[4] >= 1u && p[4] <= 4u)
+        perf_req = (uint8_t)(PERF_W1 + p[4] - 1u);
+    else if (n == 4u && p[3] == 'D')
+        perf_req = PERF_DEMO;
+    else if (n == 4u && p[3] == 'M')
+        perf_req = PERF_MIDI;
+    else {
+        perf_np_refused++;
+        return 1;
+    }
+    perf_np_taken++;
+    return 1;
+}
+
+#ifdef APP_LOG
+void app_log(void (*line)(const char *t))
+{
+    perf_lines(line);
+}
+#endif
+
 /* a SysEx frame from USB (main loop; p: the bytes between F0 and F7). MTS frames are the app's, taken or refused;
  * anything else goes on to the platform (the companion's commands, the soft key) */
 int app_sysex(const uint8_t *p, uint32_t n)
 {
     npiq_mts_result r;
+    if (perf_np(p, n))                   /* plan 08-01 */
+        return 1;
     if (!npiq_mts_parse(&tbank, p, n, &r))
         return 0;
     if (r.refused != NPIQ_MTS_OK) {
@@ -3459,7 +3890,7 @@ void app_frame(void)
 {
     int k, drawn;
     uint8_t before, edits, anim;
-    uint32_t now;
+    uint32_t now, pass0 = midi_now();    /* plan 08-01: the pass's time */
     opening_input();                     /* plan 07-06: a press skips the opening, masked */
     before = ui.dirty;
     input();
@@ -3468,6 +3899,7 @@ void app_frame(void)
     stamps();
     handover();
     slots_frame();                       /* plan 07-02: a pending save once stopped (after the handover's publish) */
+    perf_frame();                        /* plan 08-01: a measuring state's transport, screen, TAPE */
     tuning_handover();
     after_handover();
     midi_cc_frame();                     /* plan 07-03: CC out for the panel's edits */
@@ -3509,7 +3941,12 @@ void app_frame(void)
     strobe_frame(&ui.sb, now);
     if (drawn > ui.bands_max)
         ui.bands_max = drawn;
+    if (drawn > 2)
+        perf_bands_over++;               /* AC-16 (plan 08-01): never, the loop above stops at two */
     ui.frames++;
+    pass0 = midi_now() - pass0;
+    if (pass0 > perf_pass_max)
+        perf_pass_max = pass0;
 #ifdef PLAT_HOST
     if (led_log)                         /* ms dim_ns buttons-lit keys-bright keys-mid keys-dim event playhead pending */
         printf("led %u %u %u %u %u %u %d %u %d\n", (unsigned)now, (unsigned)ui.dim_ns, (unsigned)ui.lit,
@@ -3710,11 +4147,38 @@ static int lcheck(uint32_t k, int held)
     }
 }
 
+static void perf_print(const char *t)
+{
+    printf("LG %s\n", t);
+}
+
 int app_host_cmd(const char *cmd, const char *a, const char *b, const char *c, const char *d)
 {
-    (void)b;
     (void)c;
     (void)d;
+    if (!strcmp(cmd, "perf")) {          /* plan 08-01: the measuring build's commands, as the NP SysEx and LG would */
+        if (!strcmp(a, "reset"))
+            perf_reset();
+        else if (!strcmp(a, "worst") && b[0] >= '1' && b[0] <= '4' && !b[1])
+            perf_req = (uint8_t)(PERF_W1 + (b[0] - '1'));
+        else if (!strcmp(a, "demo"))
+            perf_req = PERF_DEMO;
+        else if (!strcmp(a, "midi"))
+            perf_req = PERF_MIDI;
+        else if (!strcmp(a, "log"))
+            perf_lines(perf_print);
+        else if (!strcmp(a, "mlog") && (b[0] == '0' || b[0] == '1') && !b[1])
+            perf_mlog = b[0] - '0';
+        else if (!strcmp(a, "feed") && b[0]) {   /* one block of B ticks, as the render's timing would give it */
+            uint32_t v = 0;
+            const char *q = b;
+            while (*q >= '0' && *q <= '9')
+                v = v * 10u + (uint32_t)(*q++ - '0');
+            perf_block(v, c[0] == 'o' ? APP_BLOCK + 1u : APP_BLOCK);   /* (c "odd": a call not of APP_BLOCK) */
+        } else
+            return 0;
+        return 1;
+    }
     if (!strcmp(cmd, "ledlog") && (a[0] == '0' || a[0] == '1') && !a[1]) {   /* plan 07-05: the LED log, a line a frame */
         led_log = a[0] - '0';
         return 1;
@@ -4426,6 +4890,42 @@ int app_expect(const char *what, int *got)
         *got = (int)sv.file_writes;
     else if (!strcmp(what, "slot_refused"))
         *got = (int)sv.refused;
+    else if (!strncmp(what, "perf_", 5)) {  /* plan 08-01: the measuring build */
+        const char *w = what + 5;
+        const npiq_pattern *v = view();
+        perf_t q;
+        perf_snap(&q);
+        if (!strcmp(w, "state")) *got = perf_state;
+        else if (!strcmp(w, "req")) *got = perf_req;
+        else if (!strcmp(w, "play")) *got = perf_play;
+        else if (!strcmp(w, "blocks")) *got = (int)q.blocks;
+        else if (!strcmp(w, "sum")) *got = (int)q.sum;
+        else if (!strcmp(w, "max")) *got = (int)q.max;
+        else if (!strcmp(w, "sat")) *got = (int)q.sat;
+        else if (!strcmp(w, "odd")) *got = (int)q.odd;
+        else if (!strncmp(w, "bin", 3) && w[3] >= '0' && w[3] <= '7' && !w[4]) *got = (int)q.bins[w[3] - '0'];
+        else if (!strcmp(w, "np_taken")) *got = (int)perf_np_taken;
+        else if (!strcmp(w, "np_refused")) *got = (int)perf_np_refused;
+        else if (!strcmp(w, "bands_over")) *got = (int)perf_bands_over;
+        else if (!strcmp(w, "bands_max")) *got = ui.bands_max;
+        else if (!strcmp(w, "midi_late")) *got = (int)perf_midi_late;
+        else if (!strcmp(w, "wear")) *got = v->master.wear;
+        else if (!strcmp(w, "echo_fb")) *got = v->fx.echo_fb;
+        else if (!strcmp(w, "pump")) *got = v->pump.depth;
+        else if (!strcmp(w, "fm_alg")) *got = v->fm_sound.own ? v->fm_sound.patch.alg : -1;
+        else if (!strcmp(w, "cloud_osc")) *got = v->cloud_sound.own ? v->cloud_sound.patch.osc : -1;
+        else if (!strcmp(w, "tape_armed")) *got = tape.rec_req != 0u;
+        else if (!strcmp(w, "drag0")) *got = v->trk[0].drag10;
+        else if (!strcmp(w, "live0")) *got = v->trk[0].live;
+        else if (!strncmp(w, "steps", 5) && w[5] >= '0' && w[5] <= '3' && !w[6]) {   /* steps on in TRACK N's length */
+            int k, c = 0, t = w[5] - '0';
+            for (k = 0; k < v->trk[t].length; k++)
+                c += v->trk[t].step[k].on != 0;
+            *got = c;
+        } else if (!strncmp(w, "div", 3) && w[3] >= '0' && w[3] <= '3' && !w[4]) *got = v->trk[w[3] - '0'].div;
+        else
+            return 0;
+    }
     else if (!strcmp(what, "undo_have"))
         *got = undo.have;
     else if (!strcmp(what, "bpm"))

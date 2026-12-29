@@ -597,6 +597,102 @@ after each step the app's screen and page must be the model's, and `stale` must 
 a fresh paint of the state, so a redraw the app forgot fails the walk. `make emu-nav` (a hint) plays 23 steps on the
 real binary in fm1-emu and compares each screen with the simulator's, as RGB565: 23 of 23 identical on 2026-12-28.
 
+## Measuring build (plan 08-01)
+
+The app measures itself on the FM-1. It reports the numbers over USB-MIDI, and its states can be set from the
+computer. The host tests are `app/npiq/tests/perf.txt` and `perf_log.txt`, checked by `tests/check_perf_log.py`.
+`tests/mutate_perf.py` runs the mutation tests (18 of 18 caught).
+
+### The probe
+
+`app_render` times itself with the 24 MHz TIMER4 (`midi_now`):
+
+- the time runs from the start of the render to the end of its last step;
+- one tick is 15 cycles at 360 MHz;
+- the counter wraps every 178.9 s, and an unsigned difference is exact across the wrap.
+
+The core cycle counter is not used. `fm1_perf.h` says that starting it may also arm fault exceptions, and whether
+that is safe while the app runs is not known. The measured time is wall time: the 10 kHz tick, the USB interrupts
+nested in the render and the XIP cache misses are all inside it. That is the real cost against the deadline.
+
+For each 256-frame block:
+
+- t = ticks / 16, which is sixteenths of a tick a frame, clamped to 4 194 303;
+- t is added to the window's sum (unless that would pass 2^31: then `sat` is set and the window stops);
+- the max is kept;
+- one of 8 bins is counted: bin = (t × 843) >> 20, which makes 7 equal bins up to the deadline (8 704 sixteenths =
+  8 160 cycles at 360 MHz), and bin 7 for anything past it. The 4 896-cycle ceiling falls in bin 4.
+
+A call that is not 256 frames is counted in `odd` and not timed. The counters are written only by the render. The
+main loop reads them between two reads of a sequence word, and asks for a reset with a request word that the
+render honours at its next call. The probe costs 38 instructions a block (objdump; the limit was 40).
+
+### The readout
+
+fm1-base's log ask (`F0 7D 4C 47 F7`, `APP_LOG`) is answered with 11 lines, each 40 ASCII characters at most:
+
+```
+npiq perf 1 build <fm1-base build, hex>
+state <user|w1|w2|w3|w4|demo|midi> khz <plat_cpu_khz>
+render n <blocks> mean <cycles a frame> max <cycles a frame>
+bins0 <per mille of bins 0..3>
+bins4 <per mille of bins 4..7>
+nested <10 kHz ticks inside a render> odd <calls not of 256> sat <0|1>
+audio cpu <plat_cpu_pct> xruns <plat_xruns>
+ui bands <most bands one UI frame drew> over <frames over 2> pass <longest main-loop pass, us>
+stack main <bytes never touched> irq <bytes>      (-1 without crash_history)
+midi sent <packets> late <packets sent over 1 ms after their time>
+np taken <NP frames> refused <NP frames>
+```
+
+Notes on the figures:
+
+- Cycles a frame are worked out with the measured clock (`plat_cpu_khz`, or 360 MHz before it is known).
+- `nested` is a lower bound: a tick between the render's first step and the flag is not counted.
+- `fm1.toml` sets `crash_history = true` (Carlos, checkpoint D1-a), so the stacks are painted at start and a crash
+  is kept in the platform's own sector. That sector is read with `fm1_remote.py crashes`, never with `--clear`.
+
+### NP commands: `F0 7D 4E 50 cmd [level] F7`
+
+| cmd | Effect |
+|-----|--------|
+| `R` | Zero the counters: the render's at its next call; the UI's, MIDI's and the bands' at once |
+| `W n` | The worst case at level n (1..4), described below |
+| `D` | The demo again. Ends a measuring state |
+| `M` | The AC-20 pattern: the demo beat at 120 BPM, a DRAG on each sounding TRACK (+5.0, −3.0, +8.0 ms), JITTER 40 with its seed fixed, no TAPE. Starts from the first step |
+
+Anything else, or a level outside 1..4 or with a byte too many, is refused and counted (`refused`).
+
+The worst case's levels each add to the one below:
+
+- **W1:** the KIT, 16 steps at 1/32, every instrument at velocity 127, RICOCHET at its most, JITTER 100 live.
+- **W2:** + FM, on algorithm 7 with feedback 7, DRIFT and vibrato at their most.
+- **W3:** + CLOUD, pulse with both oscillators.
+- **W4:** + the TAPE recording and playing slices, WEAR 100, echo feedback 120 %, reverb 100, PUMP 100, and the
+  SIGNAL screen.
+
+All levels run at 300 BPM and play at once.
+
+A measuring state lives in RAM only:
+
+- it is built in the edit copy and published as a load would be;
+- SAVE and the copy are refused with `busy` while W or M is in force;
+- a load, D or a restart ends it.
+
+### Device tools: `tools/device/`
+
+- **`npiq_perf.py`**
+  - read / reset / worst N / demo / midi / log SECS: a CSV under `$HOME/npiq-private/perf/`;
+  - sends LG and NP frames only.
+- **`midi_expect.py`**
+  - writes M's note-ons from the host render (`make midi-expect` → `build/device/midi_expect.csv`).
+- **`midi_timing.py`**
+  - capture live, or compare a CSV or an Ableton `.mid`, against that list;
+  - pairs notes by order within (channel, note); a lost or extra note fails;
+  - takes out the offset and the drift; PASS when the max is within 1 ms.
+
+`make test-tools` runs their self-tests. The session is in `docs/DEVICE-TEST-08-01.md`.
+
 ## What render and UI share
 
 The two patterns, through the handover (docs/CORE.md, "Pattern handover"), and single words: the transport and

@@ -50,6 +50,10 @@ void app_say(const char *a, const char *b);
 /* MTS SysEx from USB (plan 04-09, docs/MIDI.md): 1 = an MTS frame, taken or refused; 0 = not the app's */
 #define APP_SYSEX
 int app_sysex(const uint8_t *p, uint32_t n);
+/* the measuring readout (plan 08-01, docs/APP.md "Measuring build"): fm1-base's LG asks, the app's lines answer */
+#define APP_LOG
+void app_log(void (*line)(const char *t));
+#define APP_CPU_KHZ                      /* plat_cpu_khz: cycles from the 24 MHz timer */
 
 /* the host simulator's checks (expect WHAT VALUE): docs/APP.md */
 #define APP_HOST_EXPECT

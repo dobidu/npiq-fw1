@@ -788,3 +788,9 @@ action = "plan"
 phase = 8
 plan = "08-01"
 at = "2026-12-28T23:30:00-03:00"
+
+[[entry]]
+action = "apply"
+phase = 8
+plan = "08-01"
+at = "2026-12-28T23:45:00-03:00"
