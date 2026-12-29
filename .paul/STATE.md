@@ -17,9 +17,9 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 
 Milestone: v0.1 Initial Release
 Phase: 8 of 8 (Endurecimento e 1.0) — Planning (fases 2–7 fechadas; M0 aberto, M1 aprovado 2026-12-28)
-Plan: 08-01 created, awaiting approval (build de medição: sonda, leitura APP_LOG, estado de pior caso, ferramentas Windows, DEVICE-TEST-08-01)
+Plan: 08-01 created + audited, awaiting approval (build de medição: sonda, leitura APP_LOG, estado de pior caso, ferramentas Windows, DEVICE-TEST-08-01)
 Status: PLAN created, ready for AUDIT/APPLY; checkpoint D1 (crash_history para medir pilhas) no início do APPLY
-Last activity: 2026-12-28 — Created .paul/phases/08-endurecimento-e-1-0/08-01-PLAN.md
+Last activity: 2026-12-28 — Audit of 08-01 (3 must-have, 5 strongly recommended applied; 3 deferred)
 
 Progress:
 - Milestone: [██████░░░░] 62% (fases 2–7 fechadas no host; [M0] abertos)
@@ -41,6 +41,7 @@ PLAN ──▶ APPLY ──▶ UNIFY
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-28: Enterprise audit on 08-01-PLAN.md. Applied 3 must-have, 5 strongly-recommended. Deferred 3. Verdict: conditionally acceptable → ready | Phase 8 | W em níveis 1..4, cifra do modelo por estado, comando M para o AC-20 com contagem de notas, contadores saturam, sonda ≤ 40 instr., check_perf_log, SAVE recusado em estado de medição, hashes das ferramentas
 - 2026-12-28: fase 8 dividida (Carlos, recomendado): 08-01 build de medição no host + roteiro; sessão no aparelho; 08-02 registro, fator de calibração e decisões de orçamento; 08-03 auditorias finais + SEL+PRESETS; 08-04 instalador/retorno, AC-21, 1.0. Leitura pelo APP_LOG ao vivo (sem flash) | Phase 8 | 08-01
 - 2026-12-28: 2.ª sessão no aparelho (pacote 07-08 fa16c89f instalado): correções 2.1–2.10 ok, navegação ok (LFO/EDIT `none` com foco KIT = previsto), bloco C ok (SETUP e save após desligar, Ableton, clock, legendas); B1 "1min tocando sem corte" → **M1 aprovado**, 03-08 fechado | Phase 3/7 | notas privadas npiq-private/m0
 - 2026-12-28: M0-UI-05 (duas linhas de tempo embaixo) = canvas escrito durante o DMA do lcd_blit anterior; canvas_take() chama lcd_sync antes de desenhar (como o gfx.c do fm1-base) | Phase 7 | 07-08 Task 2
