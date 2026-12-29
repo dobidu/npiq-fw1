@@ -15,13 +15,15 @@ status = "in_progress"
 phases = 8
 
 [phase]
-number = 7
-name = "Persistência, MIDI e acabamento"
+number = 8
+name = "Endurecimento e 1.0"
 status = "in_progress"
-plans_completed = 8
+plans_completed = 0
 
 [loop]
-position = "IDLE"
+position = "PLAN"
+plan = "08-01"
+plan_path = "phases/08-endurecimento-e-1-0/08-01-PLAN.md"
 
 [satellite]
 groom = true

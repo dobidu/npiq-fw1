@@ -16,10 +16,10 @@ See: .paul/PROJECT.md (updated 2026-12-26)
 ## Current Position
 
 Milestone: v0.1 Initial Release
-Phase: 7 of 8 (Persistência, MIDI e acabamento) — fechada no host, 7 de 7, [M0] aberto (próxima: fase 8; fase 6: 6/6 host, [M0]; fase 5: 7/7 host, [M0]; fase 4: 9/9 host, [M0]; fase 3: 7/8, 03-08 [M0]; fase 2: 4/5, 02-05 [M0])
-Plan: 07-08 complete (unify 2026-12-28); fase 7: 8 de 8 planos
-Status: Loop fechado; próxima: sessão no aparelho (docs/DEVICE-TEST-07-08.md), depois fase 8; M0 aberto por Carlos em 2026-12-28 (AC-01 PASS, npiq no aparelho)
-Last activity: 2026-12-28 — 07-08 UNIFY (SUMMARY; M0-UI-01..05 corrigidos no host, caminhada de navegação, emu-nav 23/23)
+Phase: 8 of 8 (Endurecimento e 1.0) — Planning (fases 2–7 fechadas; M0 aberto, M1 aprovado 2026-12-28)
+Plan: 08-01 created, awaiting approval (build de medição: sonda, leitura APP_LOG, estado de pior caso, ferramentas Windows, DEVICE-TEST-08-01)
+Status: PLAN created, ready for AUDIT/APPLY; checkpoint D1 (crash_history para medir pilhas) no início do APPLY
+Last activity: 2026-12-28 — Created .paul/phases/08-endurecimento-e-1-0/08-01-PLAN.md
 
 Progress:
 - Milestone: [██████░░░░] 62% (fases 2–7 fechadas no host; [M0] abertos)
@@ -35,12 +35,13 @@ Progress:
 Current loop state:
 ```
 PLAN ──▶ APPLY ──▶ UNIFY
-  ✓        ✓        ✓     [Loop complete - 07-08 closed; next: device session, then phase 8]
+  ✓        ○        ○     [08-01 plan created, awaiting approval]
 ```
 
 ## Accumulated Context
 
 ### Decisions
+- 2026-12-28: fase 8 dividida (Carlos, recomendado): 08-01 build de medição no host + roteiro; sessão no aparelho; 08-02 registro, fator de calibração e decisões de orçamento; 08-03 auditorias finais + SEL+PRESETS; 08-04 instalador/retorno, AC-21, 1.0. Leitura pelo APP_LOG ao vivo (sem flash) | Phase 8 | 08-01
 - 2026-12-28: 2.ª sessão no aparelho (pacote 07-08 fa16c89f instalado): correções 2.1–2.10 ok, navegação ok (LFO/EDIT `none` com foco KIT = previsto), bloco C ok (SETUP e save após desligar, Ableton, clock, legendas); B1 "1min tocando sem corte" → **M1 aprovado**, 03-08 fechado | Phase 3/7 | notas privadas npiq-private/m0
 - 2026-12-28: M0-UI-05 (duas linhas de tempo embaixo) = canvas escrito durante o DMA do lcd_blit anterior; canvas_take() chama lcd_sync antes de desenhar (como o gfx.c do fm1-base) | Phase 7 | 07-08 Task 2
 - 2026-12-28: M0-UI-02 (navegação) recomendação de Claude na ausência de Carlos ("fazendo o recomendado"): HOME e FX navegam soltos em < 600 ms (NAV_TAP_MS) sem uso; segurados mais = espiada (AC-17 mantido); páginas começam em 1; a confirmar no aparelho (DEVICE-TEST-07-08 §2.9, §4) | Phase 7 | 07-08 Task 2
@@ -424,9 +425,9 @@ Feature branches merged: none
 ## Session Continuity
 
 Last session: 2026-12-28
-Stopped at: 2.ª sessão no aparelho tudo ok; pacote 07-08 fa16c89f no FM-1; M1 aprovado
-Next action: /paul:plan da fase 8 (medições no aparelho: CPU, AC-20 ≤ 1 ms, RAM real; release)
-Resume file: .paul/phases/07-persistencia-midi-e-acabamento/07-08-SUMMARY.md
+Stopped at: Plan 08-01 created
+Next action: /paul:audit do 08-01 (auditoria ligada), depois /paul:apply
+Resume file: .paul/phases/08-endurecimento-e-1-0/08-01-PLAN.md
 Git strategy: phase-1-recon (sem commits do Windows; saídas registradas no WSL)
 Resume context:
 - 07-06: SETUP (tela 5) no GLO: clean, tempo, clock auto/int, midi on/off, about; bits em settings_t.rsv[0] (SET_CLEAN 1, SET_CLK_INT 2, SET_MIDI_OFF 4), load mantém SET_BITS, grava parado e assentado, nova tentativa após falha (SU_FAILED); tempo_set(v, panel) no STAGE p2 KNOB 2 e na linha (1 BPM, 0,1 com SEL, gesto de undo, `ext` sob clock externo); midi off: midi_all_off + midi_take com tap vazio; clock int: RT/SPP contados; abertura ui/opening.[ch] (t por passada, 2 bandas/quadro, pulo mascarado; simulador só com `opening 1`); w = rot180 m; testes setup/opening/tempo/tempo_cmd.txt, check_app_sim same, mutate_setup 31/31

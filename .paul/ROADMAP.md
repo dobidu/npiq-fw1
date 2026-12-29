@@ -48,7 +48,7 @@ Phases: 1 of 8 complete
 | 5 | Desvio de sinal | 7 + [M0] | In progress (7/7 host; [M0]) | — | 2026-12-23 (host) |
 | 6 | TAPE e glitch | 6 + [M0] | In progress (6/6 host; [M0]) | — | 2026-12-26 (host) |
 | 7 | Persistência, MIDI e acabamento | 8 + [M0] | In progress (8/8; [M0] parte no aparelho) | — | 2026-12-28 (host) |
-| 8 | Endurecimento e 1.0 | TBD | Not started | 1.0 | - |
+| 8 | Endurecimento e 1.0 | 4 (est.) | Planning | 1.0 | - |
 
 ## Gates
 
@@ -240,7 +240,11 @@ Uma batida de 4 trilhas com DRAG, JITTER e RICOCHET toca no aparelho, sem falha 
 - Instalador; retorno ao firmware oficial documentado
 - **[M0]** Teste de longa duração (AC-09, 30 min sem underrun), AC-16, AC-21, AC-01 completo no aparelho
 
-**Plans:** definidos em `/paul:plan`.
+**Plans** (divisão aprovada por Carlos, 2026-12-28):
+- [ ] 08-01: build de medição: sonda de ciclos do render, metades atrasadas, bandas por quadro, passada, pilhas; leitura APP_LOG sem flash; estado de pior caso por SysEx; ferramentas Windows (leitura, log de 30 min, captura MIDI AC-20); DEVICE-TEST-08-01
+- [ ] 08-02: registro da sessão de medição, fator de calibração, decisões de orçamento (linhas e renúncias), AC-09/AC-16/AC-20
+- [ ] 08-03: auditorias finais RT (AC-10) e aliasing; SEL + PRESETS; RT-03/RT-04 S3
+- [ ] 08-04: instalador e retorno ao oficial documentados, AC-21, AC-01 completo, 1.0
 
 ## Post-1.0 (não planejar agora)
 
